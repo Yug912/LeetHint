@@ -1,0 +1,40 @@
+{
+  "slug": "count-stepping-numbers-in-range",
+  "title": "Count Stepping Numbers in Range",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Digit DP on String Bound",
+  "tc": "O(L)",
+  "sc": "O(L)",
+  "spaceBreakdown": "- long long h[101][10]: fixed 1010 entries, independent of input → O(1)\n- temporary strings for decrement/strip: length ≤ 100 → O(1)\n- recursion: none\n- not counted: input strings low, high",
+  "approach": "Count stepping numbers ≤ X with a digit-DP style scan: first count all stepping numbers with fewer digits than X using a table h[len][c] = number of length-len digit continuations that can follow a prefix ending in digit c, then walk X's own digits left to right, and for each position sum the completions of every allowed digit strictly smaller than X's digit (keeping the prefix tight). The answer is f(high) − f(low−1), where low−1 is computed by string subtraction. This is correct because every number ≤ X either has fewer digits (fully counted by the table) or shares a prefix with X, and the tight walk enumerates exactly the first position where it becomes smaller.",
+  "hints": [
+    "The inputs are strings up to 100 digits - far beyond any integer type - so what property of a number like 98 vs 101 lets you decide, digit by digit from the left, whether it falls below a bound?",
+    "Use a digit-position walk with a table h[len][c] = ways to append len digits after a prefix ending in c. For high = \"101\": at the last position, digits below 1 adjacent to 0 give nothing, the tight digit 1 completes the prefix, so the 3-digit contribution is just 101 itself.",
+    "```\nbuild h[len][c] = h[len-1][c-1] + h[len-1][c+1], h[0][c] = 1\nf(X):\n    total = sum over lengths < len(X) of stepping counts (first digit 1..9)\n    prev = none\n    for each position i of X:\n        for c from (i==0 ? 1 : 0) to X[i]-1:\n            if c is adjacent to prev: total += h[remaining][c]\n        if X[i] is adjacent to prev: prev = X[i]\n        else: stop tight walk\n    if walk never stopped: total += 1\nanswer = f(high) - f(low minus one), mod 1e9+7\n```",
+    "**Single digit bound** - low = \"1\" decrements to \"0\", which must contribute 0.\n`Input: low = \"1\", high = \"9\"` → `Expected: 9`\n⚠️ Bug: indexing the continuation table at length −1 or treating \"0\" as a 1-digit stepping number → returns 10.\n\n**Borrow across zeros** - low = \"100\" becomes \"99\" after decrement, changing the digit length.\n`Input: low = \"100\", high = \"101\"` → `Expected: 1`\n⚠️ Bug: decrementing without borrow propagation (leaving \"100\"→\"10-1\" or \"099\" unstripped) → returns 0 or a wrong count.\n\n**Tight boundary equal to bound** - the bound itself being a stepping number must be counted exactly once.\n`Input: low = \"90\", high = \"98\"` → `Expected: 2` (90 and 98)\n⚠️ Bug: forgetting the final +1 when the whole prefix equals the bound, or double-counting it in both the strict-smaller and tight branches → returns 1 or 3.\n\n**Modular subtraction underflow** - f(low−1) can exceed f(high) before the mod is applied.\n`Input: low = \"90\", high = \"101\"` → `Expected: 2`\n⚠️ Bug: returning (a − b) % MOD without adding MOD → returns 1000000005 (negative wrapped value) instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "How would you count stepping numbers in [low, high] if the bounds had up to 10^5 digits?",
+      "a": "The same digit walk is O(L) per bound, so it already scales linearly in the number of digits; only the h table grows to O(L·10). Total O(L) time and space, no change in approach."
+    },
+    {
+      "q": "What if you needed to output the count of stepping numbers of each exact length in the range?",
+      "a": "Run the same f(X) decomposition per length: shorter-length totals come straight from the h table, and the tight walk records which length the matched prefix belongs to. This stays O(L) time with an O(L) output array."
+    },
+    {
+      "q": "Can you solve it with O(1) auxiliary space beyond the input strings?",
+      "a": "Yes - h[len] only ever depends on h[len−1], so keep a single 10-element row and extend it as you scan positions; the tight walk needs only the previous digit. Time stays O(L), space drops to O(1) scalars plus the row."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long h[105][10];\n    long long MOD = 1000000007LL;\n\n    long long f(const string& s) {\n        if (s == \"0\") return 0;\n        int n = s.size();\n        for (int c = 0; c <= 9; c++) h[0][c] = 1;\n        for (int len = 1; len < n; len++) {\n            for (int c = 0; c <= 9; c++) {\n                long long v = 0;\n                if (c > 0) v += h[len - 1][c - 1];\n                if (c < 9) v += h[len - 1][c + 1];\n                h[len][c] = v % MOD;\n            }\n        }\n        long long total = 0;\n        for (int len = 1; len < n; len++) {\n            for (int first = 1; first <= 9; first++) {\n                total = (total + h[len - 1][first]) % MOD;\n            }\n        }\n        int prev = -1;\n        bool complete = true;\n        for (int i = 0; i < n; i++) {\n            int d = s[i] - '0';\n            int lo = (i == 0) ? 1 : 0;\n            for (int c = lo; c < d; c++) {\n                if (prev == -1 || (c == prev - 1 || c == prev + 1)) {\n                    total = (total + h[n - 1 - i][c]) % MOD;\n                }\n            }\n            if (prev == -1 || (d == prev - 1 || d == prev + 1)) {\n                prev = d;\n            } else {\n                complete = false;\n                break;\n            }\n        }\n        if (complete) total = (total + 1) % MOD;\n        return total;\n    }\n\n    string dec(string t) {\n        int i = t.size() - 1;\n        while (i >= 0 && t[i] == '0') { t[i] = '9'; i--; }\n        if (i < 0) return \"0\";\n        t[i]--;\n        int start = 0;\n        while (start < (int)t.size() - 1 && t[start] == '0') start++;\n        return t.substr(start);\n    }\n\n    int countSteppingNumbers(string low, string high) {\n        long long a = f(high);\n        long long b = f(dec(low));\n        long long ans = ((a - b) % MOD + MOD) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

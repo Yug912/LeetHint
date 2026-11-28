@@ -1,0 +1,40 @@
+{
+  "slug": "transform-to-chessboard",
+  "title": "Transform to Chessboard",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bit Invariant + Parity Mismatch Counting",
+  "tc": "O(n^2)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- only scalar counters (aRow, aCol, rowSum, colSum, loop indices) → O(1)\n- no containers, no recursion\n- not counted: input board",
+  "approach": "Row/column swaps only permute whole rows and columns, so a board is transformable iff every row equals the first row or its complement (same for columns), and the two types are balanced. This is captured by the invariant `b[0][0]^b[0][j]^b[i][0]^b[i][j] == 0` plus sum checks. Then the answer is the minimum number of swaps to make row types (first column) and column types (first row) alternate with parity `i%2`, counting mismatches and dividing by 2 (each swap fixes two mismatches), taking the cheaper of the two phase patterns when n is even and the unique achievable one when n is odd.",
+  "hints": [
+    "Swapping rows or columns never creates a new row pattern - it only reorders existing ones. Looking at the given board, how many *distinct* rows can there be in a board that is reachable at all, and what relationship must those rows have to each other?",
+    "Use the XOR invariant: the board is valid only if `b[0][0]^b[0][j]^b[i][0]^b[i][j] == 0` for every cell (this forces every row/column to be the first one or its complement). In Example 1 (`[[0,1,1,0],[0,1,1,0],[1,0,0,1],[1,0,0,1]]`), the first column reads 0,0,1,1 - one swap of the two misplaced rows fixes it, and symmetrically the first row gives one column swap → total 2.",
+    "for each cell (i,j):\n    if b[0][0] xor b[0][j] xor b[i][0] xor b[i][j] != 0: return -1\ns = sum of row 0, t = sum of column 0\nif s or t (or their complements n-s, n-t) outside [n/2, (n+1)/2]: return -1\naRow = count of i where b[i][0] == i mod 2\naCol = count of i where b[0][i] == i mod 2\nif n even: rowSwaps = min(aRow, n-aRow)/2, colSwaps = min(aCol, n-aCol)/2\nif n odd:  take whichever of aRow / n-aRow is even, halve it (same for columns)\nreturn rowSwaps + colSwaps",
+    "**Uniform rows that pass the XOR check** - all rows identical but not chessboard-valid.\n`Input: [[1,1],[0,0]]` → `Expected: -1`\n⚠️ Bug: checking only the first row's sum (2 is within [1,2]) and skipping the complement sum n−s = 0 → returns 0.\n\n**Impossible column balance** - rows are two complementary types but counts are unbalanced.\n`Input: [[1,0],[1,0]]` → `Expected: -1`\n⚠️ Bug: skipping the column-sum check and only counting row mismatches → returns 0 instead of -1.\n\n**Already a chessboard, both phases valid** - no moves needed even though the other phase also exists.\n`Input: [[0,1],[1,0]]` → `Expected: 0`\n⚠️ Bug: forcing the pattern where b[i][0] == i%2 without taking min(aRow, n−aRow) → returns 1.\n\n**Odd n, majority type on odd positions** - only one of the two phase patterns is achievable.\n`Input: [[1,0,1],[1,0,1],[0,1,0]]` → `Expected: 1`\n⚠️ Bug: taking min(aRow, n−aRow)/2 blindly for odd n (aRow = 2, n−aRow = 1, min = 1, 1/2 = 0) → returns 0 instead of 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if instead of swaps we could flip any single bit in one move?",
+      "a": "The two-type/balance structure is no longer required; the answer becomes a direct distance computation to the two chessboard patterns (for odd n only the majority-aligned one), costing O(n^2) time and O(1) space with no feasibility check beyond parity of n."
+    },
+    {
+      "q": "Can this be done in O(n) time if the board is given as n row-bitmasks?",
+      "a": "Yes - pack each row into an integer (n ≤ 30 fits in an int); the XOR invariant, sums, and mismatch counts become per-row bit operations, giving O(n) time and O(1) extra space."
+    },
+    {
+      "q": "What if moves also allow swapping a row with a column (generalized permutation)?",
+      "a": "Row and column swaps preserve the multiset of rows and of columns separately, but a mixed swap destroys the two-type invariant analysis; the problem becomes a search over permutations, and the simple O(n^2) counting argument no longer applies - one would need BFS over board states, exponential in the worst case."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int movesToChessboard(vector<vector<int>>& board) {\n        int N = board.size();\n        for (int i = 0; i < N; ++i)\n            for (int j = 0; j < N; ++j)\n                if ((board[0][0] ^ board[0][j] ^ board[i][0] ^ board[i][j]) & 1)\n                    return -1;\n        long long rowSum = 0, colSum = 0;\n        int aRow = 0, aCol = 0;\n        for (int i = 0; i < N; ++i) {\n            rowSum += board[0][i];\n            colSum += board[i][0];\n            aRow += (board[i][0] == i % 2) ? 1 : 0;\n            aCol += (board[0][i] == i % 2) ? 1 : 0;\n        }\n        long long lo = N / 2, hi = (N + 1) / 2;\n        if (rowSum < lo || rowSum > hi || N - rowSum < lo || N - rowSum > hi) return -1;\n        if (colSum < lo || colSum > hi || N - colSum < lo || N - colSum > hi) return -1;\n        int r1, c1;\n        if (N % 2 == 1) {\n            r1 = (aRow % 2 == 0) ? aRow : N - aRow;\n            c1 = (aCol % 2 == 0) ? aCol : N - aCol;\n        } else {\n            r1 = min(aRow, N - aRow);\n            c1 = min(aCol, N - aCol);\n        }\n        return r1 / 2 + c1 / 2;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

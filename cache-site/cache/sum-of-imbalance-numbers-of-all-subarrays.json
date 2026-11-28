@@ -1,0 +1,40 @@
+{
+  "slug": "sum-of-imbalance-numbers-of-all-subarrays",
+  "title": "Sum of Imbalance Numbers of All Subarrays",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Contribution Counting (per-element/per-value attribution)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> prev: n entries → O(n)\n- vector<int> last (value→last index): n+1 entries → O(n)\n- vector<vector<int>> pos: n+2 buckets holding all n indices total → O(n)\n- merge pointers/scan variables: O(1)\n- not counted: input vector, returned int",
+  "approach": "The imbalance of a subarray equals the number of distinct values u present such that u+1 is absent but some value > u is present (each gap is \"owned\" by the distinct value just below it). So total = A − B, where A = Σ over subarrays of (distinct values − 1) - computed by the classic \"first occurrence in subarray\" counting Σ(i−prev[i])·(n−i) minus n(n+1)/2 - and B = Σ over subarrays of #{distinct u with u+1 also present}, computed per value pair (u,u+1) by merging their occurrence lists and counting subarrays containing both. Every index participates in at most two merges, giving linear time.",
+  "hints": [
+    "An imbalance \"gap\" is a pair of consecutive distinct values differing by more than 1 - for a fixed smaller value u present in a subarray, when exactly does a gap start at u? Given that all values are integers between 1 and n, can you express \"the next distinct value above u is at least u+2\" using only whether one specific value is present?",
+    "Contribution counting: split the answer into Σ(distinct−1) per subarray minus Σ(#values u whose neighbor u+1 is also present) per subarray. In [2,3,1,4], the subarray [2,3,1,4] contributes 3 to the first sum (distinct−1 = 4−1) and 3 to the second (u = 1,2,3), netting 0 - matching its imbalance of 0.",
+    "for each i: prev[i] = last index with the same value (−1 if none)\nA = sum over i of (i − prev[i]) * (n − i), then A -= n*(n+1)/2\nfor each value u from 1 to n:\n    if both u and u+1 occur:\n        merge their index lists in increasing index order\n        walk the merge keeping lastU, lastV; after each consumed index t:\n            if both seen: B += (min(lastU, lastV) + 1) * (next_merged_index − t)\nreturn A − B",
+    "Single element - the smallest allowed input; every subarray formula must degenerate to 0.\n`Input: [1]` → `Expected: 0`\n⚠️ Bug: forgetting to subtract n(n+1)/2 (the count of all subarrays) from the distinct-occurrence sum → returns 1.\n\nAll-equal values - duplicates make prev[i] nonzero, shrinking the distinct contribution to zero.\n`Input: [2,2]` → `Expected: 0`\n⚠️ Bug: using (i+1)*(n−i) for every i while ignoring previous equal occurrences → returns 3.\n\nOut-of-order adjacent values - the u+1 occurrence can lie to the LEFT of u's occurrence.\n`Input: [1,3,2]` → `Expected: 1`\n⚠️ Bug: only pairing a u occurrence with a u+1 occurrence to its right (dropping the (2,3) pair where 3 is at index 1 and 2 at index 2) → returns 3.\n\nSegment weighting in the merge - a state (lastU, lastV) persists across many subarray right-endpoints, not just one.\n`Input: [2,3,1,4]` → `Expected: 3`\n⚠️ Bug: adding (min(lastU,lastV)+1) once per merged occurrence instead of multiplying by (next merged index − t) → returns 6."
+  ],
+  "followUps": [
+    {
+      "q": "What if values could be up to 10^9 instead of ≤ n?",
+      "a": "Replace the value-indexed arrays with hash maps (value → last index, value → sorted occurrence list); the logic is unchanged. Time stays O(n) average, space O(n)."
+    },
+    {
+      "q": "Can you return the imbalance sum for every prefix nums[0..r] (streaming, one query per r)?",
+      "a": "Maintain the current subarray-sum structure incrementally: when adding nums[r], the distinct-contribution part updates via prev-occurrence counts and the adjacent-value part via per-value occurrence lists, giving O(1) amortized... more practically O(log n) per step with balanced structures, O(n) total time and space for all answers."
+    },
+    {
+      "q": "What if you need the sum over all subsequences (not just contiguous subarrays)?",
+      "a": "Contiguity is essential to this counting - for subsequences the imbalance of a chosen subset depends only on its distinct values, so the answer factors as Σ over subsets... it becomes a combinatorial problem counted per distinct-value set, solvable in O(n·distinct) DP rather than the subarray contribution trick."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int sumImbalanceNumbers(vector<int>& nums) {\n        int n = nums.size();\n        // A = sum over subarrays of (distinct values - 1)\n        long long A = 0;\n        vector<int> last(n + 1, -1);\n        for (int i = 0; i < n; ++i) {\n            int p = last[nums[i]];\n            A += (long long)(i - p) * (n - i);\n            last[nums[i]] = i;\n        }\n        A -= (long long)n * (n + 1) / 2;\n        // B = sum over subarrays of #{distinct u present with u+1 also present}\n        vector<vector<int>> pos(n + 2);\n        for (int i = 0; i < n; ++i) pos[nums[i]].push_back(i);\n        long long B = 0;\n        for (int u = 1; u <= n; ++u) {\n            vector<int>& P = pos[u];\n            vector<int>& Q = pos[u + 1];\n            if (P.empty() || Q.empty()) continue;\n            size_t a = 0, b = 0;\n            int lastP = -1, lastQ = -1;\n            while (a < P.size() || b < Q.size()) {\n                int t;\n                bool isP;\n                if (b >= Q.size() || (a < P.size() && P[a] < Q[b])) { t = P[a++]; isP = true; }\n                else { t = Q[b++]; isP = false; }\n                if (isP) lastP = t; else lastQ = t;\n                if (lastP >= 0 && lastQ >= 0) {\n                    int nxt = n;\n                    if (a < P.size()) nxt = P[a];\n                    if (b < Q.size()) nxt = min(nxt, Q[b]);\n                    B += (long long)(min(lastP, lastQ) + 1) * (nxt - t);\n                }\n            }\n        }\n        return (int)(A - B);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "coupon-code-validator",
+  "title": "Coupon Code Validator",
+  "difficulty": "Easy",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Filter and Custom Sort",
+  "tc": "O(n * L * log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<string,int> priority: 4 entries → O(1)\n- vector<int> idx: up to n entries → O(n)\n- sort() introsort stack: O(log n)\n- not counted: input arrays, returned vector<string> result",
+  "approach": "Filter coupons by the three validity conditions (active, valid businessLine, non-empty alphanumeric/underscore code), collecting only integer indices of valid ones. Sort these indices with a custom comparator that orders by businessLine priority (electronics=0, grocery=1, pharmacy=2, restaurant=3) then by code lexicographically. Return the codes at the sorted indices. Storing indices instead of string copies keeps auxiliary space at O(n) rather than O(n·L).",
+  "hints": [
+    "The output is always a subset of the input codes in a specific order. What distinguishes the coupons that appear from those that don't, and what fixes the relative order of those that do?",
+    "Filter valid coupons, then sort their indices by (businessLine priority, code). In Example 1, valid indices {0, 2} sort as [2, 0] since pharmacy (priority 2) precedes restaurant (priority 3), yielding [\"PHARMA5\",\"SAVE20\"].",
+    "```\npriority = {electronics:0, grocery:1, pharmacy:2, restaurant:3}\nidx = [i for i in 0..n-1 if isActive[i] and businessLine[i] in priority and code[i] is non-empty with only alphanumeric/underscore chars]\nsort idx by (priority[businessLine[i]], code[i])\nreturn [code[i] for i in idx]\n```",
+    "**Empty code** - code[i] is the empty string\n`Input: code=[\"\"], businessLine=[\"grocery\"], isActive=[true]` → `Expected: []`\n⚠️ Bug: iterating characters without checking `c.empty()` first → returns `[\"\"]`\n\n**Underscore valid** - underscore is an allowed character in codes\n`Input: code=[\"A_B\"], businessLine=[\"grocery\"], isActive=[true]` → `Expected: [\"A_B\"]`\n⚠️ Bug: checking only `isalnum` without also allowing `'_'` → returns `[]`\n\n**Ties in businessLine** - same category requires lexicographic code ordering\n`Input: code=[\"SAVE20\",\"PHARMA5\"], businessLine=[\"restaurant\",\"restaurant\"], isActive=[true,true]` → `Expected: [\"PHARMA5\",\"SAVE20\"]`\n⚠️ Bug: sorting only by businessLine priority, ignoring code → returns `[\"SAVE20\",\"PHARMA5\"]`\n\n**All invalid** - every coupon fails at least one condition\n`Input: code=[\"A\",\"B\"], businessLine=[\"invalid\",\"restaurant\"], isActive=[true,false]` → `Expected: []`\n⚠️ Bug: not checking `isActive[i]` → returns `[\"B\"]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if duplicate codes exist and you must return only unique codes, keeping the first in sorted order?",
+      "a": "After sorting indices, iterate and skip any code already seen using a hash set. Time stays O(n·L·log n); space adds O(n·L) for the set in the worst case where all codes are unique."
+    },
+    {
+      "q": "What if there are 1000 businessLine categories instead of 4, each with a given priority?",
+      "a": "Store all 1000 priorities in the same unordered_map. The approach is identical - filter, sort indices by (priority, code). Lookup remains O(1) average, so time and space complexity are unchanged."
+    },
+    {
+      "q": "What if codes can be up to 10^6 characters and you want to minimize string comparisons during sorting?",
+      "a": "Precompute a 64-bit hash for each valid code and sort by (priority, hash, code). Most comparisons resolve in O(1) by hash; only collisions fall back to full string comparison. Expected time drops to O(n·L + n·log n); space adds O(n) for the hash array."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<string> validateCoupons(vector<string>& code, vector<string>& businessLine, vector<bool>& isActive) {\n        unordered_map<string, int> priority = {\n            {\"electronics\", 0},\n            {\"grocery\", 1},\n            {\"pharmacy\", 2},\n            {\"restaurant\", 3}\n        };\n\n        int n = code.size();\n        vector<int> idx;\n        for (int i = 0; i < n; i++) {\n            if (!isActive[i]) continue;\n            if (!priority.count(businessLine[i])) continue;\n            const string& c = code[i];\n            if (c.empty()) continue;\n            bool valid = true;\n            for (char ch : c) {\n                if (!((ch >= 'a' && ch <= 'z') ||\n                      (ch >= 'A' && ch <= 'Z') ||\n                      (ch >= '0' && ch <= '9') ||\n                      ch == '_')) {\n                    valid = false;\n                    break;\n                }\n            }\n            if (valid) idx.push_back(i);\n        }\n\n        sort(idx.begin(), idx.end(), [&](int a, int b) {\n            int pa = priority[businessLine[a]];\n            int pb = priority[businessLine[b]];\n            if (pa != pb) return pa < pb;\n            return code[a] < code[b];\n        });\n\n        vector<string> result;\n        result.reserve(idx.size());\n        for (int i : idx) {\n            result.push_back(code[i]);\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

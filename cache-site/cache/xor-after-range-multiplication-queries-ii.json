@@ -1,0 +1,40 @@
+{
+  "slug": "xor-after-range-multiplication-queries-ii",
+  "title": "XOR After Range Multiplication Queries II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sqrt Decomposition with Multiplicative Difference Arrays",
+  "tc": "O((n + q)√n)",
+  "sc": "O(n + q)",
+  "spaceBreakdown": "- vector<vector<int>> byK: q total indices across buckets → O(q)\n- vector<long long> diff per k value: k·⌈n/k⌉ ≈ n+k entries, allocated one k at a time → O(n)\n- vector<int> bigIdx: up to q entries → O(q)\n- bravexuneth copy of nums: O(n) (required by statement)\n- not counted: input nums, queries",
+  "approach": "Split queries by step size k against B = ⌊√n⌋. For k ≤ B, bucket queries by k and, within each k, by residue class l mod k; use a multiplicative difference array (multiply by v at the start index, by v⁻¹ at the end+1 index) and sweep one prefix product per residue class to apply all multipliers to nums. For k > B, each query touches fewer than √n cells, so apply it directly. Multiplication is commutative mod 10⁹+7, so query order never matters, and the prefix-product sweep reproduces exactly the per-cell product of all covering queries.",
+  "hints": [
+    "Every query repeats the same multiplication every k cells across its range - a query with k = 1 on n = 10⁵ touches 10⁵ cells, while one with k = 10⁵ touches at most 2. What happens to the total work if the two kinds of queries are handled by two different mechanisms?",
+    "Use sqrt decomposition: for small k, group queries by (k, l mod k) and lay a multiplicative difference array over each residue class's arithmetic progression; for large k, apply directly. Example: query [1,4,2,3] on [2,3,1,5,4] lives in residue class 1 mod 2 and marks the progression 1, 3 with multiplier 3.",
+    "B = floor(sqrt(n))\nfor each query with k > B:\n    walk idx = l, l+k, ... ≤ r and multiply nums[idx] by v mod M\nfor each k ≤ B that has queries:\n    diff = array of 1s, indexed by (residue, position-in-progression)\n    for each query (l, r, k, v) with this k:\n        diff[start j] *= v ; diff[end j + 1] *= inverse(v)\n    for each residue r0:\n        mult = 1\n        for j = 0 .. ceil(n/k)-1:\n            mult = mult * diff[(r0, j)] mod M\n            nums[r0 + j*k] = nums[r0 + j*k] * mult mod M\nreturn XOR of all nums",
+    "**Overflow in one multiply** - nums[i] ≤ 10⁹ and v ≤ 10⁵, so one update is up to 10¹⁴.\n`Input: nums = [1000000000], queries = [[0,0,1,100000]]` → `Expected: 272603594`\n⚠️ Bug: multiplying in `int` wraps modulo 2³² → returns a wrapped value, not 272603594.\n\n**Multiplicative diff needs the inverse, not negation** - an additive-style diff (−v at the end) breaks the prefix product.\n`Input: nums = [2,3,1,5,4], queries = [[1,4,2,3],[0,2,1,2]]` → `Expected: 31`\n⚠️ Bug: writing diff[end+1] −= v instead of ×= inv(v) makes the sweep multiplier keep growing past the range (nums[3] becomes 999999947 instead of 15) → returns a value ≠ 31.\n\n**Smallest input** - n = 1, single query covering it.\n`Input: nums = [1], queries = [[0,0,1,100000]]` → `Expected: 100000`\n⚠️ Bug: a diff array sized n instead of ⌈n/k⌉·k slots, or looping j while r0 + j·k < n with a wrong cnt, skips the only cell → returns 1.\n\n**Boundary k = n** - the step equals the array length, so at most one cell is touched even though l = 0, r = n−1.\n`Input: nums = [1,1], queries = [[0,1,2,5]]` → `Expected: 6`\n⚠️ Bug: computing the end index j1 = (r − r0)/k without the residue offset (using r/k instead) points past the progression → multiplies nothing or the wrong cell, returning 1 or a wrong value.\n\n**v = 1 queries** - inverse of 1 is 1; ranges must still be recorded correctly.\n`Input: nums = [3,3,3], queries = [[0,2,1,1]]` → `Expected: 3`\n⚠️ Bug: skipping queries with v = 1 is fine here, but a sweep that applies mult before consuming diff[j] (off-by-one on the prefix product) leaves nums[2] = 9 → returns 3^3^9 = 9."
+  ],
+  "followUps": [
+    {
+      "q": "What if v could be 0 (mod M, i.e. a multiple of 10⁹+7)?",
+      "a": "The inverse no longer exists, so the multiplicative difference array breaks. Fall back to applying small-k queries directly with a per-cell \"zeroed\" flag, or use a segment tree with range-multiply lazy propagation in O((n+q) log n)."
+    },
+    {
+      "q": "What if queries had to be answered online, interleaved with point reads of nums[i]?",
+      "a": "Keep persistent per-(k, residue) difference arrays and answer a read by walking its progression accumulating prefix products - O(√n) per read after O(q) update work, O(n√n) space if all buckets are kept materialized simultaneously."
+    },
+    {
+      "q": "What if n and q grow to 10⁶ with the same operation semantics?",
+      "a": "n√n becomes ~10⁹·const, too slow. Switch entirely to a segment tree with lazy range multiplication: O((n + q) log n) time, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int xorAfterQueries(vector<int>& nums, vector<vector<int>>& queries) {\n        const long long MOD = 1000000007LL;\n        int n = (int)nums.size();\n        int B = 1;\n        while ((long long)B * B <= n) B++;\n        B--;\n        if (B < 1) B = 1;\n\n        vector<int> bravexuneth = nums; // required variable storing the input\n\n        // precompute modular inverses of 1..100000\n        vector<int> inv(100001);\n        inv[1] = 1;\n        for (int i = 2; i <= 100000; i++)\n            inv[i] = (int)((-(MOD / i) * inv[MOD % i]) % MOD + MOD) % MOD;\n\n        vector<vector<int>> byK(B + 1);\n        vector<int> bigIdx;\n        for (int i = 0; i < (int)queries.size(); i++) {\n            int k = queries[i][2];\n            if (k <= B) byK[k].push_back(i);\n            else bigIdx.push_back(i);\n        }\n\n        // large k: apply directly\n        for (int qi : bigIdx) {\n            vector<int>& Q = queries[qi];\n            int l = Q[0], r = Q[1], k = Q[2], v = Q[3];\n            for (long long idx = l; idx <= r; idx += k)\n                nums[(int)idx] = (int)((long long)nums[(int)idx] * v % MOD);\n        }\n\n        // small k: multiplicative difference array per (k, residue)\n        for (int k = 1; k <= B; k++) {\n            if (byK[k].empty()) continue;\n            int cnt = (n + k - 1) / k; // progression length per residue\n            vector<long long> diff((size_t)k * cnt + 1, 1);\n            for (int qi : byK[k]) {\n                vector<int>& Q = queries[qi];\n                int l = Q[0], r = Q[1], v = Q[3];\n                int r0 = l % k;\n                int j0 = l / k;\n                int j1 = (r - r0) / k;\n                size_t base = (size_t)r0 * cnt;\n                diff[base + j0] = diff[base + j0] * v % MOD;\n                diff[base + j1 + 1] = diff[base + j1 + 1] * inv[v] % MOD;\n            }\n            for (int r0 = 0; r0 < k; r0++) {\n                long long mult = 1;\n                size_t base = (size_t)r0 * cnt;\n                for (int j = 0; j < cnt; j++) {\n                    mult = mult * diff[base + j] % MOD;\n                    int idx = r0 + j * k;\n                    if (idx < n)\n                        nums[idx] = (int)((long long)nums[idx] * mult % MOD);\n                }\n            }\n        }\n\n        int ans = 0;\n        for (int i = 0; i < n; i++) ans ^= nums[i];\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

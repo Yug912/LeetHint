@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-number-of-coins-for-fruits",
+  "title": "Minimum Number of Coins for Fruits",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP + Monotonic Deque (Sliding Window Minimum)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> dp: n+1 entries → O(n)\n- deque<int> dq: at most n indices → O(n)\n- recursion depth: none\n- not counted: input prices, returned int",
+  "approach": "Define dp[i] = minimum coins to acquire all fruits from index i to the end, given that we purchase fruit i. Buying fruit i makes fruits i+1..2i+1 free, so the next fruit we must decide on is some j in [i+1, 2i+2], giving dp[i] = prices[i] + min(dp[j]) over that window (dp[j] = 0 for j ≥ n). Computing i from n-1 down to 0, the window [i+1, min(2i+2, n)] slides leftward, so a monotonic deque yields each window minimum in O(1) amortized. Total O(n) time, correct because every fruit must either be bought or covered by a bought fruit to its left, exactly what the recurrence enumerates.",
+  "hints": [
+    "When you buy a fruit, a whole block of following fruits becomes free - so after any purchase, which single position is the *next* one you actually have to pay attention to? With n ≤ 1000 but rewards reaching i fruits deep, could a choice made early skip over many positions at once, and how would you count the cheapest way to \"land\" on the next paid fruit each time?",
+    "Use DP from right to left with a monotonic deque for the sliding-window minimum. For prices = [1,10,1,1]: dp[3]=1, dp[2]=1+0=1, dp[1]=10+min(dp[2],dp[3])=11, dp[0]=1+min(dp[1],dp[2])=2.",
+    "dp[n] = 0\nfor i from n-1 down to 0:\n    j = i+1\n    pop front of deque while its dp value ≥ dp[j]; push j at front\n    hi = min(2i+2, n)\n    pop back of deque while its index > hi\n    dp[i] = prices[i] + dp[back of deque]\nreturn dp[0]",
+    "**Single fruit** - the loop must still run once and return prices[0] itself.\n`Input: prices = [5]` → `Expected: 5`\n⚠️ Bug: assuming the window [i+1, 2i+2] always has ≥ 2 real indices and reading dp[i+2] blindly → out-of-bounds/crash instead of 5.\n\n**Reward covers the whole suffix** - buying the first fruit can already finish the array, so dp[j] = 0 for j ≥ n must be reachable inside the window.\n`Input: prices = [1,1]` → `Expected: 1`\n⚠️ Bug: clamping the window to indices ≤ n-1 only and never allowing the sentinel dp[n]=0 → returns 2.\n\n**All-equal values** - free coverage still beats buying everything; ties in the deque must pop on ≥, not >.\n`Input: prices = [1,1,1,1]` → `Expected: 2`\n⚠️ Bug: a greedy that buys every fruit to collect rewards → returns 4.\n\n**Off-by-one in the window end** - buying fruit i covers fruits up to index 2i+1, so the next paid fruit may be as far as 2i+2.\n`Input: prices = [26,18,6,12,49,7,45,45]` → `Expected: 39`\n⚠️ Bug: using window [i+1, 2i+1] instead of [i+1, 2i+2] → returns 57."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 or 10^6?",
+      "a": "The monotonic-deque solution is already O(n) time and O(n) space, so it scales directly; only the O(n²) naive window-min version would TLE. No algorithmic change is needed."
+    },
+    {
+      "q": "Can you do it with O(1) auxiliary space?",
+      "a": "Not with this exact recurrence, since the window minimum must be queried over a range of previously computed dp values that no single variable tracks. You could reuse the input array to store dp (O(1) extra beyond the deque), but the deque itself still needs O(n) in the worst case."
+    },
+    {
+      "q": "How would you also output which fruits to buy?",
+      "a": "Store argmin[j] = the index achieving dp[j]'s window minimum (or keep parent pointers when writing dp[i]); after computing dp[0], walk i → argmin[i] until reaching n. This adds O(n) space and O(n) reconstruction time on top of the same O(n) DP."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumCoins(vector<int>& prices) {\n        int n = prices.size();\n        vector<long long> dp(n + 1, 0);\n        deque<int> dq; // indices, dp values increasing from back (min) to front\n        for (int i = n - 1; i >= 0; --i) {\n            int j = i + 1;\n            while (!dq.empty() && dp[dq.front()] >= dp[j]) dq.pop_front();\n            dq.push_front(j);\n            int hi = min(2 * i + 2, n);\n            while (dq.back() > hi) dq.pop_back();\n            dp[i] = prices[i] + dp[dq.back()];\n        }\n        return (int)dp[0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

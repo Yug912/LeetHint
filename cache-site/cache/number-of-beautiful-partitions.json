@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-beautiful-partitions",
+  "title": "Number of Beautiful Partitions",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP with Prefix-Sum Optimization",
+  "tc": "O(n·k)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> prev, cur: n entries each → O(n)\n- vector<long long> cum: n+1 entries → O(n)\n- recursion depth: none (iterative)\n- not counted: input string s",
+  "approach": "A partition is determined by its cut positions; a cut after index i is usable only when s[i] is non-prime and s[i+1] is prime, and each part needs length ≥ minLength. Define dp[j][i] = number of ways to split the prefix ending at i into j valid parts; then dp[j][i] = sum of dp[j-1][p-1] over prime-start positions p with p+minLength-1 ≤ i and s[i] non-prime. Rolling the sum with a running prefix of the previous DP layer gives O(n·k) time, well within limits for n ≤ 1000.",
+  "hints": [
+    "A cut between two parts forces the digit before it to be non-prime and the digit after it to be prime - for s = \"23542185131\", which positions i even qualify as \"a part may end here\"?\nWith k ≤ 1000 and n ≤ 1000, an O(n·k) computation is affordable.",
+    "Use a DP table dp[j][i] = ways to split prefix s[0..i] into j valid parts, and accelerate each layer's transition with a prefix-sum array. For example 1 with minLength = 2, layer 2 accumulates dp[1][3] (end of \"2354\") and dp[1][6] (end of \"2354218\") into dp[2][8] = 2, which then feeds dp[3][10].",
+    "if k*minLength > n, or s[0] not prime, or s[n-1] prime: return 0\nlayer1[i] = 1 for every i ≥ minLength-1 with s[i] non-prime\nfor j = 2..k:\n    build cum where cum[p] = cum[p-1] + (s[p] is prime ? prevLayer[p-1] : 0)\n    cur[i] = (i ≥ minLength and s[i] non-prime) ? cum[i-minLength+1] : 0\n    prevLayer = cur\nreturn prevLayer[n-1] mod 1e9+7",
+    "**Prime last digit** - the final part must end on a non-prime digit.\n`Input: s = \"22\", k = 1, minLength = 1` → `Expected: 0`\n⚠️ Bug: forgetting to check s[n-1] is non-prime and returning 1 → returns 1\n\n**Part ending on prime** - a single part \"2\" is invalid even though it starts prime.\n`Input: s = \"21\", k = 2, minLength = 1` → `Expected: 0`\n⚠️ Bug: allowing a part to end at any index without the non-prime check → returns 1\n\n**minLength = 1 with k = n** - every cut position is live, maximum branching.\n`Input: s = \"3312958\", k = 3, minLength = 1` → `Expected: 1`\n⚠️ Bug: using cum[i-minLength] instead of cum[i-minLength+1] (off-by-one on the earliest legal start) → returns 0\n\n**Layer mixing** - layer j must read layer j-1's values, not the partially updated layer j.\n`Input: s = \"23542185131\", k = 3, minLength = 2` → `Expected: 3`\n⚠️ Bug: updating one shared array in place while scanning → returns 2\n\n**Overflow** - counts grow like binomials; with n = 1000 they far exceed 2^31 - 1, so accumulate in long long and take mod at each layer.\n`Input: s = \"2\" + \"1\"*999, k = 500, minLength = 2` → `Expected: 1`\n⚠️ Bug: storing dp in int without mod → returns a wrapped garbage value"
+  ],
+  "followUps": [
+    {
+      "q": "What if minLength could be 0 or the string could contain '0'?",
+      "a": "'0' is non-prime but also cannot start a part, so the prime-start check already excludes it; minLength = 0 just removes the length filter, and the same O(n·k) prefix-sum DP works unchanged. Only the validity predicate needs editing."
+    },
+    {
+      "q": "Can you reduce space to O(k) or O(1) beyond the DP rows?",
+      "a": "You already only keep two DP rows plus one prefix row, so space is O(n); it cannot drop below O(n) easily because the prefix sum needs random access to the whole previous layer. A divide-and-conquer \"online DP\" trick could reach O(n log n) time with O(n) space but is rarely worth it here."
+    },
+    {
+      "q": "What if k could be up to 10^5 with n up to 10^5?",
+      "a": "O(n·k) would be 10^10, too slow; note that dp[j][i] only depends on dp[j-1] at positions < i, and the answer structure is a convolution over valid cut positions, so a matrix-power / divide-and-conquer optimization over the linear recurrence gives roughly O(n log n log k). Alternatively, since valid cut positions form a pattern-driven set, one can compress the DP over cut positions only."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int beautifulPartitions(string s, int k, int minLength) {\n        int n = s.size();\n        const long long MOD = 1000000007LL;\n        auto isPrime = [](char c) {\n            return c == '2' || c == '3' || c == '5' || c == '7';\n        };\n        if ((long long)k * minLength > (long long)n) return 0;\n        if (!isPrime(s[0]) || isPrime(s[n - 1])) return 0;\n\n        vector<long long> prev(n, 0), cur(n, 0), cum(n, 0);\n\n        // layer 1: one part covering s[0..i]\n        for (int i = minLength - 1; i < n; ++i)\n            if (!isPrime(s[i])) prev[i] = 1;\n\n        for (int j = 2; j <= k; ++j) {\n            // cum[p] = sum over start positions p' in [1..p] with s[p'] prime of prev[p'-1]\n            cum[0] = 0;\n            for (int p = 1; p < n; ++p)\n                cum[p] = (cum[p - 1] + (isPrime(s[p]) ? prev[p - 1] : 0)) % MOD;\n            for (int i = 0; i < n; ++i) {\n                cur[i] = 0;\n                if (i >= minLength && !isPrime(s[i]))\n                    cur[i] = cum[i - minLength + 1];\n            }\n            swap(prev, cur);\n        }\n        return (int)(prev[n - 1] % MOD);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

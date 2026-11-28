@@ -1,0 +1,40 @@
+{
+  "slug": "count-pairs-of-nodes",
+  "title": "Count Pairs Of Nodes",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sort + Two Pointers with Edge-Pair Correction",
+  "tc": "O(E + n log n + Q·(n + E))",
+  "sc": "O(n + E)",
+  "spaceBreakdown": "- deg array: n+1 ints → O(n)\n- shared unordered_map: at most E entries → O(E)\n- sorted copy s of degrees: n ints → O(n)\n- sort(): O(log n) stack\n- ans output vector: not counted (returned)\n- not counted: input edges, queries",
+  "approach": "incident(a,b) = deg[a]+deg[b] − shared(a,b), where shared(a,b) is the number of edges between a and b. First count pairs with deg[a]+deg[b] > q using a sorted degree array and two pointers (O(n) per query), then correct for shared edges: only pairs that actually appear in edges have shared > 0, so iterate over the ≤ E distinct edge-pairs and decrement the count when deg sum > q but deg sum − shared ≤ q. This is exact because the two-pointer count is exact for the \"shared = 0\" relaxation, and the correction only touches pairs with shared edges.",
+  "hints": [
+    "The answer for a pair depends on three numbers: how many edges touch a, how many touch b, and how many edges touch both at once. With up to 2·10^4 nodes, checking all ~2·10^8 pairs per query is hopeless - but how many pairs of nodes are actually joined by at least one edge, given edges.length ≤ 10^5?",
+    "Sort the degree array; for query q, two pointers count pairs with deg[a]+deg[b] > q in O(n). In Example 1 (degrees 1,2,3,4, q=3): l=0,r=3 gives 1+4=5>3 → add 3, r=2; 1+3=4>3 → add 2, r=1; 1+2=3 fails → total 5, then fix up pairs that share edges.",
+    "```\ndeg = degree of every node\nshared = map from node-pair to number of edges between them\ns = sorted(deg)\nfor each query q:\n    cnt = 0; l = 0; r = n-1\n    while l < r:\n        if s[l] + s[r] > q: cnt += r - l; r -= 1\n        else: l += 1\n    for each (u, v, c) in shared:\n        if deg[u] + deg[v] > q and deg[u] + deg[v] - c <= q:\n            cnt -= 1\n    answer q with cnt\n```",
+    "**Multi-edges** - the same pair appears several times, so shared(u,v) must count duplicates, not just existence.\n`Input: n = 4, edges = [[1,2],[2,1],[1,3],[2,3],[2,4]], queries = [3]` → `Expected: [4]`\n⚠️ Bug: storing shared as a set of pairs (shared=1 always) → for pair (1,2): 3+4−1=5>3 keeps it, but true incident = 7−2 = 5 still ok here; on `queries=[4]` the set version gives 3 instead of 4.\n\n**Boundary query q = 0** - every pair with incident ≥ 1 counts; pairs with no edges between them and degree 0 nodes matter.\n`Input: n = 2, edges = [[1,2]], queries = [0]` → `Expected: [1]`\n⚠️ Bug: using `>= q` instead of `> q` in the two-pointer → counts pairs with incident exactly 0 too, returns 1 here but wrong on larger inputs.\n\n**Correction must use strict/non-strict correctly** - a pair is overcounted only when deg sum > q AND deg sum − shared ≤ q; both comparisons matter.\n`Input: n = 4, edges = [[1,2],[1,2],[1,2]], queries = [5]` → `Expected: [0]`\n⚠️ Bug: decrementing when only deg sum − shared ≤ q (without requiring deg sum > q) → subtracts pairs never added, returns negative/wrong count.\n\n**Count fits int but verify** - max pairs = 2·10^4 · (2·10^4 − 1)/2 ≈ 2·10^8 < 2^31−1, so int is safe, but intermediate deg[u]+deg[v] ≤ 2·10^5 is fine too.\n`Input: n = 2, edges = [[1,2]], queries = [1]` → `Expected: [0]`\n⚠️ Bug: off-by-one in two-pointer (adding r−l+1) → returns 1 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if queries could be up to 10^5 instead of 20?",
+      "a": "Precompute the sorted-degree pair counts for all thresholds at once: build an array f[t] = number of pairs with deg sum > t by sweeping the two-pointer over all t in O(n) after sorting, then answer each query in O(1) plus the O(E) shared-edge correction per query. Total O(E log E + n log n + Q·E)."
+    },
+    {
+      "q": "What if the graph is streamed and you must answer queries online without storing all edges?",
+      "a": "You cannot compute shared(u,v) exactly without edge history, so store only the aggregated multiset of pair-counts (a hash map of pair → multiplicity), which is O(E) space but updated in O(1) per edge. Queries still cost O(n + distinct pairs) each with the same two-pointer plus correction scheme."
+    },
+    {
+      "q": "What if you needed incident(a,b) for a single specific pair (a,b) many times?",
+      "a": "Precompute deg[a]+deg[b] in O(1) and look up shared(a,b) from the pair→count hash map in O(1) average, after one O(E) preprocessing pass. Each query then answers in O(1) time and O(E) total space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> countPairs(int n, vector<vector<int>>& edges, vector<int>& queries) {\n        vector<int> deg(n + 1, 0);\n        unordered_map<long long, int> shared;\n        shared.reserve(edges.size() * 2);\n        for (auto& e : edges) {\n            int u = e[0], v = e[1];\n            deg[u]++; deg[v]++;\n            long long key = (long long)min(u, v) * (n + 1) + max(u, v);\n            shared[key]++;\n        }\n        vector<int> s(deg.begin() + 1, deg.end());\n        sort(s.begin(), s.end());\n        vector<int> ans;\n        ans.reserve(queries.size());\n        for (int q : queries) {\n            long long cnt = 0;\n            int l = 0, r = n - 1;\n            while (l < r) {\n                if (s[l] + s[r] > q) { cnt += r - l; r--; }\n                else l++;\n            }\n            for (auto& kv : shared) {\n                long long key = kv.first;\n                int u = (int)(key / (n + 1)), v = (int)(key % (n + 1));\n                int sum = deg[u] + deg[v];\n                if (sum > q && sum - kv.second <= q) cnt--;\n            }\n            ans.push_back((int)cnt);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

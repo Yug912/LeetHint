@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-number-of-subsequences-with-equal-gcd",
+  "title": "Find the Number of Subsequences With Equal GCD",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP with GCD States",
+  "tc": "O(n · M²)",
+  "sc": "O(M²)",
+  "spaceBreakdown": "- dp: (M+1) × (M+1) longs = 201 × 201 → O(M²)\n- ndp: same size, allocated each iteration → O(M²)\n- gcd helper: O(1) local variables\n- no recursion, no auxiliary containers\n- not counted: input vector, returned int",
+  "approach": "Since every nums[i] ≤ 200, the GCD of any subsequence is also ≤ 200, so there are at most 201 distinct GCD values (including 0 representing \"empty\"). We maintain a 2D DP table dp[g1][g2] = number of ways to assign the elements processed so far such that seq1 has GCD g1 and seq2 has GCD g2 (0 means that subsequence is still empty). For each element x we either skip it, add it to seq1 (updating g1 ← gcd(g1, x), with gcd(0, x) = x), or add it to seq2. The answer is the sum of dp[g][g] for g ≥ 1, which guarantees both subsequences are non-empty and have equal GCD.",
+  "hints": [
+    "Every nums[i] is at most 200 - what does that tell you about the set of values a subsequence's GCD can ever take? How many distinct GCD outcomes could two simultaneously-built subsequences produce?",
+    "Use a 2D DP table dp[g1][g2] counting assignments where seq1 has GCD g1 and seq2 has GCD g2 (0 = still empty). For nums = [10,20,30], after processing 10 the non-zero entries are dp[0][0]=1, dp[10][0]=1, dp[0][10]=1.",
+    "```\ndp[0][0] = 1\nfor each x in nums:\n    ndp = copy of dp            # case: skip x\n    for each (g1, g2) with dp[g1][g2] > 0:\n        ndp[gcd(g1,x)][g2] += dp[g1][g2]   # x joins seq1\n        ndp[g1][gcd(g2,x)] += dp[g1][g2]   # x joins seq2\n    dp = ndp\nanswer = sum of dp[g][g] for g = 1..M\n```",
+    "**Single element** - only one element exists, so two non-empty disjoint subsequences are impossible.\n`Input: nums = [5]` → `Expected: 0`\n⚠️ Bug: summing dp[g][g] for g ≥ 0 instead of g ≥ 1 → returns 1 (counts the both-empty assignment)\n\n**All equal elements** - every non-empty subsequence has the same GCD, so the count equals the number of ordered disjoint non-empty subsequence pairs.\n`Input: nums = [1,1,1,1]` → `Expected: 50`\n⚠️ Bug: summing dp[g][g] for g ≥ 0 → returns 51 (includes the skip-all both-empty state)\n\n**Two equal elements** - minimal input that produces a valid pair; ordered pairs (seq1, seq2) and (seq2, seq1) are distinct.\n`Input: nums = [7,7]` → `Expected: 2`\n⚠️ Bug: dividing the final answer by 2 (treating the pair as unordered) → returns 1\n\n**Two coprime distinct elements** - no subsequence pair can have matching GCD.\n`Input: nums = [2,3]` → `Expected: 0`\n⚠️ Bug: summing dp[g1][g2] for g1 ≥ 1 and g2 ≥ 1 without requiring g1 == g2 → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "What if the two subsequences were allowed to share indices (not necessarily disjoint)?",
+      "a": "Then for each GCD value g, let f(g) be the count of non-empty subsequences with GCD exactly g, computed via a standard 1D GCD DP in O(n · M). The answer is simply Σ f(g)². Time drops to O(n · M), space to O(M)."
+    },
+    {
+      "q": "What if nums[i] could be up to 10⁶?",
+      "a": "The full M² table (10¹² entries) is infeasible. Replace the array with a hash map keyed by (g1, g2), storing only reachable states. The number of distinct GCD values reachable after any prefix is bounded by the divisor counts of elements seen, so the reachable pair count stays small (a few thousand), keeping the approach practical at O(n · D²) where D ≈ 240."
+    },
+    {
+      "q": "What if we needed triples (seq1, seq2, seq3) of pairwise disjoint non-empty subsequences with equal GCD?",
+      "a": "Extend the state to 3D: dp[g1][g2][g3], with each element having four choices (skip, seq1, seq2, seq3). Time becomes O(n · M³) and space O(M³); the answer is Σ dp[g][g][g] for g ≥ 1."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int gcd(int a, int b) {\n        while (b) {\n            int t = a % b;\n            a = b;\n            b = t;\n        }\n        return a;\n    }\npublic:\n    int subsequencePairCount(vector<int>& nums) {\n        const int MOD = 1000000007;\n        const int M = 200;\n        vector<vector<long long>> dp(M + 1, vector<long long>(M + 1, 0));\n        dp[0][0] = 1;\n        for (int x : nums) {\n            vector<vector<long long>> ndp(M + 1, vector<long long>(M + 1, 0));\n            for (int g1 = 0; g1 <= M; g1++) {\n                for (int g2 = 0; g2 <= M; g2++) {\n                    long long v = dp[g1][g2];\n                    if (v == 0) continue;\n                    // skip x\n                    ndp[g1][g2] = (ndp[g1][g2] + v) % MOD;\n                    // add x to seq1\n                    int ng1 = (g1 == 0) ? x : gcd(g1, x);\n                    ndp[ng1][g2] = (ndp[ng1][g2] + v) % MOD;\n                    // add x to seq2\n                    int ng2 = (g2 == 0) ? x : gcd(g2, x);\n                    ndp[g1][ng2] = (ndp[g1][ng2] + v) % MOD;\n                }\n            }\n            dp = move(ndp);\n        }\n        long long ans = 0;\n        for (int g = 1; g <= M; g++) {\n            ans = (ans + dp[g][g]) % MOD;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

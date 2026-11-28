@@ -1,0 +1,40 @@
+{
+  "slug": "block-placement-queries",
+  "title": "Block Placement Queries",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Ordered Set + Max Segment Tree over gaps",
+  "tc": "O(Q log N)",
+  "sc": "O(Q)",
+  "spaceBreakdown": "- vector<int> t: fixed 2*65536 = 131072 ints → O(1) (constant)\n- set<int> s: up to Q obstacles → O(Q)\n- vector<bool> res: returned output, not counted\n- recursion depth: none (iterative segment tree)",
+  "approach": "A block of size sz fits in [0,x] iff some gap between consecutive obstacles (plus the prefix before the first obstacle and the tail after the last one ≤ x) has length ≥ sz. Keep the obstacle positions in an ordered set; for each obstacle at p store the gap p − prev at index p in a max segment tree (point **assign**, since inserting an obstacle shrinks the next obstacle's gap). A type-2 query answers max(tree max over [1,x], x − last obstacle ≤ x) ≥ sz.",
+  "hints": [
+    "When a new obstacle appears, which existing free stretches does it destroy, and which new ones does it create? With up to 1.5·10^5 queries and positions up to 5·10^4, how could you answer \"is there a free stretch of length ≥ sz below x?\" without rescanning all obstacles each time?",
+    "Use a std::set for obstacle positions and a max segment tree indexed by position. Example 2: after inserting 7 then 2, position 2 stores gap 2 and position 7's stored gap is rewritten from 7 to 5, so [2,7,5] → true and [2,7,6] → false.",
+    "for each query:\n  if type 1:\n    find prev and next obstacle around x in the set\n    insert x\n    assign gap x−prev at index x\n    if next exists: assign gap next−x at index next\n  else:\n    last = largest obstacle ≤ x (0 if none)\n    best = max( tree max on [1,x], x − last )\n    answer best ≥ sz",
+    "**Gap shrink on insert** - inserting a smaller obstacle splits a big gap, so the next obstacle's stored gap must decrease.\n`Input: [[1,10],[1,5],[2,10,9]]` → `Expected: [false]`\n⚠️ Bug: a max-BIT that can only increase keeps the stale gap 10 at index 10 → returns [true].\n\n**No obstacle at all** - the whole range is one free stretch of length x.\n`Input: [[2,3,4],[2,3,3]]` → `Expected: [false,true]`\n⚠️ Bug: initialising the best gap to 0 and only reading tree values → returns [false,false].\n\n**Block touching an obstacle** - touching is allowed, so the gap before obstacle p has length exactly p − prev.\n`Input: [[1,2],[2,2,2]]` → `Expected: [true]`\n⚠️ Bug: treating the gap before p as p − prev − 1 → returns [false].\n\n**Obstacle exactly at x** - the tail gap is 0; only gaps strictly left of x count.\n`Input: [[1,4],[2,4,1]]` → `Expected: [true]`\n⚠️ Bug: using lower_bound instead of upper_bound for \"last ≤ x\" makes last = 0 and tail = 4; here it still returns true, but on `[[1,4],[2,4,4]]` (expected [false]) it returns [true].\n\n**Duplicate gap values** - several obstacles with equal gaps; max must consider all of them.\n`Input: [[1,3],[1,6],[2,6,3]]` → `Expected: [true]`\n⚠️ Bug: comparing with > instead of ≥ after taking the max → returns [false]."
+  ],
+  "followUps": [
+    {
+      "q": "What if obstacle positions could be up to 10^9?",
+      "a": "Coordinate-compress only the positions that appear (≤ 1.5·10^5 of them), mapping gaps to compressed indices; the set logic is unchanged. Time becomes O(q log q), space O(q)."
+    },
+    {
+      "q": "What if obstacles could also be removed (type 3, delete x)?",
+      "a": "The set handles deletion, but the neighbour's gap must be recomputed as next − prev after removal - still a point assign in the segment tree. Same O(q log C) time."
+    },
+    {
+      "q": "Can this be done in a streaming setting with O(C) memory but no set?",
+      "a": "Yes - since positions are bounded by 5·10^4, keep a boolean array \"obstacle here\" plus the segment tree, and find prev/next by scanning or with a second tree; time stays O(log C) per query if neighbour search uses a bit-set over words, otherwise O(C/64) per search."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int N;\n    vector<int> t;\n    void upd(int i, int v) {\n        i += N; t[i] = v;\n        for (i >>= 1; i >= 1; i >>= 1) t[i] = max(t[2*i], t[2*i+1]);\n    }\n    int qry(int l, int r) {\n        int res = 0;\n        for (l += N, r += N + 1; l < r; l >>= 1, r >>= 1) {\n            if (l & 1) res = max(res, t[l++]);\n            if (r & 1) res = max(res, t[--r]);\n        }\n        return res;\n    }\npublic:\n    vector<bool> getResults(vector<vector<int>>& queries) {\n        N = 1 << 16;\n        t.assign(2 * N, 0);\n        set<int> s;\n        vector<bool> res;\n        for (auto& q : queries) {\n            if (q[0] == 1) {\n                int x = q[1];\n                auto it = s.lower_bound(x);\n                int nxt = (it == s.end()) ? 0 : *it;\n                int prv = (it == s.begin()) ? 0 : *prev(it);\n                s.insert(x);\n                upd(x, x - prv);\n                if (nxt) upd(nxt, nxt - x);\n            } else {\n                int x = q[1], sz = q[2];\n                auto it = s.upper_bound(x);\n                int last = (it == s.begin()) ? 0 : *prev(it);\n                res.push_back(max(qry(1, x), x - last) >= sz);\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-walls-destroyed-by-robots",
+  "title": "Maximum Walls Destroyed by Robots",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sorted Segments + Linear DP",
+  "tc": "O(n log n + m log m + n log m)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- sorted copy of robots paired with distance: O(n)\n- sorted copy of walls: O(m)\n- two DP scalars: O(1)\n- sort() stack: O(log n) / O(log m)\n- not counted: input arrays",
+  "approach": "Sort robots (with their distances) and walls. Each robot's left shot is limited by the previous robot and its right shot by the next robot, giving each robot two disjoint candidate segments. DP over robots with two states (last robot shot left / right); when the previous robot shot right and the current shoots left, subtract the walls strictly between them that both can reach (counted twice otherwise). Each count is a binary-search range count on sorted walls.",
+  "hints": [
+    "Each robot fires one bullet, left or right - but a bullet stops at the next robot. After placing all robots on a line, what part of the line can each robot actually cover in each direction, and when do two neighboring robots' shots cover the same wall?",
+    "Sort robots and walls; DP with two states per robot: \"shot left\" / \"shot right\". In Example 2 (robots 2,10; d 1,5; walls 2,5,7): robot 10 shooting left covers [5,10] (walls 5,7); if robot 2 shot right it covered wall 7 too, so that shared wall must be subtracted once.",
+    "sort robots with distances; sort walls\ndpL, dpR = walls in [r0-d0, r0] , walls in [r0, min(r0+d0, nextRobot-1)]\nfor each next robot i:\n    L   = count walls in [max(r_i-d_i, r_{i-1}+1), r_i]\n    mid = count walls in [max(r_i-d_i, r_{i-1}+1), min(r_i-1, r_{i-1}+d_{i-1})]\n    R   = count walls in [r_i, min(r_i+d_i, nextRobot-1)]\n    newL = max(dpL + L, dpR + L - mid)\n    newR = max(dpL, dpR) + R\nanswer = max(dpL, dpR)",
+    "**Single robot** - no neighbors, so both ranges are bounded only by distance.\n`Input: robots = [4], distance = [3], walls = [1,10]` → `Expected: 1`\n⚠️ Bug: assuming a neighbor always exists (reading robots[1]) → crashes or returns 0.\n\n**Wall at a robot's position** - the wall is destroyable by that robot and belongs to both its left and right segments.\n`Input: robots = [5], distance = [1], walls = [5]` → `Expected: 1`\n⚠️ Bug: using open intervals everywhere (excluding endpoints) → returns 0.\n\n**Overlapping neighbor shots** - a wall strictly between two robots reachable by both must not be counted twice.\n`Input: robots = [3,7], distance = [2,2], walls = [5]` → `Expected: 1`\n⚠️ Bug: skipping the mid-segment subtraction → returns 2.\n\n**Bullet blocked by adjacent robot** - a robot's right range ends just before the next robot, even with huge distance.\n`Input: robots = [1,2], distance = [100,1], walls = [10]` → `Expected: 0`\n⚠️ Bug: capping the right range at r_i + d_i without the next-robot bound → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if each robot had k bullets instead of one?",
+      "a": "The DP state would need to track how many bullets remain per direction, blowing up to O(n·k) states; with k bullets the assignment is less constrained but the segment-overlap structure still drives the transitions, giving O(nk log m)."
+    },
+    {
+      "q": "What if walls could also block bullets?",
+      "a": "Then a shot's range ends at the first wall, so each robot covers only the walls contiguous to it; you would recompute per-robot reachable counts with nearest-wall binary searches, still O((n+m) log m), but the overlap-subtraction DP simplifies since segments rarely overlap."
+    },
+    {
+      "q": "Can it be done in O(n + m) after sorting (streaming walls)?",
+      "a": "Yes - replace binary searches with a merge/two-pointer walk over sorted walls while scanning robots, keeping running counts per segment; time becomes O(n log n + m log m) for sorting plus O(n + m) for the scan, space stays O(n + m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxWalls(vector<int>& robots, vector<int>& distance, vector<int>& walls) {\n        int n = robots.size();\n        vector<pair<long long,long long>> r(n);\n        for (int i = 0; i < n; ++i) r[i] = {robots[i], distance[i]};\n        sort(r.begin(), r.end());\n        vector<long long> w(walls.begin(), walls.end());\n        sort(w.begin(), w.end());\n        auto cnt = [&](long long lo, long long hi) -> int {\n            if (lo > hi) return 0;\n            return (int)(upper_bound(w.begin(), w.end(), hi) - lower_bound(w.begin(), w.end(), lo));\n        };\n        const long long INF = (long long)4e18;\n        long long r0 = r[0].first, d0 = r[0].second;\n        long long r1 = (n > 1) ? r[1].first : INF;\n        int dpL = cnt(r0 - d0, r0);\n        int dpR = cnt(r0, min(r0 + d0, r1 - 1));\n        for (int i = 1; i < n; ++i) {\n            long long ri = r[i].first, di = r[i].second;\n            long long rp = r[i-1].first, dp = r[i-1].second;\n            long long rn = (i + 1 < n) ? r[i+1].first : INF;\n            long long loL = max(ri - di, rp + 1);\n            int L = cnt(loL, ri);\n            int mid = cnt(loL, min(ri - 1, rp + dp));\n            int R = cnt(ri, min(ri + di, rn - 1));\n            int ndpL = max(dpL + L, dpR + L - mid);\n            int ndpR = max(dpL, dpR) + R;\n            dpL = ndpL; dpR = ndpR;\n        }\n        return max(dpL, dpR);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

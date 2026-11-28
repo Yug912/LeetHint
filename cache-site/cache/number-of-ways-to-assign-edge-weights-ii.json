@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-ways-to-assign-edge-weights-ii",
+  "title": "Number of Ways to Assign Edge Weights II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "LCA (Binary Lifting) + Combinatorics",
+  "tc": "O((n + q) log n)",
+  "sc": "O(n log n)",
+  "spaceBreakdown": "- binary lifting table up[LOG][n+1]: LOG ≈ 17 rows → O(n log n)\n- adjacency list, depth, parent, visited arrays: O(n)\n- BFS queue and order vector: O(n)\n- power table pw: O(n)\n- not counted: input edges/queries, returned answer vector",
+  "approach": "The answer depends only on the path length d (number of edges on the u-v path): exactly half of the 2^d weight assignments give an odd sum, so the answer is 2^(d-1) for d ≥ 1 and 0 for d = 0. Compute d as depth(u)+depth(v)−2·depth(LCA(u,v)) using binary lifting. Precompute powers of 2 modulo 1e9+7.",
+  "hints": [
+    "Two different paths of the same edge count - how do their valid-assignment counts compare? With n up to 10^5 and up to 10^5 queries, you cannot walk each path edge by edge.",
+    "Use LCA via binary lifting to get the path length in O(log n). In Example 2, query [2,5]: depth(2)=1, depth(5)=2, LCA=1 with depth 0, so length = 1+2−0 = 3.",
+    "build parent/depth with BFS from root 1\nbuild up[j][v] = up[j-1][up[j-1][v]]\nprecompute pw[i] = 2^i mod M\nfor each query (u, v):\n    a = lca(u, v)\n    d = depth[u] + depth[v] - 2*depth[a]\n    answer = 0 if d == 0 else pw[d-1]",
+    "**Same node query** - u == v means an empty path with cost 0.\n`Input: edges = [[1,2]], queries = [[2,2]]` → `Expected: [0]`\n⚠️ Bug: computing pw[d-1] with d=0 indexes pw[-1] / returns 1 → returns [1] instead of [0].\n\n**Skewed tree** - a path-shaped tree of 10^5 nodes; recursive DFS overflows the stack.\n`Input: edges = [[1,2],[2,3],...,[99999,100000]], queries = [[1,100000]]` → `Expected: [2^99998 mod 1e9+7]`\n⚠️ Bug: recursive DFS depth 10^5 → stack overflow / runtime error.\n\n**Overflow in powers** - d can be up to ~10^5, so 2^(d-1) far exceeds 2^31−1.\n`Input: edges = [[1,2],[2,3]], queries = [[1,3]]` → `Expected: [2]`\n⚠️ Bug: computing 2^(d-1) in int without mod (or multiplying without long long) → wrong/garbage value for long paths.\n\n**LOG too small** - LOG must satisfy 2^LOG ≥ n, not LOG = log2(n).\n`Input: n = 100000 chain, queries = [[1,100000]]` → `Expected: [2^99998 mod 1e9+7]`\n⚠️ Bug: setting LOG = 16 (2^16 = 65536 < 10^5) → jumps miss ancestors → wrong LCA → wrong length."
+  ],
+  "followUps": [
+    {
+      "q": "What if we needed the count of assignments with cost divisible by 3?",
+      "a": "Track counts of residues 0,1,2 among 2^d assignments; they are nearly equal (differ by at most 1), so the answer is a closed form in d - still O(log n) per query with the same LCA. No per-query DP needed."
+    },
+    {
+      "q": "What if edges' weights could be updated between queries?",
+      "a": "Use a Heavy-Light Decomposition with a segment tree storing, per path segment, the count of edges; parity of the path sum is just the path edge count mod 2, so each update/query is O(log n) with HLD instead of static LCA."
+    },
+    {
+      "q": "What if the tree had 10^6 nodes and memory was tight?",
+      "a": "Replace the O(n log n) binary-lifting table with an Euler tour + sparse table (still O(n log n)) or an O(n) LCA scheme (Euler tour + RMQ with block decomposition), keeping O(n) memory and O(1)/O(log n) per query."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> assignEdgeWeights(vector<vector<int>>& edges, vector<vector<int>>& queries) {\n        const long long MOD = 1000000007LL;\n        int n = (int)edges.size() + 1;\n        int LOG = 1;\n        while ((1 << LOG) < n) LOG++;\n        vector<vector<int>> adj(n + 1);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        vector<int> dep(n + 1, 0), par(n + 1, 0), order;\n        vector<char> vis(n + 1, 0);\n        order.reserve(n);\n        // iterative BFS from root 1 (no recursion, safe on skewed trees)\n        order.push_back(1);\n        vis[1] = 1;\n        for (size_t i = 0; i < order.size(); ++i) {\n            int u = order[i];\n            for (int v : adj[u]) {\n                if (!vis[v]) {\n                    vis[v] = 1;\n                    par[v] = u;\n                    dep[v] = dep[u] + 1;\n                    order.push_back(v);\n                }\n            }\n        }\n        vector<vector<int>> up(LOG, vector<int>(n + 1, 0));\n        for (int v = 1; v <= n; ++v) up[0][v] = par[v];\n        for (int j = 1; j < LOG; ++j)\n            for (int v = 1; v <= n; ++v)\n                up[j][v] = up[j - 1][up[j - 1][v]];\n        int maxd = 0;\n        for (int v = 1; v <= n; ++v) maxd = max(maxd, dep[v]);\n        vector<int> pw(max(maxd, 1) + 1);\n        pw[0] = 1;\n        for (int i = 1; i <= maxd; ++i)\n            pw[i] = (int)(2LL * pw[i - 1] % MOD);\n        vector<int> ans;\n        ans.reserve(queries.size());\n        for (auto& q : queries) {\n            int u = q[0], v = q[1];\n            if (dep[u] < dep[v]) swap(u, v);\n            int diff = dep[u] - dep[v];\n            for (int j = 0; j < LOG; ++j)\n                if ((diff >> j) & 1) u = up[j][u];\n            int a;\n            if (u == v) {\n                a = u;\n            } else {\n                for (int j = LOG - 1; j >= 0; --j)\n                    if (up[j][u] != up[j][v]) { u = up[j][u]; v = up[j][v]; }\n                a = par[u];\n            }\n            int d = dep[q[0]] + dep[q[1]] - 2 * dep[a];\n            ans.push_back(d == 0 ? 0 : pw[d - 1]);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

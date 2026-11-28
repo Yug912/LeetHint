@@ -1,0 +1,40 @@
+{
+  "slug": "count-subarrays-with-majority-element-ii",
+  "title": "Count Subarrays With Majority Element II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Sum + Incremental Counting (±1 walk)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> cnt of size 2n+3 (frequency of each prefix value in range -n..n) → O(n)\n- no recursion, no other containers\n- not counted: input nums, returned long long",
+  "approach": "Map each element to +1 (equals target) or -1, so a subarray has target as majority iff its sum is positive, i.e. pref[j] > pref[i] for i<j. Since consecutive prefix sums differ by exactly ±1, the count of previous prefixes strictly below the current value can be maintained incrementally: moving up adds cnt[old value], moving down removes cnt[new value]. With a frequency array over prefix values (offset by n) this gives O(n) time, no sorting or BIT.",
+  "hints": [
+    "When you scan left to right, by how much can the running balance (count of target minus count of others) change between two adjacent positions? With n ≤ 10^5, what does that suggest about how the number of \"earlier positions with a smaller balance\" evolves from one step to the next?",
+    "Use prefix sums and count pairs (i<j) with pref[j] > pref[i]. In Example 1 (target=2) the prefixes are 0,-1,0,1,0; at the last position only the -1 is smaller, adding 1 pair - and since each step moves the prefix by exactly ±1, the count of smaller previous prefixes can be updated from the previous step's count using frequencies of the two boundary values.",
+    "pref = 0, below = 0, ans = 0, cnt[pref] = 1\nfor each element x:\n    if x == target:\n        below += cnt[pref]; pref += 1\n    else:\n        pref -= 1; below -= cnt[pref]\n    ans += below\n    cnt[pref] += 1\nreturn ans",
+    "**Single element** - smallest input, one position.\n`Input: nums = [2], target = 2` → `Expected: 1`\n⚠️ Bug: forgetting to seed cnt with the empty prefix (pref=0 seen once) → returns 0 instead of 1.\n\n**All elements equal to target** - every prefix strictly increases.\n`Input: nums = [1,1,1,1], target = 1` → `Expected: 10`\n⚠️ Bug: counting pairs with pref[j] >= pref[i] (non-strict) → returns 10 + ties, wrong on mixed arrays.\n\n**Target absent** - every step is -1, no prefix ever rises.\n`Input: nums = [1,2,3], target = 4` → `Expected: 0`\n⚠️ Bug: counting subarrays with sum ≥ 0 instead of > 0 → counts the empty/tie cases, returns nonzero.\n\n**Even-length tie subarray** - a balanced subarray is not a majority.\n`Input: nums = [1,2], target = 1` → `Expected: 1`\n⚠️ Bug: using pref[j] >= pref[i] → counts [1,2] as valid, returns 2.\n\n**Answer overflow** - max pairs ≈ n(n+1)/2 = 10^5 × (10^5+1)/2 ≈ 5×10^9 > 2^31−1.\n`Input: nums = [7,7,...,7] (10^5 times), target = 7` → `Expected: 5000050000`\n⚠️ Bug: accumulating the answer in int → overflow, wrong count."
+  ],
+  "followUps": [
+    {
+      "q": "Return the count for every possible target value in one pass - is that feasible?",
+      "a": "No, the incremental \"below\" counter is specific to one target; a different target changes every ±1 step. You would need a divide-and-conquer merge sort over prefixes counting cross pairs per value, giving roughly O(n log n) per target or O(n² ) total if done naively per element."
+    },
+    {
+      "q": "What if the array is streamed and you cannot store all prefixes?",
+      "a": "For a single target you still need the full frequency distribution of past prefix values to update \"below\" correctly, so exact counting needs O(n) memory. With O(1) memory you can only answer approximate counts (e.g. via randomized sketching) or recompute per query in O(n)."
+    },
+    {
+      "q": "Count subarrays where target appears strictly more than half, but the subarray must also have length at least L?",
+      "a": "Restrict j to indices ≥ i+L: keep the frequency array only over prefixes with index ≤ j−L, adding prefix j−L when it becomes eligible. Time stays O(n), space O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countMajoritySubarrays(vector<int>& nums, int target) {\n        int n = nums.size();\n        // prefix values lie in [-n, n]; offset by n\n        vector<int> cnt(2 * n + 3, 0);\n        int cur = 0;          // current prefix sum\n        long long below = 0;  // number of previous prefixes strictly < cur\n        long long ans = 0;\n        cnt[n] = 1;           // empty prefix, value 0\n        for (int x : nums) {\n            if (x == target) {\n                below += cnt[cur + n]; // values equal to old cur become < new cur\n                cur++;\n            } else {\n                cur--;\n                below -= cnt[cur + n]; // values equal to new cur are no longer < cur\n            }\n            ans += below;\n            cnt[cur + n]++;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

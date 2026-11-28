@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-groups-getting-fresh-donuts",
+  "title": "Maximum Number of Groups Getting Fresh Donuts",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitmask/Multiset DP with Memoization (remainder-count states)",
+  "tc": "O(S · k)",
+  "sc": "O(S · k)",
+  "spaceBreakdown": "- cnt array of size k = batchSize ≤ 9 → O(k)\n- key vector of size k per memo entry → O(k) each\n- 9 unordered_maps (one per r) holding all reachable states → O(S · k)\n- recursion depth ≤ number of leftover groups ≤ 30 → O(n)\n- not counted: input groups",
+  "approach": "Only group sizes mod batchSize matter. Greedily harvest all guaranteed-happy structure first: remainder-0 groups, complementary pairs (i, k−i), the middle class when k is even, and every full block of k groups sharing one remainder (each such block forms consecutive zero-sum batches). The few leftover groups (each class count < k) are then solved by memoized DP over the multiset of remainders plus the current batch remainder r: try each remaining class, recurse, and add 1 when starting a fresh batch (r == 0).",
+  "hints": [
+    "Only what a group size leaves mod batchSize can affect who gets a fresh donut - with batchSize ≤ 9, how many *distinct remainder classes* can actually be \"in play\" at once after you set aside everything that is guaranteed to work out?",
+    "Use memoized DP keyed by the vector of leftover remainder counts plus the current batch remainder. Example 2 (batchSize 4): remainders 1,3,2,1,2,2,1,2 → pair one 1 with the 3, pair the four 2s into two full batches, leaving counts {1:2}; the DP then places the two 1s to get 1 more happy group, total 4.",
+    "count remainders of all groups\nhappy += count[0]\nfor each pair (i, k−i): happy += min(cnt[i], cnt[k−i]), subtract it\nif k even: happy += cnt[k/2] / 2, keep remainder\nfor each i: happy += cnt[i] / k, cnt[i] %= k\ndfs(counts, r):\n    best = 0\n    for each i with counts[i] > 0:\n        v = dfs(counts with i removed, (r+i) mod k)\n        if r == 0: v += 1\n        best = max(best, v)\n    return best\nanswer = happy + dfs(counts, 0)",
+    "**batchSize = 1** - every group trivially starts a fresh batch.\n`Input: batchSize = 1, groups = [5,7,9]` → `Expected: 3`\n⚠️ Bug: skipping the r == 0 bonus when k == 1 or never entering the loop over classes → returns 0.\n\n**All groups multiple of batchSize** - every group is its own zero-sum batch.\n`Input: batchSize = 3, groups = [9,6,3]` → `Expected: 3`\n⚠️ Bug: forgetting to add cnt[0] to the answer → returns 0.\n\n**k copies of one remainder** - a full block of k same-remainder groups is entirely happy.\n`Input: batchSize = 3, groups = [1,1,1]` → `Expected: 1`\n⚠️ Bug: assuming all three are happy (only the first batch-start is fresh) → returns 3; conversely, dropping cnt[i] / k entirely before the DP also breaks larger cases like batchSize 4, groups [2,2,2,2] → expected 4, wrong version returns 0.\n\n**Single group** - the first group always gets fresh donuts.\n`Input: batchSize = 5, groups = [7]` → `Expected: 1`\n⚠️ Bug: DP base case returning 0 without the initial +1 for the very first batch → returns 0.\n\n**Unpaired leftovers on both sides** - after pairing, only one side of each complementary pair survives, but several classes can coexist.\n`Input: batchSize = 5, groups = [1,1,1,1,2,2,2]` → `Expected: 2`\n⚠️ Bug: pairing greedily but then running plain permutation brute force without memoization on 7 leftovers → TLE-style wrong design; a DP that forgets the r == 0 bonus here returns 1 instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if batchSize can be up to 30?",
+      "a": "The remainder-count DP state space explodes, so you would need to cap leftovers more aggressively and possibly use meet-in-the-middle or memoization on encoded states with pruning; worst-case complexity grows roughly to O(C(n+k−1, k−1) · k) states. Space becomes the bottleneck, so an explicit LRU cap or iterative profile DP may be required."
+    },
+    {
+      "q": "What if groups could be split across batches (a group need not sit in one batch)?",
+      "a": "Then only the total sum mod batchSize matters for the first group of each batch boundary, and the answer becomes: all groups are happy except those covered by leftover donuts - computable in O(n) with a greedy count of remainder classes. The grouping constraint is what forces the exponential DP."
+    },
+    {
+      "q": "How would you handle streaming groups (arrivals one at a time, answer after each)?",
+      "a": "Maintain the remainder-count histogram and the harvested happy count incrementally in O(k) per arrival, but the leftover DP must be recomputed (or updated incrementally) per query, costing O(S · k) per answer. With n arrivals total that is O(n · S · k) time and O(S · k) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int k;\n    unordered_map<long long,int> memo[9];\n    long long encode(vector<int>& c) {\n        long long h = 0;\n        for (int i = 1; i < k; ++i) h = h * 32 + c[i];\n        return h;\n    }\n    int dfs(vector<int>& c, int r) {\n        long long key = encode(c);\n        auto it = memo[r].find(key);\n        if (it != memo[r].end()) return it->second;\n        int best = 0;\n        for (int i = 1; i < k; ++i) {\n            if (c[i] == 0) continue;\n            c[i]--;\n            int v = dfs(c, (r + i) % k);\n            c[i]++;\n            if (r == 0) v++;\n            if (v > best) best = v;\n        }\n        memo[r][key] = best;\n        return best;\n    }\npublic:\n    int maxHappyGroups(int batchSize, vector<int>& groups) {\n        k = batchSize;\n        vector<int> cnt(k, 0);\n        for (int g : groups) cnt[g % k]++;\n        int happy = cnt[0];\n        for (int i = 1; i + i < k; ++i) {\n            int m = min(cnt[i], cnt[k - i]);\n            happy += m;\n            cnt[i] -= m;\n            cnt[k - i] -= m;\n        }\n        if (k % 2 == 0) {\n            happy += cnt[k / 2] / 2;\n            cnt[k / 2] %= 2;\n        }\n        for (int i = 1; i < k; ++i) {\n            happy += cnt[i] / k;\n            cnt[i] %= k;\n        }\n        for (int r = 0; r < k; ++r) memo[r].clear();\n        return happy + dfs(cnt, 0);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

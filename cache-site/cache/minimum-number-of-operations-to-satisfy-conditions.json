@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-number-of-operations-to-satisfy-conditions",
+  "title": "Minimum Number of Operations to Satisfy Conditions",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Column DP with rolling array",
+  "tc": "O(m·n + m·100)",
+  "sc": "O(10)",
+  "spaceBreakdown": "- two rolling arrays of size 10 (dp, ndp) → O(10) = O(1)\n- not counted: input grid",
+  "approach": "Each column must become a single value v (0..9), and adjacent columns must differ. DP over columns: dp[v] = min operations so that the current column is entirely v. Transition: dp'[v] = cost(v) + min over u≠v of dp[u], where cost(v) = number of cells in the column ≠ v. Keep the two smallest dp values of the previous column so \"min excluding v\" is O(1), giving O(m·10·10) total.",
+  "hints": [
+    "Since every cell must equal the cell below it, what does an entire finished column look like - and how many distinct shapes can one column take, given 0 ≤ grid[i][j] ≤ 9?",
+    "DP over columns with a state per possible column value (0-9). For grid [[1,1,1],[0,0,0]], column 0 costs 1 op to become all-0 or all-1, and 2 ops for any other value.",
+    "for each column j:\n    cost[v] = count of cells in column j that are not v, for v in 0..9\n    for each v:\n        ndp[v] = cost[v] + (smallest dp[u] among u ≠ v)\n    dp = ndp\nanswer = min over v of dp[v]",
+    "**Single column** - no right neighbor, only vertical equality matters.\n`Input: [[1],[2],[3]]` → `Expected: 2`\n⚠️ Bug: forcing the column to value 0 instead of trying all 10 values → returns 3.\n\n**Already valid grid** - columns alternate values, nothing to change.\n`Input: [[1,0,2],[1,0,2]]` → `Expected: 0`\n⚠️ Bug: forgetting the \"u ≠ v\" restriction when taking the previous column's minimum → returns 1 instead of 0.\n\n**All cells equal** - every column is uniform but adjacent columns must differ.\n`Input: [[5,5],[5,5]]` → `Expected: 2`\n⚠️ Bug: taking the global minimum of the previous dp without excluding the same value → returns 0.\n\n**Two smallest tracking** - the previous column's best value may be forbidden for the current column.\n`Input: [[0,0],[0,1]]` → `Expected: 1`\n⚠️ Bug: keeping only the single minimum of the previous column → returns 2 instead of 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if cell values could be up to 10^9 instead of 0..9?",
+      "a": "Collect the distinct values actually present in each column (at most m per column) and run the same DP over those candidates plus one arbitrary extra value; only values appearing in a column can ever be worth keeping. Complexity becomes O(n·m log m) with sorting per column, space O(m)."
+    },
+    {
+      "q": "What if the condition were grid[i][j] == grid[i][j+1] (columns equal) and rows must differ?",
+      "a": "Transpose the roles: run the identical DP over rows instead of columns, since the structure is symmetric. Same O(m·n) time and O(10) space."
+    },
+    {
+      "q": "Can you solve it with O(1) extra space beyond a few scalars?",
+      "a": "Yes - keep only the two smallest previous-dp values and their indices as scalars, and compute each column's cost counts in a fixed 10-slot array that gets reused. Total auxiliary space is O(10) = O(1), time unchanged at O(m·n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumOperations(vector<vector<int>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        const int V = 10;\n        vector<long long> dp(V, 0), ndp(V, 0);\n        // first column\n        for (int v = 0; v < V; v++) {\n            long long c = 0;\n            for (int i = 0; i < m; i++) if (grid[i][0] != v) c++;\n            dp[v] = c;\n        }\n        for (int j = 1; j < n; j++) {\n            // two smallest of dp\n            long long best = LLONG_MAX, best2 = LLONG_MAX;\n            for (int v = 0; v < V; v++) {\n                if (dp[v] < best) { best2 = best; best = dp[v]; }\n                else if (dp[v] < best2) best2 = dp[v];\n            }\n            for (int v = 0; v < V; v++) {\n                long long c = 0;\n                for (int i = 0; i < m; i++) if (grid[i][j] != v) c++;\n                long long prevMin = (dp[v] == best) ? best2 : best;\n                ndp[v] = c + prevMin;\n            }\n            dp = ndp;\n        }\n        long long ans = LLONG_MAX;\n        for (int v = 0; v < V; v++) ans = min(ans, dp[v]);\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

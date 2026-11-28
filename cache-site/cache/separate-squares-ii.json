@@ -1,0 +1,40 @@
+{
+  "slug": "separate-squares-ii",
+  "title": "Separate Squares II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sweep Line + Segment Tree (Union of Rectangles)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- event array: 2n entries of 4 long longs → O(n)\n- sorted unique x coordinates: up to 2n → O(n)\n- segment tree cnt (int) + cov (long long), 4×(2n) slots each → O(n)\n- sort() stack: O(log n)\n- update() recursion depth: O(log n)\n- not counted: input squares, returned double",
+  "approach": "The covered area below a horizontal line is a piecewise-linear, non-decreasing function of y, with slope equal to the union length of square cross-sections; breakpoints occur only at square bottom/top edges. Sweep events sorted by y, maintaining the union length of x-intervals with a count segment tree over compressed coordinates. Accumulate area between events; at the first event where the accumulated area plus slope×gap reaches half the total union area, the answer is the fractional position inside that gap.",
+  "hints": [
+    "As the horizontal line moves upward, how does the total covered area below it change between consecutive square edges - and at which y-values can that slope change? With n ≤ 5·10^4 and coordinates up to 10^9, testing every candidate y one by one is hopeless, so what quantity would you want evaluated instantly at each edge?",
+    "Use a vertical sweep line over square bottom/top edges plus a segment tree over compressed x-coordinates that stores the total covered (union) length. In Example 2, at y=1 the sweep has processed the bottom of [0,0,2] and [1,1,1], so the covered length is 2, and the area below grows by 2 per unit of y from there.",
+    "collect events (y, x1, x2, ±1) and unique x coordinates\nsweep events in y order:\n    area += coveredLength * (y - prevY)\n    apply all events at this y, coveredLength = tree root\ntotal = final area; target = total / 2\nresweep: before applying events at y:\n    if area + coveredLength*(y - prevY) >= target:\n        return prevY + (target - area) / coveredLength\n    area += coveredLength*(y - prevY); apply events",
+    "**Single square** - the split is the square's vertical midpoint, no other square interacts.\n`Input: [[0,0,1]]` → `Expected: 0.50000`\n⚠️ Bug: assuming the answer must coincide with an event y and returning the first edge y → returns 0.00000.\n\n**Identical overlapping squares** - two equal squares at the same place must be counted once.\n`Input: [[5,5,2],[5,5,2]]` → `Expected: 6.00000`\n⚠️ Bug: computing total area as the sum of individual areas (8, target 4) instead of the union area → returns 6.5 instead of 6.0.\n\n**Stacked squares touching at an edge** - the top of one square equals the bottom of the next; removals and insertions share a y.\n`Input: [[0,0,2],[0,2,2]]` → `Expected: 1.00000`\n⚠️ Bug: processing removals before insertions at equal y (or vice versa) corrupts the covered length at that y → wrong slope and wrong split.\n\n**Large coordinates** - x up to 10^9 and union area up to 10^15 exceed 32-bit range.\n`Input: [[0,0,1000000000]]` → `Expected: 500000000.00000`\n⚠️ Bug: using int for area or coveredLength×dy products → overflow, wrong output like 3.29e+08 or garbage.\n\n**Exact hit at an event line** - half the area is reached exactly at a square edge.\n`Input: [[0,0,2],[0,2,2]]` traced with target 4: at y=2, area+2·2 = 4 = target → returns exactly 1.00000.\n⚠️ Bug: using strict > instead of >= in the crossing check skips the exact hit and misplaces the split."
+  ],
+  "followUps": [
+    {
+      "q": "What if we only needed to check whether a *given* y splits the area equally, for many queries?",
+      "a": "Build the sweep once, store the (y, coveredLength) profile as a sorted array of breakpoints with prefix areas, then answer each query by binary search in O(log n) per query after O(n log n) preprocessing."
+    },
+    {
+      "q": "What if squares were rectangles [x, y, w, h] instead of squares?",
+      "a": "Nothing changes - the sweep and segment tree already handle arbitrary widths; only the event generation uses h for the top edge. Same O(n log n) time and O(n) space."
+    },
+    {
+      "q": "What if n were 10^7 and memory was capped (streaming)?",
+      "a": "Sort events with an external/indices sort and keep only the O(n) coordinate arrays - the segment tree dominates, so instead use a segment tree over compressed coordinates built from a first streaming pass, still O(n log n) time but with the constant factor of one long long + one int per node; alternatively an O(n log^2 n) approach with a balanced BST of intervals avoids the 4n tree arrays."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<long long> cov, xs;\n    vector<int> cnt;\n    void update(int node, int l, int r, int ql, int qr, int v) {\n        if (qr <= l || r <= ql) return;\n        if (ql <= l && r <= qr) cnt[node] += v;\n        else {\n            int m = (l + r) / 2;\n            update(2 * node, l, m, ql, qr, v);\n            update(2 * node + 1, m, r, ql, qr, v);\n        }\n        if (cnt[node] > 0) cov[node] = xs[r] - xs[l];\n        else if (r - l == 1) cov[node] = 0;\n        else cov[node] = cov[2 * node] + cov[2 * node + 1];\n    }\npublic:\n    double separateSquares(vector<vector<int>>& squares) {\n        int n = squares.size();\n        vector<array<long long, 4>> ev;\n        ev.reserve(2 * n);\n        vector<long long> xsv;\n        xsv.reserve(2 * n);\n        for (auto& s : squares) {\n            long long x = s[0], y = s[1], l = s[2];\n            ev.push_back({y, x, x + l, 1});\n            ev.push_back({y + l, x, x + l, -1});\n            xsv.push_back(x);\n            xsv.push_back(x + l);\n        }\n        sort(ev.begin(), ev.end());\n        sort(xsv.begin(), xsv.end());\n        xsv.erase(unique(xsv.begin(), xsv.end()), xsv.end());\n        xs = xsv;\n        int m = (int)xsv.size() - 1;\n        cov.assign(4 * m, 0);\n        cnt.assign(4 * m, 0);\n\n        // pass 1: total union area\n        long long total = 0, prev = ev[0][0], L = 0;\n        for (size_t i = 0; i < ev.size();) {\n            long long y = ev[i][0];\n            total += L * (y - prev);\n            prev = y;\n            while (i < ev.size() && ev[i][0] == y) {\n                int a = (int)(lower_bound(xsv.begin(), xsv.end(), ev[i][1]) - xsv.begin());\n                int b = (int)(lower_bound(xsv.begin(), xsv.end(), ev[i][2]) - xsv.begin());\n                update(1, 0, m, a, b, (int)ev[i][3]);\n                i++;\n            }\n            L = cov[1];\n        }\n\n        // pass 2: find y where area below = total / 2\n        fill(cnt.begin(), cnt.end(), 0);\n        fill(cov.begin(), cov.end(), 0);\n        prev = ev[0][0];\n        L = 0;\n        long long area = 0;\n        for (size_t i = 0; i < ev.size();) {\n            long long y = ev[i][0];\n            long long dy = y - prev;\n            if (L > 0 && 2 * (area + L * dy) >= total)\n                return (double)prev + (double)(total - 2 * area) / (2.0 * (double)L);\n            area += L * dy;\n            prev = y;\n            while (i < ev.size() && ev[i][0] == y) {\n                int a = (int)(lower_bound(xsv.begin(), xsv.end(), ev[i][1]) - xsv.begin());\n                int b = (int)(lower_bound(xsv.begin(), xsv.end(), ev[i][2]) - xsv.begin());\n                update(1, 0, m, a, b, (int)ev[i][3]);\n                i++;\n            }\n            L = cov[1];\n        }\n        return (double)prev;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "sorted-gcd-pair-queries",
+  "title": "Sorted GCD Pair Queries",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sieve with Inclusion-Exclusion + Binary Search",
+  "tc": "O(n + M log M + Q log M)",
+  "sc": "O(M)",
+  "spaceBreakdown": "- cnt: M+1 longs → O(M)\n- multiples: M+1 longs → O(M)\n- pairsExact: M+1 longs → O(M)\n- cum: M+1 longs → O(M)\n- answer: Q ints (returned, not counted)\n- recursion depth: none",
+  "approach": "Since nums[i] ≤ 5·10^4, there are at most 5·10^4 distinct possible GCD values. Instead of enumerating all n(n−1)/2 pairs, we count how many pairs have each GCD value g using a sieve with inclusion-exclusion: first count pairs whose GCD is divisible by g (via the number of array elements divisible by g), then subtract pairs already attributed to proper multiples of g. After computing exact counts per GCD, we build a prefix sum and binary-search it for each query.",
+  "hints": [
+    "With nums[i] ≤ 5·10^4, how many distinct values can the GCD of two array elements take? Could you count how many pairs produce each GCD value rather than listing all n(n−1)/2 pairs?",
+    "Use a sieve with inclusion-exclusion. For each g from max down to 1, count pairs whose GCD is divisible by g via the count of array elements divisible by g, then subtract pairs already counted at proper multiples of g. Example: nums = [4,4,2,1] → elements divisible by 2 are {4,4,2} giving C(3,2)=3 pairs; subtract the 1 pair with GCD exactly 4 → 2 pairs with GCD exactly 2.",
+    "```\ncount[v] = frequency of each value in nums\nfor g in 1..M:\n    mult[g] = sum of count[v] for all v divisible by g\nfor g from M down to 1:\n    exact[g] = C(mult[g], 2) − sum of exact[d] for d = 2g, 3g, … ≤ M\nprefix[g] = prefix[g−1] + exact[g]\nfor each query k:\n    binary search smallest g with prefix[g] > k\n```",
+    "**All elements equal** - every pair has the same GCD, so inclusion-exclusion must zero out g=1.\n`Input: nums = [7,7,7], queries = [0,1,2]` → `Expected: [7,7,7]`\n⚠️ Bug: skipping the subtraction of pairsExact at multiples of g → pairsExact[1] = C(3,2) = 3 instead of 0 → returns [1,1,1]\n\n**Overflow** - n = 10^5, all elements equal to 1. Total pairs = 10^5 × (10^5−1)/2 ≈ 5×10^9.\n`Input: nums = [1,1,…,1] (10^5 ones), queries = [4999950000]` → `Expected: [1]`\n⚠️ Bug: using int for pair counts → 5×10^9 overflows int → wrong binary search result\n\n**Boundary index (last element)** - query asks for the very last pair in sorted order.\n`Input: nums = [2,3,4], queries = [2]` → `Expected: [2]`\n⚠️ Bug: using cum[mid] >= k instead of cum[mid] > k in binary search → returns 1 instead of 2\n\n**Coprime elements** - all pairs have GCD 1, so exact[1] must equal C(n,2).\n`Input: nums = [2,3,5], queries = [0,1,2]` → `Expected: [1,1,1]`\n⚠️ Bug: not iterating all multiples of 1 in the subtraction loop (e.g. stopping early) → pairsExact[1] undercounted → wrong answers for large k"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10^9 instead of 5·10^4?",
+      "a": "The full sieve over [1..M] becomes infeasible. Instead, factorize each distinct value and enumerate its divisors (at most ~1344 for numbers up to 10^9). Build a map from divisor to count of array elements divisible by it, then run inclusion-exclusion over the sorted set of useful divisors. Time becomes O(n · d_max + D log D) where D is the number of distinct divisors encountered."
+    },
+    {
+      "q": "What if we also need to return the actual pair (i, j) for each query, not just the GCD value?",
+      "a": "After binary-searching to find the GCD value g, enumerate pairs of elements divisible by g in order, checking each pair's actual GCD. Maintain a running count of pairs with GCD exactly g until reaching the query offset. Worst-case time per query is O(n) if many elements are divisible by g."
+    },
+    {
+      "q": "What if nums can be modified between queries (point updates)?",
+      "a": "Each update changes the count of one value v. We must update multiples[g] for every divisor g of v (O(d(v)) work), then recompute pairsExact via the full inclusion-exclusion pass - O(M log M) per update. For faster amortized performance, batch updates and rebuild periodically, or use sqrt-decomposition on the update/query sequence."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> gcdValues(vector<int>& nums, vector<long long>& queries) {\n        int M = 0;\n        for (int x : nums) M = max(M, x);\n\n        vector<long long> cnt(M + 1, 0);\n        for (int x : nums) cnt[x]++;\n\n        vector<long long> multiples(M + 1, 0);\n        for (int g = 1; g <= M; g++) {\n            for (int v = g; v <= M; v += g) {\n                multiples[g] += cnt[v];\n            }\n        }\n\n        vector<long long> pairsExact(M + 1, 0);\n        for (int g = M; g >= 1; g--) {\n            long long total = multiples[g] * (multiples[g] - 1) / 2;\n            for (int d = 2 * g; d <= M; d += g) {\n                total -= pairsExact[d];\n            }\n            pairsExact[g] = total;\n        }\n\n        vector<long long> cum(M + 1, 0);\n        for (int g = 1; g <= M; g++) {\n            cum[g] = cum[g - 1] + pairsExact[g];\n        }\n\n        vector<int> answer;\n        answer.reserve(queries.size());\n        for (long long k : queries) {\n            int lo = 1, hi = M, res = M;\n            while (lo <= hi) {\n                int mid = (lo + hi) / 2;\n                if (cum[mid] > k) {\n                    res = mid;\n                    hi = mid - 1;\n                } else {\n                    lo = mid + 1;\n                }\n            }\n            answer.push_back(res);\n        }\n        return answer;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

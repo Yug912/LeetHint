@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-subarray-with-equal-products",
+  "title": "Maximum Subarray With Equal Products",
+  "difficulty": "Easy",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sliding Window (last-occurrence jump)",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- int last[10]: fixed 10 entries → O(1)\n- recursion depth: none\n- not counted: input vector",
+  "approach": "For each prime p (only 2,3,5,7 matter since nums[i] ≤ 10), the identity prod = lcm·gcd holds per prime iff (sum of exponents) = (min + max). For a subarray of length ≥ 3 this forces every prime to divide at most one element, i.e. all elements pairwise coprime; any length-2 subarray always satisfies the identity. So the answer is max(2, longest subarray of pairwise-coprime elements), found with a sliding window that stores the last position of each prime and jumps `left` past the previous occurrence on conflict.",
+  "hints": [
+    "For a subarray, compare the exponent of one prime in prod(arr) against its exponents in lcm(arr) and gcd(arr) - when does sum = min + max hold? Note nums[i] ≤ 10, so only primes 2, 3, 5, 7 ever appear.",
+    "Use a sliding window storing, for each of the primes 2/3/5/7, the last index where that prime appeared. In [2,3,4,5,6], adding 4 while 2 was last seen at index 0 forces the window start to jump to index 1, giving window [3,4,5] of length 3.",
+    "best = 1, left = 0\nfor i in 0..n-1:\n    for each prime p dividing nums[i]:\n        if last[p] >= left: left = last[p] + 1\n    for each prime p dividing nums[i]:\n        last[p] = i\n    best = max(best, i - left + 1)\nreturn max(best, 2)",
+    "**Smallest input, equal pair** - two equal values are never coprime yet still product equivalent.\n`Input: nums = [2,2]` → `Expected: 2`\n⚠️ Bug: returning only the longest pairwise-coprime window length → returns 1.\n\n**Prime seen twice far apart** - a repeated prime must split the window at its earlier occurrence, not the latest.\n`Input: nums = [1,2,1,2,1,1,1]` → `Expected: 5`\n⚠️ Bug: treating \"each prime may appear in two elements\" as valid (misreading the exponent condition, since min becomes 0 when a 1 is present) → returns 7.\n\n**Chain of shared primes** - each new element may conflict with a different prime, moving left repeatedly.\n`Input: nums = [2,3,4,5,6]` → `Expected: 3`\n⚠️ Bug: resetting last[p] before checking the conflict, or shrinking left by only 1 per step with a while loop that forgets a prime → returns 2.\n\n**Overflow check** - prod of the full array can reach 10^7 (e.g. ten 10s), past naive int multiplication chains combined with lcm.\n`Input: nums = [10,10,10]` → `Expected: 2`\n⚠️ Bug: a brute-force solution computing prod(arr) in int for long windows overflows (10·10·10·... exceeds 2^31−1 after ~9 tens) → garbage comparisons."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10^9?",
+      "a": "Factor each number by trial division up to √V (or a precomputed prime list up to 31623); the same sliding window over prime factors works, costing O(n·√V) overall with O(n) space for the last-seen map of primes. Alternatively fall back to O(n²) with incremental gcd/lcm using 128-bit products only when values are bounded."
+    },
+    {
+      "q": "What if the array can contain 1s only - or you must return the subarray itself?",
+      "a": "All-1 arrays make every subarray valid, so the answer is n; to return the subarray, track the argmax start index alongside `best` and return nums.slice(bestStart, bestStart+best) with the same O(n) algorithm."
+    },
+    {
+      "q": "What if you get a stream of numbers and must answer the longest valid window seen so far with O(1) memory?",
+      "a": "The sliding window already uses O(1) extra state (four last-seen indices plus left/best), so it streams directly: process each element, update state, keep the running best - O(1) amortized time and space per element."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxLength(vector<int>& nums) {\n        int n = nums.size();\n        int last[10];\n        for (int i = 0; i < 10; i++) last[i] = -1;\n        int left = 0, best = 1;\n        for (int i = 0; i < n; i++) {\n            int x = nums[i];\n            for (int p = 0; p < 4; p++) {\n                int pr = (p == 0) ? 2 : (p == 1) ? 3 : (p == 2) ? 5 : 7;\n                if (x % pr == 0 && last[pr] >= left) left = last[pr] + 1;\n            }\n            for (int p = 0; p < 4; p++) {\n                int pr = (p == 0) ? 2 : (p == 1) ? 3 : (p == 2) ? 5 : 7;\n                if (x % pr == 0) last[pr] = i;\n            }\n            if (i - left + 1 > best) best = i - left + 1;\n        }\n        return best > 2 ? best : 2;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

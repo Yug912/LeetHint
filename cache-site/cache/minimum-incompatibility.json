@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-incompatibility",
+  "title": "Minimum Incompatibility",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitmask DP",
+  "tc": "O(3^n)",
+  "sc": "O(2^n)",
+  "spaceBreakdown": "- vector<int> incompat: 2^n entries → O(2^n)\n- vector<int> dp: 2^n entries → O(2^n)\n- recursion depth: none (iterative)\n- not counted: input nums, returned int",
+  "approach": "With n ≤ 16, a bitmask DP over subsets is feasible. Precompute the incompatibility (max − min) for every bitmask that represents a valid subset: exactly n/k elements and no duplicate values. Then define dp[mask] = minimum total incompatibility to partition the elements indicated by mask into valid subsets. Transition by peeling off one valid submask at a time; to avoid redundant work, fix the lowest set bit of each mask to belong to the submask being removed. If dp[full] is unreachable, return −1.",
+  "hints": [
+    "With n ≤ 16, what single integer could represent the exact set of array elements already assigned to subsets so far?",
+    "Bitmask dynamic programming. For nums = [1,2,1,4], k = 2: precompute incompat[{0,1}] = 2−1 = 1 for subset [1,2], then dp[{0,1,2,3}] = dp[{2,3}] + incompat[{0,1}] = 3 + 1 = 4.",
+    "```\nprecompute incompat[mask] for all masks with popcount == sz and no duplicate values\ndp[0] = 0, all other dp = INF\nfor mask in 1..2^n-1 with popcount divisible by sz:\n    low = lowest set bit of mask\n    for each submask sub of mask containing low with popcount == sz:\n        if incompat[sub] is valid:\n            dp[mask] = min(dp[mask], dp[mask ^ sub] + incompat[sub])\nreturn dp[full] if finite, else -1\n```",
+    "**All elements equal** - every pair of elements has the same value, so no valid subset of size > 1 exists.\n`Input: nums = [3,3,3,3], k = 2` → `Expected: -1`\n⚠️ Bug: not checking for duplicate values within a subset (only checking distinct indices) → returns 0\n\n**Single element** - the entire array is one subset of size 1 with incompatibility 0.\n`Input: nums = [5], k = 1` → `Expected: 0`\n⚠️ Bug: initialising mn = 0 instead of n+1 → incompat[{0}] = 5−0 = 5, returns 5\n\n**Duplicate values at different indices** - two elements with the same value must not land in the same subset.\n`Input: nums = [1,2,1,4], k = 2` → `Expected: 4`\n⚠️ Bug: checking index-based uniqueness instead of value-based uniqueness → allows subset {0,2} (both value 1), returns 2\n\n**k equals n** - every subset has exactly one element, so all incompatibilities are 0.\n`Input: nums = [1,2,3], k = 3` → `Expected: 0`\n⚠️ Bug: initialising mn = 0 → incompat = element value for each singleton, returns 6"
+  ],
+  "followUps": [
+    {
+      "q": "Instead of minimizing the sum of incompatibilities, minimize the maximum incompatibility among all subsets. How would you adapt?",
+      "a": "Binary search on the threshold T. For each T, run the same bitmask DP but only allow subsets with incompatibility ≤ T, checking whether dp[full] is reachable (feasibility, not optimization). The answer is the smallest T for which a valid partition exists. TC: O(3^n · log(max_val))."
+    },
+    {
+      "q": "If n were up to 24 instead of 16, what approach could replace the bitmask DP?",
+      "a": "The state space 2^24 ≈ 16M is too large for a full DP table. Use branch-and-bound with strong pruning: sort elements, assign them to subsets with a running lower bound, and prune branches whose bound exceeds the current best. Alternatively, formulate as an integer linear program."
+    },
+    {
+      "q": "What if array values can be up to 10^9 instead of n?",
+      "a": "The `seen` bitmask for duplicate checking (1 << v) no longer works. Replace it with a hash set or sort the chosen elements and check adjacent pairs for equality. The DP structure and complexity remain O(3^n) with a slightly higher constant."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumIncompatibility(vector<int>& nums, int k) {\n        int n = nums.size();\n        int sz = n / k;\n        int full = (1 << n) - 1;\n        const int INF = 1e9;\n\n        vector<int> incompat(1 << n, INF);\n        for (int mask = 0; mask < (1 << n); mask++) {\n            if (__builtin_popcount(mask) != sz) continue;\n            int seen = 0;\n            bool ok = true;\n            int mn = n + 1, mx = 0;\n            for (int i = 0; i < n; i++) {\n                if (mask & (1 << i)) {\n                    int v = nums[i];\n                    if (seen & (1 << v)) { ok = false; break; }\n                    seen |= (1 << v);\n                    if (v < mn) mn = v;\n                    if (v > mx) mx = v;\n                }\n            }\n            if (ok) incompat[mask] = mx - mn;\n        }\n\n        vector<int> dp(1 << n, INF);\n        dp[0] = 0;\n        for (int mask = 1; mask < (1 << n); mask++) {\n            if (__builtin_popcount(mask) % sz != 0) continue;\n            int low = mask & (-mask);\n            for (int sub = mask; sub; sub = (sub - 1) & mask) {\n                if (!(sub & low)) continue;\n                if (__builtin_popcount(sub) != sz) continue;\n                if (incompat[sub] >= INF) continue;\n                int rest = mask ^ sub;\n                if (dp[rest] >= INF) continue;\n                if (dp[mask] > dp[rest] + incompat[sub]) {\n                    dp[mask] = dp[rest] + incompat[sub];\n                }\n            }\n        }\n\n        return dp[full] >= INF ? -1 : dp[full];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

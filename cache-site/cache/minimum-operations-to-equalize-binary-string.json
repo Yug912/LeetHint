@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-operations-to-equalize-binary-string",
+  "title": "Minimum Operations to Equalize Binary String",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "BFS on Implicit State Graph with DSU Range-Skip",
+  "tc": "O(n α(n))",
+  "sc": "O(n)",
+  "spaceBreakdown": "- two DSU parent arrays f[0], f[1]: each n+2 ints → O(n)\n- BFS queue as vector of (state, dist) pairs: at most n+1 entries → O(n)\n- not counted: input string s",
+  "approach": "The only thing that matters is z, the count of '0's: flipping k indices with i zeros among them sends z to z+k-2i, where i ranges over a contiguous interval, so each state reaches a contiguous range of states all of parity (z+k) mod 2. BFS over states 0..n from the initial z to state 0 gives the answer; since each state expands to a whole interval, we skip already-visited states inside a range using a \"next unvisited pointer\" DSU (union-find with path compression), one DSU per parity. Every state is visited at most once, giving near-linear time and correctness (BFS on the implicit state graph finds the shortest operation count).",
+  "hints": [
+    "If you only track how many '0's the string has, one operation changes that count in a very regular way - what values can the count take after a single move, and do they all share something in common? With n up to 10^5, trying every subset of indices is hopeless, but is the *number of distinct counts* also hopeless?",
+    "Model the zero-count as a graph node and run BFS to reach 0; from z the neighbors form a contiguous interval of one fixed parity. In \"0101\" (z=2, k=3) the neighbors are exactly {1, 3}, and from 3 you reach 0 - hence answer 2. Use a union-find \"next unvisited\" pointer per parity to skip visited states while sweeping each interval.",
+    "z0 = count of '0' in s\nif z0 == 0: return 0\nqueue = [(z0, 0)], mark z0 visited in its parity\nwhile queue not empty:\n    (z, d) = pop\n    lo = max(0, k-(n-z)); hi = min(k, z)\n    a = z+k-2*hi; b = z+k-2*lo   # reachable interval, parity p = (z+k) mod 2\n    for each unvisited v in [a, b] with parity p (skip via DSU find):\n        if v == 0: return d+1\n        mark v visited; push (v, d+1)\nreturn -1",
+    "**Already all ones** - no operation is needed at all.\n`Input: s = \"1111\", k = 2` → `Expected: 0`\n⚠️ Bug: starting BFS without checking z0 = 0 first → returns -1 or a nonzero value instead of 0.\n\n**Single character, k = 1** - smallest allowed input; the interval arithmetic must hit 0 immediately.\n`Input: s = \"0\", k = 1` → `Expected: 1`\n⚠️ Bug: computing the reachable interval as [z+k-2*lo, z+k-2*hi] instead of [z+k-2*hi, z+k-2*lo] (i increases means fewer zeros flipped) → interval is empty/wrong → returns -1.\n\n**Impossible case** - parity or count makes 0 unreachable.\n`Input: s = \"101\", k = 2` → `Expected: -1`\n⚠️ Bug: assuming the answer always exists and returning the BFS depth when the queue empties → returns 1 instead of -1.\n\n**Interval endpoints exceed n** - when z > n-k the top of the interval is 2n-k-z, which must be clamped conceptually to ≤ n; a buggy expansion writing states beyond n corrupts arrays.\n`Input: s = \"0000\", k = 3` → `Expected: 2` (z: 4→1→... trace: 4→{1,3}, 3→{0,1,3}? from 3: a=3+3-6=0 → 0 at depth 2)\n⚠️ Bug: iterating the raw interval up to z+k-2*lo = 2n-k-z without the derived bound → out-of-bounds write → runtime error.\n\n**DSU pointer parity** - the \"next\" pointer must jump by 2 within one parity array; jumping by 1 lands on the opposite parity's states.\n`Input: s = \"0101\", k = 3` → `Expected: 2`\n⚠️ Bug: setting next[v] = v+1 in the parity-p DSU → find returns an opposite-parity state → wrong states expanded → returns 3 instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if we must also return the actual sequence of operations (which indices to flip each time)?",
+      "a": "Store a parent pointer and the chosen i for each visited state during BFS, then reconstruct the state path backwards; materializing indices per operation is greedy - flip all zeros first, then top up with ones. Time becomes O(n + total indices printed), space O(n) for the parent map."
+    },
+    {
+      "q": "What if the string can change between queries (streaming updates) and we must answer min operations after each flip of a single character?",
+      "a": "The answer as a function of z is a fixed precomputable table dist[0..n] from one BFS (O(n α(n)) once); each update just moves z by ±1 and answers dist[z] in O(1). Space O(n)."
+    },
+    {
+      "q": "What if instead of exactly k indices you may flip any number between 1 and k?",
+      "a": "Then from z you can reach any z' with |z - z'| ≤ k and z' ≡ z (mod 2)... actually flipping i zeros and j ones with i+j ≤ k gives z' = z+i-j, so every z' within distance k is reachable and the answer becomes ceil(z / k) when k < n, else 0 or 1 - a closed form, no BFS needed. O(n) to count zeros, O(1) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> f[2];\n    int find(int p, int x) {\n        while (f[p][x] != x) {\n            f[p][x] = f[p][f[p][x]];\n            x = f[p][x];\n        }\n        return x;\n    }\npublic:\n    int minOperations(string s, int k) {\n        int n = s.size(), z0 = 0;\n        for (char c : s) if (c == '0') z0++;\n        if (z0 == 0) return 0;\n        f[0].assign(n + 2, 0);\n        f[1].assign(n + 2, 0);\n        for (int i = 0; i < n + 2; i++) { f[0][i] = i; f[1][i] = i; }\n        vector<pair<int,int>> q;\n        q.push_back({z0, 0});\n        f[z0 & 1][z0] = min(z0 + 2, n + 1);\n        int head = 0;\n        while (head < (int)q.size()) {\n            auto [z, d] = q[head++];\n            int lo = max(0, k - (n - z)), hi = min(k, z);\n            int a = z + k - 2 * hi, b = z + k - 2 * lo;\n            int p = (z + k) & 1;\n            int v = ((a & 1) == p) ? a : a + 1;\n            while (v <= b) {\n                v = find(p, v);\n                if (v > b) break;\n                if (v == 0) return d + 1;\n                f[p][v] = min(v + 2, n + 1);\n                q.push_back({v, d + 1});\n                v += 2;\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

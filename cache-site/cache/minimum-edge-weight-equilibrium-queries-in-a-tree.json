@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-edge-weight-equilibrium-queries-in-a-tree",
+  "title": "Minimum Edge Weight Equilibrium Queries in a Tree",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Offline LCA (Tarjan + DSU) with root-path weight counts",
+  "tc": "O((n + m) · 26 + m · α(n))",
+  "sc": "O(26n + n + m)",
+  "spaceBreakdown": "- freq: vector of n arrays of 26 ints → O(26n)\n- adjacency list adj: 2(n−1) pairs → O(n)\n- query adjacency qadj: 2m entries → O(m)\n- par/anc/depth/vis/ans arrays: O(n + m)\n- DSU find: iterative, no stack; DFS recursion depth up to h = O(n) on a skewed tree\n- not counted: input edges/queries, returned vector",
+  "approach": "Root the tree at 0 and DFS once, storing for every node the running counts of each of the 26 possible weights on the root→node path. For a query (a,b) with l = LCA(a,b), the count of weight w on the a-b path is freq[a][w]+freq[b][w]−2·freq[l][w], and the answer is path length minus the maximum such count. LCA for all queries is computed offline in one DFS pass with Tarjan's DSU method: at node u, answer every query whose other endpoint is already visited using find(), and after returning from each child, union the child's set into u. This gives O((n+m)·26 + m·α(n)) time with no log factor.",
+  "hints": [
+    "A query asks about the edges between two nodes - if you knew one special node on that path, how could the path be split into two pieces that are each easy to describe relative to a fixed reference point?\nWeights are limited: 1 ≤ w ≤ 26.",
+    "Root the tree; keep, per node, running counts of each weight from the root, and get LCAs for all queries offline with Tarjan's DSU pass. Example 1, query [2,6]: path has 3 edges with weights {1,2,2}, so answer = 3 − 2 = 1.",
+    "root the tree, dfs(u):\n  mark u visited\n  for each query (u, v, id): if v visited → lca[id] = find(v)\n  for each child c: copy u's counts to c, increment count of edge weight, dfs(c), union c's set into u\nfor each query: L = depth[a]+depth[b]−2·depth[lca]\n  best = max over w of cnt[a][w]+cnt[b][w]−2·cnt[lca][w]\n  answer = L − best",
+    "**Smallest tree** - n = 1 has no edges at all.\n`Input: n = 1, edges = [], queries = [[0,0]]` → `Expected: [0]`\n⚠️ Bug: assuming at least one edge exists (e.g. reading edges[0] or sizing arrays from n−1) → crashes or returns garbage.\n\n**Query where a equals b** - the path is empty.\n`Input: n = 2, edges = [[0,1,3]], queries = [[1,1]]` → `Expected: [0]`\n⚠️ Bug: an LCA routine that mishandles a == b yields a negative path length → returns −1 or a wrong count.\n\n**Subtracting the LCA counts once instead of twice** - the LCA's root-path counts lie on neither half of the path.\n`Input: n = 3, edges = [[0,1,1],[1,2,2]], queries = [[1,2]]` → `Expected: [1]`\n⚠️ Bug: using freq[a][w]+freq[b][w]−freq[l][w] gives max count 2 on a 2-edge path → returns [0] instead of [1].\n\n**Weight value 26** - the maximum allowed weight.\n`Input: n = 2, edges = [[0,1,26]], queries = [[0,1]]` → `Expected: [0]`\n⚠️ Bug: indexing count arrays by w instead of w−1 → index 26 out of bounds for a size-26 array.\n\n**Skewed tree** - a 10^4-node chain makes recursion depth 10^4.\n`Input: n = 10000, edges = [[i,i+1,1] for i=0..9998], queries = [[0,9999]]` → `Expected: [0]`\n⚠️ Bug: a DFS that also stores an explicit per-node parent table of size n·log n and rebuilds it per query → TLE at n = 10^4, m = 2·10^4."
+  ],
+  "followUps": [
+    {
+      "q": "What if edge weights can be up to 10^9 instead of 26?",
+      "a": "Replace the fixed 26-slot count array with a hash map per node (or a persistent map along root paths); the per-query max is taken over the distinct weights on the path. Time becomes O((n+m)·D) where D is the number of distinct weights touched, space O(n·D) worst case."
+    },
+    {
+      "q": "What if edge weights can be updated between queries?",
+      "a": "Static root-path counts no longer work; maintain the tree with a link-cut / heavy-light structure where each path query aggregates a \"length minus max frequency\" via mergeable segment trees over weights. Updates and queries both cost O(log² n) per operation."
+    },
+    {
+      "q": "What if memory for the 26·n count table is too large (streaming / tight memory)?",
+      "a": "Process queries offline grouped by LCA, or answer each query by walking up from a and b with a 26-sized running counter after finding the LCA with an O(n) preprocessing Euler tour + sparse table; space drops to O(n log n) for LCA plus O(26) per query, time O(n log n + m·depth) unless binary lifting is kept."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<vector<pair<int,int>>> adj;      // (neighbor, weight)\n    vector<vector<pair<int,int>>> qadj;     // (partner, query index)\n    vector<array<int,26>> freq;             // counts from root to node\n    vector<int> anc, depthv, ans;\n    vector<char> vis;\n\n    int find(int x) {\n        while (anc[x] != x) {\n            anc[x] = anc[anc[x]];\n            x = anc[x];\n        }\n        return x;\n    }\n\n    void dfs(int u, int p) {\n        vis[u] = 1;\n        for (auto &qr : qadj[u]) {\n            int v = qr.first, idx = qr.second;\n            if (vis[v]) ans[idx] = find(v);\n        }\n        for (auto &e : adj[u]) {\n            int to = e.first, w = e.second;\n            if (to == p) continue;\n            freq[to] = freq[u];\n            freq[to][w - 1]++;\n            depthv[to] = depthv[u] + 1;\n            dfs(to, u);\n            anc[find(to)] = u;\n        }\n    }\n\npublic:\n    vector<int> minOperationsQueries(int n, vector<vector<int>>& edges, vector<vector<int>>& queries) {\n        adj.assign(n, {});\n        qadj.assign(n, {});\n        freq.assign(n, {});\n        anc.resize(n);\n        depthv.assign(n, 0);\n        ans.assign(queries.size(), 0);\n        vis.assign(n, 0);\n\n        for (auto &e : edges) {\n            adj[e[0]].push_back({e[1], e[2]});\n            adj[e[1]].push_back({e[0], e[2]});\n        }\n        for (int i = 0; i < (int)queries.size(); i++) {\n            qadj[queries[i][0]].push_back({queries[i][1], i});\n            qadj[queries[i][1]].push_back({queries[i][0], i});\n        }\n        for (int i = 0; i < n; i++) anc[i] = i;\n\n        dfs(0, -1);\n\n        vector<int> res(queries.size());\n        for (int i = 0; i < (int)queries.size(); i++) {\n            int a = queries[i][0], b = queries[i][1], l = ans[i];\n            int L = depthv[a] + depthv[b] - 2 * depthv[l];\n            int best = 0;\n            for (int w = 0; w < 26; w++) {\n                int c = freq[a][w] + freq[b][w] - 2 * freq[l][w];\n                if (c > best) best = c;\n            }\n            res[i] = L - best;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

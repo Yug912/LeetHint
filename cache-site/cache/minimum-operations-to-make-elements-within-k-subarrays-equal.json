@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-operations-to-make-elements-within-k-subarrays-equal",
+  "title": "Minimum Operations to Make Elements Within K Subarrays Equal",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sliding Window Median + Linear DP",
+  "tc": "O(n log x + k * n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- multiset low, high: together hold exactly x elements → O(x) ⊆ O(n)\n- vector<long long> c of per-window costs: n−x+1 entries → O(n)\n- two DP rolling arrays prev/cur: (n−x+2) longs each → O(n)\n- lambdas/recursion: none\n- not counted: input nums, returned value",
+  "approach": "For a fixed window of x elements, the cheapest common value is the median, and the cost is sum|a−median|, obtainable from the two halves of a sliding-window median structure (two multisets with running sums). Compute this cost for every window start in O(n log n), then run a simple DP over start positions: dp[j][t] = min cost choosing j non-overlapping windows among starts < t, with transition dp[j][t] = min(dp[j][t−1], dp[j−1][t−x] + cost[t−1]). Non-overlap is enforced because a new window starting at t−1 requires all previous starts ≤ t−1−x.",
+  "hints": [
+    "If you must pay to make every element of one fixed block of x values identical, which single target value keeps the total payment as small as possible - and does that best target for one block depend on what happens in the other blocks? Also note k ≤ 15 while n can be 10^5.",
+    "Use two multisets (lower half / upper half) to slide a window of size x and get each window's median and flatten cost in O(log x) per step; then DP over window start positions. Example 2: window [9,−2] has median −2 and cost 9−(−2) = 11, while [−2,−2] costs 0.",
+    "for each window start l:\n    maintain lower half (with median on top) and upper half, plus both sums\n    cost[l] = (sumHigh − med·|high|) + (med·|low| − sumLow)\ndp_prev[t] = 0 for all t\nfor j in 1..k:\n    for t in 1..m:   # m = n − x + 1 candidate starts\n        dp_cur[t] = min(dp_cur[t−1], dp_prev[t−x] + cost[t−1])\n    dp_prev = dp_cur\nreturn dp_prev[m]",
+    "**Overlapping windows** - with k·x < n a greedy/DP that lets the next window start before the previous one ends is invalid.\n`Input: nums = [0,100,0,100], x = 2, k = 2` → `Expected: 200`\n⚠️ Bug: transition allows the next start at t−x+1 or later overlap (prev start ≥ current start − x + 1) → picks windows [0,100] and [100,0] sharing index 1 → returns 100.\n\n**Best window not aligned to multiples of x** - the optimal start can be any index, not just 0, x, 2x, …\n`Input: nums = [3,1,2], x = 2, k = 1` → `Expected: 1`\n⚠️ Bug: only evaluating windows starting at 0, x, 2x, … → only sees [3,1] with cost 2 → returns 2.\n\n**Negative values with median** - the median of a window can be negative; the flatten cost must be measured from it, not from 0.\n`Input: nums = [-5,-5,5], x = 2, k = 1` → `Expected: 0`\n⚠️ Bug: initialising the median/target to 0 instead of the window median → cost of [-5,-5] computed as 5+5 = 10 → returns 10.\n\n**Overflow** - one window's cost can reach x·2·10^6 = 2×10^11 and the total up to 15×that = 3×10^12, far past 2^31−1.\n`Input: nums = 50000 copies of -1000000 followed by 50000 copies of 1000000, x = 100000, k = 1` → `Expected: 200000000000`\n⚠️ Bug: accumulating window costs or the answer in int → overflow → returns a garbage/negative value instead of 200000000000."
+  ],
+  "followUps": [
+    {
+      "q": "What if the k subarrays must additionally be pairwise non-adjacent (at least one gap element between them)?",
+      "a": "Change the DP transition to dp[j][t] = min(dp[j][t−1], dp[j−1][t−x−1] + cost[t−1]) so the previous window must end at least two positions earlier; everything else (sliding median costs) is unchanged. Complexity stays O(n log n + n·k)."
+    },
+    {
+      "q": "What if k can be up to n/x (no small bound)?",
+      "a": "The DP becomes O(n·k) which is too slow, but since taking more windows never helps unless required, the cost function is concave in j and you can apply the SMAWK / divide-and-conquer opt monotonicity trick to get O(n log n) overall. Space drops to O(n) with rolling arrays."
+    },
+    {
+      "q": "What if the array arrives as a stream and you only need the answer for prefixes?",
+      "a": "Keep the two-multiset sliding median structure online (it already updates in O(log x) per element) and maintain the DP rows incrementally, appending one DP cell per new element; memory becomes O(k + x) instead of O(n), time O(n log n + n·k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minOperations(vector<int>& nums, int x, int k) {\n        int n = nums.size();\n        multiset<long long> low, high;\n        long long sumL = 0, sumH = 0;\n        int needL = (x + 1) / 2;\n\n        auto bal = [&]() {\n            while ((int)low.size() > needL) {\n                auto it = prev(low.end());\n                sumL -= *it; sumH += *it;\n                high.insert(*it); low.erase(it);\n            }\n            while ((int)low.size() < needL && !high.empty()) {\n                auto it = high.begin();\n                sumL += *it; sumH -= *it;\n                low.insert(*it); high.erase(it);\n            }\n        };\n        auto add = [&](long long v) {\n            if (low.empty() || v <= *low.rbegin()) { low.insert(v); sumL += v; }\n            else { high.insert(v); sumH += v; }\n            bal();\n        };\n        auto del = [&](long long v) {\n            auto it = low.find(v);\n            if (it != low.end()) { sumL -= v; low.erase(it); }\n            else { auto it2 = high.find(v); sumH -= v; high.erase(it2); }\n            bal();\n        };\n\n        int m = n - x + 1;\n        vector<long long> cost(m, 0);\n        for (int i = 0; i < n; i++) {\n            add(nums[i]);\n            if (i >= x) del(nums[i - x]);\n            if (i >= x - 1) {\n                int l = i - x + 1;\n                long long med = *low.rbegin();\n                cost[l] = (sumH - med * (long long)high.size())\n                        + (med * (long long)low.size() - sumL);\n            }\n        }\n\n        const long long INF = LLONG_MAX / 4;\n        vector<long long> prev(n + 1, 0), cur(n + 1, INF);\n        for (int j = 1; j <= k; j++) {\n            fill(cur.begin(), cur.end(), INF);\n            for (int t = 1; t <= n; t++) {\n                long long best = cur[t - 1];\n                if (t >= x) {\n                    long long cand = prev[t - x] + cost[t - x];\n                    if (cand < best) best = cand;\n                }\n                cur[t] = best;\n            }\n            prev = cur;\n        }\n        return prev[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

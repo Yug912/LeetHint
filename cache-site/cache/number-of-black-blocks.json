@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-black-blocks",
+  "title": "Number of Black Blocks",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Map Aggregation",
+  "tc": "O(|coordinates|)",
+  "sc": "O(|coordinates|)",
+  "spaceBreakdown": "- unordered_map<long long,int> blockCount: up to 4·|coordinates| entries → O(|coordinates|)\n- vector<long long> arr: fixed size 5 → O(1)\n- recursion depth: none\n- not counted: input `coordinates`, returned `arr`",
+  "approach": "The grid can have up to ~10^10 blocks, but only ≤10^4 black cells, and each black cell touches at most 4 blocks. So only O(|coordinates|) blocks can have a nonzero black-cell count. Use a hash map keyed by a block's top-left corner (encoded as a single `long long`): for each black cell, increment the count of every valid 2×2 block that contains it. After processing, tally how many blocks have 1-4 black cells from the map; blocks with 0 black cells equal total blocks `(m-1)*(n-1)` minus the number of blocks that appeared in the map.",
+  "hints": [
+    "The grid can contain up to (10^5−1)×(10^5−1) blocks, yet at most 10^4 cells are black. Which blocks could possibly have a nonzero black-cell count, and how many such blocks can there be?",
+    "Use a hash map keyed by a block's top-left corner. In Example 1, the black cell [0,0] can only sit inside the block whose top-left is [0,0], so increment that block's count to 1.",
+    "```\nmap = {}\nfor each black cell (x, y):\n    for (dx, dy) in {(-1,-1), (-1,0), (0,-1), (0,0)}:\n        bx, by = x+dx, y+dy\n        if 0 <= bx < m-1 and 0 <= by < n-1:\n            map[(bx, by)] += 1\narr = [0,0,0,0,0]\nfor v in map.values: arr[v] += 1\narr[0] = (m-1)*(n-1) - sum(arr[1..4])\nreturn arr\n```",
+    "**Empty coordinates** - no black cells exist anywhere.\n`Input: m = 3, n = 3, coordinates = []` → `Expected: [4,0,0,0,0]`\n⚠️ Bug: leaving `arr[0]` initialized to 0 and never computing the leftover → returns `[0,0,0,0,0]`.\n\n**Overflow on total** - (m−1)·(n−1) can reach ~10^10.\n`Input: m = 100000, n = 100000, coordinates = []` → `Expected: [9999800001,0,0,0,0]`\n⚠️ Bug: storing `total` as `int` → wraps negative, returns `[-24300095,0,0,0,0]`.\n\n**Boundary cell** - a cell on the last column belongs to fewer blocks.\n`Input: m = 3, n = 3, coordinates = [[0,2]]` → `Expected: [3,1,0,0,0]`\n⚠️ Bug: validity check using `by < n` instead of `by < n-1` → invents block (0,2), returns `[2,2,0,0,0]`.\n\n**Smallest grid** - m = n = 2 yields exactly one block.\n`Input: m = 2, n = 2, coordinates = [[0,0]]` → `Expected: [0,1,0,0,0]`\n⚠️ Bug: looping `bx < m` instead of `bx < m-1` → adds nonexistent block (1,0), returns `[0,2,0,0,0]`."
+  ],
+  "followUps": [
+    {
+      "q": "What if `coordinates` may contain duplicates (the same cell listed twice)?",
+      "a": "First dedupe with a set of encoded cells, then run the same block-aggregation. Time stays O(|coordinates|), space adds O(|coordinates|) for the dedup set."
+    },
+    {
+      "q": "What if black cells can be toggled on/off via a stream of updates, and you must report the 5 counts after each update?",
+      "a": "Keep the persistent block-count map and a 5-bucket histogram of block counts. Each toggle updates at most 4 map entries and shifts at most 4 buckets, giving O(1) amortized per update; space remains O(|coordinates|)."
+    },
+    {
+      "q": "What if m and n are unbounded (infinite grid) and you only ever receive black-cell coordinates?",
+      "a": "Drop the `arr[0]` computation entirely since total blocks is infinite; report only buckets 1-4 from the map. Time and space stay O(|coordinates|)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<long long> countBlackBlocks(int m, int n, vector<vector<int>>& coordinates) {\n        unordered_map<long long, int> blockCount;\n        blockCount.reserve(coordinates.size() * 4);\n        for (const auto& c : coordinates) {\n            int x = c[0], y = c[1];\n            for (int dx = -1; dx <= 0; ++dx) {\n                for (int dy = -1; dy <= 0; ++dy) {\n                    int bx = x + dx, by = y + dy;\n                    if (bx >= 0 && bx < m - 1 && by >= 0 && by < n - 1) {\n                        ++blockCount[(long long)bx * n + by];\n                    }\n                }\n            }\n        }\n        vector<long long> arr(5, 0);\n        long long counted = 0;\n        for (const auto& kv : blockCount) {\n            arr[kv.second]++;\n            counted++;\n        }\n        long long total = (long long)(m - 1) * (long long)(n - 1);\n        arr[0] = total - counted;\n        return arr;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

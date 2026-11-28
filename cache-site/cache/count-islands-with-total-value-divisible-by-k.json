@@ -1,0 +1,40 @@
+{
+  "slug": "count-islands-with-total-value-divisible-by-k",
+  "title": "Count Islands With Total Value Divisible by K",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "BFS / Connected Components",
+  "tc": "O(m·n)",
+  "sc": "O(m+n)",
+  "spaceBreakdown": "- queue<pair<int,int>> q: BFS frontier, at most O(m+n) cells → O(m+n)\n- int dx[4], dy[4]: constant arrays → O(1)\n- scalar variables (m, n, count, i, j, sum, x, y, nx, ny, d): → O(1)\n- recursion depth: none (iterative BFS)\n- not counted: input grid (modified in place), returned int",
+  "approach": "Treat each positive cell as part of a connected component (4-directional). For every unvisited positive cell, run BFS to explore its entire island, summing cell values and marking cells visited by zeroing them in-place. After the BFS for one island finishes, check whether the accumulated sum is divisible by k and increment the counter if so. Using a FIFO queue (pop from front) keeps the auxiliary space bounded by the BFS frontier - O(m+n) - rather than O(m·n).",
+  "hints": [
+    "What property of two positive cells tells you whether their values should be added to the same total before you test divisibility by k?",
+    "Use BFS with a FIFO queue. Starting at the first unvisited positive cell, push it, then repeatedly pop the front, add each unvisited positive 4-neighbor's value to the running sum, zero it, and push it. In Example 1, starting at cell (0,1)=2 the BFS reaches (0,2)=1 and (1,1)=5, giving sum 8.",
+    "```\nfor each cell (i,j) if grid[i][j] > 0:\n    sum = grid[i][j]; grid[i][j] = 0; Q = [(i,j)]\n    while Q not empty:\n        (x,y) = Q.pop_front()\n        for (nx,ny) in 4-neighbors if in-bounds and grid[nx][ny] > 0:\n            sum += grid[nx][ny]; grid[nx][ny] = 0; Q.push((nx,ny))\n    if sum % k == 0: count++\nreturn count\n```",
+    "**Single cell, no neighbors** - one positive cell with no adjacent land\n`Input: grid = [[5]], k = 3` → `Expected: 0`\n⚠️ Bug: zeroing grid[i][j] before reading its value into sum (e.g. `grid[i][j]=0; long long sum=0;`) → sum stays 0, 0%3==0, returns 1\n\n**Large island overflow** - up to 10^5 cells × 10^6 = 10^11 per island\n`Input: grid = [[1000000]] (single cell), k = 1000000` → `Expected: 1`\n⚠️ Bug: declaring `int sum` instead of `long long sum` → 1000000 fits in int here, but a 10^5-cell island sums to 10^11 which overflows int, producing a garbage modulo result and a wrong count\n\n**All water** - every cell is 0\n`Input: grid = [[0,0],[0,0]], k = 1` → `Expected: 0`\n⚠️ Bug: initialising `count = 1` instead of `count = 0` → returns 1\n\n**Mark-on-pop instead of mark-on-push** - a 2×2 block of ones\n`Input: grid = [[1,1],[1,1]], k = 3` → `Expected: 0` (sum = 4, 4 % 3 = 1)\n⚠️ Bug: zeroing grid[x][y] only when popping, not when pushing → cell (1,1) is pushed twice (once from (0,1), once from (1,0)), sum becomes 5, 5 % 3 = 2, still returns 0 here but on `k = 5` the correct answer is 0 while the buggy sum 5 gives 1"
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be as large as 10^9?",
+      "a": "Nothing changes - the running sum is already stored in a long long, and the modulo operator works for any positive k. Time stays O(m·n), space stays O(m+n)."
+    },
+    {
+      "q": "What if the grid arrives row-by-row as a stream and you cannot hold all of it in memory?",
+      "a": "Keep only the current and previous row. Use union-find to merge components that connect across the row boundary, tracking each root's running sum. Time remains O(m·n) with inverse-Ackermann overhead; space drops to O(n)."
+    },
+    {
+      "q": "What if you must answer many queries, each with a different k, on the same grid?",
+      "a": "Precompute all island sums once in O(m·n), storing them in a list. For each query, scan the list and count sums divisible by k. Preprocessing O(m·n), each query O(number of islands)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countIslands(vector<vector<int>>& grid, int k) {\n        int m = grid.size();\n        int n = grid[0].size();\n        int count = 0;\n        int dx[4] = {0, 0, 1, -1};\n        int dy[4] = {1, -1, 0, 0};\n        for (int i = 0; i < m; i++) {\n            for (int j = 0; j < n; j++) {\n                if (grid[i][j] > 0) {\n                    long long sum = grid[i][j];\n                    grid[i][j] = 0;\n                    queue<pair<int,int>> q;\n                    q.push({i, j});\n                    while (!q.empty()) {\n                        auto [x, y] = q.front();\n                        q.pop();\n                        for (int d = 0; d < 4; d++) {\n                            int nx = x + dx[d];\n                            int ny = y + dy[d];\n                            if (nx >= 0 && nx < m && ny >= 0 && ny < n && grid[nx][ny] > 0) {\n                                sum += grid[nx][ny];\n                                grid[nx][ny] = 0;\n                                q.push({nx, ny});\n                            }\n                        }\n                    }\n                    if (sum % k == 0) count++;\n                }\n            }\n        }\n        return count;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

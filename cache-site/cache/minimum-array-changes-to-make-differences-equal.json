@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-array-changes-to-make-differences-equal",
+  "title": "Minimum Array Changes to Make Differences Equal",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Counting over Candidate Answers",
+  "tc": "O(n + k)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- vector cntD of size k+1 (diff frequencies) → O(k)\n- vector cntN of size k+1 (need frequencies) → O(k)\n- vector pref of size k+2 (prefix counts) → O(k)\n- a few scalar variables → O(1)\n- not counted: input nums",
+  "approach": "Fix X; each pair (a≤b) with d=b−a costs 0 if d=X, 1 if one change can achieve diff X (always possible when d>X; when d<X possible iff a+X≤k or b≥X), else 2. The \"needs 2\" pairs are exactly those with max(k−a,b) < X, so with a frequency array of diffs and a prefix count over max(k−a,b), each X is evaluated in O(1). Take the minimum over all X in [0,k].",
+  "hints": [
+    "If you fix the target difference X in advance, what decides whether a pair (a, b) needs 0, 1, or 2 replacements - and with k+1 candidate values of X (k ≤ 10^5), how cheap must evaluating one X be?",
+    "Use frequency arrays plus prefix sums. Example 2, X=4: pairs (0,4),(1,5),(2,6) already differ by 4 (cost 0), pair (3,3) can't reach diff 4 with one change since 3+4>6 and 3<4, so it costs 2 → total 2.",
+    "for each mirrored pair (a, b), a ≤ b:\n    cntD[b - a] += 1\n    need = max(k - a, b)\n    cntN[need] += 1\nbuild pref where pref[X] = number of pairs with need < X\nbest = infinity, leD = 0\nfor X from 0 to k:\n    best = min(best, P - (leD + cntD[X]) + pref[X])\n    leD += cntD[X]\nreturn best",
+    "**Pair with equal elements** - a mirrored pair like (3,3) has d=0 but may still need 2 changes for X>0.\n`Input: nums = [3,3,3,3], k = 6` → `Expected: 2` (for X=4: one pair free, other needs 2; best over X, e.g. X=0 gives 0 - trace carefully: with all equal, X=0 costs 0, so a buggy solver ignoring X=0 returns 2)\n⚠️ Bug: looping X from 1 instead of 0 → returns 2 instead of 0.\n\n**Boundary replacement infeasibility** - a pair with small a and small b cannot reach a large X with one change.\n`Input: nums = [0,1,2,3,3,6,5,4], k = 6` → `Expected: 2`\n⚠️ Bug: assuming d<X always costs exactly 1 (ignoring the a+X>k AND b<X case) → returns 1 instead of 2.\n\n**Single pair, already matching** - n=2 with the pair's diff already a valid X.\n`Input: nums = [5,2], k = 5` → `Expected: 0`\n⚠️ Bug: forcing X to be computed only from changed pairs or forgetting X can equal an existing diff → returns 1.\n\n**Diff equal to k** - the maximum possible difference uses the full range.\n`Input: nums = [0,5,0,5], k = 5` → `Expected: 0`\n⚠️ Bug: clamping X range to k−1 → returns 2 instead of 0.\n\n**All pairs identical diff but X must differ** - every pair has the same d, yet another X can be cheaper when many pairs are near the boundary.\n`Input: nums = [0,4,0,4,0,4], k = 4` → `Expected: 0`\n⚠️ Bug: counting pairs with d>X but forgetting pairs with d<X also need a change → returns a negative or wrong count instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if elements could be replaced by any non-negative integer (no upper bound k)?",
+      "a": "Then a one-change fix for d<X is always possible (set one element to the other plus X), so the cost per pair is 0 if d=X else 1, and the answer is the minimum over X of P − cntD[X], computable in O(n) with just a diff-frequency array and no need/prefix machinery."
+    },
+    {
+      "q": "What if you must minimize changes subject to X being at least some given value X0?",
+      "a": "Restrict the scan over X to [X0, k]; the prefix arrays are unchanged, so the algorithm stays O(n + k) time and O(k) space, just with a shifted loop range."
+    },
+    {
+      "q": "What if n is huge (10^8) but k stays ≤ 10^5 and the array is streamed?",
+      "a": "Stream the pairs, updating cntD and cntN on the fly in O(k) memory, then do the final O(k) sweep over X; total time O(n + k) with O(k) space, since pair order never matters."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minChanges(vector<int>& nums, int k) {\n        int n = nums.size();\n        int P = n / 2;\n        vector<int> cntD(k + 1, 0), cntN(k + 1, 0), pref(k + 2, 0);\n        for (int i = 0; i < P; i++) {\n            int a = nums[i], b = nums[n - 1 - i];\n            if (a > b) swap(a, b);\n            cntD[b - a]++;\n            cntN[max(k - a, b)]++;\n        }\n        for (int v = 0; v <= k; v++) pref[v + 1] = pref[v] + cntN[v];\n        int best = INT_MAX;\n        for (int X = 0; X <= k; X++) {\n            int ans = P - cntD[X] + pref[X];\n            best = min(best, ans);\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

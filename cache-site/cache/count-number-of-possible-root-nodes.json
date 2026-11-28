@@ -1,0 +1,40 @@
+{
+  "slug": "count-number-of-possible-root-nodes",
+  "title": "Count Number of Possible Root Nodes",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Tree Rerooting (Rerooting DP)",
+  "tc": "O(n + m)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- adjacency list: 2(n−1) entries → O(n)\n- unordered_set<long long> of guesses: up to m entries → O(m)\n- parent, order, score arrays: O(n) each\n- explicit DFS/BFS stack: O(n) worst case (skewed tree)\n- not counted: input edges/guesses, returned int",
+  "approach": "Compute, for root 0, the number of satisfied guesses with one DFS (each guess (p,c) is satisfied iff p is the parent of c). Then reroot: moving the root across edge (u,v) changes the score only by −1 if guess (u,v) exists and +1 if guess (v,u) exists, so every node's score follows in O(1) per edge. Count nodes whose score ≥ k.",
+  "hints": [
+    "When the root moves from a node to its neighbor across one edge, only the parent-child relation of that single edge flips - how does the count of satisfied guesses change, and can every root's count be reached by a sequence of such moves starting from one computed root?",
+    "Store all guesses in a hash set keyed as u*n+v. Example 1: root 0 satisfies (1,3),(0,1),(2,4) = 3; moving root to 1 removes (0,1) and adds (1,0), keeping 3.",
+    "build adjacency; set G of guesses\nDFS from node 0 recording parent and visit order\nfor u in reverse order (skip root): score[parent[u]] += score[u] + (G has (parent[u], u))\nfor u in visit order (skip root, v = parent[u]):\n    score[u] = score[v] − (G has (v,u)) + (G has (u,v))\nanswer = count of i with score[i] >= k",
+    "**Smallest tree** - n = 2 with a single guess.\n`Input: edges = [[0,1]], guesses = [[0,1]], k = 1` → `Expected: 1`\n⚠️ Bug: forgetting the −1 when rerooting (only adding the reversed guess) → returns 2.\n\n**k = 0** - every node qualifies regardless of guesses.\n`Input: edges = [[0,1]], guesses = [[1,0]], k = 0` → `Expected: 2`\n⚠️ Bug: initializing the answer count only from score[0] instead of scanning all nodes → returns 1.\n\n**Both directions guessed** - guesses contain (u,v) and (v,u) for the same edge.\n`Input: edges = [[0,1]], guesses = [[0,1],[1,0]], k = 1` → `Expected: 2`\n⚠️ Bug: storing guesses in a set keyed only by the unordered edge pair → returns 0.\n\n**Skewed tree** - a path of 10^5 nodes; recursion depth hits n.\n`Input: edges = [[0,1],[1,2],...,[99998,99999]], guesses = [[0,1]], k = 1` → `Expected: 99999`\n⚠️ Bug: recursive DFS without iterative conversion → stack overflow / runtime error on LeetCode.\n\n**Guess pointing child→parent at root 0** - a guess satisfied only when the root is inside a subtree.\n`Input: edges = [[0,1],[1,2]], guesses = [[2,1]], k = 1` → `Expected: 2`\n⚠️ Bug: computing score[0] by iterating guesses against parent array before the reverse accumulation is finished → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if guesses may contain pairs that are not tree edges?",
+      "a": "Only edges of the tree can ever be satisfied, so filter guesses to actual edges first (hash set of unordered pairs), then run the same rerooting. Time stays O(n + m), space O(n + m)."
+    },
+    {
+      "q": "What if we must answer for many different k values (queries) instead of one k?",
+      "a": "Collect all n scores, sort them, and answer each k by binary searching how many scores are ≥ k. O(n log n + q log n) time, O(n) extra space."
+    },
+    {
+      "q": "What if the tree is given as a stream and n is too large for O(n) memory?",
+      "a": "Rerooting fundamentally needs parent/order arrays, so exact answers need O(n) space; with O(√n) memory you can process the tree in blocks using a separator-based decomposition, at the cost of extra passes and roughly O(n log n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int rootCount(vector<vector<int>>& edges, vector<vector<int>>& guesses, int k) {\n        int n = edges.size() + 1;\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        unordered_set<long long> G;\n        G.reserve(guesses.size() * 2);\n        for (auto& g : guesses) G.insert((long long)g[0] * n + g[1]);\n\n        vector<int> parent(n, 0), order;\n        order.reserve(n);\n        vector<int> score(n, 0);\n\n        // iterative DFS from 0 to set parents and get an order\n        {\n            vector<int> stk;\n            stk.push_back(0);\n            parent[0] = -1;\n            while (!stk.empty()) {\n                int u = stk.back(); stk.pop_back();\n                order.push_back(u);\n                for (int v : adj[u]) {\n                    if (v != parent[u]) {\n                        parent[v] = u;\n                        stk.push_back(v);\n                    }\n                }\n            }\n        }\n\n        // score for root 0: accumulate from children upward\n        for (int i = n - 1; i >= 1; --i) {\n            int u = order[i], p = parent[u];\n            score[p] += score[u] + (G.count((long long)p * n + u) ? 1 : 0);\n        }\n\n        // reroot from parent to child\n        int ans = (score[0] >= k) ? 1 : 0;\n        for (int i = 1; i < n; ++i) {\n            int u = order[i], p = parent[u];\n            score[u] = score[p] - (G.count((long long)p * n + u) ? 1 : 0)\n                                  + (G.count((long long)u * n + p) ? 1 : 0);\n            if (score[u] >= k) ++ans;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

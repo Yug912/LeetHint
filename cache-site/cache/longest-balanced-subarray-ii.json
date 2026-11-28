@@ -1,0 +1,40 @@
+{
+  "slug": "longest-balanced-subarray-ii",
+  "title": "Longest Balanced Subarray II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Offline Distinct-Count Difference + Lazy Segment Tree",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- segment tree arrays mn, mx, lz: 4n ints each → O(n)\n- last-occurrence array: 100001 ints → O(1) w.r.t. n (bounded by value range)\n- recursion depth of segment tree: O(log n)\n- not counted: input nums",
+  "approach": "For a fixed right end r, define f(l) = (#distinct odd in [l..r]) − (#distinct even in [l..r]); a subarray is balanced exactly when f(l)=0. When r moves to a new position with value v (sign +1 odd / −1 even) and previous occurrence p, only l in [p+1..r] gain a new distinct value, so range-add sign there. A lazy segment tree over l stores f(l) with min/max per node, letting us find the leftmost l ≤ r with f(l)=0 in O(log n); the answer is the max r−l+1.",
+  "hints": [
+    "For each right endpoint r, how does the quantity \"distinct odds minus distinct evens\" change as the left endpoint l moves - and when a value repeats inside the window, which left endpoints actually see a change at all? With n up to 10^5, checking every (l, r) pair is hopeless - what per-l quantity would let one pass over r answer everything?",
+    "Use a lazy segment tree over left endpoints l storing f(l) = distinctOdd(l..r) − distinctEven(l..r), with min/max per node to locate zeros. Example 2, at r=4 (value 4): value 2 last occurred at index 1, so only l in [2..4] get −1; l=0 keeps f=0, giving length 5.",
+    "for r in 0..n-1:\n    v = nums[r], s = +1 if v odd else -1, p = last[v] (init -1)\n    range_add(p+1, r, s)      # only new left endpoints gain this distinct value\n    last[v] = r\n    l = leftmost index in [0..r] with f(l) == 0   # descend tree, prune by min/max\n    ans = max(ans, r - l + 1)",
+    "**Single element** - the smallest input; a lone value can never be balanced.\n`Input: nums = [7]` → `Expected: 0`\n⚠️ Bug: returning n when the loop finds no zero, or counting the element itself before checking balance → returns 1.\n\n**All equal values** - repeats must not re-count a distinct value for left endpoints that already saw it.\n`Input: nums = [2,2,2,2]` → `Expected: 0`\n⚠️ Bug: adding the sign on [0..r] every time instead of [prev+1..r] → f(0) becomes −4 instead of −1, but worse, on [1,1,2,2] it returns 2 instead of 4.\n\n**Answer spans a repeated value** - the balanced window may contain duplicates.\n`Input: nums = [1,1,2,2]` → `Expected: 4`\n⚠️ Bug: treating each occurrence as a new distinct value (no prev-occurrence split) → f(0)=0 only at r=1, returns 2.\n\n**Even-first start** - sign −1 first; the tree must find zeros among negative values too.\n`Input: nums = [4,3]` → `Expected: 2`\n⚠️ Bug: pruning subtree when min < 0 instead of \"min > 0 or max < 0\" → misses l where f crosses zero, returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "Can we answer many queries \"longest balanced subarray within [a, b]\" online?",
+      "a": "Yes - keep the same segment tree but rebuild the distinct-count structure per query is too slow; instead use the offline sweep once per batch of queries, storing candidate answers per r in a merge-sort tree or answering each query with a persistent segment tree. Total time becomes O((n + q) log n)."
+    },
+    {
+      "q": "What if we need the count of balanced subarrays instead of the longest?",
+      "a": "During the same sweep, at each r count the number of l ≤ r with f(l) = 0; store an extra cnt field per segment-tree node updated on range-add, and query the count on [0..r]. This stays O(n log n) time, O(n) space."
+    },
+    {
+      "q": "What if the array arrives as a stream and n is too large for O(n) memory?",
+      "a": "Exact answers need the per-left-endpoint state, so exact streaming is infeasible in sublinear space; a practical variant fixes a window length W and checks balance of each length-W block with a rolling hash-set of seen values per parity, using O(W) space and O(n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int n;\n    vector<int> mn, mx, lz;\n\n    void push(int node) {\n        if (lz[node]) {\n            int add = lz[node];\n            for (int c : {2 * node, 2 * node + 1}) {\n                mn[c] += add;\n                mx[c] += add;\n                lz[c] += add;\n            }\n            lz[node] = 0;\n        }\n    }\n\n    void upd(int node, int l, int r, int ql, int qr, int v) {\n        if (qr < l || r < ql) return;\n        if (ql <= l && r <= qr) {\n            mn[node] += v;\n            mx[node] += v;\n            lz[node] += v;\n            return;\n        }\n        push(node);\n        int m = (l + r) / 2;\n        upd(2 * node, l, m, ql, qr, v);\n        upd(2 * node + 1, m + 1, r, ql, qr, v);\n        mn[node] = min(mn[2 * node], mn[2 * node + 1]);\n        mx[node] = max(mx[2 * node], mx[2 * node + 1]);\n    }\n\n    int qry(int node, int l, int r, int ql, int qr) {\n        if (qr < l || r < ql || mn[node] > 0 || mx[node] < 0) return -1;\n        if (l == r) return l;\n        push(node);\n        int m = (l + r) / 2;\n        int res = qry(2 * node, l, m, ql, qr);\n        if (res < 0) res = qry(2 * node + 1, m + 1, r, ql, qr);\n        return res;\n    }\n\n    int longestBalanced(vector<int>& nums) {\n        n = nums.size();\n        mn.assign(4 * n, 0);\n        mx.assign(4 * n, 0);\n        lz.assign(4 * n, 0);\n        vector<int> last(100001, -1);\n        int ans = 0;\n        for (int r = 0; r < n; r++) {\n            int v = nums[r];\n            int s = (v & 1) ? 1 : -1;\n            int p = last[v];\n            upd(1, 0, n - 1, p + 1, r, s);\n            last[v] = r;\n            int l = qry(1, 0, n - 1, 0, r);\n            if (l >= 0) ans = max(ans, r - l + 1);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

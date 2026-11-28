@@ -1,0 +1,40 @@
+{
+  "slug": "length-of-longest-v-shaped-diagonal-segment",
+  "title": "Length of Longest V-Shaped Diagonal Segment",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Memoized DFS (DP on grid states)",
+  "tc": "O(n·m)",
+  "sc": "O(n·m)",
+  "spaceBreakdown": "- memo table n×m×4 directions×2 (turned) ints: O(n·m)\n- recursion stack: at most n+m frames (diagonal path length) → O(n+m)\n- not counted: input grid",
+  "approach": "Memoized DFS over states (row, col, direction, turned). From a cell, the next required value is fully determined by the current cell's value (after 1 comes 2, then values alternate 2↔0), so the state is complete. At each cell we either continue straight or, if no turn was used yet, bend 90° clockwise and continue; the answer is the max over all cells holding 1 and all 4 starting directions.",
+  "hints": [
+    "A segment alternates 2,0,2,0 after its starting 1 - if you are standing on some cell of a valid segment, what single fact tells you exactly which value the next cell must have? With n, m ≤ 500, how many (position, direction, whether the one bend is still available) situations can a walking path ever be in?",
+    "Memoize DFS states (r, c, direction, turned). Example 1: starting at (0,2) going down-right reaches (2,4); from there the turned-branch continues down-left through (3,3),(4,2), giving 5.",
+    "for each cell with value 1, each of 4 diagonal directions:\n    answer = max(answer, walk(cell, dir, not_turned))\n\nwalk(r, c, dir, turned):\n    result = 1\n    need = (grid[r][c] == 2 ? 0 : 2)\n    for each option in {straight, clockwise turn if not turned}:\n        if next cell in bounds and equals need:\n            result = max(result, 1 + walk(next, new_dir, turned or turned_now))\n    return result (cached)",
+    "**Single cell** - a lone 1 with no extendable neighbor is still a segment of length 1.\n`Input: [[1]]` → `Expected: 1`\n⚠️ Bug: returning 0 when no move is possible from the start cell → returns 0.\n\n**No 1 anywhere** - the segment must start with 1, so a grid of only 0s and 2s has no segment.\n`Input: [[0,2],[2,0]]` → `Expected: 0`\n⚠️ Bug: starting walks from 2-cells or defaulting the answer to 1 → returns 1 instead of 0.\n\n**Turn direction** - the bend is clockwise only; moving down-right (1,1) the turn goes to down-left (1,-1), not up-right.\n`Input: [[1,0],[0,2]]` → `Expected: 2`\n⚠️ Bug: using counter-clockwise turn order (1,1)→(-1,1) → returns 1.\n\n**All cells equal to 1** - sequence 2,0,... can never continue, every start yields length 1.\n`Input: [[1,1],[1,1]]` → `Expected: 1`\n⚠️ Bug: assuming a turn alone extends the segment without checking the needed value → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "Can this be done iteratively without recursion?",
+      "a": "Yes - process states in decreasing path-length order or use an explicit stack; the same (r, c, dir, turned) transitions apply. Time stays O(n·m), space stays O(n·m) for the table."
+    },
+    {
+      "q": "What if up to k clockwise turns are allowed instead of one?",
+      "a": "Add the turn count to the state: (r, c, dir, turns_used) with turns_used ≤ k, giving O(n·m·4·(k+1)) time and space. For k = 1 this reduces exactly to the solution above."
+    },
+    {
+      "q": "What if the grid is given as a stream and m·n is too large to memoize?",
+      "a": "You cannot keep all states, but you can keep, per diagonal, the best straight-run lengths, since transitions only read the immediately preceding diagonal cell - an O(m + n) rolling table over diagonals works. Time stays O(n·m), space drops to O(n + m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n, m;\n    int dr[4] = {1, 1, -1, -1};\n    int dc[4] = {1, -1, -1, 1};\n    vector<vector<array<array<int,2>,4>>> memo;\n    vector<vector<int>>* g;\n\n    int dfs(int r, int c, int d, int t) {\n        int& res = memo[r][c][d][t];\n        if (res != 0) return res;\n        res = 1;\n        int need = ((*g)[r][c] == 2) ? 0 : 2;\n        int nr = r + dr[d], nc = c + dc[d];\n        if (nr >= 0 && nr < n && nc >= 0 && nc < m && (*g)[nr][nc] == need)\n            res = 1 + dfs(nr, nc, d, t);\n        if (!t) {\n            int nd = (d + 1) & 3;\n            nr = r + dr[nd]; nc = c + dc[nd];\n            if (nr >= 0 && nr < n && nc >= 0 && nc < m && (*g)[nr][nc] == need)\n                res = max(res, 1 + dfs(nr, nc, nd, 1));\n        }\n        return res;\n    }\npublic:\n    int lenOfVDiagonal(vector<vector<int>>& grid) {\n        g = &grid;\n        n = grid.size(); m = grid[0].size();\n        memo.assign(n, vector<array<array<int,2>,4>>(m));\n        int ans = 0;\n        for (int i = 0; i < n; ++i)\n            for (int j = 0; j < m; ++j)\n                if (grid[i][j] == 1)\n                    for (int d = 0; d < 4; ++d)\n                        ans = max(ans, dfs(i, j, d, 0));\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

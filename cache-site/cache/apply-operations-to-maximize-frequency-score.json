@@ -1,0 +1,40 @@
+{
+  "slug": "apply-operations-to-maximize-frequency-score",
+  "title": "Apply Operations to Maximize Frequency Score",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Binary Search on Answer + Prefix Sum Median Cost",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- sorted copy of nums: n long longs → O(n)\n- prefix sum array: n+1 long longs → O(n)\n- sort() introsort stack: O(log n)\n- not counted: input vector",
+  "approach": "Sort the array; the optimal window is a contiguous sorted subarray converted to its median, whose cost is sum of |a[i]-median|, computable in O(1) with prefix sums. Binary search the window length (feasibility is monotone: a smaller window never costs more) and for each candidate length scan all windows. Total O(n log n).",
+  "hints": [
+    "After the values are ordered, which groups of elements would you ever spend operations on - scattered ones, or ones sitting next to each other? With k up to 10^14 and n up to 10^5, how might you test whether a whole block of elements can be equalized?",
+    "Sort, then binary search the window length; for a window, the cheapest target is the median, and prefix sums give the cost in O(1). Example 1 sorted = [1,2,4,6]: window [1,2,4] with median 2 costs (2-1)+(4-2)=3 ≤ k=3, so length 3 works.",
+    "sort nums\nbuild prefix sums P\nlo = 1, hi = n\nwhile lo < hi:\n    mid = (lo+hi+1)/2\n    if any window of size mid has median-cost ≤ k: lo = mid\n    else: hi = mid-1\nreturn lo",
+    "**Single element** - n = 1 needs no operations at all.\n`Input: nums = [7], k = 0` → `Expected: 1`\n⚠️ Bug: binary search loop that never accepts mid when lo==hi initialized to 0 → returns 0.\n\n**k = 0** - answer is just the max existing frequency, no equalizing allowed.\n`Input: nums = [1,4,4,2,4], k = 0` → `Expected: 3`\n⚠️ Bug: cost check using < instead of ≤ rejects the zero-cost window of the three 4s → returns 1.\n\n**Overflow** - n = 10^5 values of 10^9 give window sums up to 10^14, far past 2^31-1.\n`Input: nums = [1000000000 repeated 10^5 times], k = 10^14` → `Expected: 100000`\n⚠️ Bug: storing prefix sums or cost in int overflows → wrong feasibility and wrong answer.\n\n**All equal** - every window costs 0, so the answer is n even with k = 0.\n`Input: nums = [5,5,5], k = 0` → `Expected: 3`\n⚠️ Bug: median picked as element at index (l+r)/2 with wrong parity for even windows adds a spurious cost → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if operations can only increase values (no decreases)?",
+      "a": "The optimal target for a window becomes its maximum, not the median, and the cost is sum(max - a[i]) via prefix sums. The same binary search + sliding window works, still O(n log n) time and O(n) space."
+    },
+    {
+      "q": "What if you must report the actual final array achieving the maximum score, not just the score?",
+      "a": "After finding the best length, re-scan windows, take the first feasible one, and set all its elements to the median, leaving others untouched. This adds O(n) reconstruction, keeping O(n log n) time."
+    },
+    {
+      "q": "Can the binary search be removed to get O(n) after sorting?",
+      "a": "Yes - the cost of a window is monotone as the window grows and shrinks, so a two-pointer sliding window that only advances works, giving O(n) after the O(n log n) sort and O(1) extra space beyond the sorted copy."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxFrequencyScore(vector<int>& nums, long long k) {\n        int n = nums.size();\n        sort(nums.begin(), nums.end());\n        vector<long long> a(n), P(n + 1, 0);\n        for (int i = 0; i < n; ++i) a[i] = nums[i];\n        for (int i = 0; i < n; ++i) P[i + 1] = P[i] + a[i];\n        \n        auto feasible = [&](int len) -> bool {\n            for (int l = 0; l + len <= n; ++l) {\n                int r = l + len - 1;\n                int m = l + (len - 1) / 2; // lower median\n                long long med = a[m];\n                long long left = med * (long long)(m - l + 1) - (P[m + 1] - P[l]);\n                long long right = (P[r + 1] - P[m + 1]) - med * (long long)(r - m);\n                if (left + right <= k) return true;\n            }\n            return false;\n        };\n        \n        int lo = 1, hi = n;\n        while (lo < hi) {\n            int mid = lo + (hi - lo + 1) / 2;\n            if (feasible(mid)) lo = mid;\n            else hi = mid - 1;\n        }\n        return lo;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

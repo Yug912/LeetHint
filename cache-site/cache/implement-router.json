@@ -1,0 +1,52 @@
+{
+  "slug": "implement-router",
+  "title": "Implement Router",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Table + Binary Search on Sorted Deque",
+  "tc": "O(log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- deque<array<int,3>> packets: up to memoryLimit entries → O(n)\n- unordered_set<tuple<int,int,int>,TripleHash> seen: up to memoryLimit entries → O(n)\n- unordered_map<int,deque<int>> destTimes: up to memoryLimit timestamps total → O(n)\n- recursion depth: none\n- not counted: input, returned vector",
+  "approach": "Maintain a `deque` for FIFO packet storage, an `unordered_set` with a custom hash over `(source, destination, timestamp)` for O(1) duplicate detection, and an `unordered_map<int, deque<int>>` mapping each destination to its timestamps. Because `addPacket` timestamps arrive non-decreasing, each destination's timestamp deque is automatically sorted, so `getCount` uses `lower_bound`/`upper_bound` for O(log n) range counting. On eviction or forwarding, the front packet is removed from all three structures in O(1).",
+  "hints": [
+    "The problem guarantees that `addPacket` calls arrive in non-decreasing timestamp order. What does this guarantee tell you about the relative order of timestamps stored for any single destination, and how could that ordered structure help answer range-count queries?",
+    "Use a `deque` for FIFO storage, an `unordered_set` with a custom hash on `(source, destination, timestamp)` for O(1) duplicate checks, and an `unordered_map<int, deque<int>>` mapping destination → sorted timestamps for binary search. Example: after adding `(1,4,90)`, `(2,5,90)`, `(3,5,95)`, the map entry for destination 5 holds `[90, 95]`.",
+    "```\naddPacket(s, d, t):\n    if (s, d, t) in seen: return false\n    if size == limit:\n        old = packets.front()\n        erase (old.s, old.d, old.t) from seen\n        pop_front destTimes[old.d]\n        pop_front packets\n    push_back packets (s, d, t)\n    insert (s, d, t) into seen\n    push_back t to destTimes[d]\n    return true\n\ngetCount(d, lo, hi):\n    dq = destTimes[d]\n    return upper_bound(dq, hi) - lower_bound(dq, lo)\n```",
+    "**Duplicate after eviction** - A packet evicted to make room is no longer stored, so re-adding the same triple must succeed.\n`Input: Router(1), addPacket(1,4,90), addPacket(2,5,95), addPacket(1,4,90)` → `Expected: [true, true, true]`\n⚠️ Bug: not erasing the evicted packet from the duplicate set → returns `[true, true, false]`\n\n**Same timestamp, different source** - Two packets sharing destination and timestamp but differing in source are not duplicates.\n`Input: Router(2), addPacket(1,5,90), addPacket(2,5,90), getCount(5,90,90)` → `Expected: [true, true, 2]`\n⚠️ Bug: keying duplicates on `(destination, timestamp)` only → returns `[true, false, 1]`\n\n**forwardPacket on empty router** - No packets are stored.\n`Input: Router(2), forwardPacket()` → `Expected: []`\n⚠️ Bug: accessing `packets.front()` without checking empty → undefined behavior / crash\n\n**Eviction must update per-destination timestamps** - When the oldest packet is evicted, its timestamp must be removed from the front of its destination's deque.\n`Input: Router(2), addPacket(1,5,90), addPacket(2,5,95), addPacket(3,5,100), getCount(5,90,90)` → `Expected: 0`\n⚠️ Bug: not removing the evicted packet's timestamp from `destTimes` → `destTimes[5]` still contains `90` → returns `1`"
+  ],
+  "followUps": [
+    {
+      "q": "What if `addPacket` timestamps could arrive out of order?",
+      "a": "The per-destination deque would no longer be sorted, so binary search would break. We would need a balanced BST or sorted multiset per destination, making `addPacket` O(log n) and `getCount` O(log n), while FIFO eviction would require finding and removing a specific timestamp rather than just popping the front."
+    },
+    {
+      "q": "What if `memoryLimit` were 10^9 and we cannot store every packet?",
+      "a": "We could keep a ring buffer of the most recent `memoryLimit` packets for FIFO forwarding, and replace per-destination sorted deques with a Count-Min Sketch or a Fenwick tree over discretized timestamp buckets to approximate `getCount` in O(1) or O(log U) time, trading exactness for bounded memory."
+    },
+    {
+      "q": "What if `getCount` also needed to filter by source?",
+      "a": "We would key the map on `(destination, source)` pairs instead of just `destination`, maintaining a sorted timestamp deque per pair. The binary-search logic stays identical, but the map could have up to O(n) distinct keys in the worst case, increasing space to O(n) with a larger constant."
+    }
+  ],
+  "code": {
+    "cpp": "class Router {\n    struct TripleHash {\n        size_t operator()(const tuple<int, int, int>& t) const {\n            auto [s, d, ts] = t;\n            size_t h = hash<long long>()(((long long)s << 32) | (unsigned int)d);\n            h ^= hash<int>()(ts) + 0x9e3779b9 + (h << 6) + (h >> 2);\n            return h;\n        }\n    };\n\n    int limit;\n    deque<array<int, 3>> packets;\n    unordered_set<tuple<int, int, int>, TripleHash> seen;\n    unordered_map<int, deque<int>> destTimes;\n\npublic:\n    Router(int memoryLimit) : limit(memoryLimit) {}\n\n    bool addPacket(int source, int destination, int timestamp) {\n        auto key = make_tuple(source, destination, timestamp);\n        if (seen.count(key)) return false;\n        if ((int)packets.size() == limit) {\n            auto& old = packets.front();\n            seen.erase(make_tuple(old[0], old[1], old[2]));\n            destTimes[old[1]].pop_front();\n            packets.pop_front();\n        }\n        packets.push_back({source, destination, timestamp});\n        seen.insert(key);\n        destTimes[destination].push_back(timestamp);\n        return true;\n    }\n\n    vector<int> forwardPacket() {\n        if (packets.empty()) return {};\n        auto& front = packets.front();\n        seen.erase(make_tuple(front[0], front[1], front[2]));\n        destTimes[front[1]].pop_front();\n        vector<int> result = {front[0], front[1], front[2]};\n        packets.pop_front();\n        return result;\n    }\n\n    int getCount(int destination, int startTime, int endTime) {\n        auto it = destTimes.find(destination);\n        if (it == destTimes.end()) return 0;\n        auto& dq = it->second;\n        if (dq.empty()) return 0;\n        auto lo = lower_bound(dq.begin(), dq.end(), startTime);\n        auto hi = upper_bound(dq.begin(), dq.end(), endTime);\n        return (int)(hi - lo);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 47,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-28",
+      "checkedAt": "2026-11-28T14:24:51.131Z"
+    }
+  }
+}

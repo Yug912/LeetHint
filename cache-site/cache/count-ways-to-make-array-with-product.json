@@ -1,0 +1,40 @@
+{
+  "slug": "count-ways-to-make-array-with-product",
+  "title": "Count Ways to Make Array With Product",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prime Factorization + Stars and Bars (Combinatorics)",
+  "tc": "O(K log log K + Q·log K)",
+  "sc": "O(K + F)",
+  "spaceBreakdown": "- spf sieve array of size K+1 (K = 10^4) → O(K)\n- factorial and inverse factorial arrays of size ~20015 → O(K)\n- per-query factor list: ≤ 14 entries → O(1)\n- not counted: input queries, returned answer vector",
+  "approach": "Factorize k using a smallest-prime-factor sieve (O(log k) per factorization). For each prime with exponent e, distributing e identical copies among n slots is stars-and-bars: C(e+n-1, n-1). Multiply these binomials mod 1e9+7 using precomputed factorials and Fermat inverses.",
+  "hints": [
+    "When the product must equal k, what independent choices does each prime factor of k give you - and does the placement of one prime's copies constrain another prime's placement?\n(Constraint: n, k ≤ 10^4, up to 10^4 queries.)",
+    "Smallest-prime-factor sieve: factorize k in O(log k). For k=6=2·3, n=2: exponent 1 of prime 2 gives C(1+2-1,1)=2 ways, same for prime 3, answer 2·2=4.",
+    "build spf[2..K]\nfor each query (n, k):\n  factor k into primes with exponents e_i\n  ans = 1\n  for each e_i:\n    ans = ans * C(e_i + n - 1, n - 1) mod p\n  output ans",
+    "**k = 1** - no prime factors, the product of the empty factor list must be 1.\n`Input: [[5,1]]` → `Expected: [1]`\n⚠️ Bug: assuming k ≥ 2 and starting the answer at the first prime's binomial → returns garbage/0 instead of 1.\n\n**n = 1** - every factor must land in the single slot, so each binomial is C(e, 0) = 1.\n`Input: [[1,12]]` → `Expected: [1]`\n⚠️ Bug: computing C(e+n-1, n-1) with n-1 = -1 as an index → wrong value or crash.\n\n**Largest exponent** - k = 8192 = 2^13 gives e = 13, so C(13+n-1, n-1) with n = 10^4 needs factorials up to 20012.\n`Input: [[10000,8192]]` → `Expected: [834533120]`\n⚠️ Bug: sizing factorial tables only up to 10^4 → out-of-bounds access.\n\n**Overflow in binomial** - numerator e+n-1 down to n-1 spans ~13 factors each up to 10^4; product ≫ 2^31-1.\n`Input: [[10000,8192]]` → `Expected: [834533120]`\n⚠️ Bug: multiplying numerator in int instead of long long with mod after each step → overflow, wrong answer.\n\n**Duplicate primes in factor list** - k = 8 = 2·2·2 must be one prime with exponent 3, not three primes with exponent 1.\n`Input: [[2,8]]` → `Expected: [4]` (ways: [2,4],[4,2],[8,1],[1,8])\n⚠️ Bug: pushing 2 three times as separate primes → computes C(2,1)^3 = 8 instead of 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be up to 10^12?",
+      "a": "Trial division up to 10^6 per query (or Pollard's rho for larger). Complexity becomes O(Q·√k) with trial division, sieve no longer fits in memory."
+    },
+    {
+      "q": "What if the array must be non-decreasing (each element ≥ previous)?",
+      "a": "Then each prime's distribution is a partition of e into at most n parts, use pentagonal-number DP instead of stars-and-bars; still O(Q·e·n) worst case but typically fast."
+    },
+    {
+      "q": "What if queries arrive as a stream with only O(√k) extra memory allowed?",
+      "a": "Drop the SPF sieve; factorize each k by trial division up to √k on the fly, O(√k) time and O(log k) space per query, factorials still precomputed once."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    static const long long MOD = 1000000007LL;\n    static const int MAXK = 10000;\n    static const int MAXF = 20015;\n    vector<int> spf;\n    vector<long long> fact, invFact;\n\n    long long power(long long b, long long e) {\n        long long r = 1; b %= MOD;\n        while (e) { if (e & 1) r = r * b % MOD; b = b * b % MOD; e >>= 1; }\n        return r;\n    }\n    long long C(int a, int b) {\n        if (b < 0 || b > a) return 0;\n        return fact[a] * invFact[b] % MOD * invFact[a - b] % MOD;\n    }\npublic:\n    vector<int> waysToFillArray(vector<vector<int>>& queries) {\n        spf.assign(MAXK + 1, 0);\n        for (int i = 2; i <= MAXK; ++i)\n            if (!spf[i])\n                for (int j = i; j <= MAXK; j += i)\n                    if (!spf[j]) spf[j] = i;\n        fact.resize(MAXF); invFact.resize(MAXF);\n        fact[0] = 1;\n        for (int i = 1; i < MAXF; ++i) fact[i] = fact[i - 1] * i % MOD;\n        invFact[MAXF - 1] = power(fact[MAXF - 1], MOD - 2);\n        for (int i = MAXF - 1; i > 0; --i) invFact[i - 1] = invFact[i] * i % MOD;\n\n        vector<int> ans;\n        ans.reserve(queries.size());\n        for (auto& q : queries) {\n            int n = q[0], k = q[1];\n            long long res = 1;\n            while (k > 1) {\n                int p = spf[k], e = 0;\n                while (k % p == 0) { k /= p; ++e; }\n                res = res * C(e + n - 1, n - 1) % MOD;\n            }\n            ans.push_back((int)res);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

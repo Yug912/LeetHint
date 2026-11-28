@@ -1,0 +1,53 @@
+{
+  "slug": "maximize-score-after-zeroing-subtrees",
+  "title": "Maximize Score After Zeroing Subtrees",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-26",
+  "pattern": "Tree DP (Post-order)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<vector<int>> children: up to n-1 edges total → O(n)\n- vector<long long> dp: n entries → O(n)\n- vector<int> order: n entries → O(n)\n- vector<int> stk: up to n entries (skewed tree) → O(n)\n- recursion depth: none (iterative)\n- not counted: input arrays",
+  "approach": "Let dp[u] be the best contribution of u's subtree (assuming no ancestor zeroes it). For a leaf, dp[u]=score[u]. For an internal node, start with score[u] + Σ dp[child]; zeroing child v removes dp[v] from the sum. If op[u]=1 we must zero exactly one child, so subtract the smallest child dp; if op[u]=0 we zero a child only when its dp is negative (subtract the minimum only if it's <0). Process nodes in post-order (iteratively to avoid recursion limits); answer is dp[0].",
+  "hints": [
+    "Given that you can process nodes in any order, what happens to the operations performed inside a subtree that an ancestor later zeros? Each non-leaf node must be processed exactly once, and n ≤ 10^5.",
+    "Post-order tree DP. For node 1 in Example 1 (op=1, only child 4 with dp[4]=3): dp[1] = score[1] + dp[4] - dp[4] = 6, since you must zero exactly one child and 4 is the only choice.",
+    "```\nbuild children list from parent array\ncompute BFS order from root\nfor each node u in reverse BFS order:\n    if u is leaf:\n        dp[u] = score[u]\n    else:\n        total = score[u] + sum(dp[v] for children v)\n        min_dp = min(dp[v] for children v)\n        if op[u] == 1:\n            dp[u] = total - min_dp\n        else:\n            dp[u] = total - min(0, min_dp)\nreturn dp[root]\n```",
+    "**Single leaf with op=1** - The only node is a leaf, so no operation is performed regardless of op.\n`Input: parent=[-1], op=[1], score=[-10]` → `Expected: -10`\n⚠️ Bug: checking op[u]==1 before checking if u is a leaf → crashes accessing nonexistent children\n\n**op=0 with all positive children** - No zeroing should occur since every child contributes positively.\n`Input: parent=[-1,0,0], op=[0,0,0], score=[1,2,3]` → `Expected: 6`\n⚠️ Bug: always subtracting min_dp for op=0 → returns 4\n\n**op=1 with all negative children** - Must zero one child; picking the most negative minimizes loss.\n`Input: parent=[-1,0,0], op=[1,0,0], score=[0,-2,-3]` → `Expected: -2`\n⚠️ Bug: picking max dp instead of min dp → returns -3\n\n**Skewed tree** - A chain of n nodes causes deep recursion.\n`Input: parent=[-1,0,1,2], op=[1,1,1,0], score=[1,1,1,1]` → `Expected: 1`\n⚠️ Bug: recursive DFS on a chain of 10^5 nodes → stack overflow / segfault"
+  ],
+  "followUps": [
+    {
+      "q": "What if op[i] = 2 means you must choose exactly two children to zero?",
+      "a": "For each node with op=2, find the two children with the smallest dp values and subtract both from the total. A single linear scan over children finds both minimums. TC: O(n), SC: O(n)."
+    },
+    {
+      "q": "What if each non-leaf node can be processed at most once instead of exactly once, so you can skip op=1 nodes?",
+      "a": "For op=1 nodes, you now have the option to skip. The recurrence becomes dp[u] = total - min(0, min_dp), identical to op=0. TC: O(n), SC: O(n)."
+    },
+    {
+      "q": "What if you need to answer multiple queries, each changing one score value?",
+      "a": "Recompute dp along the path from the changed node to the root. Each update takes O(h) time where h is tree height. TC: O(n + q·h), SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxScore(vector<int>& parent, vector<int>& op, vector<int>& score) {\n        int n = parent.size();\n        vector<vector<int>> children(n);\n        for (int i = 1; i < n; i++) {\n            children[parent[i]].push_back(i);\n        }\n        vector<long long> dp(n, 0);\n        // Iterative post-order: preorder traversal then reverse.\n        vector<int> order;\n        order.reserve(n);\n        vector<int> stk;\n        stk.reserve(n);\n        stk.push_back(0);\n        while (!stk.empty()) {\n            int u = stk.back();\n            stk.pop_back();\n            order.push_back(u);\n            for (int v : children[u]) stk.push_back(v);\n        }\n        const long long INF = (long long)4e18;\n        for (int idx = (int)order.size() - 1; idx >= 0; idx--) {\n            int u = order[idx];\n            if (children[u].empty()) {\n                dp[u] = score[u];\n            } else {\n                long long sum = score[u];\n                long long mn = INF;\n                for (int v : children[u]) {\n                    sum += dp[v];\n                    if (dp[v] < mn) mn = dp[v];\n                }\n                if (op[u] == 1) {\n                    sum -= mn; // must zero exactly one child\n                } else {\n                    if (mn < 0) sum -= mn; // zero a child only if beneficial\n                }\n                dp[u] = sum;\n            }\n        }\n        return (int)dp[0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": true,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 4,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-28",
+      "checkedAt": "2026-11-28T17:37:52.900Z"
+    }
+  }
+}

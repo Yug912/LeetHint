@@ -1,0 +1,40 @@
+{
+  "slug": "earliest-finish-time-for-land-and-water-rides-ii",
+  "title": "Earliest Finish Time for Land and Water Rides II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sort + Prefix/Suffix Min + Binary Search",
+  "tc": "O((n + m) log(n + m))",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- vector<pair<int,int>> land: n entries → O(n)\n- vector<pair<int,int>> water: m entries → O(m)\n- vector<int> prefMinDurW: m entries → O(m)\n- vector<int> suffMinFinW: m+1 entries → O(m)\n- vector<int> prefMinDurL: n entries → O(n)\n- vector<int> suffMinFinL: n+1 entries → O(n)\n- sort() stack: O(log n + log m) → O(log(n+m))\n- not counted: input vectors, returned int",
+  "approach": "For a fixed first ride finishing at time F, the second ride's finish time is either F + duration (if its opening time ≤ F) or start + duration (if its opening time > F). Sort each list by opening time, build a prefix-min of durations and a suffix-min of finish times, then for each first ride binary-search the split point in the second list and take the better of the two groups. Try both orderings (land→water and water→land) and return the global minimum.",
+  "hints": [
+    "With n and m up to 5×10^4, checking every (land, water) pair is up to 2.5×10^9 combinations. For a fixed first ride finishing at time F, how does the second ride's opening time relative to F change the formula for the overall finish?",
+    "Sort each list by opening time; build a prefix-min of durations and a suffix-min of finish times (start + duration). In Example 1, land ride 0 finishes at F = 6; binary-search water rides with start ≤ 6 to split into the prefix group (finish = 6 + min duration = 9) and the suffix group (finish = min start+duration).",
+    "```\nsort land and water by start time\nbuild prefixMinDur and suffixMinFin for both lists\nans = INF\nfor each land ride i:\n    F = land[i].start + land[i].duration\n    split = upper_bound(water starts, F)\n    if split > 0: ans = min(ans, F + prefixMinDurW[split-1])\n    if split < m: ans = min(ans, suffixMinFinW[split])\nrepeat symmetric loop with water first, land second\nreturn ans\n```",
+    "**Single pair** - minimum input size, n = 1 and m = 1\n`Input: landStartTime = [1], landDuration = [1], waterStartTime = [1], waterDuration = [1]` → `Expected: 3`\n⚠️ Bug: returning prefMinDur alone without adding finish1 → returns 1\n\n**All water rides open late** - split point lands at index 0, only the suffix path applies\n`Input: landStartTime = [1], landDuration = [1], waterStartTime = [5], waterDuration = [2]` → `Expected: 7`\n⚠️ Bug: only computing the prefix case (lo > 0), skipping the suffix branch → returns INT_MAX\n\n**All water rides open early** - split point lands at index m, only the prefix path applies\n`Input: landStartTime = [1], landDuration = [10], waterStartTime = [2], waterDuration = [3]` → `Expected: 14`\n⚠️ Bug: only computing the suffix case (lo < m), skipping the prefix branch → returns INT_MAX\n\n**Mismatched sort** - sorting start times and durations as separate arrays breaks ride pairings\n`Input: landStartTime = [1], landDuration = [1], waterStartTime = [3,4], waterDuration = [5,1]` → `Expected: 5`\n⚠️ Bug: sorting waterStartTime and waterDuration independently → pairs (3,1) and (4,5), suffix min becomes 4, returns 4"
+  ],
+  "followUps": [
+    {
+      "q": "What if there are three ride categories (land, water, air) instead of two?",
+      "a": "Try all 3! = 6 orderings. For each ordering, chain the same technique: iterate over the first category's rides, binary-search the second category to get the best finish, then binary-search the third category using that finish as the new split point. TC becomes O(6 · n · log²n) with the same O(n) space per category."
+    },
+    {
+      "q": "What if rides arrive in an online stream and you must answer \"earliest finish\" queries after each insertion?",
+      "a": "Maintain each category in a balanced BST or Fenwick tree keyed by opening time, supporting dynamic prefix-min-of-duration and suffix-min-of-finish queries. Each insertion and query costs O(log n), giving O(log n) per operation and O(n log n) total."
+    },
+    {
+      "q": "What if each ride can be boarded at most once and there are k tourists who each need one land and one water ride?",
+      "a": "This becomes a min-cost bipartite matching problem: match k land rides to k water rides minimizing the maximum (or sum of) finish times. Solve with min-cost max-flow or the Hungarian algorithm, with TC O(k³) or O(k² log k) depending on the formulation."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int earliestFinishTime(vector<int>& landStartTime, vector<int>& landDuration, vector<int>& waterStartTime, vector<int>& waterDuration) {\n        int n = landStartTime.size();\n        int m = waterStartTime.size();\n\n        vector<pair<int,int>> land(n), water(m);\n        for (int i = 0; i < n; i++) land[i] = {landStartTime[i], landDuration[i]};\n        for (int i = 0; i < m; i++) water[i] = {waterStartTime[i], waterDuration[i]};\n\n        sort(land.begin(), land.end());\n        sort(water.begin(), water.end());\n\n        vector<int> prefMinDurW(m), suffMinFinW(m + 1);\n        prefMinDurW[0] = water[0].second;\n        for (int i = 1; i < m; i++)\n            prefMinDurW[i] = min(prefMinDurW[i - 1], water[i].second);\n        suffMinFinW[m] = INT_MAX;\n        for (int i = m - 1; i >= 0; i--)\n            suffMinFinW[i] = min(suffMinFinW[i + 1], water[i].first + water[i].second);\n\n        vector<int> prefMinDurL(n), suffMinFinL(n + 1);\n        prefMinDurL[0] = land[0].second;\n        for (int i = 1; i < n; i++)\n            prefMinDurL[i] = min(prefMinDurL[i - 1], land[i].second);\n        suffMinFinL[n] = INT_MAX;\n        for (int i = n - 1; i >= 0; i--)\n            suffMinFinL[i] = min(suffMinFinL[i + 1], land[i].first + land[i].second);\n\n        long long ans = LLONG_MAX;\n\n        // Order: land then water\n        for (int i = 0; i < n; i++) {\n            long long finish1 = (long long)land[i].first + land[i].second;\n            int lo = 0, hi = m;\n            while (lo < hi) {\n                int mid = (lo + hi) / 2;\n                if (water[mid].first <= finish1) lo = mid + 1;\n                else hi = mid;\n            }\n            long long best = LLONG_MAX;\n            if (lo > 0) best = min(best, finish1 + prefMinDurW[lo - 1]);\n            if (lo < m) best = min(best, (long long)suffMinFinW[lo]);\n            ans = min(ans, best);\n        }\n\n        // Order: water then land\n        for (int j = 0; j < m; j++) {\n            long long finish1 = (long long)water[j].first + water[j].second;\n            int lo = 0, hi = n;\n            while (lo < hi) {\n                int mid = (lo + hi) / 2;\n                if (land[mid].first <= finish1) lo = mid + 1;\n                else hi = mid;\n            }\n            long long best = LLONG_MAX;\n            if (lo > 0) best = min(best, finish1 + prefMinDurL[lo - 1]);\n            if (lo < n) best = min(best, (long long)suffMinFinL[lo]);\n            ans = min(ans, best);\n        }\n\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

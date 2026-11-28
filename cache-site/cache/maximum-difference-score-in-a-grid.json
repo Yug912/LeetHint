@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-difference-score-in-a-grid",
+  "title": "Maximum Difference Score in a Grid",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "In-place DP / Prefix Minimum",
+  "tc": "O(m×n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- a few int locals (m, n, i, j, cur, bestSource, ans): constant → O(1)\n- input grid is modified in place; not counted",
+  "approach": "The total score of any path telescopes: moving A→B→C gives (B−A)+(C−B)=C−A, so the best path from a fixed source to a fixed destination depends only on those two cells. For each destination (i,j), the optimal source is the minimum value in the rectangle (0,0)-(i,j) excluding (i,j) itself. We compute this in-place: iterate row-major, and before overwriting grid[i][j], read the already-overwritten grid[i−1][j] and grid[i][j−1] (each now holds its rectangle minimum) to get the best source, update the answer, then store the new rectangle minimum back into grid[i][j].",
+  "hints": [
+    "Take any path with two or more moves and write out the sum of its move scores term by term. What cancellation happens?\nThe grid has up to 10^5 cells, so checking every source-destination pair directly is too slow.",
+    "In-place DP: overwrite each cell with the minimum value in the rectangle from (0,0) to that cell. For cell (2,2)=14 in Example 1, the rectangle-min above-left is 5 (from cell (0,1)), giving score 14−5=9.",
+    "```\nfor each cell (i,j) in row-major order:\n    cur = grid[i][j]\n    bestSource = min(grid[i-1][j], grid[i][j-1])   # already-overwritten rectangle mins\n    if (i,j) is not (0,0):\n        ans = max(ans, cur - bestSource)\n    grid[i][j] = min(cur, grid[i-1][j], grid[i][j-1])\n```",
+    "**2×2 grid** - smallest valid input.\n`Input: [[5,1],[3,2]]` → `Expected: 1`\n⚠️ Bug: initialising `ans = 0` instead of `INT_MIN` → returns `0`.\n\n**All equal values** - every move scores 0.\n`Input: [[7,7],[7,7]]` → `Expected: 0`\n⚠️ Bug: using `>` instead of `>=` when updating the running minimum → stores 7 correctly here, but a separate bug like skipping the update when equal leaves stale larger values, returning `0` anyway; the real trap is returning `INT_MIN` when no strict improvement is found.\n\n**Single row** - only leftward sources exist.\n`Input: [[5,3,8,1]]` → `Expected: 5`\n⚠️ Bug: only checking `grid[i-1][j]` (the row above) and ignoring `grid[i][j-1]` → returns `-2` (3−5) instead of `5`.\n\n**Top-left is the global minimum** - the answer must use (0,0) as a source.\n`Input: [[1,5],[6,2]]` → `Expected: 5`\n⚠️ Bug: treating (0,0) as having no valid source and never letting it contribute as a source for others → returns `1` (2−1) instead of `5` (6−1).\n\n**All moves negative** - Example 2.\n`Input: [[4,3,2],[3,2,1]]` → `Expected: -1`\n⚠️ Bug: initialising `ans = 0` → returns `0` instead of `-1`."
+  ],
+  "followUps": [
+    {
+      "q": "What if moves could go in any of the four directions, not just down or right?",
+      "a": "Any cell becomes reachable from any other, so the answer is the global maximum minus the global minimum (when they are distinct cells). One pass, O(m×n) time, O(1) space."
+    },
+    {
+      "q": "What if each cell may be visited at most once along the path?",
+      "a": "The telescoping still holds for any simple path, and a direct two-step monotone path source→destination is always simple, so the answer is unchanged. Same algorithm, O(m×n) time, O(1) space."
+    },
+    {
+      "q": "What if the grid arrives as a row-by-row stream and you cannot store the whole matrix?",
+      "a": "Keep a 1-D array colMin[0..n−1] holding the running rectangle-minimum ending at each column; update it left-to-right per row using the previous row's colMin and the left neighbor. O(m×n) time, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxScore(vector<vector<int>>& grid) {\n        int m = grid.size();\n        int n = grid[0].size();\n        int ans = INT_MIN;\n        for (int i = 0; i < m; i++) {\n            for (int j = 0; j < n; j++) {\n                int cur = grid[i][j];\n                int bestSource = INT_MAX;\n                if (i > 0) bestSource = min(bestSource, grid[i - 1][j]);\n                if (j > 0) bestSource = min(bestSource, grid[i][j - 1]);\n                if (bestSource != INT_MAX) {\n                    ans = max(ans, cur - bestSource);\n                }\n                int rectMin = cur;\n                if (i > 0) rectMin = min(rectMin, grid[i - 1][j]);\n                if (j > 0) rectMin = min(rectMin, grid[i][j - 1]);\n                grid[i][j] = rectMin;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}
