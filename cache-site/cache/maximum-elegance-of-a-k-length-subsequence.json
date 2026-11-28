@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-elegance-of-a-k-length-subsequence",
+  "title": "Maximum Elegance of a K-Length Subsequence",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy + Exchange Argument with Duplicate Stack",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_set<int> seen: up to n entries → O(n)\n- vector<long long> dup: up to k entries → O(k)\n- sort() introsort stack: O(log n)\n- not counted: input items (modified in place), returned long long",
+  "approach": "Sort items by profit descending and greedily take the top k; this maximizes profit but may repeat categories. Keep a stack of profits of items whose category is duplicated (the smallest such profits, since later duplicates come after bigger ones in sorted order). Then scan the remaining items: whenever an item introduces a new category and the stack is nonempty, swap it for the smallest duplicated profit - this changes elegance by (newProfit − dupProfit) + 2·d + 1, and recording the best after each swap is optimal because remaining profits only decrease.",
+  "hints": [
+    "If two chosen items share a category, the second one contributes only its profit - no new square term. With n up to 10^5, what kind of trade (giving up which already-chosen item for which unchosen one) could ever raise total_profit + distinct²?",
+    "Sort by profit descending, take the top k, and push profits of category-duplicates onto a stack. Example 1: top-2 = [10,1],[5,1] gives 15+1=16; swapping 5 for [3,2] gives 13+4=17.",
+    "```\nsort items by profit descending\ntake first k: profit = sum, seen = categories, dup = profits of repeated categories\nans = profit + |seen|^2\nfor each remaining item x:\n    if category(x) in seen: skip\n    if dup empty: stop\n    pop smallest dup d; profit += x.profit - d; add category(x) to seen\n    ans = max(ans, profit + |seen|^2)\nreturn ans\n```",
+    "**k = n** - no remaining items exist, so the swap loop never runs.\n`Input: items = [[1,1],[2,1],[3,1]], k = 3` → `Expected: 7`\n⚠️ Bug: assuming a swap always happens or initializing ans after the loop with wrong size → returns 0 or garbage instead of 7.\n\n**All duplicates, swap keeps category count** - the popped duplicate's category still has another copy, so |seen| must not shrink.\n`Input: items = [[1,1],[1,2]], k = 1` → `Expected: 5`\n⚠️ Bug: erasing the popped category from the set → returns 2 instead of 5.\n\n**Overflow** - profits reach 10^9 and n reaches 10^5, so total_profit reaches 10^14 and distinct² reaches 10^10.\n`Input: items = [[1000000000,1]] repeated 10^5 times, k = 10^5` → `Expected: 100000000000000 + 1`\n⚠️ Bug: accumulating profit in int → wraps around and returns a wrong negative/small value.\n\n**Swap can lower elegance** - a new category with tiny profit may be worse than keeping the duplicate.\n`Input: items = [[10,1],[9,1],[8,2],[1,3]], k = 3` → `Expected: 31`\n⚠️ Bug: taking the last computed value instead of the max over all swaps → returns 28 instead of 31.\n\n**Ties in profit** - equal profits with different categories; order among ties is irrelevant but duplicates must still be stacked.\n`Input: items = [[5,1],[5,1],[5,2]], k = 2` → `Expected: 14`\n⚠️ Bug: skipping the second [5,1] as a duplicate before building the candidate set → returns 10+4=14 only by luck, but with k=2 and items [[5,1],[5,2],[5,1]] a wrong pre-filter drops the wrong copy and can return 10+1=11 instead of 14."
+  ],
+  "followUps": [
+    {
+      "q": "What if we must return the actual chosen subsequence, not just the elegance?",
+      "a": "Store indices alongside profits in the duplicate stack and record the chosen index set whenever ans improves; each swap replaces one index. Same O(n log n) time, O(n) space."
+    },
+    {
+      "q": "What if the bonus were distinct_categories^p for general p instead of squared?",
+      "a": "The swap gain becomes (newProfit − dupProfit) + ((d+1)^p − d^p), which is still decreasing in d, so the same greedy with the duplicate stack stays correct. Complexity unchanged at O(n log n)."
+    },
+    {
+      "q": "Can this be solved in a single pass without sorting (streaming items)?",
+      "a": "No - the exchange argument fundamentally needs the global profit order to know which duplicates are cheapest and which future items exist; a streaming variant would need a heap of size k plus a structure for seen categories, giving O(n log k) time and O(k) space but requiring the full multiset semantics to remain correct."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long findMaximumElegance(vector<vector<int>>& items, int k) {\n        sort(items.begin(), items.end(),\n             [](const vector<int>& a, const vector<int>& b) { return a[0] > b[0]; });\n        long long profit = 0;\n        unordered_set<int> seen;\n        vector<long long> dup;\n        seen.reserve(items.size() * 2);\n        int i = 0;\n        for (; i < k; ++i) {\n            profit += items[i][0];\n            if (!seen.insert(items[i][1]).second) dup.push_back(items[i][0]);\n        }\n        long long distinct = (long long)seen.size();\n        long long ans = profit + distinct * distinct;\n        for (; i < (int)items.size(); ++i) {\n            if (seen.count(items[i][1])) continue;\n            if (dup.empty()) break;\n            seen.insert(items[i][1]);\n            profit += items[i][0] - dup.back();\n            dup.pop_back();\n            distinct = (long long)seen.size();\n            ans = max(ans, profit + distinct * distinct);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-orders-in-the-backlog",
+  "title": "Number of Orders in the Backlog",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Two-Heap Simulation",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- priority_queue buy (max-heap): up to n entries → O(n)\n- priority_queue sell (min-heap): up to n entries → O(n)\n- recursion depth: none\n- not counted: input orders, returned int",
+  "approach": "Maintain two heaps: a max-heap of buy orders keyed by price and a min-heap of sell orders keyed by price, each entry being (price, remaining_amount). For each incoming order, repeatedly match it against the top of the opposite heap while prices are compatible (sell.top.price ≤ buy.price for a buy order, buy.top.price ≥ sell.price for a sell order), decrementing amounts and popping/repushing as needed; push any leftover into its own heap. Each order is pushed once and popped at most once, so total heap work is O(n log n). Finally sum all remaining amounts modulo 10^9+7.",
+  "hints": [
+    "When a new buy order arrives, among all sell orders sitting in the backlog, only one is ever consulted to decide whether a match happens - what distinguishes that one? (orders.length ≤ 10^5, so per-order work must be small.)",
+    "Use two priority queues: a max-heap for buy orders and a min-heap for sell orders, each storing (price, amount). For the buy order [30,4,0] in Example 1, the min-heap top is the sell at price 15, which is ≤ 30, so it is consumed first.",
+    "```\nfor each (price, amount, type) in orders:\n    while amount > 0 and opposite_heap not empty and top is compatible:\n        take = min(amount, top.amount)\n        amount -= take\n        top.amount -= take\n        if top.amount == 0: pop opposite_heap\n        else: pop and re-push updated top\n    if amount > 0:\n        push (price, amount) into own heap\nreturn sum of all amounts in both heaps mod 1e9+7\n```",
+    "**Equal prices must match** - buy price equals sell price should still execute.\n`Input: [[5,3,1],[5,3,0]]` → `Expected: 0`\n⚠️ Bug: using `>` instead of `>=` in the buy-match check `sell.top().price <= price` → returns 6.\n\n**Partial match leaves remainder** - taking less than the heap top's amount must keep the leftover.\n`Input: [[10,5,1],[15,3,0]]` → `Expected: 2`\n⚠️ Bug: popping the top without re-pushing the remaining 2 → returns 0.\n\n**Overflow in total** - n·amount can reach 10^5 × 10^9 = 10^14.\n`Input: [[1,1000000000,0],[1,1000000000,0],[1,1000000000,0]]` → `Expected: 999999986`\n⚠️ Bug: accumulating the total in `int` → 3,000,000,000 overflows past 2,147,483,647 and wraps, returning a negative value.\n\n**Single order, no match possible** - backlog starts empty.\n`Input: [[10,5,0]]` → `Expected: 5`\n⚠️ Bug: returning 0 when the opposite heap is empty instead of pushing the order → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if orders arrive as an unbounded stream and you cannot store the whole input?",
+      "a": "The two-heap method already processes each order online with no lookahead, so it works unchanged as a stream. Time per order is O(log n) amortized; space is O(n) in the worst case where all orders pile up on one side."
+    },
+    {
+      "q": "What if you must also support canceling a specific backlog order by an ID?",
+      "a": "Use lazy deletion: keep a hash map of canceled IDs and skip a top entry if it is marked canceled, popping until a live entry appears. Time stays O(log n) amortized per operation; space grows to O(n) for the map plus the heaps."
+    },
+    {
+      "q": "What if an existing backlog order's price can be updated after insertion?",
+      "a": "A heap cannot update an arbitrary element efficiently, so switch each side to a balanced BST (e.g., std::map<int, long long> aggregating amount per price). Matching and insertion become O(log n); the rest of the logic is unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int getNumberOfBacklogOrders(vector<vector<int>>& orders) {\n        const long long MOD = 1000000007LL;\n        // max-heap of buy orders: (price, amount)\n        priority_queue<pair<int,long long>> buy;\n        // min-heap of sell orders: (price, amount)\n        priority_queue<pair<int,long long>, vector<pair<int,long long>>,\n                       greater<pair<int,long long>>> sell;\n\n        for (const auto& o : orders) {\n            int price = o[0];\n            long long amount = o[1];\n            int type = o[2];\n\n            if (type == 0) {\n                // buy order: match smallest sell price <= price\n                while (amount > 0 && !sell.empty() && sell.top().first <= price) {\n                    int sp = sell.top().first;\n                    long long sa = sell.top().second;\n                    sell.pop();\n                    long long take = min(amount, sa);\n                    amount -= take;\n                    sa -= take;\n                    if (sa > 0) sell.push({sp, sa});\n                }\n                if (amount > 0) buy.push({price, amount});\n            } else {\n                // sell order: match largest buy price >= price\n                while (amount > 0 && !buy.empty() && buy.top().first >= price) {\n                    int bp = buy.top().first;\n                    long long ba = buy.top().second;\n                    buy.pop();\n                    long long take = min(amount, ba);\n                    amount -= take;\n                    ba -= take;\n                    if (ba > 0) buy.push({bp, ba});\n                }\n                if (amount > 0) sell.push({price, amount});\n            }\n        }\n\n        long long total = 0;\n        while (!buy.empty()) {\n            total = (total + buy.top().second) % MOD;\n            buy.pop();\n        }\n        while (!sell.empty()) {\n            total = (total + sell.top().second) % MOD;\n            sell.pop();\n        }\n        return (int)total;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

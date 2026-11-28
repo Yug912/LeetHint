@@ -1,0 +1,40 @@
+{
+  "slug": "count-number-of-balanced-permutations",
+  "title": "Count Number of Balanced Permutations",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Digit-Grouping Combinatorial DP (multinomial counting)",
+  "tc": "O(10 · S · n · maxcnt)",
+  "sc": "O(S · n)",
+  "spaceBreakdown": "- binomial/factorial tables: 81×81 longs + two arrays of 81 → O(1) (constant bound)\n- dp and nd tables: (S+1)×(ne+1) longs each, S ≤ 360, ne ≤ 40 → O(S·n)\n- not counted: input string, returned int",
+  "approach": "Only the multiset of digits landing on even indices matters: if each digit d sends e_d copies to even slots with Σd·e_d = total/2 and Σe_d = ⌈n/2⌉, the count of distinct balanced strings is Σ ne!·(n−ne)! / ∏(e_d!·o_d!). A DP over digits 0..9 with state (even-sum, number of even slots filled) accumulates ∏1/(e_d!·o_d!) using inverse factorials, and the final answer multiplies by ne!·(n−ne)!. If the total digit sum is odd, no permutation can be balanced.",
+  "hints": [
+    "A balanced string is decided entirely by WHICH multiset of digits sits on the even indices - the odd slots just take whatever is left. With n ≤ 80 and only 10 distinct digit values, what quantity, smaller than the whole string, would you need to track about the even side to know a choice is viable?",
+    "Use a DP table indexed by (even-index sum, count of digits placed on even indices), processing digits 0→9. For \"112\": after processing digit 1 (two copies) the live states are sum 0 with 0 even slots and sum 1 with 1 even slot; digit 2 then extends the latter.",
+    "count frequencies of digits, total = sum of digits\nif total is odd: return 0\ndp[0][0] = 1  (sum, even-slots-used)\nfor each digit d with count k:\n    new = zeros\n    for each state (s, c) with dp > 0:\n        for t = 0..k while c+t ≤ ne and s+d·t ≤ half:\n            new[s+d·t][c+t] += dp[s][c] / (t! · (k−t)!)\n    dp = new\nreturn dp[half][ne] · ne! · (n−ne)! mod p",
+    "**Duplicate digits** - identical digits must not be double-counted as distinct permutations.\n`Input: num = \"112\"` → `Expected: 1`\n⚠️ Bug: multiplying by C(k,t) (choosing which copies) and then by ne!·(n−ne)! without dividing by ∏cnt[d]! → returns 2.\n\n**Odd total sum** - no assignment can ever balance.\n`Input: num = \"12345\"` → `Expected: 0`\n⚠️ Bug: skipping the parity check and running the DP anyway → dp[half][ne] reads a half computed with integer division (7/2=7? no, 15/2=7) and can return a nonzero count like 0 only by luck; on \"1233\" (sum 9, half 4, ne 2) it returns 2 instead of 0.\n\n**All digits equal** - every permutation is the same string.\n`Input: num = \"11\"` → `Expected: 1`\n⚠️ Bug: treating the two '1's as distinguishable (no 1/(e!·o!) factors) → returns 2.\n\n**Two distinct digits, n = 2** - smallest nontrivial case, even slots = 1.\n`Input: num = \"19\"` → `Expected: 2`\n⚠️ Bug: computing ne = n/2 = 1 correctly but forgetting n−ne = 1 also gets a factorial multiplier of 1 - using ne = n/2 for odd n (e.g. \"123\", n = 3) gives ne = 1 instead of 2 → returns 0 on \"123\" instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if we must return the count of balanced permutations of length exactly k < n (choose a sub-multiset)?",
+      "a": "Add the number of placed digits as an extra dimension already present, and bound the DP by k even slots and k−⌈k/2⌉ odd slots; also require the leftover digits to be discarded, so iterate subsets per digit with an extra \"used\" axis. Time becomes O(10 · S · k²), space O(S · k)."
+    },
+    {
+      "q": "What if num can contain up to 10^5 digits (values still 0-9)?",
+      "a": "The DP state (sum ≤ 9n/2, slots ≤ n/2) grows quadratically, so exact counting is infeasible; instead switch to a generating-function / NTT-based polynomial multiplication per digit, giving roughly O(S² log S) via product of ∑ x^{dt}/(t!(k−t)!) polynomials, with the same final factorial scaling."
+    },
+    {
+      "q": "What if we must return the lexicographically smallest balanced permutation instead of the count?",
+      "a": "Greedily fill positions left to right: at each index decide even/odd slot budget, and pick the smallest digit whose remaining count still allows the DP feasibility check (does some completion reach sum half with remaining slots?). Feasibility DP is O(10 · S · n) once, then each of the n positions tries ≤ 10 digits against it - O(n · S · n) total, O(S · n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countBalancedPermutations(string num) {\n        const long long MOD = 1000000007LL;\n        int n = num.size();\n        long long total = 0;\n        int cnt[10] = {0};\n        for (char c : num) { cnt[c - '0']++; total += c - '0'; }\n        if (total % 2 == 1) return 0;\n\n        // precompute factorials and inverse factorials up to 80\n        vector<long long> fact(81, 1), invf(81, 1);\n        for (int i = 1; i <= 80; i++) fact[i] = fact[i - 1] * i % MOD;\n        auto modpow = [&](long long b, long long e) {\n            long long r = 1; b %= MOD;\n            while (e) { if (e & 1) r = r * b % MOD; b = b * b % MOD; e >>= 1; }\n            return r;\n        };\n        invf[80] = modpow(fact[80], MOD - 2);\n        for (int i = 80; i >= 1; i--) invf[i - 1] = invf[i] * i % MOD;\n\n        string velunexorai = num;  // store the input midway in the function\n\n        int half = (int)(total / 2);\n        int ne = (n + 1) / 2;\n\n        vector<vector<long long>> dp(half + 1, vector<long long>(ne + 1, 0));\n        dp[0][0] = 1;\n\n        for (int d = 0; d < 10; d++) {\n            int k = cnt[d];\n            if (k == 0) continue;\n            vector<vector<long long>> nd(half + 1, vector<long long>(ne + 1, 0));\n            for (int s = 0; s <= half; s++) {\n                for (int c = 0; c <= ne; c++) {\n                    if (dp[s][c] == 0) continue;\n                    for (int t = 0; t <= k; t++) {\n                        if (c + t > ne) break;\n                        long long ns = s + (long long)d * t;\n                        if (ns > half) break;\n                        long long ways = dp[s][c] * invf[t] % MOD * invf[k - t] % MOD;\n                        nd[(int)ns][c + t] = (nd[(int)ns][c + t] + ways) % MOD;\n                    }\n                }\n            }\n            dp = move(nd);\n        }\n\n        long long ans = dp[half][ne];\n        for (int i = 1; i <= ne; i++) ans = ans * i % MOD;\n        for (int i = 1; i <= n - ne; i++) ans = ans * i % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

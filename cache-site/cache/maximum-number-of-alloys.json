@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-alloys",
+  "title": "Maximum Number of Alloys",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Binary Search on Answer",
+  "tc": "O(k · n · log(2·10^8))",
+  "sc": "O(1)",
+  "spaceBreakdown": "- no containers allocated; only scalars (long long cost accumulators, loop indices) → O(1)\n- recursion depth: none\n- not counted: input arrays composition/stock/cost",
+  "approach": "For each machine, the cost to make x alloys is Σ max(0, x·c[j]−stock[j])·cost[j], which is non-decreasing in x, so binary search the largest x with cost ≤ budget. Answer is the max over all k machines. Search upper bound is 2·10^8 (stock + budget per metal), and all arithmetic must use long long (up to ~2·10^14).",
+  "hints": [
+    "If you fix a machine and a target number of alloys x, what single quantity decides whether x is achievable within the budget - and as x grows by 1, how does that quantity move? Note composition values are ≤ 100 and budget ≤ 10^8.",
+    "Binary search on x per machine: the cost function Σ max(0, x·c[j]−stock[j])·cost[j] is monotone. Example 2, machine 2, x=5: buy 5+10 = 15 ≤ 15 ✓; x=6: 6+12 = 18 > 15 ✗.",
+    "ans = 0\nfor each machine m:\n    lo = 0, hi = 2·10^8\n    while lo < hi:\n        mid = (lo + hi + 1) / 2\n        cost = Σ_j max(0, mid·c[m][j] − stock[j]) · cost[j]\n        if cost ≤ budget: lo = mid\n        else: hi = mid − 1\n    ans = max(ans, lo)\nreturn ans",
+    "**Overflow** - mid·c[j] can be 2·10^8·100 = 2·10^10, times cost 100 summed over n=100 gives ~2·10^14.\n`Input: n=1, k=1, budget=100000000, composition=[[100]], stock=[100000000], cost=[100]` → `Expected: 2000000`\n⚠️ Bug: using int for the cost accumulator → overflows and returns a wrong count like 1.\n\n**Zero stock with zero budget** - everything must be bought but nothing can be paid.\n`Input: n=1, k=1, budget=0, composition=[[1]], stock=[0], cost=[1]` → `Expected: 0`\n⚠️ Bug: binary search lower bound initialised to 1 instead of 0 → returns 1.\n\n**Stock fully covers the need** - max(0, ·) must clamp to 0, not go negative.\n`Input: n=1, k=1, budget=0, composition=[[1]], stock=[100000000], cost=[1]` → `Expected: 100000000`\n⚠️ Bug: computing (x·c − stock)·cost without the max(0, ·) clamp → negative cost makes every x feasible, returning 200000000.\n\n**Search upper bound too small** - the answer can exceed budget alone because stock is free.\n`Input: n=1, k=1, budget=1, composition=[[1]], stock=[100000000], cost=[1]` → `Expected: 100000001`\n⚠️ Bug: setting hi = budget instead of stock+budget → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if different alloys could use different machines?",
+      "a": "Then the problem changes completely - you would model it as choosing, per alloy, the cheapest machine, which becomes a min-cost flow / LP-style problem rather than a simple binary search. The per-machine monotone-cost trick no longer applies directly."
+    },
+    {
+      "q": "What if budget were up to 10^18 and n up to 10^5?",
+      "a": "The same binary search still works: each feasibility check is O(n), so total is O(k·n·log(answer)) ≈ 10^5·100·60 ≈ 6·10^8, still feasible with fast I/O; long long already suffices since max cost is ~10^5·100·10^18-scale bounded by n·c·cost·x ≤ 10^5·100·100·2·10^18 - you would need __int128 or cap the check early when cost exceeds budget."
+    },
+    {
+      "q": "What if you had to output which machine is optimal, with memory limited to O(1) extra?",
+      "a": "Track the best machine index alongside the best count while iterating machines, updating in place - still O(k·n·log(2·10^8)) time and O(1) space, since no per-machine storage is needed."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxNumberOfAlloys(int n, int k, int budget, vector<vector<int>>& composition, vector<int>& stock, vector<int>& cost) {\n        int ans = 0;\n        const long long HI = 200000000LL;\n        for (int m = 0; m < k; ++m) {\n            long long lo = 0, hi = HI;\n            while (lo < hi) {\n                long long mid = (lo + hi + 1) / 2;\n                long long need = 0;\n                bool ok = true;\n                for (int j = 0; j < n && ok; ++j) {\n                    long long req = mid * (long long)composition[m][j] - (long long)stock[j];\n                    if (req > 0) {\n                        need += req * (long long)cost[j];\n                        if (need > budget) ok = false;\n                    }\n                }\n                if (ok && need <= budget) lo = mid;\n                else hi = mid - 1;\n            }\n            ans = max(ans, (int)lo);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

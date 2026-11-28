@@ -1,0 +1,40 @@
+{
+  "slug": "decremental-string-concatenation",
+  "title": "Decremental String Concatenation",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Dynamic Programming on Boundary Characters",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- dp: 26×26 int matrix (rolling) → O(1)\n- ndp: 26×26 int matrix (rebuilt each iteration) → O(1)\n- recursion depth: none\n- not counted: input words",
+  "approach": "The length of the final string equals the sum of all word lengths minus the total \"savings\" from character matches at join boundaries. At each step, only the first and last character of the accumulated string determine whether the next join saves a character, so we track dp[first][last] = minimum length of the concatenation so far with those boundary characters. For each new word we try both appending it to the right and prepending it to the left, updating the new boundary characters and subtracting 1 when the touching characters match. The answer is the minimum over all (first, last) states after processing all words.",
+  "hints": [
+    "When you join the accumulated string with a new word, which characters of the accumulated string actually decide whether a deletion happens - and is the middle of the accumulated string ever needed for any future decision? Every character is a lowercase English letter, so there are only 26 possibilities for any single character.",
+    "Use dynamic programming where the state is (first char, last char) → minimum length so far. For words = [\"aa\",\"ab\",\"bc\"], after \"aa\" we have state (a,a)=2; appending \"ab\" saves 1 because 'a'=='a', giving state (a,b)=3.",
+    "```\ndp[first][last] = INF\ndp[w0.first][w0.last] = len(w0)\nfor each word w in words[1..]:\n    ndp = INF everywhere\n    for each (first, last) with dp[first][last] < INF:\n        # append w to right\n        ndp[first][w.last] = min(..., dp[first][last] + len(w) - (last==w.first))\n        # prepend w to left\n        ndp[w.first][last] = min(..., dp[first][last] + len(w) - (w.last==first))\n    dp = ndp\nreturn min(dp)\n```",
+    "**Single word** - No join operations are performed at all.\n`Input: words = [\"hello\"]` → `Expected: 5`\n⚠️ Bug: looping from i=1 and reading words[i] without an early return for n=1 → out-of-bounds access / crash\n\n**All single-char identical** - Every join boundary matches, so each join after the first saves 1.\n`Input: words = [\"a\",\"a\",\"a\"]` → `Expected: 1`\n⚠️ Bug: always adding the full word length without subtracting the saving → returns 3\n\n**Prepend is optimal** - The best move is to put the new word on the left, not the right.\n`Input: words = [\"ab\",\"ca\"]` → `Expected: 3`\n⚠️ Bug: in the prepend branch, checking `words[i][0] == first` instead of `words[i].back() == first` → returns 4\n\n**Word with same first and last** - A single word like \"aba\" has first==last, which can match on both sides.\n`Input: words = [\"ab\",\"aba\"]` → `Expected: 4`\n⚠️ Bug: using `words[i].front()` for the prepend-match check instead of `words[i].back()` → returns 5"
+  ],
+  "followUps": [
+    {
+      "q": "Reconstruct the actual minimum-length string, not just its length.",
+      "a": "Store a back-pointer for each dp transition recording which previous (first,last) state and which side was chosen. After finding the optimal final state, walk the pointers backward to recover the sequence of append/prepend decisions, then build the string. TC stays O(n), SC becomes O(n) for the back-pointer table."
+    },
+    {
+      "q": "Words can be permuted arbitrarily before joining - minimize the final length.",
+      "a": "This becomes a path problem over the 26-character graph where each word is a directed edge from its first to its last character with weight = length−1(saving potential). Finding the optimal ordering is NP-hard in general, but for small n you can use bitmask DP over subsets of words. TC O(2^n · n), SC O(2^n)."
+    },
+    {
+      "q": "Words arrive in a stream; you must irrevocably choose append or prepend for each word before seeing the next.",
+      "a": "Use the same dp[first][last] table but commit greedily: for each incoming word pick the side yielding the larger immediate saving (break ties arbitrarily). This is a 1-lookahead greedy with TC O(n) and SC O(1), but it is not globally optimal - it is a competitive-ratio heuristic for the online version."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimizeConcatenatedLength(vector<string>& words) {\n        int n = (int)words.size();\n        if (n == 1) return (int)words[0].size();\n        \n        const int INF = 1e9;\n        vector<vector<int>> dp(26, vector<int>(26, INF));\n        \n        int f0 = words[0][0] - 'a';\n        int l0 = words[0].back() - 'a';\n        dp[f0][l0] = (int)words[0].size();\n        \n        for (int i = 1; i < n; i++) {\n            vector<vector<int>> ndp(26, vector<int>(26, INF));\n            int wf = words[i][0] - 'a';\n            int wl = words[i].back() - 'a';\n            int wlen = (int)words[i].size();\n            for (int first = 0; first < 26; first++) {\n                for (int last = 0; last < 26; last++) {\n                    if (dp[first][last] == INF) continue;\n                    int cur = dp[first][last];\n                    // Append words[i] to the right: new last = wl, first unchanged\n                    int save1 = (last == wf) ? 1 : 0;\n                    ndp[first][wl] = min(ndp[first][wl], cur + wlen - save1);\n                    // Prepend words[i] to the left: new first = wf, last unchanged\n                    int save2 = (wl == first) ? 1 : 0;\n                    ndp[wf][last] = min(ndp[wf][last], cur + wlen - save2);\n                }\n            }\n            dp = move(ndp);\n        }\n        \n        int ans = INF;\n        for (int first = 0; first < 26; first++)\n            for (int last = 0; last < 26; last++)\n                ans = min(ans, dp[first][last]);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

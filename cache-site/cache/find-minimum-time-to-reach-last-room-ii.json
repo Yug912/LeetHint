@@ -1,0 +1,40 @@
+{
+  "slug": "find-minimum-time-to-reach-last-room-ii",
+  "title": "Find Minimum Time to Reach Last Room II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Dijkstra with Augmented State (move parity)",
+  "tc": "O(nm log(nm))",
+  "sc": "O(nm)",
+  "spaceBreakdown": "- dist array of size n*m*2 ints → O(nm)\n- priority_queue of up to O(nm) states (each cell expanded with 2 parities, 4 edges each) → O(nm)\n- not counted: input moveTime",
+  "approach": "Run Dijkstra over states (row, col, parity of number of moves made so far). The cost of the next move is 1 if the move count so far is even (next move is odd-indexed) and 2 if odd, and the departure time is max(current time, moveTime[next]). Parity in the state is required because reaching a cell faster with the wrong parity can be worse later. Answer is min over both parities at (n-1, m-1).",
+  "hints": [
+    "Each move alternates between costing 1 and 2 seconds - so the price of leaving a room depends on how many moves you've already made. When two different paths reach the same room at the same time but made a different number of moves, are they really equivalent for the rest of the journey?",
+    "Use Dijkstra where each cell is split into two states: arrived after an odd-indexed move vs an even-indexed move. Example 1: at (1,0) you arrive at t=5 having made 1 move, so the next hop to (1,1) costs 2, giving max(5,4)+2=7.",
+    "```\ndist[r][c][p] = infinity, dist[0][0][0] = 0\npush (0, 0, 0, parity 0)\nwhile heap not empty:\n    pop (t, r, c, p); skip if t > dist[r][c][p]\n    cost = (p == 0 ? 1 : 2)\n    for each neighbor (nr, nc):\n        nt = max(t, moveTime[nr][nc]) + cost\n        if nt < dist[nr][nc][1-p]:\n            dist[nr][nc][1-p] = nt; push it\nreturn min(dist[n-1][m-1][0], dist[n-1][m-1][1])\n```",
+    "**Largest values** - moveTime up to 10^9 plus up to ~1500 moves of cost ≤ 2 stays near 10^9 + 3000, which fits int, but a buggy long-long-free accumulation with an extra multiplier would overflow.\n`Input: [[1000000000,1000000000],[1000000000,1000000000]]` → `Expected: 1000000003`\n⚠️ Bug: adding cost before taking max with moveTime (t + cost then max) → returns 1000000002 instead of 1000000003.\n\n**Minimum grid** - 2x2 grid, every move matters and parity alternates each hop.\n`Input: [[0,1],[1,2]]` → `Expected: 4`\n⚠️ Bug: using a fixed cost of 1 for every move → returns 3 instead of 4.\n\n**All zeros** - no waiting anywhere; the answer is purely the alternating move costs.\n`Input: [[0,0,0,0],[0,0,0,0]]` → `Expected: 6`\n⚠️ Bug: forgetting to flip parity in the state so a cell can be revisited with a stale parity → returns 5 instead of 6.\n\n**Waiting then moving** - a large moveTime on the last cell forces waiting before the final hop.\n`Input: [[0,0],[0,1000000000]]` → `Expected: 1000000001`\n⚠️ Bug: using min(t, moveTime) instead of max → returns 3 instead of 1000000001."
+  ],
+  "followUps": [
+    {
+      "q": "What if the move cost alternates with period k (1, 2, ..., k, 1, 2, ...)?",
+      "a": "Extend the state to (r, c, moves mod k) and use cost = (moves mod k) + 1. Complexity becomes O(knm log(nm)) time and O(knm) space."
+    },
+    {
+      "q": "Can you avoid the parity state if move costs were constant (like problem 3341)?",
+      "a": "Yes - with constant cost 1, plain Dijkstra over (r, c) suffices, giving O(nm log(nm)) time and O(nm) space. The parity state is only needed because costs alternate."
+    },
+    {
+      "q": "How would you handle a grid too large to store the full dist array in memory?",
+      "a": "Since edge weights are small and structured, you could process with a bucket queue keyed by time and store dist as a memory-mapped or bit-packed array, keeping O(nm) bits. Time stays O(nm log(nm)) but constant memory per cell drops sharply."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minTimeToReach(vector<vector<int>>& moveTime) {\n        int n = moveTime.size(), m = moveTime[0].size();\n        const int INF = INT_MAX;\n        vector<int> dist(n * m * 2, INF);\n        auto idx = [&](int r, int c, int p) { return ((r * m) + c) * 2 + p; };\n        priority_queue<tuple<int,int,int,int>, vector<tuple<int,int,int,int>>, greater<>> pq;\n        dist[idx(0,0,0)] = 0;\n        pq.push({0, 0, 0, 0});\n        int dr[4] = {1,-1,0,0}, dc[4] = {0,0,1,-1};\n        while (!pq.empty()) {\n            auto [t, r, c, p] = pq.top(); pq.pop();\n            if (t > dist[idx(r,c,p)]) continue;\n            if (r == n-1 && c == m-1) return t;\n            int cost = (p == 0) ? 1 : 2;\n            for (int d = 0; d < 4; d++) {\n                int nr = r + dr[d], nc = c + dc[d];\n                if (nr < 0 || nr >= n || nc < 0 || nc >= m) continue;\n                int nt = max(t, moveTime[nr][nc]) + cost;\n                int np = 1 - p;\n                if (nt < dist[idx(nr,nc,np)]) {\n                    dist[idx(nr,nc,np)] = nt;\n                    pq.push({nt, nr, nc, np});\n                }\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

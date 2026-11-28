@@ -1,0 +1,40 @@
+{
+  "slug": "distinct-echo-substrings",
+  "title": "Distinct Echo Substrings",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Rolling Hash",
+  "tc": "O(n²)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pw1, pw2: each n+1 entries → O(n)\n- vector<long long> h1, h2: each n+1 entries → O(n)\n- unordered_set distinct: up to O(n²) distinct echo hashes in worst case → O(n²)\n- recursion depth: none\n- not counted: input string, returned int",
+  "approach": "Use polynomial rolling hash with two large prime moduli (1e9+7 and 1e9+9) to avoid collisions. Precompute prefix hashes and powers of the base. For every starting position `i` and half-length `L` (with `i+2L ≤ n`), compare the hash of `text[i..i+L-1]` with `text[i+L..i+2L-1]` in O(1). If they match, the substring `text[i..i+2L-1]` is an echo (a+a). Insert its double hash into an unordered_set for deduplication. The answer is the set size. This is O(n²) time and O(n) auxiliary space (plus the set of distinct echoes).",
+  "hints": [
+    "An echo has even length 2k with identical halves. Given n ≤ 2000, you face roughly n²/2 candidates - what preprocessing of the text lets you compare any two equal-length segments in O(1)?",
+    "Use a rolling hash (polynomial hash with prefix sums). Precompute prefix hashes of text; then hash(l, r) = h[r] − h[l]·base^(r−l). For text = \"abcabcabc\", hash(0,3) and hash(3,6) both represent \"abc\", so they match - confirming \"abcabc\" is an echo.",
+    "```\nprecompute pow[] and prefix hash h[] for text\nseen = empty set\nfor i in 0..n-1:\n    for k in 1..(n-i)/2:\n        if hash(i, i+k) == hash(i+k, i+2*k):\n            add hash(i, i+2*k) to seen\nreturn size of seen\n```",
+    "**Single character** - n=1, no even-length substring exists.\n`Input: \"a\"` → `Expected: 0`\n⚠️ Bug: not guarding `i + 2*k <= n` → reads past end of string, returns garbage\n\n**All same characters** - overlapping echoes collapse to few distinct ones.\n`Input: \"aaaa\"` → `Expected: 2`\n⚠️ Bug: storing (start, length) pairs instead of substring hashes → returns 4\n\n**Duplicate echo at different positions** - same content, different location.\n`Input: \"abcabcabc\"` → `Expected: 3`\n⚠️ Bug: counting matching (i, k) pairs instead of distinct hashes → returns 4\n\n**Smallest echo** - length-2 echo with k=1.\n`Input: \"aa\"` → `Expected: 1`\n⚠️ Bug: starting k from 2 → returns 0"
+  ],
+  "followUps": [
+    {
+      "q": "What if text.length can be up to 10^5?",
+      "a": "The O(n²) approach is too slow. Build a suffix array and LCP array in O(n log n). For each maximal repeat of length k, check if any two occurrences are exactly k apart (forming an echo). Use a hash set to deduplicate. TC: O(n log n), SC: O(n)."
+    },
+    {
+      "q": "What if the text contains any ASCII character, not just lowercase letters?",
+      "a": "The rolling hash still works; map each character to its ASCII value and use a base larger than 128. The algorithm and complexity are unchanged. TC: O(n²), SC: O(n²)."
+    },
+    {
+      "q": "What if you need to answer q queries asking whether a given substring text[l..r) is an echo?",
+      "a": "Precompute prefix hashes once. For each query, check if (r−l) is even and hash(l, l+(r−l)/2) == hash(l+(r−l)/2, r). Each query is O(1). TC: O(n + q), SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    struct PairHash {\n        size_t operator()(const pair<long long, long long>& p) const {\n            return (size_t)(p.first ^ (p.second * 1000003LL));\n        }\n    };\npublic:\n    int distinctEchoSubstrings(string text) {\n        int n = text.size();\n        if (n < 2) return 0;\n        \n        const long long MOD1 = 1000000007LL;\n        const long long MOD2 = 1000000009LL;\n        const long long BASE = 131LL;\n        \n        vector<long long> pw1(n + 1), pw2(n + 1);\n        pw1[0] = pw2[0] = 1;\n        for (int i = 1; i <= n; i++) {\n            pw1[i] = pw1[i - 1] * BASE % MOD1;\n            pw2[i] = pw2[i - 1] * BASE % MOD2;\n        }\n        \n        vector<long long> h1(n + 1), h2(n + 1);\n        h1[0] = h2[0] = 0;\n        for (int i = 0; i < n; i++) {\n            long long val = text[i] - 'a' + 1;\n            h1[i + 1] = (h1[i] * BASE + val) % MOD1;\n            h2[i + 1] = (h2[i] * BASE + val) % MOD2;\n        }\n        \n        auto getHash = [&](int l, int r, const vector<long long>& h,\n                           const vector<long long>& pw, long long mod) -> long long {\n            return (h[r + 1] - h[l] * pw[r - l + 1] % mod + mod) % mod;\n        };\n        \n        unordered_set<pair<long long, long long>, PairHash> distinct;\n        \n        for (int i = 0; i < n; i++) {\n            for (int L = 1; i + 2 * L <= n; L++) {\n                long long ha1 = getHash(i, i + L - 1, h1, pw1, MOD1);\n                long long ha2 = getHash(i, i + L - 1, h2, pw2, MOD2);\n                long long hb1 = getHash(i + L, i + 2 * L - 1, h1, pw1, MOD1);\n                long long hb2 = getHash(i + L, i + 2 * L - 1, h2, pw2, MOD2);\n                if (ha1 == hb1 && ha2 == hb2) {\n                    long long f1 = getHash(i, i + 2 * L - 1, h1, pw1, MOD1);\n                    long long f2 = getHash(i, i + 2 * L - 1, h2, pw2, MOD2);\n                    distinct.insert({f1, f2});\n                }\n            }\n        }\n        \n        return (int)distinct.size();\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

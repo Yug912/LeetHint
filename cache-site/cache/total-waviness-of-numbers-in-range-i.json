@@ -1,0 +1,40 @@
+{
+  "slug": "total-waviness-of-numbers-in-range-i",
+  "title": "Total Waviness of Numbers in Range I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Digit DP (counting sum over [0,N], prefix-difference trick)",
+  "tc": "O(L·10³)",
+  "sc": "O(L)",
+  "spaceBreakdown": "- memo array [7][2][11][11] ints: fixed ~1694 ints → O(L·10²) = O(1)\n- digit string s of N: length L ≤ 6 → O(L)\n- recursion depth: at most L+1 frames → O(L)\n- not counted: inputs num1, num2",
+  "approach": "Compute F(N) = total waviness of all numbers in [0,N] with a digit DP over N's decimal digits, then answer F(num2) − F(num1−1). While placing digits left to right we track whether the number has started (skipping leading zeros), the previous two real digits, and the tight flag; whenever we place a new digit and two real digits already exist, the middle one is a peak or valley exactly then, so we add 1 to the accumulated sum. Only non-tight states are memoized, giving time linear in the digit length L = O(log₁₀ num2) instead of iterating the whole range.",
+  "hints": [
+    "The range can hold up to 10^5 numbers, each up to 6 digits - but a number's waviness only depends on relationships among three consecutive digits. What changes in those relationships as you count upward through numbers sharing a long common prefix of digits?",
+    "Digit DP: build numbers digit by digit under the bound N, carrying (previous digit, digit before it, started flag, tight flag), and add 1 to the running sum each time the newly placed digit completes a peak/valley triple. E.g. placing the last digit of 4848: middle 8 with neighbors 4,4 is a peak, then the placed 8 makes the 4 before it a valley - 2 total.",
+    "function F(N):\n    if N <= 0: return 0\n    digits = decimal digits of N\n    return dfs(pos=0, tight=true, started=false, prev1=NONE, prev2=NONE)\n\ndfs(pos, tight, started, prev1, prev2):\n    if pos == len(digits): return 0\n    if not tight and memoized: return memo\n    total = 0\n    for d in 0..limit:\n        st = started or d > 0\n        if started and prev2 != NONE and (prev1 strictly between? no-):\n            add 1 if prev1 > prev2 and prev1 > d, or prev1 < prev2 and prev1 < d\n        total += add + dfs(pos+1, tight and d == limit, st, d if st else NONE, prev1 if started else NONE)\n    memoize if not tight; return total\n\nanswer = F(num2) - F(num1 - 1)",
+    "Single number range - num1 == num2 must still work through the prefix difference:\n`Input: num1 = 4848, num2 = 4848` → `Expected: 2`\n⚠️ Counting 4847's waviness too (off-by-one, using F(num2)−F(num1)) → returns 3\n\nLeading zeros - numbers like 101 have their valley at the middle of the real digits, and short numbers have no interior:\n`Input: num1 = 1, num2 = 100` → `Expected: 1`\n⚠️ Treating padded leading zeros as real digits (e.g. \"001\" making the 0s count) → returns 2 or more\n\nLower bound at 1 - num1−1 = 0 must contribute 0, not crash on an empty digit string:\n`Input: num1 = 1, num2 = 130` → `Expected: 4`\n⚠️ Calling F(0) without a guard and parsing an empty string → wrong answer or undefined behavior\n\nValley strictness - equal neighbors are neither peak nor valley:\n`Input: num1 = 100, num2 = 100` → `Expected: 0`\n⚠️ Using >= / <= comparisons for peak/valley → returns 1"
+  ],
+  "followUps": [
+    {
+      "q": "What if num2 can be up to 10^18?",
+      "a": "The same digit DP scales directly since it depends only on the digit length L = O(log num2); time becomes O(L·10²) ≈ 1800 operations and space O(L·10²). The memo must be reset (or version-stamped) per query on N."
+    },
+    {
+      "q": "What if you must answer many queries (num1, num2) online?",
+      "a": "Precompute nothing per query beyond F: each query is two F evaluations, O(L·10²) each. You could also cache F values, but the DP is already fast enough that per-query recomputation is simplest."
+    },
+    {
+      "q": "What if waviness also counted plateaus (digits equal to both neighbors) or you needed the count of numbers with waviness exactly k?",
+      "a": "Add the plateau condition to the same transition, and extend the DP state with a running-count dimension capped at k (waviness ≤ L−2 ≈ 18), tracking how many peaks/valleys have been accumulated; final answers are read off states with count == k. Time becomes O(L·10²·L), space the same order."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long memoC[7][2][11][11];\n    long long memoS[7][2][11][11];\n    string s;\n\n    // returns {count of numbers, total waviness of those numbers}\n    pair<long long,long long> dfs(int pos, bool tight, bool started, int p1, int p2) {\n        int L = s.size();\n        if (pos == L) return {1, 0};\n        if (!tight && memoC[pos][started][p1][p2] != -1)\n            return {memoC[pos][started][p1][p2], memoS[pos][started][p1][p2]};\n        int hi = tight ? s[pos] - '0' : 9;\n        long long cnt = 0, sum = 0;\n        for (int d = 0; d <= hi; ++d) {\n            int add = 0;\n            if (started && p2 != 10) {\n                if (p1 > p2 && p1 > d) add = 1;       // p1 is a peak\n                else if (p1 < p2 && p1 < d) add = 1;  // p1 is a valley\n            }\n            bool st = started || d > 0;\n            int np1 = st ? d : 10;\n            int np2 = started ? p1 : 10;\n            pair<long long,long long> r = dfs(pos + 1, tight && d == hi, st, np1, np2);\n            cnt += r.first;\n            sum += (long long)add * r.first + r.second;  // weight by number of completions\n        }\n        if (!tight) {\n            memoC[pos][started][p1][p2] = cnt;\n            memoS[pos][started][p1][p2] = sum;\n        }\n        return {cnt, sum};\n    }\n\n    long long F(int N) {\n        if (N <= 0) return 0;\n        s = to_string(N);\n        memset(memoC, -1, sizeof(memoC));\n        return dfs(0, true, false, 10, 10).second;\n    }\n\npublic:\n    int totalWaviness(int num1, int num2) {\n        return (int)(F(num2) - F(num1 - 1));\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

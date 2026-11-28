@@ -1,0 +1,40 @@
+{
+  "slug": "cat-and-mouse-ii",
+  "title": "Cat and Mouse II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Retrograde Game DP (backward minimax over bounded-horizon states)",
+  "tc": "O(rows²·cols²·(rows·cols)·(catJump+mouseJump))",
+  "sc": "O(rows²·cols²·rows·cols)",
+  "spaceBreakdown": "- result table (signed char per state): 2 turns × (2·rows·cols+1) move levels × (rows·cols)² cells ≈ 1.06 MB → O(rows²·cols²·rows·cols)\n- precomputed jump lists mv[2][cell]: each cell stores ≤ 4·jump+1 targets → O(rows·cols·jump)\n- no recursion, no queue\n- not counted: input grid",
+  "approach": "The game state is (mousePos, catPos, whose turn, number of turns played); since the grid is ≤ 8×8, there are at most 64·64·2 states per turn count, and a mouse that hasn't won within 2·rows·cols turns loses by the timeout rule, so the horizon is finite. Work backward: evaluate all states at the deadline (Cat wins by timeout, plus the terminal m==c, c==food, m==food states), then for each earlier turn count derive each state from its successors - the player to move wins if some move leads to a state they win, otherwise the opponent wins. The answer is the value of the initial state (mouse to move, 0 turns played).",
+  "hints": [
+    "The grid is at most 8×8, yet the rules speak of a 1000-turn limit - why must a non-trivial game actually be decided far sooner than that? If you somehow knew, for every (mouse position, cat position, turn) situation with many turns already played, who wins there, what single fact about each situation one turn earlier would immediately settle it?",
+    "Use backward game-state DP (retrograde analysis) over states (mousePos, catPos, turn, movesPlayed). At movesPlayed = 2·rows·cols every non-terminal state is a Cat win by timeout; e.g. in \"M.C...F\" with mouseJump 3, the state (mouse 0, cat 2, mouse to move) at the deadline is a Cat win, and the same state at one turn less is decided purely by looking at its successors at the deadline level.",
+    "find mouse, cat, food cells\nprecompute for each cell the list of reachable cells (stay + jumps up to jump, stopping at walls/edges)\nfor moves from 2*rows*cols down to 0:\n    for each state (m, c, turn) with both cells not walls:\n        if m == c or c == food: value = CAT_WIN\n        else if m == food: value = MOUSE_WIN\n        else if moves == limit: value = CAT_WIN\n        else if turn == mouse:\n            value = MOUSE_WIN if any mouse move leads to a MOUSE_WIN state at moves+1, else CAT_WIN\n        else:\n            value = CAT_WIN if any cat move leads to a CAT_WIN state at moves+1, else MOUSE_WIN\nreturn value of (mouse, cat, mouse's turn, 0) == MOUSE_WIN",
+    "**Cat starts on food** - the food cell is already occupied by Cat before any move.\n`Input: [\"MFC\"], catJump = 1, mouseJump = 1` → `Expected: false`\n⚠️ Bug: never checking `c == food` as a terminal state → mouse steps to food first and returns `true`.\n\n**Mouse can land on Cat** - Mouse moves first and may jump over but not onto Cat.\n`Input: [\"MC.F\"], catJump = 1, mouseJump = 1` → `Expected: false`\n⚠️ Bug: treating a state with m == c as a Mouse escape instead of a Cat capture → returns `true`.\n\n**Wall between Cat and food** - Cat's jump must stop at the wall, not cross it.\n`Input: [\"M.F#C\"], catJump = 1, mouseJump = 1` → `Expected: true`\n⚠️ Bug: jump loop that skips past a wall instead of breaking at it → Cat reaches the food and returns `false`.\n\n**Timeout is a Cat win** - a Mouse that never reaches food loses, so staying put forever is not a Mouse strategy.\n`Input: [\"M.CF\"], catJump = 1, mouseJump = 1` → `Expected: false`\n⚠️ Bug: treating the turn-limit expiry as a Mouse win (or omitting \"stay in place\" so Mouse is forced into Cat) → returns `true`."
+  ],
+  "followUps": [
+    {
+      "q": "What if the grid can be up to 100×100?",
+      "a": "The full (cells)²·turns table no longer fits; run retrograde BFS from the terminal states instead of sweeping every level, storing only reachable states, and cap the horizon at rows·cols. Time becomes O(states·edges) only over states actually encountered, memory O(states touched) with two move layers kept at a time."
+    },
+    {
+      "q": "What if there were multiple food cells and Mouse needs any one?",
+      "a": "Initialize every (m = any food) state as a Mouse win and every (c = any food) state as a Cat win during the backward pass; the recurrence is unchanged. Complexity is identical, O(rows²·cols²·rows·cols·jump), since only the terminal set grows."
+    },
+    {
+      "q": "What if Cat and Mouse had to move simultaneously each turn?",
+      "a": "States become (mousePos, catPos) with a joint transition relation (both choose moves at once); it is still a zero-sum game solved by the same backward iteration, but each state has up to (4·jump+1)² successors, so time grows to O(rows²·cols²·rows·cols·jump²) with the same asymptotic space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool canMouseWin(vector<string>& grid, int catJump, int mouseJump) {\n        int rows = grid.size(), cols = grid[0].size();\n        int n = rows * cols;\n        int sm = 0, sc = 0, fd = 0;\n        for (int i = 0; i < rows; i++)\n            for (int j = 0; j < cols; j++) {\n                if (grid[i][j] == 'M') sm = i * cols + j;\n                else if (grid[i][j] == 'C') sc = i * cols + j;\n                else if (grid[i][j] == 'F') fd = i * cols + j;\n            }\n        int jumps[2] = {mouseJump, catJump};\n        vector<vector<int>> mv[2];\n        for (int t = 0; t < 2; t++) {\n            mv[t].assign(n, vector<int>());\n            for (int p = 0; p < n; p++) {\n                int r = p / cols, c = p % cols;\n                if (grid[r][c] == '#') continue;\n                mv[t][p].push_back(p);\n                int dr[4] = {1, -1, 0, 0}, dc[4] = {0, 0, 1, -1};\n                for (int d = 0; d < 4; d++)\n                    for (int s = 1; s <= jumps[t]; s++) {\n                        int nr = r + dr[d] * s, nc = c + dc[d] * s;\n                        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] == '#') break;\n                        mv[t][p].push_back(nr * cols + nc);\n                    }\n            }\n        }\n        int end = rows * cols * 2;\n        vector<signed char> res(2 * (end + 1) * n * n, 0);\n        auto idx = [&](int m, int c, int turn, int moves) -> int {\n            return ((turn * (end + 1) + moves) * n + m) * n + c;\n        };\n        for (int moves = end; moves >= 0; --moves) {\n            for (int turn = 0; turn < 2; turn++)\n                for (int m = 0; m < n; m++) {\n                    if (grid[m / cols][m % cols] == '#') continue;\n                    for (int c = 0; c < n; c++) {\n                        if (grid[c / cols][c % cols] == '#') continue;\n                        signed char r;\n                        if (m == c || c == fd) r = 2;\n                        else if (m == fd) r = 1;\n                        else if (moves == end) r = 2;\n                        else {\n                            bool win = false;\n                            if (turn == 0) {\n                                for (int np : mv[0][m])\n                                    if (res[idx(np, c, 1, moves + 1)] == 1) { win = true; break; }\n                            } else {\n                                for (int np : mv[1][c])\n                                    if (res[idx(m, np, 0, moves + 1)] == 2) { win = true; break; }\n                            }\n                            r = win ? (turn == 0 ? 1 : 2) : (turn == 0 ? 2 : 1);\n                        }\n                        res[idx(m, c, turn, moves)] = r;\n                    }\n                }\n        }\n        return res[idx(sm, sc, 0, 0)] == 1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "shortest-path-with-at-most-k-consecutive-identical-characters",
+  "title": "Shortest Path With At Most K Consecutive Identical Characters",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Dijkstra on Expanded State Graph",
+  "tc": "O(E·k·log(n·k))",
+  "sc": "O(n·k + E)",
+  "spaceBreakdown": "- dist array of long long, size n×(k+1): O(n·k)\n- adjacency list (CSR arrays): O(n + E)\n- priority queue: at most O(E·k) entries → O(E·k)\n- not counted: input edges, labels",
+  "approach": "A path's validity depends on the current node AND the length of the trailing run of identical labels, so expand each node into k states (node, run). Run Dijkstra over these n·k states: moving u→v gives run = (run+1 if labels match else 1), and transitions with run > k are dropped. The first time we pop any state with node n−1, its distance is the answer.",
+  "hints": [
+    "Two paths reaching the same node can differ in validity - what else about a path, besides where it ends, decides whether the next node may be appended? With n up to 5·10^4 and k up to 50, how many distinct \"situations\" can a partial path be in?",
+    "Run Dijkstra where a state is (node, current run length of identical labels), using a min-heap keyed by distance. In Example 1 (labels \"aab\", k=1): state (0,1) can go to (1,2)? No - run would be 2 > 1, so that edge is skipped, leaving only the direct edge to node 2 with weight 3.",
+    "build adjacency list\ndist[node][run] = infinity; push (0, node 0, run 1)\nwhile heap not empty:\n    pop (d, u, r) with smallest d; if u == n-1: return d\n    for each edge (u, v, w):\n        r2 = r+1 if labels[u]==labels[v] else 1\n        if r2 <= k and d+w < dist[v][r2]:\n            dist[v][r2] = d+w; push (d+w, v, r2)\nreturn -1",
+    "**Single node** - n = 1 means start equals target with no edges.\n`Input: n = 1, edges = [], labels = \"a\", k = 1` → `Expected: 0`\n⚠️ Bug: only checking neighbors before returning, or requiring at least one edge, returns -1 instead of 0.\n\n**Run exceeding k blocks an edge** - a cheap edge can be forbidden by the label constraint.\n`Input: n = 3, edges = [[0,1,1],[1,2,1],[0,2,3]], labels = \"aab\", k = 1` → `Expected: 3`\n⚠️ Bug: ignoring the run dimension and just running plain Dijkstra returns 2 (path 0→1→2), which is invalid.\n\n**All labels equal** - every step extends the run, so long paths die quickly.\n`Input: n = 3, edges = [[0,1,1],[1,2,1]], labels = \"aaa\", k = 2` → `Expected: -1`\n⚠️ Bug: resetting the run to 1 on every move (instead of only when labels differ) returns 2 instead of -1.\n\n**Distance overflow** - with revisits allowed, distances in the state graph can exceed 2^31−1: up to ~2.5·10^6 states × 10^4 max weight ≈ 2.5·10^10.\n`Input: n = 2, edges = [[0,1,10000]], labels = \"ab\", k = 1` → `Expected: 10000`\n⚠️ Bug: storing dist as int is fine here, but accumulating over long state paths with int overflows to wrong answers on large graphs.\n\n**Revisiting a node with a different run** - the same node must be re-enterable with a smaller run count even at higher cost.\n`Input: n = 4, edges = [[0,1,1],[1,2,1],[2,3,1],[0,2,10]], labels = \"aabb\", k = 2` → `Expected: 3`\n⚠️ Bug: marking a node visited once (plain Dijkstra on nodes only) can lock out the (node, small run) state needed later and return a wrong or -1 result."
+  ],
+  "followUps": [
+    {
+      "q": "What if k could be up to n instead of 50?",
+      "a": "The state space becomes O(n²), which is too big; instead note runs longer than the longest run in labels are useless, cap k at the maximum run of identical characters actually present, or use a two-layer formulation only when k is small. Time becomes O(E·k·log(n·k)) with k up to n, i.e. potentially O(n²·log n)."
+    },
+    {
+      "q": "What if we only need to know whether a valid path exists (unweighted edges)?",
+      "a": "Replace Dijkstra with BFS over the same (node, run) states, since all edges cost 1. This runs in O(E·k) time and O(n·k) space."
+    },
+    {
+      "q": "What if the graph has 10^7 edges and memory is tight?",
+      "a": "Build a CSR (compressed adjacency) representation instead of per-node vectors to cut pointer overhead, and store dist as a flat array of int64 indexed by node*k + run. Space drops to O(n·k + E) with small constants, time stays O(E·k·log(n·k))."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int shortestPath(int n, vector<vector<int>>& edges, string labels, int k) {\n        // CSR adjacency\n        vector<int> head(n, -1), nxt(edges.size()), ev(edges.size()), ew(edges.size());\n        for (int i = 0; i < (int)edges.size(); i++) {\n            ev[i] = edges[i][1];\n            ew[i] = edges[i][2];\n            nxt[i] = head[edges[i][0]];\n            head[edges[i][0]] = i;\n        }\n        const long long INF = LLONG_MAX;\n        vector<long long> dist((size_t)n * (k + 1), INF);\n        // heap of (dist, node, run)\n        priority_queue<tuple<long long,int,int>, vector<tuple<long long,int,int>>, greater<>> pq;\n        dist[1] = 0; // state (node 0, run 1) -> index 0*(k+1)+1\n        pq.push({0, 0, 1});\n        while (!pq.empty()) {\n            auto [d, u, r] = pq.top(); pq.pop();\n            size_t idx = (size_t)u * (k + 1) + r;\n            if (d > dist[idx]) continue;\n            if (u == n - 1) return (int)d;\n            for (int e = head[u]; e != -1; e = nxt[e]) {\n                int v = ev[e];\n                int r2 = (labels[u] == labels[v]) ? r + 1 : 1;\n                if (r2 > k) continue;\n                long long nd = d + ew[e];\n                size_t j = (size_t)v * (k + 1) + r2;\n                if (nd < dist[j]) {\n                    dist[j] = nd;\n                    pq.push({nd, v, r2});\n                }\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

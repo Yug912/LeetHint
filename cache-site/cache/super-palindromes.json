@@ -1,0 +1,40 @@
+{
+  "slug": "super-palindromes",
+  "title": "Super Palindromes",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Palindrome Root Enumeration (generate-and-test on squares)",
+  "tc": "O(R^(1/4)·d)",
+  "sc": "O(d)",
+  "spaceBreakdown": "- candidate strings s, rs, two concatenations per half: O(d) = O(19) → O(1)\n- no containers, no recursion → O(1)\n- not counted: input strings",
+  "approach": "A super-palindrome is the square of a palindromic root, and since right < 10^18, the root is < 10^9. Instead of scanning the huge range, enumerate every palindrome root up to 9 digits by mirroring its first half (both odd and even total length), square it, and count those whose square is a palindrome lying in [L, R]. There are only ~2·10^5 such candidates, so this is effectively instant and provably complete (every palindromic root is generated exactly once by its half).",
+  "hints": [
+    "right can be as large as 10^18 - testing every integer in [left, right] is hopeless. A super-palindrome must be the square of a palindrome: what is the largest such root could be, and how many palindromes are small enough to matter?",
+    "Enumerate palindromes by mirroring their first half: half \"12\" gives 121 (odd length) and 1221 (even length). Halves of 1-5 digits yield ~2·10^5 roots; square each (e.g. 22² = 484) and keep those whose square is a palindrome inside the range.",
+    "for each half length 1..5:\n  for each half value h:\n    build odd palindrome  = h + reverse(h) minus first digit\n    build even palindrome = h + reverse(h)\n    for each palindrome p:\n      if p ≤ 999999999:\n        sq = p * p\n        if L ≤ sq ≤ R and sq is a palindrome: count it",
+    "**Smallest range** - single-value range at the bottom of the domain.\n`Input: left = \"1\", right = \"1\"` → `Expected: 1`\n⚠️ Bug: starting the half loop at 10 (skipping 1-digit halves) drops root 1 → returns 0\n\n**Even-length roots** - roots like 2, 11, 22 are palindromes with even digit counts or even values.\n`Input: left = \"4\", right = \"4\"` → `Expected: 1`\n⚠️ Bug: generating only odd-length palindromes misses root 2 (4 = 2²) → returns 0\n\n**Boundary inclusivity** - endpoints must count.\n`Input: left = \"121\", right = \"121\"` → `Expected: 1`\n⚠️ Bug: using strict `<` / `>` instead of `≤` / `≥` against L and R → returns 0\n\n**Overflow on squaring** - 10-digit palindromes like 9999999999 square to ~10^20.\n`Input: left = \"1\", right = \"999999999999999999\"` \n⚠️ Bug: squaring p > 999999999 without a guard overflows the 64-bit product and can produce a fake palindrome hit → wrong count; skip any p ≥ 10^9 before squaring\n\n**Counting the wrong thing** - every 1-digit number is a palindrome.\n`Input: left = \"1\", right = \"9\"` → `Expected: 3` (1, 4, 9)\n⚠️ Bug: counting palindromic roots p instead of their squares p² → returns 9"
+  ],
+  "followUps": [
+    {
+      "q": "What if right could have up to 40 digits (arbitrary precision)?",
+      "a": "Squares no longer fit in 64-bit types, so compare the square against L/R as strings or use big-integer arithmetic; the enumeration of palindromic roots (halves up to 20 digits) still works, giving O(10^20) candidates - too many, so you would instead generate roots digit by digit with pruning against the range. Time grows to roughly O(10^d/2) in the digit count d."
+    },
+    {
+      "q": "Can you count super-palindromes in [1, N] without enumerating all roots, e.g. for many queries?",
+      "a": "Precompute the sorted list of all super-palindromes up to 10^18 once (only a few dozen exist) and answer each query with two binary searches, O(log n) per query after O(1) amortized preprocessing. Space is O(n) for the stored list, where n is the count of super-palindromes."
+    },
+    {
+      "q": "What if instead of squares you needed k-th powers of palindromes that are palindromes?",
+      "a": "The same generate-and-test pattern applies: enumerate palindromic roots by half-mirroring up to R^(1/k) and test the k-th power for palindromicity, giving O(R^(1/k) · d) time. For large k the root bound shrinks rapidly, making this far cheaper than the square case."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool isPal(unsigned long long x) {\n        unsigned long long r = 0, t = x;\n        while (t) { r = r * 10 + t % 10; t /= 10; }\n        return r == x;\n    }\n\n    int superpalindromesInRange(string left, string right) {\n        unsigned long long L = stoull(left), R = stoull(right);\n        int ans = 0;\n        long long lo = 1;\n        for (int len = 1; len <= 5; ++len) {\n            long long hi = lo * 10 - 1;\n            for (long long h = lo; h <= hi; ++h) {\n                string s = to_string(h);\n                string rs(s.rbegin(), s.rend());\n                string cands[2] = { s + rs.substr(1), s + rs };\n                for (auto& c : cands) {\n                    unsigned long long p = stoull(c);\n                    if (p > 999999999ULL) continue;   // p*p would exceed 10^18\n                    unsigned long long sq = p * p;\n                    if (sq < L || sq > R) continue;\n                    if (isPal(sq)) ++ans;\n                }\n            }\n            lo *= 10;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "find-edges-in-shortest-paths",
+  "title": "Find Edges in Shortest Paths",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Two-Source Dijkstra + Edge Relaxation Check",
+  "tc": "O((n + m) log n)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- adjacency lists (two vectors of pairs): 2m entries → O(m)\n- two dist arrays (long long): 2n entries → O(n)\n- priority_queue: up to O(m) entries → O(m)\n- not counted: input edges, returned vector<bool>",
+  "approach": "Run Dijkstra from node 0 and from node n-1 to get dist arrays d0 and d1. An edge (u,v,w) lies on some shortest 0→n-1 path iff d0[u]+w+d1[v] == D or d0[v]+w+d1[u] == D, where D = d0[n-1]. This is correct because any shortest path using that edge must reach u optimally from 0 and v optimally from n-1 (or vice versa), and conversely such a combination always forms a shortest path.",
+  "hints": [
+    "An edge belongs to some shortest path only if the pieces of the path on both of its sides are themselves as short as possible. If you knew the cheapest distance from node 0 to every node, what equation would edge (u, v, w) have to satisfy - and what second quantity do you also need to check the other direction?",
+    "Run Dijkstra twice: once from node 0, once from node n-1. In example 1, edge [1,5,1] passes because d0[1]=4, d1[5]=0, and 4+1+0 = 5 = the shortest distance.",
+    "d0 = dijkstra(0)\nd1 = dijkstra(n-1)\nD = d0[n-1]\nfor each edge (u, v, w):\n    if d0[u] + w + d1[v] == D or d0[v] + w + d1[u] == D:\n        answer = true\n    else:\n        answer = false",
+    "**Disconnected graph** - node n-1 unreachable from 0 makes every distance infinite.\n`Input: n = 3, edges = [[0,1,5]]` → `Expected: [false]`\n⚠️ Bug: forgetting to check D is infinite (or comparing against LLONG_MAX) → overflow/wraparound makes an edge test spuriously true → returns [true].\n\n**Two-node graph** - smallest allowed input, the edge is both directions at once.\n`Input: n = 2, edges = [[1,0,7]]` → `Expected: [true]`\n⚠️ Bug: only testing the oriented check d0[u]+w+d1[v] without the swapped one → returns [false].\n\n**Edge not on any shortest path despite being cheap** - a short edge can still be useless.\n`Input: n = 4, edges = [[0,1,1],[1,3,1],[0,2,1],[2,3,1],[1,2,1]]` → `Expected: [true,true,true,true,false]`\n⚠️ Bug: marking an edge true whenever d0[u]+w == d0[v] (forward-only check from source) → edge [1,2,1] wrongly returns true.\n\n**Ties through many equal paths** - several shortest paths share total weight 5.\n`Input: n = 4, edges = [[0,1,5],[0,2,5],[1,3,0+5],[2,3,5]]` - with weights all 5: `Input: n = 4, edges = [[0,1,5],[0,2,5],[1,3,5],[2,3,5]]` → `Expected: [true,true,true,true]`\n⚠️ Bug: counting only one shortest path (e.g. stopping Dijkstra parents) → returns [true,true,false,false].\n\n**Overflow** - path length can reach 5×10^4 nodes × 10^5 weight = 5×10^9 > 2^31−1.\n`Input: n = 3, edges = [[0,1,100000],[1,2,100000],[0,2,200001]]` → `Expected: [true,true,false]`\n⚠️ Bug: storing distances in int → 2×10^5 fits, but longer chains exceed 2^31−1 and comparisons corrupt → wrong answers on large inputs."
+  ],
+  "followUps": [
+    {
+      "q": "Return the number of distinct shortest paths from 0 to n-1 instead of the edge flags.",
+      "a": "Run Dijkstra from 0 and from n-1, then count paths with DP: cnt0[v] = sum of cnt0[u] over edges with d0[u]+w+d1[v]==D, computed in increasing d0 order. Time becomes O((n+m) log n + m), space O(n+m); counts can be huge so return modulo 10^9+7."
+    },
+    {
+      "q": "What if the graph is directed instead of undirected?",
+      "a": "The same two-Dijkstra idea works: build the adjacency list once and run Dijkstra from 0 on forward edges and from n-1 on reversed edges. An edge u→v is on a shortest path iff d0[u]+w+d1[v]==D; complexity stays O((n+m) log n)."
+    },
+    {
+      "q": "The graph is given as a stream of edges too large to store, but you may make multiple passes.",
+      "a": "First pass builds nothing - you still need adjacency for Dijkstra, so instead run Dijkstra once per pass: pass 1 computes d0 by streaming edges into the heap frontier, pass 2 computes d1 the same way, pass 3 evaluates each edge on the fly. Time O(3·(n+m) log n) with only O(n) memory beyond the stream."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<bool> findAnswer(int n, vector<vector<int>>& edges) {\n        int m = edges.size();\n        vector<vector<pair<int,int>>> adj(n);\n        for (int i = 0; i < m; i++) {\n            int a = edges[i][0], b = edges[i][1], w = edges[i][2];\n            adj[a].push_back({b, w});\n            adj[b].push_back({a, w});\n        }\n        const long long INF = LLONG_MAX / 4;\n        vector<long long> d0 = dijkstra(n, adj, 0, INF);\n        vector<long long> d1 = dijkstra(n, adj, n - 1, INF);\n        long long D = d0[n - 1];\n        vector<bool> ans(m, false);\n        if (D >= INF) return ans;\n        for (int i = 0; i < m; i++) {\n            int a = edges[i][0], b = edges[i][1], w = edges[i][2];\n            if (d0[a] + w + d1[b] == D || d0[b] + w + d1[a] == D)\n                ans[i] = true;\n        }\n        return ans;\n    }\nprivate:\n    vector<long long> dijkstra(int n, vector<vector<pair<int,int>>>& adj, int src, long long INF) {\n        vector<long long> dist(n, INF);\n        priority_queue<pair<long long,int>, vector<pair<long long,int>>, greater<pair<long long,int>>> pq;\n        dist[src] = 0;\n        pq.push({0, src});\n        while (!pq.empty()) {\n            auto [d, u] = pq.top(); pq.pop();\n            if (d > dist[u]) continue;\n            for (auto [v, w] : adj[u]) {\n                long long nd = d + w;\n                if (nd < dist[v]) {\n                    dist[v] = nd;\n                    pq.push({nd, v});\n                }\n            }\n        }\n        return dist;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

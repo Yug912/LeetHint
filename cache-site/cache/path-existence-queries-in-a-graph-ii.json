@@ -1,0 +1,40 @@
+{
+  "slug": "path-existence-queries-in-a-graph-ii",
+  "title": "Path Existence Queries in a Graph II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Binary Lifting on Sorted Intervals",
+  "tc": "O((n + q) log n)",
+  "sc": "O(n log n)",
+  "spaceBreakdown": "- vector<int> order, pos, sv, comp, R: each O(n) → O(n) total\n- vector<vector<int>> up: LOG × n where LOG ≈ 18 → O(n log n)\n- sort() stack: O(log n)\n- not counted: input nums/queries, returned vector ans",
+  "approach": "Sort nodes by their `nums` value. In sorted order, each node connects to a contiguous range of neighbors (all positions whose value differs by at most `maxDiff`). Two nodes are connected iff no \"gap\" (consecutive sorted diff > `maxDiff`) separates them. To find the minimum number of hops between two sorted positions `a < b`, greedily jump to the rightmost reachable position each step - this is optimal because a larger value always reaches at least as far right. Use binary lifting (`up[k][i]` = position after `2^k` greedy rightmost jumps) to answer each query in `O(log n)`.",
+  "hints": [
+    "If you arrange all nodes in increasing order of their `nums` value, what shape does the set of reachable neighbors of each node take? Recall `n` and `queries.length` can both be `10^5`.",
+    "Use **binary lifting** (a sparse jump table). After sorting by value, precompute `up[k][i]` = farthest position reachable in `2^k` greedy rightward jumps. In Example 2, sorted values `[1,3,5,9,10]` with `maxDiff=2`: from position 0 (value 1) the farthest reachable is position 1 (value 3), so `up[0][0]=1`.",
+    "```\nsort nodes by nums → sv[], pos[], comp[]\nR[i] = rightmost j with sv[j]-sv[i] <= maxDiff   (two pointers)\nup[0][i] = R[i]\nup[k][i] = up[k-1][up[k-1][i]]\nfor each query (u, v):\n    a, b = pos[u], pos[v]  (ensure a < b)\n    if comp[a] != comp[b]: answer = -1\n    elif a == b: answer = 0\n    else:\n        for k = LOG-1 .. 0:\n            if up[k][a] < b: a = up[k][a]; jumps += 2^k\n        answer = jumps + 1\n```",
+    "**All equal values, maxDiff = 0** - every pair of nodes has a direct edge.\n`Input: n=3, nums=[5,5,5], maxDiff=0, queries=[[0,2]]` → `Expected: [1]`\n⚠️ Bug: using `< maxDiff` instead of `<= maxDiff` in the component check → comp = [0,1,2], returns [-1].\n\n**Same-node query** - `u == v`, distance is 0.\n`Input: n=3, nums=[1,2,3], maxDiff=1, queries=[[1,1]]` → `Expected: [0]`\n⚠️ Bug: skipping the `a == b` early return, going straight to binary lifting → jumps = 0, then `jumps++` gives 1, returns [1].\n\n**Disconnected by a gap** - a consecutive sorted pair differs by more than `maxDiff`.\n`Input: n=4, nums=[1,2,10,11], maxDiff=1, queries=[[0,3]]` → `Expected: [-1]`\n⚠️ Bug: omitting the component check, binary lifting gets stuck at position 1 (R[1]=1) and returns a large positive number like 8 instead of -1.\n\n**Long chain** - each node only reaches the next; answer equals `n-1`.\n`Input: n=8, nums=[0,1,2,3,4,5,6,7], maxDiff=1, queries=[[0,7]]` → `Expected: [7]`\n⚠️ Bug: setting LOG = 2 (only `up[0]` and `up[1]`) → can represent at most 3 jumps, returns [4] instead of [7]."
+  ],
+  "followUps": [
+    {
+      "q": "What if each edge has weight `|nums[i] - nums[j]|` and we need minimum total weight?",
+      "a": "The greedy \"jump farthest right\" no longer minimizes weighted distance. We would run Dijkstra on the sorted chain, using a segment tree to efficiently find the minimum-distance unvisited node in each node's reachable interval. Time becomes O(n log² n) preprocessing, O(log² n) per query."
+    },
+    {
+      "q": "What if `nums[i]` values can be updated between queries?",
+      "a": "An update changes sorted order and connectivity. We would maintain a balanced BST of nodes keyed by value, tracking component boundaries. After each update, rebuild the binary lifting table for the affected component only. Worst-case O(n log n) per update, O(log n) per query."
+    },
+    {
+      "q": "What if memory is limited to O(n) (no `O(n log n)` jump table)?",
+      "a": "Replace binary lifting with sqrt-decomposition: divide sorted positions into blocks of size √n, precompute the farthest reachable position from each block boundary. Each query jumps block-by-block in O(√n). Time: O((n + q) √n), Space: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> pathExistenceQueries(int n, vector<int>& nums, int maxDiff, vector<vector<int>>& queries) {\n        vector<int> order(n);\n        for (int i = 0; i < n; i++) order[i] = i;\n        sort(order.begin(), order.end(), [&](int a, int b) {\n            return nums[a] < nums[b];\n        });\n\n        vector<int> pos(n), sv(n);\n        for (int i = 0; i < n; i++) {\n            pos[order[i]] = i;\n            sv[i] = nums[order[i]];\n        }\n\n        vector<int> comp(n);\n        comp[0] = 0;\n        for (int i = 1; i < n; i++) {\n            comp[i] = (sv[i] - sv[i - 1] <= maxDiff) ? comp[i - 1] : comp[i - 1] + 1;\n        }\n\n        vector<int> R(n);\n        int r = 0;\n        for (int i = 0; i < n; i++) {\n            if (r < i) r = i;\n            while (r + 1 < n && sv[r + 1] - sv[i] <= maxDiff) r++;\n            R[i] = r;\n        }\n\n        int LOG = 1;\n        while ((1 << LOG) < n) LOG++;\n        LOG++;\n\n        vector<vector<int>> up(LOG, vector<int>(n));\n        for (int i = 0; i < n; i++) up[0][i] = R[i];\n        for (int k = 1; k < LOG; k++) {\n            for (int i = 0; i < n; i++) {\n                up[k][i] = up[k - 1][up[k - 1][i]];\n            }\n        }\n\n        vector<int> ans;\n        ans.reserve(queries.size());\n        for (auto& q : queries) {\n            int u = q[0], v = q[1];\n            int a = pos[u], b = pos[v];\n            if (a > b) swap(a, b);\n            if (a == b) {\n                ans.push_back(0);\n                continue;\n            }\n            if (comp[a] != comp[b]) {\n                ans.push_back(-1);\n                continue;\n            }\n            int jumps = 0;\n            for (int k = LOG - 1; k >= 0; k--) {\n                if (up[k][a] < b) {\n                    a = up[k][a];\n                    jumps += (1 << k);\n                }\n            }\n            jumps++;\n            ans.push_back(jumps);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

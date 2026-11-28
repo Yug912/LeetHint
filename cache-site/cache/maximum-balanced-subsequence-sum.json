@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-balanced-subsequence-sum",
+  "title": "Maximum Balanced Subsequence Sum",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP + Fenwick Tree (prefix max) with coordinate compression",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> vals + sorted copy for compression: O(n)\n- vector<long long> tree (Fenwick): n+1 entries → O(n)\n- sort() stack: O(log n)\n- not counted: input nums",
+  "approach": "The balance condition nums[i_j]-nums[i_{j-1}] >= i_j-i_{j-1} rewrites as nums[i]-i >= nums[j]-j for j<i, so dp[i] = nums[i] + max(0, max dp[j] over j<i with nums[j]-j <= nums[i]-i). Coordinate-compress the values nums[i]-i and use a Fenwick tree for prefix maximum (initialized to 0, meaning \"start a new subsequence\"), updating position of nums[i]-i with dp[i]. Answer is the max dp; correctness follows since each dp[i] considers exactly all valid predecessors.",
+  "hints": [
+    "If you must pick indices i_0 < i_1 < ... where each chosen value grows at least as fast as the index gap, what single quantity computed from (value, index) decides whether two chosen indices are compatible with each other?\nWith n up to 10^5, checking every pair of indices is far too slow.",
+    "Use DP where dp[i] is the best balanced-subsequence sum ending at i, plus a Fenwick tree over compressed values of nums[i]-i that answers \"max dp among earlier indices with key ≤ mine\". Example 1: keys are 3,2,3,3; at index 2 (key 3) the tree already holds dp=3 (idx0) and dp=2 (idx1), so dp[2]=5+3=8, then dp[3]=6+8=14.",
+    "for i in 0..n-1:\n    key = nums[i] - i\n    best = tree.maxPrefix(rank(key))   # 0 if none\n    dp = nums[i] + max(best, 0)\n    tree.update(rank(key), dp)\nanswer = max(dp)",
+    "**Single element** - n=1 must return that element even if negative.\n`Input: nums = [-7]` → `Expected: -7`\n⚠️ Bug: initializing the global answer to 0 instead of dp[0] → returns 0.\n\n**All negatives** - the best subsequence is a single element, never extend with negatives.\n`Input: nums = [-2,-1]` → `Expected: -1`\n⚠️ Bug: forcing dp[i] = nums[i] + query without the max(0, query) option → returns -3 (takes both).\n\n**Overflow** - 10^5 elements of 10^9 sum to 10^14, far past 2^31-1.\n`Input: nums = [1000000000]*100000` → `Expected: 100000000000000`\n⚠️ Bug: storing dp or tree values in int → wraps around, returns garbage.\n\n**Equal keys** - several indices share the same nums[i]-i; a later index must be allowed to extend an earlier one with the identical key.\n`Input: nums = [3,3,5,6]` → `Expected: 14`\n⚠️ Bug: querying only strictly-smaller ranks (rank-1) → dp[3]=6+8=14 still, but dp[2] would miss dp[0]=3 giving 11 on variants; use rank inclusive of the current key for earlier entries."
+  ],
+  "followUps": [
+    {
+      "q": "What if the array must be processed as a stream and you can only keep O(log n) extra memory beyond the tree?",
+      "a": "You cannot - coordinate compression needs all keys up front, so precompute keys in one pass (O(n) memory) or use an order-statistic structure online; the DP itself is already single-pass, O(n log n) time either way."
+    },
+    {
+      "q": "What if the condition becomes strict: nums[i_j]-nums[i_{j-1}] > i_j-i_{j-1}?",
+      "a": "Only the query range changes: query the prefix strictly below the current key (rank-1) instead of inclusive. Same O(n log n) time and O(n) space."
+    },
+    {
+      "q": "What if you must also return the actual subsequence, not just the sum?",
+      "a": "Store for each tree node the index achieving the max (or keep a parent pointer per dp update); after filling dp, walk back from the argmax index, O(n) extra space, time stays O(n log n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    vector<long long> tree;\n\n    void update(int pos, long long val) {\n        for (; pos <= n; pos += pos & (-pos))\n            if (val > tree[pos]) tree[pos] = val;\n    }\n    long long query(int pos) {\n        long long res = 0;\n        for (; pos > 0; pos -= pos & (-pos))\n            res = max(res, tree[pos]);\n        return res;\n    }\npublic:\n    long long maxBalancedSubsequenceSum(vector<int>& nums) {\n        n = nums.size();\n        vector<long long> vals(n);\n        for (int i = 0; i < n; i++) vals[i] = (long long)nums[i] - i;\n        vector<long long> sorted = vals;\n        sort(sorted.begin(), sorted.end());\n        sorted.erase(unique(sorted.begin(), sorted.end()), sorted.end());\n        tree.assign(n + 1, 0);\n        long long ans = LLONG_MIN;\n        for (int i = 0; i < n; i++) {\n            int r = lower_bound(sorted.begin(), sorted.end(), vals[i]) - sorted.begin() + 1;\n            long long best = query(r);\n            long long dp = nums[i] + max(0LL, best);\n            ans = max(ans, dp);\n            update(r, dp);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

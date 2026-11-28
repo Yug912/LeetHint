@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-the-number-of-target-nodes-after-connecting-trees-ii",
+  "title": "Maximize the Number of Target Nodes After Connecting Trees II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bipartite Coloring / BFS",
+  "tc": "O(n + m)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- adjacency lists for both trees: O(n + m)\n- parity/queue arrays: O(n) and O(m)\n- BFS queue: O(n) / O(m) worst case\n- not counted: input edges, returned vector",
+  "approach": "Each tree is bipartite by distance parity: nodes at even distance from u are exactly u's own color class, so even[u] = size of u's class in tree1. Connecting to any node v of tree2 adds all nodes of tree2 at odd distance from v, and the maximum over v is simply the larger color class of tree2. So answer[i] = classSize1[color(i)] + max(classSize2[0], classSize2[1]); compute colors with BFS (iterative, no recursion).",
+  "hints": [
+    "In a tree, what determines whether the count of nodes at an even distance from u is the same for all nodes in some group of nodes - and could that count take only two distinct values across the whole tree?",
+    "2-color the tree with BFS from node 0; nodes of the same color are exactly those at even distance from each other. In example 1's second tree the color classes have sizes 3 and 5, so the best contribution from tree 2 is 5.",
+    "```\nbfs(tree, root=0): assign parity (depth mod 2) to every node\nc1 = counts of the two parities in tree1\nc2 = counts of the two parities in tree2\nbest = max(c2[0], c2[1])\nfor each node i in tree1:\n    answer[i] = c1[parity(i)] + best\n```",
+    "**Smallest input** - n = m = 2, a single edge in each tree.\n`Input: edges1 = [[0,1]], edges2 = [[0,1]]` → `Expected: [2,2]`\n⚠️ Bug: counting only nodes at even distance in tree2 and forgetting the added edge flips parity → returns [1,1].\n\n**Skewed tree** - a path of 10^5 nodes makes recursive DFS overflow the stack.\n`Input: edges1 = [[0,1],[1,2],...,[99998,99999]], edges2 = [[0,1]]` → `Expected: alternating 50001/50000 plus 1`\n⚠️ Bug: recursive DFS depth 10^5 → stack overflow / runtime error instead of an answer.\n\n**Star tree** - all nodes adjacent to node 0.\n`Input: edges1 = [[0,1],[0,2],[0,3],[0,4]], edges2 = [[0,1],[1,2],[2,3]]` → `Expected: [3,6,6,6,6]`\n⚠️ Bug: assuming the larger class is the root's class instead of taking max of both counts → returns [2,5,5,5,5].\n\n**Ties in tree2 classes** - both color classes equal, any connection gives the same value.\n`Input: edges1 = [[0,1]], edges2 = [[0,1],[1,2],[2,3]]` → `Expected: [3,3]`\n⚠️ Bug: hardcoding \"connect to node 0 of tree2\" and using odd[0] instead of the max over all nodes → returns [2,2]."
+  ],
+  "followUps": [
+    {
+      "q": "What if the added edge must connect two fixed nodes a (tree1) and b (tree2)?",
+      "a": "Then answer[i] = even1[i] + odd2[b] if the edge makes the total path parity odd for the far side - concretely, count tree2 nodes whose distance to b has parity opposite to 0, i.e. nodes at odd distance from b. Still O(n + m) with one BFS per tree."
+    },
+    {
+      "q": "What if instead of one edge you may add k edges between the trees?",
+      "a": "With k ≥ 1 the parity argument breaks; you would need per-node distances through the chosen connections, e.g. multi-source BFS from the k chosen tree2 nodes merged into tree1, giving O(n + m + k) per configuration. Choosing the k connections optimally becomes a separate combinatorial problem."
+    },
+    {
+      "q": "What if the graphs are general graphs instead of trees?",
+      "a": "Parity classes still exist per connected component but odd cycles make coloring inconsistent, so \"even distance\" is no longer a clean two-class split; you need BFS with parity tracking per component and, for non-bipartite components, every node reaches both parities. Complexity becomes O(n + m) with careful handling of non-bipartite components."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<char> color(const vector<vector<int>>& adj, int root, int cnt[2]) {\n        int n = adj.size();\n        vector<char> par(n, 0);\n        vector<int> q; q.reserve(n);\n        q.push_back(root);\n        vector<char> vis(n, 0);\n        vis[root] = 1;\n        cnt[0] = 1; cnt[1] = 0;\n        for (size_t h = 0; h < q.size(); ++h) {\n            int u = q[h];\n            for (int v : adj[u]) {\n                if (!vis[v]) {\n                    vis[v] = 1;\n                    par[v] = par[u] ^ 1;\n                    cnt[par[v]]++;\n                    q.push_back(v);\n                }\n            }\n        }\n        return par;\n    }\npublic:\n    vector<int> maxTargetNodes(vector<vector<int>>& edges1, vector<vector<int>>& edges2) {\n        int n = edges1.size() + 1, m = edges2.size() + 1;\n        vector<vector<int>> a1(n), a2(m);\n        for (auto& e : edges1) { a1[e[0]].push_back(e[1]); a1[e[1]].push_back(e[0]); }\n        for (auto& e : edges2) { a2[e[0]].push_back(e[1]); a2[e[1]].push_back(e[0]); }\n        int c1[2] = {0,0}, c2[2] = {0,0};\n        vector<char> p1 = color(a1, 0, c1);\n        color(a2, 0, c2);\n        int best = max(c2[0], c2[1]);\n        vector<int> ans(n);\n        for (int i = 0; i < n; ++i) ans[i] = c1[p1[i]] + best;\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

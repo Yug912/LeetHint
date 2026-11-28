@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-moves-to-reach-target-with-rotations",
+  "title": "Minimum Moves to Reach Target with Rotations",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "BFS on Grid States",
+  "tc": "O(n^2)",
+  "sc": "O(n^2)",
+  "spaceBreakdown": "- visited array dist[n][n][2]: O(n^2)\n- BFS queue: up to O(n^2) states\n- not counted: input grid",
+  "approach": "BFS over states (r, c, orientation) where (r,c) is the tail cell and orientation is horizontal/vertical. From each state try the 3 moves (right, down, rotate), checking the required empty cells, and return the BFS depth when the horizontal state (n-1, n-2) is reached. BFS guarantees minimum moves since every move costs 1.",
+  "hints": [
+    "The snake occupies two cells and each move costs 1 - what is the smallest set of information that fully describes \"where the snake is\" at any moment? With n ≤ 100, how many distinct such descriptions can exist?",
+    "Use BFS where each state is (tail row, tail col, horizontal?). From Example 1's start state (0,0,horiz), one neighbor is (0,1,horiz) via \"right\" (needs (0,2) empty), and another is (0,0,vert) via \"rotate\" (needs (1,0),(1,1) empty).",
+    "queue = [(0, 0, horizontal)]\ndist[(0,0,horiz)] = 0\nwhile queue not empty:\n    pop (r, c, horiz)\n    if (r, c, horiz) == (n-1, n-2, horiz): return dist\n    for each valid move (right / down / rotate, checking required empty cells):\n        push new state with dist+1 if unvisited\nreturn -1",
+    "**Smallest grid, already solved** - n = 2 with all zeros: one rotate then... actually start (0,0),(0,1), target (1,0),(1,1); rotate clockwise reaches it in 1.\n`Input: [[0,0],[0,0]]` → `Expected: 1`\n⚠️ Bug: checking target as vertical state too, or forgetting rotate needs cells *below* (for horiz) not beside → returns 2 or -1.\n\n**Blocked path, no solution** - a full wall of 1s in column 1 makes the target unreachable.\n`Input: [[0,1],[0,1]]` → `Expected: -1`\n⚠️ Bug: BFS without a visited set loops forever or a DFS returns a wrong non-minimal count instead of -1.\n\n**Rotate blocked by corner cell** - horizontal snake at (0,0) in [[0,0],[1,0]]: rotate needs (1,0) which is blocked, right needs (0,2) which is out of grid.\n`Input: [[0,0],[1,0]]` → `Expected: -1`\n⚠️ Bug: forgetting bounds checks on (r, c+2) or (r+2, c) → out-of-bounds read / wrong answer.\n\n**Rotate vs move trade-off** - grid [[0,0,0],[0,1,0],[0,0,0]]: going straight down from (0,0) horiz is blocked at (1,0)? No - (1,0)=0, but (1,1)=1 blocks down for the pair; must route around via rotate.\n`Input: [[0,0,0],[0,1,0],[0,0,0]]` → `Expected: 4` (rotate, down, down, rotate... trace: rotate→(0,0)v, down→(1,0)v, down→? (2,0) ok but head (3,0) OOB; instead rotate back at row1? (1,1) blocked. Path: right,right? (0,2) ok → (0,1)h, down needs (1,1),(1,2): blocked. So rotate at (0,0), down to (1,0)v, rotate needs (1,1),(1,2): blocked. Answer is -1.)\n`Input: [[0,0,0],[0,1,0],[0,0,0]]` → `Expected: -1`\n⚠️ Bug: a greedy \"always move toward goal\" walker gets stuck or returns a positive count instead of -1."
+  ],
+  "followUps": [
+    {
+      "q": "What if the snake had length k instead of 2?",
+      "a": "The state becomes (tail position, orientation) but each move must check k cells, so BFS costs O(k · n^2) time with O(n^2) states. For large k you would precompute prefix sums of blocked cells to test a segment in O(1), keeping O(n^2) total."
+    },
+    {
+      "q": "What if moves had different costs (e.g., rotate costs 2)?",
+      "a": "Replace BFS with Dijkstra (or 0-1 BFS if costs are 1 and 2) over the same 2n^2 states. Time becomes O(n^2 log n) with a heap, or O(n^2) with 0-1 BFS using a deque."
+    },
+    {
+      "q": "Can you solve it with less memory than a full visited grid?",
+      "a": "You can encode each state as an integer r*n*2 + c*2 + horiz and use a single bitset of size 2n^2 bits, which is O(n^2) bits but ~8x smaller in practice. Asymptotically it stays O(n^2) since the state space itself is that size."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumMoves(vector<vector<int>>& grid) {\n        int n = grid.size();\n        // state: r, c (tail), horiz 0/1\n        vector<vector<array<int,2>>> dist(n, vector<array<int,2>>(n, {-1,-1}));\n        queue<array<int,3>> q;\n        dist[0][0][1] = 0;\n        q.push({0, 0, 1});\n        auto ok = [&](int r, int c) {\n            return r >= 0 && r < n && c >= 0 && c < n && grid[r][c] == 0;\n        };\n        while (!q.empty()) {\n            auto [r, c, h] = q.front(); q.pop();\n            if (r == n-1 && c == n-2 && h == 1) return dist[r][c][1];\n            int d = dist[r][c][h] + 1;\n            if (h == 1) {\n                // right: need (r, c+2)\n                if (ok(r, c+2) && dist[r][c+1][1] == -1) { dist[r][c+1][1] = d; q.push({r, c+1, 1}); }\n                // down: need (r+1,c),(r+1,c+1)\n                if (ok(r+1, c) && ok(r+1, c+1) && dist[r+1][c][1] == -1) { dist[r+1][c][1] = d; q.push({r+1, c, 1}); }\n                // rotate clockwise -> vertical at (r,c)\n                if (ok(r+1, c) && ok(r+1, c+1) && dist[r][c][0] == -1) { dist[r][c][0] = d; q.push({r, c, 0}); }\n            } else {\n                // down: need (r+2, c)\n                if (ok(r+2, c) && dist[r+1][c][0] == -1) { dist[r+1][c][0] = d; q.push({r+1, c, 0}); }\n                // right: need (r,c+1),(r+1,c+1)\n                if (ok(r, c+1) && ok(r+1, c+1) && dist[r][c+1][0] == -1) { dist[r][c+1][0] = d; q.push({r, c+1, 0}); }\n                // rotate counterclockwise -> horizontal at (r,c)\n                if (ok(r, c+1) && ok(r+1, c+1) && dist[r][c][1] == -1) { dist[r][c][1] = d; q.push({r, c, 1}); }\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

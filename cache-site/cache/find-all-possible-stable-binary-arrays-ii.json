@@ -1,0 +1,40 @@
+{
+  "slug": "find-all-possible-stable-binary-arrays-ii",
+  "title": "Find All Possible Stable Binary Arrays II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP with Prefix-Sum Range Optimization",
+  "tc": "O(zero · one)",
+  "sc": "O(zero · one)",
+  "spaceBreakdown": "- vector P1 (Z+1)×(O+1) long long: prefix sums of dp[i][y][1] → O(zero·one) (~8 MB)\n- vector Q0 (Z+1)×(O+1) long long: prefix sums of dp[x][j][0] → O(zero·one) (~8 MB)\n- recursion depth: none (iterative double loop)\n- not counted: input integers",
+  "approach": "Let dp[x][y][0/1] = number of stable prefixes with x zeros, y ones ending in 0/1. Appending a *block* of up to `limit` identical characters gives the recurrence dp[x][y][0] = Σ_{k=1..min(limit,x)} dp[x−k][y][1] (and symmetrically for 1). Each sum is a contiguous range of a prefix-sum table, so each state is O(1) and the whole table is O(zero·one).",
+  "hints": [
+    "When you extend a valid array by one more character, you may actually be extending the current *run* of equal characters - so two different \"last character\" histories can merge. What if you instead think of building the array run-by-run, where each run has a length between 1 and limit - how many ways are there to reach exactly `zero` zeros and `one` ones, and what does the run's character tell you about the previous state? (zero, one ≤ 1000 suggests roughly 10^6 states are affordable.)",
+    "Use a 3D DP dp[x][y][last] counting arrays with x zeros, y ones ending in `last`, where each transition appends a whole run of length k (1 ≤ k ≤ limit). Example: for zero=1, one=2, limit=1, dp[1][2][1] = dp[1][1][0] (append a single 1 after \"...0\"), giving the single array [1,0,1]. Since each transition sums up to `limit` previous states, keep running prefix sums of each dp layer so every state is computed in O(1).",
+    "for x in 0..zero:\n  for y in 0..one:\n    if x == 0: dp0 = 0, dp1 = (y <= limit and y >= 1) ? 1 : 0\n    else if y == 0: dp0 = (x <= limit and x >= 1) ? 1 : 0, dp1 = 0\n    else:\n      dp0 = prefixZeros(x-1, y) - prefixZeros(x-limit-1, y)   # sum of dp[i][y][1], i in [x-limit, x-1]\n      dp1 = prefixOnes(x, y-1) - prefixOnes(x, y-limit-1)     # sum of dp[x][j][0], j in [y-limit, y-1]\n      update both prefix tables with dp0, dp1\nanswer = dp0(zero,one) + dp1(zero,one) mod 1e9+7",
+    "**Smallest input** - zero=one=limit=1 forces strict alternation.\n`Input: zero = 1, one = 1, limit = 1` → `Expected: 2`\n⚠️ Bug: seeding dp[0][0][0] = dp[0][0][1] = 1 as a \"phantom empty array\" inside the prefix tables lets it leak into sums for y > 0 → returns 3 on zero=1, one=1, limit=2 instead of 2.\n\n**Impossible configuration** - more ones than (zeros+1)·limit makes stability impossible.\n`Input: zero = 1, one = 3, limit = 1` → `Expected: 0`\n⚠️ Bug: a brute force that only checks \"subarrays of size limit+1\" but forgets the whole-array condition, or a DP that forgets the k ≥ 1 lower bound on run length (allowing k = 0 transitions), returns 3 instead of 0.\n\n**Boundary subtraction index** - the range sum lower bound x−limit−1 can be negative.\n`Input: zero = 2, one = 2, limit = 2` → `Expected: 6`\n⚠️ Bug: subtracting prefix[x-limit-1] without guarding x-limit-1 ≥ 0 (or reading a negative index) corrupts the state → returns 5 instead of 6.\n\n**Overflow in the naive sum** - summing up to 1000 dp values each near 10^9.\n`Input: zero = 1000, one = 1000, limit = 1000` → `Expected: C(2000,1000) mod 1e9+7 = 388850951`\n⚠️ Bug: accumulating the inner k-loop in an `int` (1000 × 10^9 ≈ 10^12 > 2^31−1) overflows → returns a garbage value instead of 388850951.\n\n**Negative after modular subtraction** - prefix differences can go below zero.\n`Input: zero = 1, one = 2, limit = 1` → `Expected: 1`\n⚠️ Bug: returning (a − b) % MOD without adding MOD when negative returns 999999999+ instead of 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if zero, one can be up to 10^6 - can memory be reduced?",
+      "a": "Yes. Since dp[x][·] only depends on prefix tables over rows ≤ x and the current row's own prefix over ones, keep the two prefix tables as rolling 1-D arrays of size O(one) updated row by row. Time stays O(zero·one), space drops to O(one)."
+    },
+    {
+      "q": "What if limit ≥ max(zero, one)?",
+      "a": "The run-length constraint is vacuous, so every arrangement of the multiset is stable and the answer is simply C(zero+one, zero) mod 1e9+7, computable in O(zero+one) with factorials - no DP table needed."
+    },
+    {
+      "q": "How would you count stable arrays whose longest run is *exactly* limit (rather than at most)?",
+      "a": "Run the same DP with max-run ≤ limit and subtract the same DP with max-run ≤ limit−1; both are O(zero·one) time and space, and the difference isolates arrays containing a run of exactly limit."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int numberOfStableArrays(int zero, int one, int limit) {\n        const long long MOD = 1000000007LL;\n        int Z = zero, O = one, L = limit;\n        // P1[a][y] = sum_{i=0..a} dp[i][y][1]  (prefix over zero-count, fixed one-count)\n        // Q0[x][a] = sum_{j=0..a} dp[x][j][0]  (prefix over one-count, fixed zero-count)\n        vector<vector<long long>> P1(Z + 1, vector<long long>(O + 1, 0));\n        vector<vector<long long>> Q0(Z + 1, vector<long long>(O + 1, 0));\n        // Boundary real values:\n        // dp[0][y][1] = 1 iff 1 <= y <= limit   (all-ones array)\n        // dp[x][0][0] = 1 iff 1 <= x <= limit   (all-zeros array)\n        for (int y = 1; y <= O; y++) P1[0][y] = (y <= L) ? 1 : 0;\n        for (int x = 1; x <= Z; x++) Q0[x][0] = (x <= L) ? 1 : 0;\n        for (int x = 1; x <= Z; x++) {\n            for (int y = 1; y <= O; y++) {\n                // dp[x][y][0] = sum_{k=1..min(L,x)} dp[x-k][y][1]\n                long long d0 = P1[x - 1][y];\n                if (x - L - 1 >= 0) d0 -= P1[x - L - 1][y];\n                // dp[x][y][1] = sum_{k=1..min(L,y)} dp[x][y-k][0]\n                long long d1 = Q0[x][y - 1];\n                if (y - L - 1 >= 0) d1 -= Q0[x][y - L - 1];\n                d0 %= MOD; if (d0 < 0) d0 += MOD;\n                d1 %= MOD; if (d1 < 0) d1 += MOD;\n                P1[x][y] = (P1[x - 1][y] + d1) % MOD;  // add dp[x][y][1] into zero-prefix\n                Q0[x][y] = (Q0[x][y - 1] + d0) % MOD;  // add dp[x][y][0] into one-prefix\n            }\n        }\n        long long ans = (P1[Z][O] - P1[Z - 1][O]) + (Q0[Z][O] - Q0[Z][O - 1]);\n        ans %= MOD; if (ans < 0) ans += MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

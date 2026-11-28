@@ -1,0 +1,40 @@
+{
+  "slug": "count-pairs-of-points-with-distance-k",
+  "title": "Count Pairs of Points With Distance k",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Map with XOR Enumeration",
+  "tc": "O(n * k)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<long long, int> cnt: up to n entries → O(n)\n- recursion depth: none\n- not counted: input coordinates, returned int",
+  "approach": "The distance (x1 XOR x2) + (y1 XOR y2) = k is a sum of two non-negative integers. Since k ≤ 100, each XOR term ranges over at most k+1 values (0 to k). For each point (x1, y1), enumerate every split x ∈ [0, k]; the required partner is (x XOR x1, (k−x) XOR y1). Look up that partner's count in a hash map of previously seen points, accumulate, then insert the current point. This avoids the O(n²) brute force.",
+  "hints": [
+    "If you fix one point, how many candidate partners could satisfy the distance equation, given that k ≤ 100?",
+    "Use a hash map storing counts of seen points, encoded as a single 64-bit integer. For each new point (x1, y1), enumerate x from 0 to k, compute the partner (x XOR x1, (k−x) XOR y1), and add its count. Example: for point [4,2] with k=5, x=5 gives partner (5^4, 0^2) = (1,2), matching the previously seen [1,2].",
+    "```\nans = 0\nseen = empty map\nfor each point (x1, y1):\n    for x in 0..k:\n        partner = (x XOR x1, (k - x) XOR y1)\n        ans += seen[partner]\n    seen[(x1, y1)] += 1\nreturn ans\n```",
+    "**All duplicates, k=0** - every pair of identical points has distance 0.\n`Input: coordinates = [[1,3],[1,3],[1,3],[1,3],[1,3]], k = 0` → `Expected: 10`\n⚠️ Bug: inserting the current point into the map before querying → each point counts itself → returns 15\n\n**k equals one XOR term** - a valid pair has x1 XOR x2 = k and y1 XOR y2 = 0.\n`Input: coordinates = [[1,2],[4,2]], k = 5` → `Expected: 1`\n⚠️ Bug: looping `x < k` instead of `x <= k` → misses x=5 case → returns 0\n\n**Large coordinate encoding** - coordinates up to 10^6 collide with a small multiplier.\n`Input: coordinates = [[1,1000000],[2,0]], k = 0` → `Expected: 0`\n⚠️ Bug: encoding key as `x * 1000000 + y` → (1,1000000) and (2,0) both give 2000000 → returns 1\n\n**k=0 with loop starting at 1** - identical points only match when x=0.\n`Input: coordinates = [[0,0],[0,0]], k = 0` → `Expected: 1`\n⚠️ Bug: looping `for x in 1..k` (skipping x=0) → never checks the identical-point case → returns 0"
+  ],
+  "followUps": [
+    {
+      "q": "If k could be up to 10^9 (but coordinates still ≤ 10^6), how would you solve it?",
+      "a": "Since x1 XOR x2 < 2^20 and y1 XOR y2 < 2^20, if k > 2^21 the answer is 0. For k ≤ 2^21, enumerating per point is too slow. Instead, build frequency arrays over x and y values and use the Fast Walsh-Hadamard Transform (FWHT) to compute XOR-convolutions, then sum pairs (a, b) with a + b = k. Time O(M log M) where M = 2^20, space O(M)."
+    },
+    {
+      "q": "If you need to count pairs with distance ≤ k instead of exactly k?",
+      "a": "Run the same algorithm for each k' from 0 to k and sum the results. Time O(n * k^2), space O(n). The hash map can be rebuilt for each k' or updated incrementally."
+    },
+    {
+      "q": "If points arrive in a stream and you can only keep O(k) memory?",
+      "a": "Exact counting requires storing all seen points (O(n) space) since any future point can match any past one. For approximate answers, use a Count-Min sketch keyed by the encoded (x, y) with O(k) buckets per layer, giving O(k) space and O(k) time per point with bounded overestimation."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countPairs(vector<vector<int>>& coordinates, int k) {\n        unordered_map<long long, int> cnt;\n        long long ans = 0;\n        for (auto& p : coordinates) {\n            int x1 = p[0], y1 = p[1];\n            for (int x = 0; x <= k; x++) {\n                int x2 = x ^ x1;\n                int y2 = (k - x) ^ y1;\n                long long key = ((long long)x2 << 21) | y2;\n                auto it = cnt.find(key);\n                if (it != cnt.end()) ans += it->second;\n            }\n            long long key = ((long long)x1 << 21) | y1;\n            cnt[key]++;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

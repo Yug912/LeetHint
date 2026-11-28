@@ -1,0 +1,40 @@
+{
+  "slug": "count-k-subsequences-of-a-string-with-maximum-beauty",
+  "title": "Count K-Subsequences of a String With Maximum Beauty",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy Selection with Combinatorics",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- int freq[26]: fixed 26 entries → O(1)\n- map<int,int> cnt: at most 26 entries (one per distinct frequency value) → O(1)\n- vector<long long> fact, invfact: 27 entries each → O(1)\n- recursion depth: none\n- not counted: input string s",
+  "approach": "Since every character in a k-subsequence is unique, the beauty depends only on *which* k distinct characters are chosen, not their positions. To maximize beauty, we greedily select the k characters with the highest frequencies. When the k-th selection falls inside a group of characters sharing the same frequency, we use combinations C(n, r) to count how many ways we can pick the needed subset from that group, multiplied by freq^r for choosing which occurrence of each selected character to use. All arithmetic is done modulo 10^9+7 using Fermat's little theorem for modular inverses.",
+  "hints": [
+    "A k-subsequence uses k distinct characters, and its beauty is the sum of their frequencies in s. What property of the available characters determines the maximum achievable beauty?",
+    "Sort character frequencies descending and greedily pick the top k. When the k-th pick lands in a tie group, use combinations C(n, r) to count the choices. For s = \"bcca\", k = 2: frequencies are {c:2, a:1, b:1}; take c plus one of the two freq-1 chars → C(2,1) × 2 × 1 = 4.",
+    "```\ncount frequency of each character in s\nif distinct characters < k: return 0\ngroup characters by frequency, iterate high to low\nfor each frequency x with c characters:\n    take = min(remaining_k, c)\n    ans = ans * C(c, take) * (x ^ take)  mod p\n    remaining_k -= take\nreturn ans\n```",
+    "**k exceeds distinct characters** - Only 2 distinct characters but k = 3.\n`Input: s = \"aabb\", k = 3` → `Expected: 0`\n⚠️ Bug: skipping the distinct < k check, loop exhausts entries with rem still positive → returns 4 instead of 0.\n\n**Tie at boundary frequency** - Three characters share frequency 1 but only one slot remains.\n`Input: s = \"aabcd\", k = 2` → `Expected: 6`\n⚠️ Bug: multiplying the top-k frequencies directly (2 × 1 = 2) without computing C(3,1) for the tie group → returns 2.\n\n**Missing frequency factor** - Forgetting to multiply by x^take when counting subsequences.\n`Input: s = \"bcca\", k = 2` → `Expected: 4`\n⚠️ Bug: computing only C(1,1) × C(2,1) = 2 without the 2^1 × 1^1 factor → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "Return the answer for every k from 1 to the number of distinct characters in one query.",
+      "a": "Sort frequencies descending and precompute prefix products of each frequency group's contribution. For each k, locate the boundary frequency group, then multiply the prefix product of all higher groups by C(cnt[boundary], needed) × boundary^needed. TC: O(n + D log D) where D ≤ 26. SC: O(D)."
+    },
+    {
+      "q": "The string may contain any Unicode characters with up to 10^5 distinct characters.",
+      "a": "Replace the fixed freq[26] array with a hash map for counting. Sort the distinct frequency values descending and precompute factorials up to 10^5 for combinations. The greedy logic is unchanged. TC: O(n + D log D). SC: O(D)."
+    },
+    {
+      "q": "The string arrives as a stream and you can only make one pass over it.",
+      "a": "The solution already makes a single pass to count frequencies in a hash map, then processes only the frequency summary. No other preprocessing of s is needed, so the streaming constraint is satisfied with the same algorithm. TC: O(n + D log D). SC: O(D)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countKSubsequencesWithMaxBeauty(string s, int k) {\n        const long long MOD = 1000000007;\n        int freq[26] = {};\n        for (char c : s) freq[c - 'a']++;\n\n        int distinct = 0;\n        for (int i = 0; i < 26; i++) if (freq[i] > 0) distinct++;\n        if (distinct < k) return 0;\n\n        map<int, int, greater<int>> cnt;\n        for (int i = 0; i < 26; i++) {\n            if (freq[i] > 0) cnt[freq[i]]++;\n        }\n\n        vector<long long> fact(27), invfact(27);\n        fact[0] = 1;\n        for (int i = 1; i <= 26; i++) fact[i] = fact[i - 1] * i % MOD;\n        invfact[26] = modpow(fact[26], MOD - 2, MOD);\n        for (int i = 25; i >= 0; i--) invfact[i] = invfact[i + 1] * (i + 1) % MOD;\n\n        long long result = 1;\n        int rem = k;\n        for (auto& p : cnt) {\n            if (rem == 0) break;\n            int x = p.first;\n            int c = p.second;\n            int take = min(rem, c);\n            long long comb = fact[c] * invfact[take] % MOD * invfact[c - take] % MOD;\n            long long pw = modpow(x, take, MOD);\n            result = result * comb % MOD * pw % MOD;\n            rem -= take;\n        }\n        return (int)result;\n    }\nprivate:\n    long long modpow(long long base, long long exp, long long mod) {\n        long long result = 1;\n        base %= mod;\n        while (exp > 0) {\n            if (exp & 1) result = result * base % mod;\n            base = base * base % mod;\n            exp >>= 1;\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

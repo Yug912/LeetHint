@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-items-from-sale-i",
+  "title": "Maximum Number of Items From Sale I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Unbounded Knapsack DP with one-time activation bonus (two-state per item)",
+  "tc": "O(n * budget)",
+  "sc": "O(budget)",
+  "spaceBreakdown": "- two int arrays A, B of size budget+1 plus one temp array of size budget+1 → O(budget)\n- cnt array of size 1501 for divisor counts → O(F) = O(1500), constant-bound\n- recursion depth: none\n- not counted: input items, returned int",
+  "approach": "Each distinct purchased item type gives, once, its purchased copy plus one free copy of every item whose factor it divides; extra copies add only +1 each. So item i is an unbounded knapsack object worth 1 per copy, plus a one-time bonus of (number of items with factor divisible by factor_i) − 1 on its first purchase. Run a knapsack DP over items with two states per item (current item not yet bought / bought at least once), tracking max total copies per budget spent.",
+  "hints": [
+    "Buying the first copy of an item and buying a second copy of that same item - do they contribute the same amount to the final total? With budget ≤ 1500 and n ≤ 1000, what changes in value between the very first purchase of a type and every purchase after it?",
+    "Use a knapsack DP with two states per item: \"this item not yet bought\" vs \"already bought\". In example 2, item [4,1] has bonus cnt[4]−1 = 1 (items 4 and 12 are divisible by 4), so its first copy is worth 2 for cost 1, later copies worth 1.",
+    "for each factor f in 1..maxFactor:\n    cnt[f] = number of items whose factor is divisible by f\nA[b] = 0 for all b in 0..budget, B[b] = -infinity\nfor each item (p = price, bonus = cnt[factor] - 1):\n    newB[b] = max( A[b-p] + 1 + bonus ,  newB[b-p] + 1 )   for b >= p\n    A[b]    = max( A[b] , B[b] )\n    B       = newB\nanswer = max over all b of max(A[b], B[b])",
+    "**Single item, bonus zero** - with n = 1 the bonus is cnt−1 = 0, answer is just budget/price copies.\n`Input: items = [[1,1]], budget = 1500` → `Expected: 1500`\n⚠️ Bug: computing bonus as cnt[f] instead of cnt[f]−1 (forgetting j ≠ i) → returns 1501.\n\n**Duplicate factors** - two items with the same factor each activate their own bonus and give each other a free copy.\n`Input: items = [[1,1],[1,1]], budget = 2` → `Expected: 4`\n⚠️ Bug: activating the shared factor's bonus only once → returns 3.\n\n**Budget too small** - no item is affordable, nothing is bought.\n`Input: items = [[5,3]], budget = 2` → `Expected: 0`\n⚠️ Bug: returning only B[budget] (the \"bought\" state) instead of max(A, B) → returns −infinity/garbage instead of 0.\n\n**Factor 1 divides everything** - an item with factor 1 gives a free copy of every other item type.\n`Input: items = [[1,5],[2,5]], budget = 5` → `Expected: 2`\n⚠️ Bug: skipping the divisibility check when factor_i = 1 → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if free copies could also trigger further free copies (chains)?",
+      "a": "The rule as stated only grants free copies from purchased items, so no chaining occurs; if chaining were allowed the problem becomes about closure under divisibility, and you would first compute, for each bought set, the full reachable set of factors - solvable by precomputing divisor closure but no longer a simple knapsack bonus."
+    },
+    {
+      "q": "What if budget could be up to 10^9 with prices up to 1500?",
+      "a": "The per-item structure (first copy worth 1+bonus, extras worth 1) means for a fixed chosen activation set you greedily fill remaining budget with the cheapest item; you would DP over activations with cost capped at min(budget, sum needed) since extra copies beyond budget/cheapest price are bounded, giving roughly O(n × 1500 × n) or greedy post-processing."
+    },
+    {
+      "q": "What if each item could be bought at most once (no unlimited copies)?",
+      "a": "The DP simplifies to a 0/1 knapsack where each item is worth 1 + bonus_i for cost price_i, still O(n × budget) time and O(budget) space, just dropping the \"additional copies\" transition."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maximumSaleItems(vector<vector<int>>& items, int budget) {\n        int n = items.size();\n        const int F = 1500;\n        int cnt[1501];\n        for (int f = 1; f <= F; f++) {\n            int c = 0;\n            for (int i = 0; i < n; i++)\n                if (items[i][0] % f == 0) c++;\n            cnt[f] = c;\n        }\n        vector<int> dp(budget + 1, 0);\n        for (int i = 0; i < n; i++) {\n            int p = items[i][1];\n            int bonus = cnt[items[i][0]] - 1;\n            vector<int> ndp = dp;\n            for (int b = p; b <= budget; b++) {\n                ndp[b] = max(ndp[b], dp[b - p] + 1 + bonus);\n                ndp[b] = max(ndp[b], ndp[b - p] + 1);\n            }\n            dp = move(ndp);\n        }\n        int ans = 0;\n        for (int b = 0; b <= budget; b++)\n            ans = max(ans, dp[b]);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

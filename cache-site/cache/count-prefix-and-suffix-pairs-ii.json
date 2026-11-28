@@ -1,0 +1,40 @@
+{
+  "slug": "count-prefix-and-suffix-pairs-ii",
+  "title": "Count Prefix and Suffix Pairs II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Trie on (prefix, reversed suffix) pairs",
+  "tc": "O(L)",
+  "sc": "O(L)",
+  "spaceBreakdown": "- vector<unordered_map<int,int>> children: one node per distinct pair-prefix, at most L+1 nodes → O(L)\n- per-node end counters stored in a parallel vector<long long> → O(L)\n- no recursion (iterative trie walk)\n- not counted: input words",
+  "approach": "A string s is both prefix and suffix of t iff the paired sequence (s[k], s[len(s)-1-k]) matches t's first len(s) paired characters. Build a trie where each edge is labeled by the pair (char from front, char from back); insert words left to right, and while walking the current word's pairs down the trie, sum the end-of-word counters on visited nodes, then increment the final node's counter. This counts exactly the earlier words that are both prefix and suffix of the current word.",
+  "hints": [
+    "For words[i] to count against words[j], what must be true about the first k characters of words[j] and its last k characters at the same time? With up to 10^5 words and total length 5·10^5, checking every pair directly is hopeless - what structure lets you match a word's \"front-and-back at once\" against all earlier words in one pass?",
+    "Use a trie whose edge label is the pair (words[j][k], words[j][m-1-k]). For words = [\"a\",\"aba\",\"ababa\"], inserting \"ababa\" walks pairs (a,a),(b,b),(a,a),(b,b),(a,a) and collects counts 1 (from \"a\") at depth 1 and 1 (from \"aba\") at depth 3.",
+    "for each word w in order:\n  node = root, add = 0\n  for k = 0 .. len(w)-1:\n    label = (w[k], w[len-1-k])\n    if child(node, label) missing: break walk (no more matches)\n    node = child(node, label)\n    add += endCount(node)\n  answer += add\n  re-walk w creating missing children; endCount(last node) += 1",
+    "**Single word** - no pairs possible, answer must be 0.\n`Input: [\"z\"]` → `Expected: 0`\n⚠️ Bug: counting the word against itself by incrementing the end counter before querying → returns 1\n\n**Duplicate words** - equal strings are prefix and suffix of each other.\n`Input: [\"ab\",\"ab\",\"ab\"]` → `Expected: 3`\n⚠️ Bug: storing words in a set of distinct strings and counting pairs of distinct values → returns 0\n\n**Prefix-suffix but not equal** - a proper prefix that is also a suffix.\n`Input: [\"aba\",\"ababa\"]` → `Expected: 1`\n⚠️ Bug: only counting nodes when the whole word matches (checking end-of-word flag of the earlier word instead of every visited node's counter) → returns 0\n\n**Overflow** - all words identical of length 1: pairs = n(n-1)/2.\n`Input: 10^5 copies of \"a\"` → `Expected: 4999950000`\n⚠️ Bug: accumulating the answer in int → overflows past 2^31-1 (4999950000 > 2147483647), wrong output"
+  ],
+  "followUps": [
+    {
+      "q": "What if we only need pairs where words[i] is a prefix (not suffix) of words[j]?",
+      "a": "Use a plain trie over characters: insert each word and sum end counters along the query path. Same O(L) time and space, simpler labels."
+    },
+    {
+      "q": "Can we avoid the trie's pointer overhead and use less memory?",
+      "a": "Yes - replace each pair with a 64-bit rolling hash of the (front, back) pair sequence and count occurrences in a hash map, adding matches of every proper prefix length plus the full word. O(L) expected time, O(n) hash-map entries, but watch hash collisions (use double hashing or verify with Z-function)."
+    },
+    {
+      "q": "What if words arrive as a stream and memory is limited to O(min(L, n·avgLen))?",
+      "a": "The trie already processes words online in one pass and its size is bounded by total characters seen, so it streams naturally; if memory must be sublinear in total length, keep only hashes of earlier words' pair sequences in a count-min-style map, giving O(n) space with small collision probability."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countPrefixSuffixPairs(vector<string>& words) {\n        // trie nodes: children keyed by (frontChar*128 + backChar)\n        vector<unordered_map<int,int>> ch;\n        vector<long long> cnt;\n        ch.push_back(unordered_map<int,int>());\n        cnt.push_back(0);\n        long long ans = 0;\n        for (auto& w : words) {\n            int m = w.size();\n            int node = 0;\n            // query phase: sum counters along the path\n            for (int k = 0; k < m; k++) {\n                int label = (int)(unsigned char)w[k] * 128 + (int)(unsigned char)w[m-1-k];\n                auto it = ch[node].find(label);\n                if (it == ch[node].end()) { node = -1; break; }\n                node = it->second;\n                ans += cnt[node];\n            }\n            // insert phase: create missing children, increment end counter\n            node = 0;\n            for (int k = 0; k < m; k++) {\n                int label = (int)(unsigned char)w[k] * 128 + (int)(unsigned char)w[m-1-k];\n                auto it = ch[node].find(label);\n                if (it == ch[node].end()) {\n                    int id = ch.size();\n                    ch.push_back(unordered_map<int,int>());\n                    cnt.push_back(0);\n                    ch[node][label] = id;\n                    node = id;\n                } else {\n                    node = it->second;\n                }\n            }\n            cnt[node]++;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

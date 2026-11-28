@@ -1,0 +1,40 @@
+{
+  "slug": "count-visited-nodes-in-a-directed-graph",
+  "title": "Count Visited Nodes in a Directed Graph",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Functional Graph + Topological Sort + Reverse BFS",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> indeg, deg, ans: each n ints → O(n)\n- vector<char> visited: n bytes → O(n)\n- vector<vector<int>> radj: n lists holding n total ints → O(n)\n- queue q (peeling) and queue bq (reverse BFS): up to n entries → O(n)\n- not counted: input edges, returned vector ans",
+  "approach": "The graph is functional (every node has out-degree 1), so every path is \"rho\"-shaped: a tail feeding into a single cycle. The answer for a node is its distance to the cycle entry plus the cycle length. Use Kahn's topological sort to peel off all non-cycle nodes (repeatedly remove in-degree-0 nodes); the survivors are exactly the cycle nodes. For each cycle, walk it to get its length and assign answers, then reverse-BFS outward over reverse edges setting `ans[prev] = ans[u] + 1`.",
+  "hints": [
+    "Every node has exactly one outgoing edge - what shape must every path eventually settle into, and which node gets revisited first?",
+    "Use Kahn's topological sort to peel off non-cycle nodes (in-degree 0 repeatedly); survivors are cycle nodes. For `edges = [1,2,0,0]`, peeling removes node 3, leaving cycle `0→1→2→0` of length 3; node 3 then gets `ans[0]+1 = 4`.",
+    "```\ncompute in-degree of each node\nqueue all in-degree-0 nodes; peel them, decrementing each successor's in-degree\nremaining nodes (in-degree > 0) are cycle nodes\nfor each unvisited cycle node:\n    walk the cycle, record length L, set ans = L for each cycle node\n    reverse-BFS from cycle nodes:\n        for each predecessor prev of u with in-degree 0 (non-cycle):\n            ans[prev] = ans[u] + 1\n            enqueue prev\n```",
+    "**Single large cycle, no tails** - every node is in the cycle, so the peeling queue starts empty.\n`Input: edges = [1,2,3,4,0]` → `Expected: [5,5,5,5,5]`\n⚠️ Bug: skipping cycle assignment when the peeling queue is initially empty → returns `[0,0,0,0,0]`\n\n**Tail longer than cycle** - a chain of non-cycle nodes feeds into a short cycle.\n`Input: edges = [1,2,3,1]` → `Expected: [4,3,3,3]`\n⚠️ Bug: setting `ans[prev] = ans[u]` without `+ 1` → returns `[3,3,3,3]`\n\n**Multiple disconnected cycles** - two separate components, each with its own cycle.\n`Input: edges = [1,0,3,2]` → `Expected: [2,2,2,2]`\n⚠️ Bug: breaking after processing the first cycle found → returns `[2,2,0,0]`\n\n**Smallest possible cycle (length 2)** - since `edges[i] != i`, the minimum cycle has two nodes.\n`Input: edges = [1,0]` → `Expected: [2,2]`\n⚠️ Bug: traversing the cycle with `while (cur != start)` where `cur` is initialized to `start` → loop body never runs, cycle length 0 → returns `[0,0]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if `n` can be up to 10^9 and `edges` is given as an O(1)-computable function `f(i)`, and you need the answer for a single starting node `x`?",
+      "a": "Use Brent's cycle-detection algorithm starting from `x`. It finds the tail length μ and cycle length λ in O(μ + λ) time and O(1) space; the answer is μ + λ. No array storage is needed since `f` is computed on demand."
+    },
+    {
+      "q": "What if edges can be updated one at a time and you must answer queries online after each update?",
+      "a": "A single edge change can merge or split cycles, affecting up to O(n) nodes in the worst case. Maintaining the functional forest with a link-cut tree gives O(log² n) amortized per update/query by tracking cycle membership as an aggregate on the auxiliary tree; a full rebuild on every update is O(n) and too slow."
+    },
+    {
+      "q": "What if you need the answer for only `k` specific starting nodes where `k ≪ n`?",
+      "a": "Walk from each query node, memoizing answers along the way; stop when you hit a node with a known answer or detect a cycle via a visited marker. Each node is processed at most once across all queries, so total time is O(n) worst case with O(n) memoization space, far better than O(k·n) brute force."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> countVisitedNodes(vector<int>& edges) {\n        int n = (int)edges.size();\n        vector<int> indeg(n, 0);\n        for (int i = 0; i < n; i++) indeg[edges[i]]++;\n        vector<int> deg = indeg;\n        queue<int> q;\n        for (int i = 0; i < n; i++) if (deg[i] == 0) q.push(i);\n        while (!q.empty()) {\n            int u = q.front(); q.pop();\n            int v = edges[u];\n            if (--deg[v] == 0) q.push(v);\n        }\n        // deg[i] > 0  =>  i is in a cycle\n        vector<int> ans(n, 0);\n        vector<vector<int>> radj(n);\n        for (int i = 0; i < n; i++) radj[edges[i]].push_back(i);\n        vector<char> visited(n, 0);\n        for (int i = 0; i < n; i++) {\n            if (deg[i] > 0 && !visited[i]) {\n                // walk the cycle\n                vector<int> cycle;\n                int cur = i;\n                while (!visited[cur]) {\n                    visited[cur] = 1;\n                    cycle.push_back(cur);\n                    cur = edges[cur];\n                }\n                int len = (int)cycle.size();\n                for (int c : cycle) ans[c] = len;\n                // reverse BFS to propagate answers to tail nodes\n                queue<int> bq;\n                for (int c : cycle) bq.push(c);\n                while (!bq.empty()) {\n                    int u = bq.front(); bq.pop();\n                    for (int prev : radj[u]) {\n                        if (deg[prev] == 0) {\n                            ans[prev] = ans[u] + 1;\n                            deg[prev] = -1; // mark processed\n                            bq.push(prev);\n                        }\n                    }\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

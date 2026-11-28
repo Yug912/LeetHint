@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-grid-happiness",
+  "title": "Maximize Grid Happiness",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitmask DP (broken profile)",
+  "tc": "O(m·n·4^n·(I+1)·(E+1))",
+  "sc": "O(m·n·4^n·(I+1)·(E+1))",
+  "spaceBreakdown": "- memo array int[26][32][32][7][7]: ≈5.2 MB → O(m·n·4^n·I·E)\n- recursion depth: at most m·n+1 = 26 frames → O(m·n)\n- not counted: input integers, returned int",
+  "approach": "Process cells left-to-right, top-to-bottom with a broken-profile DP: the only history needed is the occupancy (empty/introvert/extrovert) of the previous n cells, encoded as two 5-bit masks (one for introverts, one for extroverts), plus the remaining counts of each person type. When placing a person at a cell, only the left and up neighbors (readable from the mask) affect happiness: the new person's own delta plus a fixed neighbor-side delta (−30 per introvert neighbor, +20 per extrovert neighbor, independent of the new person's type). Memoize on (pos, inMask, exMask, inLeft, exLeft); trying empty/intro/extro at each cell is optimal because future interactions only depend on this state.",
+  "hints": [
+    "Each cell's happiness depends only on its 4 direct neighbors - so to decide a cell while sweeping the grid, how much of the past do you actually still need to remember?",
+    "Memoized DP over (cell index, occupancy of the last n cells, remaining introverts, remaining extroverts). For m=3, n=1, intro=2, extro=1: placing I, E, I down the column gives 90 + 80 + 90 = 260.",
+    "```\nsolve(pos, inMask, exMask, inLeft, exLeft):\n    if pos == m*n or (inLeft==0 and exLeft==0): return 0\n    best = solve(pos+1, masks unchanged, counts unchanged)      # empty cell\n    read up neighbor (bit pos%n if pos>=n) and left neighbor (bit pos%n-1 if pos%n>0)\n    for each type with count left:\n        delta = base(type) ± 30/20 per neighbor (self)  − 30·introNbrs + 20·extroNbrs (neighbors)\n        best = max(best, delta + solve(pos+1, mask with bit pos%n set to type, count−1))\n    return best\n```",
+    "**Single cell, one extrovert** - a 1×1 grid has no neighbors, so the extrovert's +20-per-neighbor bonus never applies.\n`Input: m = 1, n = 1, introvertsCount = 0, extrovertsCount = 1` → `Expected: 40`\n⚠️ Bug: adding +20 unconditionally per placed extrovert (instead of per actual neighbor) → returns 60.\n\n**Not using everyone is optimal** - leftover people are simply not placed; the DP must allow the \"empty cell\" branch even when people remain.\n`Input: m = 1, n = 2, introvertsCount = 1, extrovertsCount = 1` → `Expected: 240`\n⚠️ Bug: forcing all people onto the grid (I next to E: 90+60=150) → returns 150 instead of 240 (place only the introvert).\n\n**Vertical interaction across rows** - the up-neighbor effect comes from the mask bit at column pos%n, not pos−n's bit index arithmetic.\n`Input: m = 2, n = 1, introvertsCount = 2, extrovertsCount = 0` → `Expected: 180`\n⚠️ Bug: forgetting the neighbor-side −30 for the introvert already placed above → returns 240.\n\n**Zero counts of both types** - the recursion must terminate immediately and return 0.\n`Input: m = 5, n = 5, introvertsCount = 0, extrovertsCount = 0` → `Expected: 0`\n⚠️ Bug: recursing on people counts without the (inLeft==0 && exLeft==0) early exit still works but wastes the whole state space; a version that indexes counts as count−1 before checking hits memo[−1] → runtime error."
+  ],
+  "followUps": [
+    {
+      "q": "What if the grid could be up to 50×50 with up to 100 of each person type?",
+      "a": "The broken-profile DP still works since only one row of history is needed, but the state space grows with n and the counts; with n=50 the mask has 3^50 patterns, so you would need to cap n (transpose the grid so n ≤ ~10-15) and memoize with a hash map, giving roughly O(m·n·3^n·I·E) time and space."
+    },
+    {
+      "q": "What if happiness values were arbitrary per-person weights instead of fixed 120/40 and ±30/+20?",
+      "a": "Pass the base and interaction values as parameters; the recurrence structure is unchanged since deltas stay local to adjacent cells, so only the delta computation changes and the complexity stays O(m·n·3^n·I·E)."
+    },
+    {
+      "q": "What if you had to output the actual placement, not just the score?",
+      "a": "Store, for each memo state, the best choice (empty/intro/extro); after computing the answer, walk the DP table forward from the initial state, following the stored choices and updating masks/counts, reconstructing the grid in O(m·n) extra time and O(m·n·3^n·I·E) space for the choice table."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int memo[26][32][32][7][7];\n    int n, total;\n\n    int solve(int pos, int inMask, int exMask, int inL, int exL) {\n        if (pos == total || (inL == 0 && exL == 0)) return 0;\n        int &res = memo[pos][inMask][exMask][inL][exL];\n        if (res != -1) return res;\n        int c = pos % n;\n        int upIn = 0, upEx = 0, lfIn = 0, lfEx = 0;\n        if (pos >= n) { upIn = (inMask >> c) & 1; upEx = (exMask >> c) & 1; }\n        if (c > 0)    { lfIn = (inMask >> (c - 1)) & 1; lfEx = (exMask >> (c - 1)) & 1; }\n        int nIn = upIn + lfIn, nEx = upEx + lfEx;\n        int nb = nIn + nEx;\n        int best = solve(pos + 1, inMask, exMask, inL, exL); // empty\n        int nInMask = inMask & ~(1 << c), nExMask = exMask & ~(1 << c);\n        if (inL > 0) {\n            int d = 120 - 30 * nb - 30 * nIn + 20 * nEx;\n            best = max(best, d + solve(pos + 1, nInMask | (1 << c), nExMask, inL - 1, exL));\n        }\n        if (exL > 0) {\n            int d = 40 + 20 * nb - 30 * nIn + 20 * nEx;\n            best = max(best, d + solve(pos + 1, nInMask, nExMask | (1 << c), inL, exL - 1));\n        }\n        return res = best;\n    }\n\npublic:\n    int getMaxGridHappiness(int m, int n, int introvertsCount, int extrovertsCount) {\n        this->n = n;\n        total = m * n;\n        memset(memo, -1, sizeof(memo));\n        return solve(0, 0, 0, introvertsCount, extrovertsCount);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

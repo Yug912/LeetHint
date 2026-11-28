@@ -1,0 +1,40 @@
+{
+  "slug": "calculate-amount-paid-in-taxes",
+  "title": "Calculate Amount Paid in Taxes",
+  "difficulty": "Easy",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Linear Scan",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- double tax: single scalar → O(1)\n- int prev: single scalar → O(1)\n- int taxable: single scalar (loop-local) → O(1)\n- recursion depth: none\n- not counted: input brackets, returned double",
+  "approach": "Iterate through the sorted brackets once, tracking the previous bracket's upper bound in `prev` (initialized to 0). For each bracket, the taxable dollars are `min(income, upper) - prev`; if `prev` already reaches `income`, stop early. Multiply each slice by its percent rate and accumulate. This works because brackets are non-overlapping and sorted, so a single left-to-right pass partitions the income correctly.",
+  "hints": [
+    "The brackets are sorted and each covers a non-overlapping income range. What single value would you track to compute the width of each range as you scan left to right?",
+    "Linear scan: iterate through brackets once, tracking the previous upper bound in `prev` (starting at 0). For brackets = [[3,50],[7,10],[12,25]], income=10: the first bracket taxes min(10,3)−0 = 3 dollars at 50%.",
+    "```\nprev = 0\ntax = 0\nfor each (upper, percent) in brackets:\n    if prev >= income: break\n    taxable = min(income, upper) - prev\n    tax += taxable * percent / 100\n    prev = upper\nreturn tax\n```",
+    "**Income below last bracket** - income falls between two brackets, so later brackets have no taxable income\n`Input: brackets = [[1,0],[4,25],[5,50]], income = 2` → `Expected: 0.25000`\n⚠️ Bug: not breaking when prev >= income → processes bracket 2 with taxable = min(2,5)−4 = −2, returns −0.75000\n\n**Integer division** - tax amounts with fractional parts get truncated\n`Input: brackets = [[3,50],[7,10],[12,25]], income = 10` → `Expected: 2.65000`\n⚠️ Bug: using `taxable * percent / 100` with int division instead of `/ 100.0` → returns 1.00000\n\n**Income within first bracket** - income is less than the first bracket's upper bound\n`Input: brackets = [[10,30]], income = 5` → `Expected: 1.50000`\n⚠️ Bug: using `upper - prev` instead of `min(income, upper) - prev` → returns 3.00000\n\n**Zero percent bracket** - a bracket with 0% rate still consumes part of the income range\n`Input: brackets = [[1,0],[4,25]], income = 2` → `Expected: 0.25000`\n⚠️ Bug: skipping brackets with percent=0 and not updating prev → returns 0.50000"
+  ],
+  "followUps": [
+    {
+      "q": "What if brackets could have overlapping ranges with different rates?",
+      "a": "Sort by upper bound, then merge overlapping ranges by taking the maximum percent in each overlap. After merging into non-overlapping intervals, apply the same single-pass algorithm. TC: O(n log n), SC: O(n)."
+    },
+    {
+      "q": "What if income can be up to 10^9 and percent up to 100?",
+      "a": "The algorithm stays O(n), but `taxable * percent` can reach 10^11 and overflow int. Cast `taxable` to `double` (or `long long`) before multiplying: `tax += (double)taxable * percent / 100.0`. TC: O(n), SC: O(1)."
+    },
+    {
+      "q": "What if we need to answer many tax queries for different incomes on the same fixed brackets?",
+      "a": "Precompute prefix sums of cumulative tax owed at each bracket boundary. For each query, binary search for the bracket containing the income, look up the prefix tax, then add the partial slice from the last bracket. TC: O(n) preprocess + O(log n) per query, SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    double calculateTax(vector<vector<int>>& brackets, int income) {\n        double tax = 0.0;\n        int prev = 0;\n        for (auto& b : brackets) {\n            if (prev >= income) break;\n            int taxable = min(income, b[0]) - prev;\n            tax += taxable * b[1] / 100.0;\n            prev = b[0];\n        }\n        return tax;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

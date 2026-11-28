@@ -1,0 +1,40 @@
+{
+  "slug": "best-time-to-buy-and-sell-stock-using-strategy",
+  "title": "Best Time to Buy and Sell Stock using Strategy",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sliding Window",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- `windowSum` (long long): O(1)\n- `secondHalfSum` (long long): O(1)\n- `base`, `best` (long long): O(1)\n- loop index `i`: O(1)\n- not counted: input arrays `prices`, `strategy`",
+  "approach": "The base profit is `sum(strategy[i] * prices[i])`. For any window of length `k`, the modification replaces the window's contribution with the sum of prices in its second half (first `k/2` days become 0, last `k/2` days become 1). The profit delta for a window is therefore `(second-half price sum) − (window's strategy·price sum)`. Slide a window of size `k` across the array, maintaining both sums incrementally in O(1) per step, and track the maximum of `base + delta` - including the option of no modification (`base` itself).",
+  "hints": [
+    "The modification writes an identical pattern (zeros then ones) into whichever k-day window you choose. With n up to 10^5, what changes between candidate windows that determines which one yields the highest profit?",
+    "Use a sliding window of size k. Maintain two running sums: the window's current `strategy·price` total and the sum of prices in its second half. In Example 1, window [0,1] has strategy·price sum = −4 and second-half price sum = 2, giving delta = 2 − (−4) = 6 and profit = 4 + 6 = 10.",
+    "```\nbase = sum(strategy[i] * prices[i])\nhalf = k / 2\ninit windowSum and secondHalfSum for window [0, k-1]\nbest = base\nbest = max(best, base + secondHalfSum - windowSum)\nfor i from 1 to n - k:\n    windowSum  -= strategy[i-1] * prices[i-1]\n    windowSum  += strategy[i+k-1] * prices[i+k-1]\n    secondHalfSum -= prices[i + half - 1]\n    secondHalfSum += prices[i + k - 1]\n    best = max(best, base + secondHalfSum - windowSum)\nreturn best\n```",
+    "**k equals n (single window)** - only one modification position exists; the sliding loop never executes.\n`prices=[10,1,1,10], strategy=[1,1,1,1], k=4` → `Expected: 22`\n⚠️ Bug: setting `best = base + delta` without first comparing to `base` → returns 11\n\n**Overflow** - n = 10^5, all prices = 10^5, all strategy = 1; base = 10^5 × 10^5 = 10^10, which exceeds 2^31 − 1.\n`prices=[100000 repeated 10^5 times], strategy=[1 repeated 10^5 times], k=2` → `Expected: 10000000000`\n⚠️ Bug: declaring `base` or `windowSum` as `int` → signed overflow → wrong answer\n\n**No modification is optimal** - every window replacement lowers the profit.\n`prices=[5,4,3], strategy=[1,1,0], k=2` → `Expected: 9`\n⚠️ Bug: initialising `best` to the first window's `base + delta` (= 4) instead of `base` → returns 4\n\n**All buys, best still negative** - modification helps but cannot overcome a large negative base.\n`prices=[1,1,100,100,100,100], strategy=[-1,-1,-1,-1,-1,-1], k=2` → `Expected: -102`\n⚠️ Bug: initialising `best` to 0 instead of `base` → returns 0"
+  ],
+  "followUps": [
+    {
+      "q": "What if you could make at most two non-overlapping modifications?",
+      "a": "Compute the best delta for every window position as before. Then build prefix-max and suffix-max arrays of deltas so you can find the best pair of non-overlapping windows in O(n). Total time O(n), space O(n)."
+    },
+    {
+      "q": "What if k is not fixed - you may choose any even window length up to n?",
+      "a": "For each starting index you would evaluate all valid window lengths, giving O(n²) in general. If prices are non-decreasing the optimal window is always the full array, reducing it back to O(n)."
+    },
+    {
+      "q": "What if the input arrives as a stream and you can only store O(k) elements?",
+      "a": "Keep a circular buffer of the last k (strategy, price) pairs. Maintain `windowSum` and `secondHalfSum` incrementally exactly as in the main solution, evaluating each window once the buffer fills. Time O(n), space O(k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxProfit(vector<int>& prices, vector<int>& strategy, int k) {\n        int n = prices.size();\n        long long base = 0;\n        for (int i = 0; i < n; i++) {\n            base += (long long)strategy[i] * prices[i];\n        }\n\n        int half = k / 2;\n\n        long long windowSum = 0;\n        long long secondHalfSum = 0;\n        for (int i = 0; i < k; i++) {\n            windowSum += (long long)strategy[i] * prices[i];\n            if (i >= half) secondHalfSum += prices[i];\n        }\n\n        long long best = base;\n        best = max(best, base + secondHalfSum - windowSum);\n\n        for (int i = 1; i + k <= n; i++) {\n            windowSum -= (long long)strategy[i - 1] * prices[i - 1];\n            windowSum += (long long)strategy[i + k - 1] * prices[i + k - 1];\n\n            secondHalfSum -= prices[i + half - 1];\n            secondHalfSum += prices[i + k - 1];\n\n            best = max(best, base + secondHalfSum - windowSum);\n        }\n\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

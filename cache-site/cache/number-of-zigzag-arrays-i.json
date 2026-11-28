@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-zigzag-arrays-i",
+  "title": "Number of ZigZag Arrays I",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP with Prefix/Suffix Sum Optimization",
+  "tc": "O(n·m)",
+  "sc": "O(m)",
+  "spaceBreakdown": "- vector<long long> up, down, nu, nd, pre: 5 arrays of size m = r−l+1 → O(m)\n- no recursion\n- not counted: input integers, returned int",
+  "approach": "Track two DP states per value: count of valid sequences of current length ending at value x whose last step was up (next must go down) and whose last step was down (next must go up). Length-2 initialization is forced: up[y] = y−l, down[y] = r−y. Each layer transitions via prefix sums of the opposite direction's array, giving O(n·m) total for m = r−l+1 ≤ 2000 values.",
+  "hints": [
+    "When you extend a valid sequence by one element, what is the ONLY thing about the previous element that constrains your choice - its exact value, or something coarser? With r−l+1 up to 2000 and n up to 2000, how many \"value × last-relation\" situations can a sequence of length i be in?",
+    "Use two DP arrays indexed by value: up[x] = sequences ending at x whose last move was up, down[x] = last move down. For n=3, l=1, r=3: after length 2, up = [0,1,2], down = [2,1,0]; the next layer is built from running totals of the opposite array, giving total 10.",
+    "```\nup[y] = y - l  for each value y      # length-2, last move up\ndown[y] = r - y\nrepeat n-2 times:\n    prefix[y] = down[0] + ... + down[y]\n    new_up[y] = prefix[y-1]          # came from smaller x, must go up\n    suffix scan: new_down[y] = sum of up[x] for x > y\n    up, down = new_up, new_down\nanswer = sum(up) + sum(down) mod 1e9+7\n```",
+    "**Smallest input** - n = 3 is the minimum, so the DP loop body must run exactly once after the length-2 initialization.\n`Input: n = 3, l = 4, r = 5` → `Expected: 2`\n⚠️ Bug: initializing length-1 arrays with a \"last direction\" and running n−1 transitions instead of n−2 double-counts both directions → returns 4.\n\n**Two-value range** - with l = 4, r = 5 the only valid arrays strictly alternate, and up/down arrays have a single nonzero entry each.\n`Input: n = 4, l = 4, r = 5` → `Expected: 2`\n⚠️ Bug: allowing adjacent equal values (using ≤ in the transition comparison) → returns 8.\n\n**Overflow** - counts grow like m^(n−1); with m = 2000, n = 2000 the raw count is astronomically past 2^31−1, so every accumulation must be reduced mod 10^9+7 in 64-bit.\n`Input: n = 2000, l = 1, r = 2000` → `Expected: (some value mod 10^9+7, not 0 from int wraparound)`\n⚠️ Bug: storing dp in int and taking mod only at the end → returns a garbage wrapped value instead of the true residue.\n\n**Boundary values** - value l can only be reached by an up-move and value r only by a down-move; a transition that sums over x ≤ y instead of x < y wrongly lets equal neighbors through.\n`Input: n = 3, l = 1, r = 2` → `Expected: 2`\n⚠️ Bug: using x ≤ y in the up-transition → returns 4 (counts [1,1,2]-type arrays)."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^9?",
+      "a": "The transition is a fixed linear map on the 2m-dimensional state vector, so use matrix exponentiation: O(m^3 log n) time, O(m^2) space. The answer also depends only on m = r−l+1, not on l and r separately, so results can be cached per m."
+    },
+    {
+      "q": "What if l and r can be up to 10^9 (huge value range)?",
+      "a": "By translation invariance the answer depends only on m = r−l+1, so compress the range to [1, m] and nothing else changes. If m is also huge, derive a closed form per zigzag \"shape\" (there are 2^(n−2) up/down patterns, each contributing a polynomial in m via stars-and-bars), giving roughly O(2^(n/2)) or a polynomial formula for fixed n."
+    },
+    {
+      "q": "What if memory is limited to O(1) beyond the two DP rows?",
+      "a": "The solution already keeps only two rows plus two scratch rows; you can drop the scratch arrays by updating prefix/suffix sums in place with careful ordering, achieving O(m) total (already near-optimal since the state itself is O(m)). True O(1) space requires the closed-form/matrix-power route from follow-up 1."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int zigZagArrays(int n, int l, int r) {\n        const long long MOD = 1000000007LL;\n        int m = r - l + 1;\n        vector<long long> up(m), down(m), nu(m), nd(m), pre(m);\n        for (int y = 0; y < m; y++) {\n            up[y] = y;             // length-2 seqs ending at y with last move up: x < y\n            down[y] = m - 1 - y;   // last move down: x > y\n        }\n        for (int i = 3; i <= n; i++) {\n            pre[0] = down[0];\n            for (int y = 1; y < m; y++) pre[y] = (pre[y - 1] + down[y]) % MOD;\n            for (int y = 0; y < m; y++) nu[y] = (y ? pre[y - 1] : 0);\n            long long suf = 0;\n            for (int y = m - 1; y >= 0; y--) {\n                nd[y] = suf;\n                suf = (suf + up[y]) % MOD;\n            }\n            swap(up, nu);\n            swap(down, nd);\n        }\n        long long ans = 0;\n        for (int y = 0; y < m; y++) ans = (ans + up[y] + down[y]) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

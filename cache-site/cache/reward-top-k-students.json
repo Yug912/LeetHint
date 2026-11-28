@@ -1,0 +1,40 @@
+{
+  "slug": "reward-top-k-students",
+  "title": "Reward Top K Students",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Min-Heap Selection (Top-K)",
+  "tc": "O(F + L + n log k)",
+  "sc": "O(F + k)",
+  "spaceBreakdown": "- unordered_set<string> pos: all positive feedback words → O(F_pos)\n- unordered_set<string> neg: all negative feedback words → O(F_neg)\n- priority_queue: at most k entries → O(k)\n- temporary string word: bounded by max word length → O(1) amortized\n- not counted: input arrays, returned vector",
+  "approach": "Store positive and negative feedback words in hash sets for O(1) lookup. For each report, split on spaces and accumulate points (+3 per positive word, −1 per negative word). Maintain a min-heap of size k whose top is the \"worst\" among the current best k (fewest points, or same points but highest ID); push each student and pop when size exceeds k. Finally, drain the heap and reverse to obtain descending-points order with the lower-ID tiebreaker.",
+  "hints": [
+    "With k students needed and n up to 10^4 reports, what distinguishes a student who belongs in the final answer from one who doesn't?",
+    "Use a min-heap of size k that keeps the worst of the current best k on top. In Example 2, student 1 scores 2 points and student 2 scores 3; pushing both into a size-2 heap retains both, with the worse one (student 1) on top for easy eviction if a stronger candidate arrives.",
+    "```\nbuild hash sets pos, neg from feedback arrays\nmin_heap (worst on top) where worst = fewer points, or same points & higher ID\nfor each report i:\n    points = 0\n    for each word in report[i]:\n        if word in pos: points += 3\n        else if word in neg: points -= 1\n    push (points, student_id[i]) into heap\n    if heap size > k: pop\nextract all from heap, reverse → result\n```",
+    "**Tie in points** - Two students with equal points must be ordered by lower ID.\n`Input: positive_feedback = [\"smart\"], negative_feedback = [\"not\"], report = [\"smart\",\"smart\"], student_id = [2,1], k = 2` → `Expected: [1,2]`\n⚠️ Bug: heap comparator breaking ties with `a.id > b.id` (treating higher ID as better) → returns `[2,1]`\n\n**k equals n** - The heap must never evict; popping at the wrong threshold loses a valid student.\n`Input: positive_feedback = [\"smart\"], negative_feedback = [\"not\"], report = [\"smart\",\"not\"], student_id = [1,2], k = 2` → `Expected: [1,2]`\n⚠️ Bug: condition `pq.size() >= k` instead of `pq.size() > k` → pops student 2, returns `[1]`\n\n**Last word has no trailing space** - The final word in each report is not followed by a space.\n`Input: positive_feedback = [\"smart\"], negative_feedback = [], report = [\"this is smart\",\"this is bad\"], student_id = [2,1], k = 1` → `Expected: [2]`\n⚠️ Bug: word-splitting loop running `j < len` without a `j == len` boundary case → misses \"smart\", student 2 gets 0 points, tie broken by ID → returns `[1]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if feedback words can be prefixes of report words (e.g., \"smart\" matches \"smartest\")?",
+      "a": "Exact word matching via split-on-spaces already prevents partial matches. If prefix matching were required, replace each hash set with a trie and walk every report word through it, changing per-word lookup from O(1) to O(word length)."
+    },
+    {
+      "q": "What if reports arrive in a streaming fashion and n is unknown?",
+      "a": "The min-heap of size k already handles streaming - process each report as it arrives, push and evict, never store all n students. Time stays O(L + n log k) and space O(F + k), with no need to hold all reports in memory."
+    },
+    {
+      "q": "What if k can be updated dynamically across multiple queries?",
+      "a": "Pre-sort all n students once by (−points, id) in O(n log n), then each top-k query extracts the first k in O(k). This trades higher upfront cost for O(k) per query instead of rebuilding a heap each time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> topStudents(vector<string>& positive_feedback, vector<string>& negative_feedback, vector<string>& report, vector<int>& student_id, int k) {\n        unordered_set<string> pos(positive_feedback.begin(), positive_feedback.end());\n        unordered_set<string> neg(negative_feedback.begin(), negative_feedback.end());\n        \n        struct Cmp {\n            bool operator()(const pair<long long,int>& a, const pair<long long,int>& b) const {\n                if (a.first != b.first) return a.first > b.first;\n                return a.second < b.second;\n            }\n        };\n        priority_queue<pair<long long,int>, vector<pair<long long,int>>, Cmp> pq;\n        \n        int n = report.size();\n        for (int i = 0; i < n; i++) {\n            long long points = 0;\n            const string& r = report[i];\n            int len = r.size();\n            int start = 0;\n            for (int j = 0; j <= len; j++) {\n                if (j == len || r[j] == ' ') {\n                    if (j > start) {\n                        string word = r.substr(start, j - start);\n                        if (pos.count(word)) points += 3;\n                        else if (neg.count(word)) points -= 1;\n                    }\n                    start = j + 1;\n                }\n            }\n            pq.push({points, student_id[i]});\n            if ((int)pq.size() > k) pq.pop();\n        }\n        \n        vector<int> result;\n        while (!pq.empty()) {\n            result.push_back(pq.top().second);\n            pq.pop();\n        }\n        reverse(result.begin(), result.end());\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-number-of-operations-to-make-x-and-y-equal",
+  "title": "Minimum Number of Operations to Make X and Y Equal",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "BFS on Implicit Graph",
+  "tc": "O(x)",
+  "sc": "O(x)",
+  "spaceBreakdown": "- vector<int> dist of size U+2 (U = x + (x - y) ≤ 2·10^4) → O(x)\n- BFS queue: at most U entries → O(x)\n- not counted: inputs x, y",
+  "approach": "If y >= x, answer is y - x (only increments grow x). Otherwise, BFS from x over states in [1, x + (x - y)]: each state expands to v-1, v+1, and v/11, v/5 when divisible. The upper bound U = x + (x - y) is safe because reaching anything above U costs more than just decrementing straight to y. BFS on an unweighted graph gives minimum operations.",
+  "hints": [
+    "When x > y, you could just decrement x all the way down - but sometimes stepping x up by 1 first lets a division by 11 or 5 collapse it much faster. How far above x would you ever need to wander before that detour stops paying off compared to plain decrements?",
+    "Treat each number as a graph node with edges to v±1 and (when divisible) v/11, v/5; run BFS from x until you hit y. Example 1: 26 → 25 → 5 → 1, three edges.",
+    "if y >= x: return y - x\nU = x + (x - y)\ndist = array of size U+2 filled with -1\ndist[x] = 0, queue = [x]\nwhile queue not empty:\n    v = pop front\n    if v == y: return dist[v]\n    for each next in {v-1, v+1, v/11 if 11|v, v/5 if 5|v}:\n        if next in [1, U] and dist[next] == -1:\n            dist[next] = dist[v] + 1, push next",
+    "**y >= x** - only increments are useful, no division helps grow toward y.\n`Input: x = 25, y = 30` → `Expected: 5`\n⚠️ Bug: running BFS with divisions anyway and missing that increment-only is optimal → returns 6 (25→30 via 26→... wrong detours) instead of 5.\n\n**x equals y** - zero operations needed, must return 0 immediately.\n`Input: x = 7, y = 7` → `Expected: 0`\n⚠️ Bug: assuming at least one operation is needed or checking y after popping without an initial equality check → returns 1.\n\n**Upper bound too small** - the search must be allowed to go above x.\n`Input: x = 10, y = 1` → `Expected: 2`\n⚠️ Bug: capping explored values at x = 10 blocks the move 10→11→1 → returns 3 (10→9→... decrement path) instead of 2.\n\n**Divisibility guard** - dividing is only legal when the division is exact.\n`Input: x = 54, y = 2` → `Expected: 4`\n⚠️ Bug: pushing v/11 and v/5 unconditionally (integer floor division) from states like 53 → explores 53/11 = 4 as if legal → returns 3 instead of 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if the divisors were arbitrary values d1..dk given at runtime instead of 11 and 5?",
+      "a": "Same BFS, but each state expands to v/di for every divisor that divides v. Time becomes O(U·k) and space O(U), still with U = x + (x - y)."
+    },
+    {
+      "q": "What if x can be up to 10^18 and y up to 10^18?",
+      "a": "BFS over all values is impossible; use memoized recursion that only branches on decrementing to the nearest multiples of 11 and 5 (at most 2 branches per divisor per level), giving O(log x) states roughly - polylogarithmic time and space."
+    },
+    {
+      "q": "What if memory is limited to O(1) beyond the recursion?",
+      "a": "Replace BFS with the memoized top-down variant above, which visits only O(log x) distinct values, so no distance array of size U is needed; time stays polylogarithmic in x."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumOperationsToMakeEqual(int x, int y) {\n        if (y >= x) return y - x;\n        int U = x + (x - y);\n        vector<int> dist(U + 2, -1);\n        queue<int> q;\n        dist[x] = 0;\n        q.push(x);\n        while (!q.empty()) {\n            int v = q.front(); q.pop();\n            if (v == y) return dist[v];\n            int nexts[4] = {v - 1, v + 1, -1, -1};\n            if (v % 11 == 0) nexts[2] = v / 11;\n            if (v % 5 == 0) nexts[3] = v / 5;\n            for (int i = 0; i < 4; i++) {\n                int w = nexts[i];\n                if (w < 1 || w > U || dist[w] != -1) continue;\n                dist[w] = dist[v] + 1;\n                if (w == y) return dist[w];\n                q.push(w);\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

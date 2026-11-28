@@ -1,0 +1,40 @@
+{
+  "slug": "check-if-an-original-string-exists-given-two-encoded-strings",
+  "title": "Check if an Original String Exists Given Two Encoded Strings",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Memoized DFS on (index, index, balance) - \"wildcard number\" string DP",
+  "tc": "O(n1 * n2 * D * 3)",
+  "sc": "O(n1 * n2 * D)",
+  "spaceBreakdown": "- memo: (n1+1)×(n2+1)×2001 signed chars ≈ 3.4 MB → O(n1·n2·D)\n- recursion depth: at most n1+n2+ (a few number steps) → O(n)\n- temporaries a, b: copies of inputs, O(n) (not counted as algorithmic state)",
+  "approach": "Key insight: at any point during a simultaneous scan of s1 and s2, the only state that matters is (position in s1, position in s2, the signed difference between characters already \"committed\" by s1 vs s2). Letters consume exactly 1 character and must match when the difference is 0; a digit run of length ≤3 branches into each number it can encode (1-999). Memoize (i, j, diff) - diff is bounded to [-999, 999] since every number is at most 999 - giving a small state space explored with DFS + memoization.",
+  "hints": [
+    "When a digit run like \"12\" appears, how many different original lengths could it stand for, and what quantity stays invariant between the two encodings as you scan both strings side by side? (Constraint: no more than 3 consecutive digits, so each run hides at most 3 choices.)",
+    "Memoized DFS over states (i, j, diff) where diff = chars consumed by s1 minus chars consumed by s2. Example 2: after matching 'l' vs 'l', s1's \"123\" branches to 1, 12, 123; choosing 1 puts diff = +1, then s2's 'e' reduces it to 0, and later \"44\" must exactly absorb \"etcode\" (4+4=6... resolved by branching 4 vs 4 → diff 0 at the end).",
+    "dfs(i, j, diff):\n  if diff == 0:\n    if both exhausted: return true\n    if exactly one exhausted: return false\n    if s1[i] is a digit: for each number k parsed from the digit run: dfs(i+len, j, +k)\n    else if s2[j] is a digit: for each k: dfs(i, j+len, -k)\n    else: return s1[i]==s2[j] and dfs(i+1, j+1, 0)\n  if diff > 0: advance s2 (letter → diff-1; digit run → try each k: diff-k)\n  if diff < 0: advance s1 symmetrically\nmemoize every (i, j, diff)",
+    "**Single characters, no digits** - smallest inputs, pure letter comparison.\n`Input: s1 = \"a\", s2 = \"a\"` → `Expected: true`\n⚠️ Bug: forgetting the diff==0 letter-match base and only handling digit branches → returns false.\n\n**Digit run at the very end** - a trailing number must exactly absorb the other string's tail.\n`Input: s1 = \"l123e\", s2 = \"44\"` → `Expected: true`\n⚠️ Bug: parsing a digit run as only the full run (e.g. \"123\" only as 123, never 1+2+3 splits) → returns false.\n\n**Mismatched first letters** - letters must match exactly when diff is 0.\n`Input: s1 = \"a5b\", s2 = \"c5b\"` → `Expected: false`\n⚠️ Bug: treating a digit run as a wildcard that matches anything without checking letters at diff==0 → returns true.\n\n**One string exhausted with nonzero diff** - e.g. s1 = \"12\", s2 = \"ab\" needs diff absorbed by remaining letters only.\n`Input: s1 = \"12\", s2 = \"a\"` → `Expected: false`\n⚠️ Bug: allowing a number to match zero characters (or continuing after one side is exhausted at diff==0) → returns true.\n\n**Large number vs short remainder** - \"999\" against a string with fewer than 9 characters left.\n`Input: s1 = \"999\", s2 = \"abc\"` → `Expected: false`\n⚠️ Bug: indexing memo with diff without offset/clamping (negative or >999 index) → out-of-bounds crash instead of false."
+  ],
+  "followUps": [
+    {
+      "q": "What if digit runs could be arbitrarily long (no ≤3 consecutive digits cap)?",
+      "a": "Parse each maximal digit run into all distinct values it can represent (dedupe, since e.g. \"11\" only means 11), which is O(run length) values per run; the diff range grows to the max numeric value, so state space becomes O(n1·n2·maxNum). Still memoized DFS, but memory may need a hash set instead of a dense array."
+    },
+    {
+      "q": "Can you count the number of distinct original strings encoded as both s1 and s2 instead of yes/no?",
+      "a": "Replace the boolean memo with a count, but identical (i, j, diff) states collapse different letter choices, so you must also track the actual matched prefix - e.g. return the set of common prefixes or hash them. Counting distinct full strings then requires deduplicating completed prefixes, typically via a hash set of strings at the terminal states."
+    },
+    {
+      "q": "What if the two encoded strings arrive as streams and n can be 10^5?",
+      "a": "The (i, j, diff) state space is the bottleneck; with streaming you can't memoize across the whole product, but since diff only needs values reachable within the window of remaining input, a rolling DP over diff values for the current (i, j) frontier processed in lockstep works in O(n·D) time and O(D) space per active frontier."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    string a, b;\n    int n1, n2;\n    vector<vector<vector<signed char>>> memo;\n\n    bool dfs(int i, int j, int d) {\n        signed char &m = memo[i][j][d + 1000];\n        if (m != -1) return m;\n        bool res = false;\n        if (d == 0) {\n            if (i == n1 && j == n2) res = true;\n            else if (i == n1 || j == n2) res = false;\n            else if (isdigit((unsigned char)a[i])) {\n                int num = 0;\n                for (int l = i; l < n1 && isdigit((unsigned char)a[l]); ++l) {\n                    num = num * 10 + (a[l] - '0');\n                    if (dfs(l + 1, j, num)) { res = true; break; }\n                }\n            } else if (isdigit((unsigned char)b[j])) {\n                int num = 0;\n                for (int l = j; l < n2 && isdigit((unsigned char)b[l]); ++l) {\n                    num = num * 10 + (b[l] - '0');\n                    if (dfs(i, l + 1, -num)) { res = true; break; }\n                }\n            } else {\n                res = (a[i] == b[j]) && dfs(i + 1, j + 1, 0);\n            }\n        } else if (d > 0) {\n            if (j < n2) {\n                if (isdigit((unsigned char)b[j])) {\n                    int num = 0;\n                    for (int l = j; l < n2 && isdigit((unsigned char)b[l]); ++l) {\n                        num = num * 10 + (b[l] - '0');\n                        if (dfs(i, l + 1, d - num)) { res = true; break; }\n                    }\n                } else {\n                    res = dfs(i, j + 1, d - 1);\n                }\n            }\n        } else {\n            if (i < n1) {\n                if (isdigit((unsigned char)a[i])) {\n                    int num = 0;\n                    for (int l = i; l < n1 && isdigit((unsigned char)a[l]); ++l) {\n                        num = num * 10 + (a[l] - '0');\n                        if (dfs(l + 1, j, d + num)) { res = true; break; }\n                    }\n                } else {\n                    res = dfs(i + 1, j, d + 1);\n                }\n            }\n        }\n        return m = res;\n    }\n\npublic:\n    bool possiblyEquals(string s1, string s2) {\n        a = s1; b = s2;\n        n1 = a.size(); n2 = b.size();\n        memo.assign(n1 + 1,\n            vector<vector<signed char>>(n2 + 1,\n                vector<signed char>(2001, -1)));\n        return dfs(0, 0, 0);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "smallest-stable-index-ii",
+  "title": "Smallest Stable Index II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Max / Suffix Min",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> prefMax: n entries → O(n)\n- vector<int> suffMin: n entries → O(n)\n- recursion depth: none\n- not counted: input nums, returned index",
+  "approach": "The instability score at index i is prefMax[i] - suffMin[i], where prefMax is a running maximum from the left and suffMin is a running minimum from the right. Precompute both arrays in O(n), then scan from left to right and return the first index where the score is ≤ k. This is correct because each score depends only on these two precomputed values.",
+  "hints": [
+    "For a fixed index i, the score combines one value that only depends on the left part and one that only depends on the right part - what is the largest value seen so far on the left, and the smallest value remaining on the right? With n up to 10^5, recomputing these from scratch at every index is too slow - can each be known in O(1) per index?",
+    "Build two arrays: running maximum left-to-right and running minimum right-to-left. In Example 1, at index 2 the left max of [5,0,1] is 5 and the right min of [1,4] is 1, giving score 5-1=4 > 3, so index 2 is not stable.",
+    "for i from 0 to n-1: prefMax[i] = max(prefMax[i-1], nums[i])\nfor i from n-1 down to 0: suffMin[i] = min(suffMin[i+1], nums[i])\nfor i from 0 to n-1:\n    if prefMax[i] - suffMin[i] <= k: return i\nreturn -1",
+    "**Single element** - n = 1, score is always nums[0] - nums[0] = 0.\n`Input: nums = [0], k = 0` → `Expected: 0`\n⚠️ Bug: initializing suffMin's last entry to INT_MAX and forgetting to seed it with nums[n-1] → returns -1 instead of 0.\n\n**No stable index** - every score exceeds k.\n`Input: nums = [3,2,1], k = 1` → `Expected: -1`\n⚠️ Bug: returning 0 as a default when no index qualifies → returns 0 instead of -1.\n\n**All equal values** - every score is 0, so index 0 wins immediately.\n`Input: nums = [7,7,7], k = 0` → `Expected: 0`\n⚠️ Bug: scanning from the right and returning the last qualifying index → returns 2 instead of 0.\n\n**Boundary check at last index** - only the final index can be stable when the global max dominates.\n`Input: nums = [5,0,1,4], k = 3` → `Expected: 3`\n⚠️ Bug: using suffMin[i+1] (excluding nums[i]) instead of suffMin[i] at index 3 gives min of empty range → wrong score and possibly -1."
+  ],
+  "followUps": [
+    {
+      "q": "Can you do it in O(1) extra space?",
+      "a": "Yes - compute the suffix minimum array in place conceptually by first storing suffMin into nums itself (allowed as in-place), then walk left computing the running max on the fly and comparing. Time stays O(n), auxiliary space becomes O(1) besides the modified input."
+    },
+    {
+      "q": "What if you must return the smallest index with score ≤ k in a streaming setting where nums arrives left to right and you cannot store it all?",
+      "a": "Keep a running prefix max and a min-heap (or monotonic structure) of seen values to query the minimum of the suffix seen so far - but the true suffix min includes future elements, so you instead answer with a segment tree over a fixed-size buffer or report with a delay. With full random access replaced by a segment tree over the stream, time is O(n log n), space O(n)."
+    },
+    {
+      "q": "Variant: return the number of stable indices instead of the first one.",
+      "a": "Same precomputation of prefMax and suffMin, then count indices where prefMax[i] - suffMin[i] ≤ k in one pass. Still O(n) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int firstStableIndex(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<int> prefMax(n), suffMin(n);\n        prefMax[0] = nums[0];\n        for (int i = 1; i < n; i++) prefMax[i] = max(prefMax[i - 1], nums[i]);\n        suffMin[n - 1] = nums[n - 1];\n        for (int i = n - 2; i >= 0; i--) suffMin[i] = min(suffMin[i + 1], nums[i]);\n        for (int i = 0; i < n; i++) {\n            if (prefMax[i] - suffMin[i] <= k) return i;\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

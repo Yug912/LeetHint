@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-xor-product",
+  "title": "Maximum Xor Product",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy Bit Construction",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- ax, bx, loop variables: fixed scalars → O(1)\n- no containers, no recursion\n- not counted: inputs, returned int",
+  "approach": "Build x bit by bit from the most significant bit down, maintaining the partial values ax = a^x and bx = b^x. When a and b share the same bit, choose x's bit so both ax and bx get that bit set; when they differ, the bit can go to only one of them, so give it to the currently smaller value (balancing maximizes the product). Finally return (ax·bx) mod 1e9+7 using 128-bit multiplication since the true product reaches 2^100.",
+  "hints": [
+    "When you pick one bit of x, how does it change the two factors (a XOR x) and (b XOR x) - and does a high bit of the product matter more than all lower bits combined? Note a, b < 2^50 and n ≤ 50.",
+    "Greedy over bits from MSB to LSB, keeping the two running values a^x and b^x. Example 1 (a=12, b=5, n=4): at bit 3 the bits differ and both runners are 0, so give the bit to one runner (8 vs 0); at bit 2 both a,b have 1, so both runners get it (12, 4).",
+    "for i from n-1 down to 0:\n    if bit i of a equals bit i of b:\n        set bit i in both runners\n    else:\n        set bit i in the smaller runner\nafter the loop, XOR each runner with a and b\nanswer = (runner_a * runner_b) mod 1e9+7",
+    "**n = 0** - x must be 0, so the answer is just a·b mod 1e9+7 with no bit loop.\n`Input: a = 3, b = 4, n = 0` → `Expected: 12`\n⚠️ Bug: assuming n ≥ 1 and starting the loop at bit 0 anyway still works, but a version that returns 0 when the loop body never runs gives 0 instead of 12.\n\n**Product overflow** - each factor can be nearly 2^50, so the product reaches ~2^100, far past 64 bits.\n`Input: a = 2^50 - 1, b = 2^50 - 1, n = 50` → `Expected: (2^50 - 1)^2 mod 1e9+7 = 567214600`\n⚠️ Bug: computing (a^x)*(b^x) directly in long long wraps around → returns a garbage value like 425164242 instead of 567214600.\n\n**Equal runners on a differing bit** - when a and b differ at a bit but the two runners are tied, either choice is fine, but a version that always favors a can unbalance later bits.\n`Input: a = 1, b = 6, n = 3` → `Expected: 12`\n⚠️ Bug: always giving a differing bit to a's runner yields x = 3, product (1^3)·(6^3) = 2·5 = 10 instead of 12.\n\n**Both bits are 1** - here x's bit must be 0 (both runners still get the bit), not 1.\n`Input: a = 2, b = 2, n = 2` → `Expected: 1` (x = 1 gives 3·3 = 9? no - trace: bit1 both 1 → runners 2,2; bit0 both 0 → runners 3,3; product 9)\n⚠️ Bug: setting x's bit to 1 when both a and b have the bit set clears it from both factors → returns 1·1 = 1 instead of 9."
+  ],
+  "followUps": [
+    {
+      "q": "What if a, b could be up to 2^1000 (big integers)?",
+      "a": "Represent a, b, and the runners as bitsets/big integers; the same MSB-to-LSB greedy still works in O(n) bit operations, and the final product is taken mod 1e9+7 with a big-integer multiplication reduced digit by digit. Time becomes O(n) bit ops plus O(n) for the modular product."
+    },
+    {
+      "q": "Return the maximum product itself (not modulo) as a string?",
+      "a": "Use the same greedy, then multiply the two ≤2^50 runners with big-integer arithmetic and print the decimal string; the greedy part stays O(n). Space grows to O(n) bits for the big integers."
+    },
+    {
+      "q": "What if you could pick k distinct values x (maximize the sum of products)?",
+      "a": "The greedy per x is unchanged, but the choices interact, so you would need a DP over the bit position and the current difference (bx − ax), giving O(n · D) states where D bounds the difference. Space is the state table, O(n · D)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maximumXorProduct(long long a, long long b, int n) {\n        // Preserve the high bits (>= n) of a and b: x only affects low n bits,\n        // so a^x and b^x keep a's and b's high bits. Starting ax/bx with these\n        // high bits also makes the greedy comparison `ax < bx` correct.\n        long long highMask = ~((1LL << n) - 1);\n        long long ax = a & highMask;\n        long long bx = b & highMask;\n        for (int i = n - 1; i >= 0; --i) {\n            long long bit = 1LL << i;\n            int abit = (int)((a >> i) & 1);\n            int bbit = (int)((b >> i) & 1);\n            if (abit == bbit) {\n                // Pick x's bit = ~abit so both a^x and b^x get a 1 here.\n                ax |= bit;\n                bx |= bit;\n            } else if (ax < bx) {\n                // Bits differ: only one of a^x / b^x can get the 1.\n                // Give it to the currently smaller one to balance the product.\n                ax |= bit;\n            } else {\n                bx |= bit;\n            }\n        }\n        const long long M = 1000000007LL;\n        __int128 prod = (__int128)ax * (__int128)bx;\n        return (int)(prod % M);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

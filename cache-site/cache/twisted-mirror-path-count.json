@@ -1,0 +1,40 @@
+{
+  "slug": "twisted-mirror-path-count",
+  "title": "Twisted Mirror Path Count",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Grid DP with Precomputed Jump Targets",
+  "tc": "O(m·n)",
+  "sc": "O(m·n)",
+  "spaceBreakdown": "- vector<vector<int>> R (right-reflection landing per cell): m·n ints → O(m·n)\n- vector<vector<int>> D (down-reflection landing per cell): m·n ints → O(m·n)\n- vector<vector<int>> dp: m·n ints → O(m·n)\n- recursion depth: none (iterative)\n- not counted: input grid, returned int",
+  "approach": "Each move from a cell in a given direction has a fixed landing cell (mirrors may chain reflections), so precompute for every cell the landing target of a right-move and a down-move. The reflection chains have a simple recursion: entering a mirror moving right means step down, and if that cell is also a mirror the continuation is exactly the same chain rule shifted one cell diagonally - so targets can be computed in reverse row-major order in O(m·n). Then a row-major DP where dp[i][j] adds into both precomputed jump targets gives the answer mod 1e9+7.",
+  "hints": [
+    "When the robot tries to step into a mirror, it never stops there - it bounces again and again. If you mark, for every cell and direction, the exact cell where the robot finally stands after all bounces, what property do those landing cells have that lets you fill the whole table in a single sweep of the grid?\n(Example 3 shows a chain: (0,0) → (0,1)[M] → (1,1)[M] → (1,2).)",
+    "Use two DP tables: one stores the landing cell for \"enter a mirror moving right\", one for \"enter a mirror moving down\"; each depends only on the table value at the cell one step down-right, so fill them bottom-right to top-left. Then a standard path-counting DP over the grid adds each cell's count into its two landing targets - e.g. in Example 1, dp(1,1)=2 feeds (1,2)[M]→(2,2) and (2,1).",
+    "for i from m-1 down to 0, j from n-1 down to 0:\n    R[i][j] = land after entering (i,j) moving right:\n        below = (i+1,j); if out → invalid\n        if below empty → below\n        else diag = (i+1,j+1); if out → invalid\n             if diag empty → diag else R[diag]\n    D[i][j] = symmetric (right first, then down, else D[diag])\ndp[0][0] = 1\nfor each cell (i,j) in row-major order with dp[i][j] > 0:\n    for each direction: t = neighbor if empty, else R/D of that mirror neighbor\n        if t valid: dp[t] += dp[i][j]  (mod 1e9+7)\nreturn dp[m-1][n-1]",
+    "**Chained mirrors** - consecutive mirrors force multiple reflections before landing.\n`Input: [[0,1,1],[1,1,0]]` → `Expected: 1`\n⚠️ Bug: reflecting only once (not looping/ recursing through the second mirror) → the down path from (0,0) is wrongly counted as valid, returning 2.\n\n**Reflection out of bounds** - a bounce can push the robot off the grid even when the first mirror is inside.\n`Input: [[0,1],[1,0]]` → `Expected: 1` (right: (0,1)[M]→(1,1); down: (1,0)[M]→(2,0) invalid)\n⚠️ Bug: forgetting the boundary check on the cell *after* the bounce (below the mirror) → counts the down path, returning 2.\n\n**Mirror adjacent to start** - the very first move may be a reflection.\n`Input: [[0,1],[1,0]]` → `Expected: 1`\n⚠️ Bug: assuming dp starts with plain neighbor moves and only handling mirrors later → wrong targets from (0,0), wrong count.\n\n**Overflow of the count** - with a 500×500 empty grid the number of paths is C(998,499), astronomically past 2^31−1.\n`Input: [[0,0],[0,0]]` → `Expected: 2`\n⚠️ Bug: accumulating without taking mod 1e9+7 at each addition → int overflow gives garbage on large all-zero grids.\n\n**Single-cell-column trap** - every right move from column 0 in a 2-wide grid with mirrors may die immediately.\n`Input: [[0,1],[0,0]]` → `Expected: 1` (only down then right; the right move reflects to (1,1) - trace: (0,0)→(0,1)[M]→(1,1), so actually 2 paths? No: down gives (1,0)→(1,1), right reflects to (1,1) too → Expected: 2)\n⚠️ Bug: skipping a jump whose *first* mirror neighbor is at the last column without checking the bounce target → undercounts, returning 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if the robot could also move up or left?",
+      "a": "The landing targets are no longer strictly down-right, so the reverse row-major precomputation breaks; you would need memoized recursion with cycle detection (a mirror configuration can send the robot in a loop, which must be reported as invalid). Complexity becomes O(m·n) with memoization plus O(m·n) for cycle detection."
+    },
+    {
+      "q": "Can you reduce memory below O(m·n)?",
+      "a": "The dp table can be rolled to O(n) (one row), but the reflection tables R and D genuinely need values from the next row and next column; storing them for two rows at a time gives O(n) total space while keeping O(m·n) time."
+    },
+    {
+      "q": "What if mirrors also reflect \"right→up\" and \"down→left\" (two-sided mirrors)?",
+      "a": "Moves are no longer monotone, so row-major DP order is invalid; model it as counting walks in a graph where each (cell, direction) is a node with one outgoing edge, and use memoized DFS from (0,0,right/down) with visited-on-stack detection for infinite loops, still O(m·n) states."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int uniquePaths(vector<vector<int>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        const long long MOD = 1000000007LL;\n        // R[i][j]: landing cell index when entering mirror (i,j) while moving right\n        // D[i][j]: landing cell index when entering mirror (i,j) while moving down\n        // -1 means the reflection chain goes out of bounds (invalid)\n        vector<vector<int>> R(m, vector<int>(n, -1)), D(m, vector<int>(n, -1));\n        for (int i = m - 1; i >= 0; --i) {\n            for (int j = n - 1; j >= 0; --j) {\n                // entering moving right -> turned down -> step to (i+1, j)\n                if (i + 1 < m) {\n                    int bi = i + 1, bj = j;\n                    if (grid[bi][bj] == 0) {\n                        R[i][j] = bi * n + bj;\n                    } else if (j + 1 < n) {\n                        int ci = i + 1, cj = j + 1;\n                        if (grid[ci][cj] == 0) R[i][j] = ci * n + cj;\n                        else R[i][j] = R[ci][cj];\n                    }\n                }\n                // entering moving down -> turned right -> step to (i, j+1)\n                if (j + 1 < n) {\n                    int ci = i, cj = j + 1;\n                    if (grid[ci][cj] == 0) {\n                        D[i][j] = ci * n + cj;\n                    } else if (i + 1 < m) {\n                        int bi = i + 1, bj = j + 1;\n                        if (grid[bi][bj] == 0) D[i][j] = bi * n + bj;\n                        else D[i][j] = D[bi][bj];\n                    }\n                }\n            }\n        }\n        vector<vector<int>> dp(m, vector<int>(n, 0));\n        dp[0][0] = 1;\n        for (int i = 0; i < m; ++i) {\n            for (int j = 0; j < n; ++j) {\n                long long v = dp[i][j];\n                if (v == 0) continue;\n                // move right\n                if (j + 1 < n) {\n                    int t = grid[i][j + 1] ? R[i][j + 1] : i * n + (j + 1);\n                    if (t >= 0) {\n                        int ti = t / n, tj = t % n;\n                        dp[ti][tj] = (int)((dp[ti][tj] + v) % MOD);\n                    }\n                }\n                // move down\n                if (i + 1 < m) {\n                    int t = grid[i + 1][j] ? D[i + 1][j] : (i + 1) * n + j;\n                    if (t >= 0) {\n                        int ti = t / n, tj = t % n;\n                        dp[ti][tj] = (int)((dp[ti][tj] + v) % MOD);\n                    }\n                }\n            }\n        }\n        return dp[m - 1][n - 1];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-subarrays-after-removing-one-conflicting-pair",
+  "title": "Maximize Subarrays After Removing One Conflicting Pair",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Right-endpoint contribution counting with top-two maxima",
+  "tc": "O(n + m)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- top1, top2 arrays: n+2 longs each → O(n)\n- no recursion, no extra containers\n- not counted: input conflictingPairs",
+  "approach": "For each right endpoint r, a pair (a,b) with a<b forbids subarrays [l,r] with l<=a exactly when b=r, so the count of valid subarrays ending at r is r - maxA[r], where maxA[r] is the largest a over pairs whose larger element is r. Removing pair (a,b) only relaxes endpoint b, changing its constraint from top1[b] to top2[b] (second largest), so the best gain is max over r of (top1[r]-top2[r]). Answer = Σ(r - top1[r]) + best gain - O(n + m), no segment tree needed.",
+  "hints": [
+    "A conflicting pair (a,b) only \"kills\" subarrays whose right end reaches b while the left end is at or before a - for a fixed right endpoint r, which single number decides how many valid subarrays end there?\n(Constraints: n ≤ 10^5, up to 2n pairs - enumerating all subarrays is hopeless.)",
+    "Keep, for each right endpoint r, the two largest left-endpoints a among pairs with max(a,b)=r. Example 2: at r=5 the pairs (2,5),(3,5) give top1=3, top2=2; the base count at r is 5-3=2, and removing (3,5) would gain 3-2=1.",
+    "for each pair (a,b): a'=min, b'=max; update top1[b'], top2[b'] with a'\nbase = 0, gain = 0\nfor r in 1..n:\n    base += r - top1[r]\n    gain = max(gain, top1[r] - top2[r])\nreturn base + gain",
+    "**Overflow** - with n = 10^5 the base sum reaches 10^5·(10^5+1)/2 ≈ 5·10^9 > 2^31-1.\n`Input: n = 100000, conflictingPairs = [[1,100000]]` → `Expected: 5000050000`\n⚠️ Bug: accumulating r - top1[r] in an int → returns 705082704 (wrapped modulo 2^32).\n\n**Duplicate pairs** - removing one copy still leaves the other, so the constraint at that endpoint must not relax.\n`Input: n = 3, conflictingPairs = [[1,2],[1,2]]` → `Expected: 4`\n⚠️ Bug: adding top1[r] as gain without checking top2 → returns 5.\n\n**Reversed pair order** - pairs are unordered; [3,1] must be normalized to (1,3).\n`Input: n = 3, conflictingPairs = [[3,1]]` → `Expected: 6`\n⚠️ Bug: reading p[0] as the left endpoint and p[1] as the right → constraint lands at r=1, returns 4.\n\n**Second-maximum tie** - two pairs with equal a at the same endpoint give gain 0, not top1.\n`Input: n = 4, conflictingPairs = [[2,4],[2,3],[1,4]]` → `Expected: 9`\n⚠️ Bug: using gain = top1[r] when top2[r] > 0 instead of top1[r] - top2[r] → returns 10."
+  ],
+  "followUps": [
+    {
+      "q": "What if you may remove up to k conflicting pairs instead of exactly one?",
+      "a": "Keep the top (k+1) largest left endpoints per right endpoint; removing j pairs at endpoint r gains top1+...+topj. Total time O((n+m) log k), space O(nk) (or O(n) with per-endpoint heaps processed offline)."
+    },
+    {
+      "q": "Return the number of valid subarrays with NO pair removed.",
+      "a": "Just output base = Σ(r - top1[r]) with the same sweep, O(n + m) time and O(n) space."
+    },
+    {
+      "q": "The pairs arrive as a stream and n is known in advance, but you may store only O(k) words beyond the top-two arrays.",
+      "a": "Process each pair online: normalize, then update top1/top2 (or top-(k+1)) at index max(a,b) immediately; the final sum pass still needs one O(n) array, so keep the top-two arrays and compute base/gain in a single later pass - O(n) space is a hard floor since endpoints range over n."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxSubarrays(int n, vector<vector<int>>& conflictingPairs) {\n        vector<long long> top1(n + 2, 0), top2(n + 2, 0);\n        for (auto& p : conflictingPairs) {\n            long long a = min(p[0], p[1]);\n            long long b = max(p[0], p[1]);\n            if (a > top1[b]) { top2[b] = top1[b]; top1[b] = a; }\n            else if (a > top2[b]) top2[b] = a;\n        }\n        long long base = 0, gain = 0;\n        for (int r = 1; r <= n; r++) {\n            base += (long long)r - top1[r];\n            gain = max(gain, top1[r] - top2[r]);\n        }\n        return base + gain;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

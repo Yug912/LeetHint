@@ -1,0 +1,40 @@
+{
+  "slug": "most-popular-video-creator",
+  "title": "Most Popular Video Creator",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Table Aggregation",
+  "tc": "O(n * L)",
+  "sc": "O(n * L)",
+  "spaceBreakdown": "- unordered_map<string,long long> totalViews: up to n entries → O(n)\n- unordered_map<string,long long> bestViews: up to n entries → O(n)\n- unordered_map<string,string> bestId: up to n entries → O(n)\n- recursion depth: none\n- not counted: input arrays, returned vector",
+  "approach": "Use a hash map keyed by creator name to aggregate, in a single pass, three things per creator: total views (as `long long` to avoid overflow), the view count of their best video, and the id of that best video. When a new video ties the best view count, keep the lexicographically smaller id. Track the global maximum popularity during the same pass, then collect every creator whose total equals that maximum.",
+  "hints": [
+    "The same creator can appear at many different indices in the array. What do you need to know about each creator by the time you finish scanning left to right? n can be up to 10^5.",
+    "Use an `unordered_map` keyed by creator name. For each creator store three values: total views (`long long`), best video id, and best video view count. In Example 1, after processing alice's two videos, total = 10 and best id stays \"one\" (tie broken lexicographically).",
+    "```\nfor each video i:\n    add views[i] to creator's total\n    if views[i] > creator's best view count:\n        set best view count = views[i], best id = ids[i]\n    else if views[i] == best view count and ids[i] < best id:\n        set best id = ids[i]\n    update global max popularity\ncollect all creators whose total == max popularity\nreturn each creator paired with their best id\n```",
+    "**Overflow** - one creator with enough high-view videos to exceed int range\n`Input: creators=[\"a\"×30000], ids=[\"v0\"..\"v29999\"], views=[100000×30000]` → `Expected: [[\"a\",\"v0\"]]`\n⚠️ Bug: using `int` for total views → 30000 × 100000 = 3×10^9 overflows int (max ~2.1×10^9), wraps to wrong popularity\n\n**Tie in views** - two videos with same view count, need lexicographically smallest id\n`Input: creators=[\"a\",\"a\"], ids=[\"c\",\"b\"], views=[5,5]` → `Expected: [[\"a\",\"b\"]]`\n⚠️ Bug: only updating best id when views strictly greater (no `==` branch) → returns `[[\"a\",\"c\"]]`\n\n**All zero views** - every video has 0 views\n`Input: creators=[\"a\",\"b\"], ids=[\"x\",\"y\"], views=[0,0]` → `Expected: [[\"a\",\"x\"],[\"b\",\"y\"]]`\n⚠️ Bug: initializing maxPop to 1 instead of 0 → returns `[]` (no creator matches)\n\n**Multiple creators tie for max** - two creators with equal total popularity\n`Input: creators=[\"a\",\"b\"], ids=[\"x\",\"y\"], views=[10,10]` → `Expected: [[\"a\",\"x\"],[\"b\",\"y\"]]`\n⚠️ Bug: keeping a single best-creator variable instead of collecting all ties → returns only `[[\"a\",\"x\"]]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if you need the top k most popular creators instead of just the maximum?",
+      "a": "After aggregating per-creator totals in the hash map, use a min-heap of size k to select the top k creators. TC: O(n + c log k) where c is the number of distinct creators; SC: O(n + k)."
+    },
+    {
+      "q": "What if the input arrives as a stream too large to store?",
+      "a": "Process each video one at a time, maintaining the per-creator maps in memory. The map size is bounded by the number of distinct creators, not the number of videos. TC: O(n), SC: O(distinct creators)."
+    },
+    {
+      "q": "What if videos can be deleted or have their view counts updated, and you must query the most popular creator dynamically?",
+      "a": "Maintain a max-heap of (popularity, creator) alongside the per-creator maps. On each update, adjust the creator's total and push a new heap entry; on query, pop stale entries whose stored popularity no longer matches the map. TC: O(log c) per update, O(1) amortized per query."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<string>> mostPopularCreator(vector<string>& creators, vector<string>& ids, vector<int>& views) {\n        int n = (int)creators.size();\n        unordered_map<string, long long> totalViews;\n        unordered_map<string, long long> bestViews;\n        unordered_map<string, string> bestId;\n\n        long long maxPop = 0;\n        for (int i = 0; i < n; i++) {\n            const string& cr = creators[i];\n            totalViews[cr] += views[i];\n\n            auto it = bestViews.find(cr);\n            if (it == bestViews.end()) {\n                bestViews[cr] = views[i];\n                bestId[cr] = ids[i];\n            } else {\n                if (views[i] > it->second) {\n                    it->second = views[i];\n                    bestId[cr] = ids[i];\n                } else if (views[i] == it->second) {\n                    if (ids[i] < bestId[cr]) {\n                        bestId[cr] = ids[i];\n                    }\n                }\n            }\n\n            if (totalViews[cr] > maxPop) {\n                maxPop = totalViews[cr];\n            }\n        }\n\n        vector<vector<string>> result;\n        for (auto& [cr, pop] : totalViews) {\n            if (pop == maxPop) {\n                result.push_back({cr, bestId[cr]});\n            }\n        }\n\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}
