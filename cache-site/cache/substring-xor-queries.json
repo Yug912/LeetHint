@@ -1,0 +1,40 @@
+{
+  "slug": "substring-xor-queries",
+  "title": "Substring XOR Queries",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Map of Bounded-Length Substrings",
+  "tc": "O(30·n + q)",
+  "sc": "O(30·n)",
+  "spaceBreakdown": "- unordered_map<int, pair<int,int>> mp: at most 30·n entries (≤ 3·10^5) → O(n)\n- ans vector: not counted (returned output)\n- recursion depth: none\n- not counted: input s, queries",
+  "approach": "Since val = first ^ second and any matching substring needs at most 30 bits (values ≤ 10^9 < 2^30), precompute for every value achievable by a substring of length ≤ 30 the best (shortest, then leftmost) [left, right]. Scan each start index, extend up to 30 characters building the value incrementally, and store it in a hash map, replacing an entry only when a strictly shorter substring is found. Each query is then an O(1) lookup of first ^ second.",
+  "hints": [
+    "How many distinct binary values can a substring of s actually represent, given the answer values first ^ second never exceed 10^9?\n(Constraint: 0 ≤ first_i, second_i ≤ 10^9, and s.length ≤ 10^4 with up to 10^5 queries.)",
+    "Use an unordered_map from substring value to its best [left, right]. For s = \"101101\", starting at index 0 you build 1, 2, 5 → the map gets 5 → [0, 2]; each query then just looks up first ^ second.",
+    "```\nmap = empty\nfor each start i in s:\n    val = 0\n    for j from i to min(i+29, end):\n        val = val*2 + bit(s[j])\n        if val not in map or (j-i) < length stored:\n            map[val] = [i, j]\nfor each query [f, sec]:\n    look up f XOR sec in map; output stored pair or [-1, -1]\n```",
+    "**Leading zero shorter match** - value 1 appears as \"01\" (len 2) at index 0 and \"1\" (len 1) at index 1; the shortest must win.\n`Input: s = \"01\", queries = [[0,1]]` → `Expected: [[1,1]]`\n⚠️ Bug: inserting only if the value is absent (never replacing) → returns [[0,1]] instead of [[1,1]].\n\n**Value 0** - target 0 comes from the substring \"0\", not from longer strings like \"00\".\n`Input: s = \"00\", queries = [[0,0]]` → `Expected: [[0,0]]`\n⚠️ Bug: skipping substrings that start with '0' → returns [[-1,-1]] instead of [[0,0]].\n\n**Tie on length, minimum left** - the same value with the same length can start at several indices.\n`Input: s = \"101101\", queries = [[0,5]]` → `Expected: [[0,2]]`\n⚠️ Bug: replacing on equal length while scanning left-to-right → returns [[3,5]] instead of [[0,2]].\n\n**No answer** - the target value needs more than 30 bits or never occurs.\n`Input: s = \"0101\", queries = [[12,8]]` → `Expected: [[-1,-1]]`\n⚠️ Bug: assuming every 30-bit window covers all targets and defaulting to [0,0] → returns [[0,0]] instead of [[-1,-1]].\n\n**Single character** - smallest input where the only substring is one bit.\n`Input: s = \"1\", queries = [[4,5]]` → `Expected: [[0,0]]`\n⚠️ Bug: looping j from i+1 or requiring length ≥ 2 → returns [[-1,-1]] instead of [[0,0]]."
+  ],
+  "followUps": [
+    {
+      "q": "What if s.length could be 10^6 and queries 10^5?",
+      "a": "The same precomputation still works since it is O(30·n) ≈ 3·10^7 map insertions; time becomes O(30·n + q) and space O(30·n). If memory is tight, store only a 32-bit packed (left<<5 | len) per value instead of a pair."
+    },
+    {
+      "q": "What if substring values could exceed 30 bits (first, second up to 10^18)?",
+      "a": "Extend the inner loop to 60 characters, giving O(60·n + q) time and O(60·n) space; use 64-bit (long long) values and keys in the map. The shortest-then-leftmost replacement rule is unchanged."
+    },
+    {
+      "q": "What if s is given as a stream and you must answer queries online without storing all substrings?",
+      "a": "Build a binary trie of all suffixes truncated at 30 characters (implicit suffix trie), inserting each new character in O(30) and recording the first (shortest) match per value; each query walks first ^ second's bits in O(30). Time O(30·n + 30·q), space O(30·n) trie nodes."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> substringXorQueries(string s, vector<vector<int>>& queries) {\n        unordered_map<int, pair<int, int>> mp;\n        int n = s.size();\n        for (int i = 0; i < n; i++) {\n            int val = 0;\n            int lim = min(n, i + 30);\n            for (int j = i; j < lim; j++) {\n                val = (val << 1) | (s[j] - '0');\n                auto it = mp.find(val);\n                if (it == mp.end()) {\n                    mp[val] = {i, j};\n                } else if (j - i < it->second.second - it->second.first) {\n                    it->second = {i, j};\n                }\n            }\n        }\n        vector<vector<int>> ans;\n        ans.reserve(queries.size());\n        for (auto& q : queries) {\n            int target = q[0] ^ q[1];\n            auto it = mp.find(target);\n            if (it == mp.end()) ans.push_back({-1, -1});\n            else ans.push_back({it->second.first, it->second.second});\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

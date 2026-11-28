@@ -1,0 +1,40 @@
+{
+  "slug": "count-mentions-per-user",
+  "title": "Count Mentions Per User",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sorting + Simulation",
+  "tc": "O(n·log(n)·L + n·U + S)",
+  "sc": "O(n + U)",
+  "spaceBreakdown": "- vector<int> order: n entries → O(n)\n- vector<long long> offlineUntil: U entries → O(U)\n- sort(): O(log n) stack\n- not counted: input events, returned mentions vector",
+  "approach": "Sort events by timestamp, breaking ties so OFFLINE events are processed before MESSAGE events at the same timestamp (status changes happen first). Maintain an `offlineUntil[u]` array storing the recovery time (`offline_time + 60`) for each user; a user is online at time `t` iff `offlineUntil[u] <= t` (initialized to 0 so everyone starts online). For each MESSAGE, parse tokens: `ALL` increments everyone, `HERE` increments only online users, and `idX` increments user X (duplicates count separately).",
+  "hints": [
+    "What single piece of per-user information do you need to remember to decide whether \"HERE\" should mention them at any given message timestamp? An OFFLINE event at timestamp t keeps the user offline for exactly 60 time units.",
+    "Sort events by timestamp (OFFLINE before MESSAGE on ties) and keep an array `offlineUntil[u]`. Example: OFFLINE at 11 for user 0 sets `offlineUntil[0] = 71`; at MESSAGE@71 with \"HERE\", user 0 is online because 71 ≤ 71.",
+    "```\nsort events by timestamp, OFFLINE before MESSAGE on ties\nofflineUntil[u] = 0 for all u\nfor each event in sorted order:\n    t = event.timestamp\n    if event is OFFLINE:\n        offlineUntil[event.user] = t + 60\n    else:\n        for each token in event.mentions:\n            if token == \"ALL\":  increment all users\n            elif token == \"HERE\": increment users where offlineUntil[u] <= t\n            else: increment user parsed from token\nreturn mentions\n```",
+    "**Same-timestamp ordering** - OFFLINE and MESSAGE share a timestamp; status change must happen first.\n`Input: numberOfUsers=2, events=[[\"OFFLINE\",\"10\",\"0\"],[\"MESSAGE\",\"10\",\"HERE\"]]` → `Expected: [0,1]`\n⚠️ Bug: sorting MESSAGE before OFFLINE at equal timestamps → returns `[1,1]`\n\n**Exact recovery boundary** - user comes back online exactly when a message arrives.\n`Input: numberOfUsers=1, events=[[\"OFFLINE\",\"10\",\"0\"],[\"MESSAGE\",\"70\",\"HERE\"]]` → `Expected: [1]`\n⚠️ Bug: using `offlineUntil[u] < t` instead of `<=` → returns `[0]`\n\n**Duplicate id tokens** - same user mentioned twice in one message.\n`Input: numberOfUsers=2, events=[[\"MESSAGE\",\"5\",\"id0 id0\"]]` → `Expected: [2,0]`\n⚠️ Bug: deduplicating tokens before counting → returns `[1,0]`\n\n**ALL includes offline users** - ALL mentions everyone regardless of status.\n`Input: numberOfUsers=2, events=[[\"OFFLINE\",\"10\",\"0\"],[\"MESSAGE\",\"12\",\"ALL\"]]` → `Expected: [1,1]`\n⚠️ Bug: treating ALL like HERE (only online users) → returns `[0,1]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if each OFFLINE event specified a custom duration instead of a fixed 60?",
+      "a": "Parse the duration from the event and use it in place of the hardcoded 60 when setting `offlineUntil[u] = t + duration`. The rest of the algorithm is unchanged; TC and SC stay the same."
+    },
+    {
+      "q": "If numberOfUsers could be up to 10^6, how would you avoid O(U) work per ALL or HERE event?",
+      "a": "For ALL, maintain a global counter and store per-user mention counts as deltas; at the end add the global ALL count to each user. For HERE, keep a sorted set (or balanced BST) of currently-offline users so you can increment only online users in O(U − offline_count) or use a Fenwick tree. TC becomes O(n log n + total tokens + U), SC O(U)."
+    },
+    {
+      "q": "If events arrived as a real-time stream and could not be fully sorted, how would you adapt?",
+      "a": "Buffer incoming events in a min-heap keyed by timestamp. When a MESSAGE at time t arrives, first drain all OFFLINE events with timestamp ≤ t from the heap before processing the message. This handles bounded out-of-order delivery; TC O(n log n), SC O(n) for the buffer."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> countMentions(int numberOfUsers, vector<vector<string>>& events) {\n        int n = events.size();\n        vector<int> order(n);\n        for (int i = 0; i < n; i++) order[i] = i;\n        sort(order.begin(), order.end(), [&](int a, int b) {\n            int ta = stoi(events[a][1]);\n            int tb = stoi(events[b][1]);\n            if (ta != tb) return ta < tb;\n            bool oa = (events[a][0] == \"OFFLINE\");\n            bool ob = (events[b][0] == \"OFFLINE\");\n            return oa && !ob;\n        });\n\n        vector<int> mentions(numberOfUsers, 0);\n        vector<long long> offlineUntil(numberOfUsers, 0);\n\n        for (int idx : order) {\n            auto& e = events[idx];\n            int t = stoi(e[1]);\n            if (e[0] == \"OFFLINE\") {\n                int u = stoi(e[2]);\n                offlineUntil[u] = (long long)t + 60;\n            } else {\n                string& s = e[2];\n                int i = 0;\n                int len = (int)s.size();\n                while (i < len) {\n                    while (i < len && s[i] == ' ') i++;\n                    if (i >= len) break;\n                    int j = i;\n                    while (j < len && s[j] != ' ') j++;\n                    string tok = s.substr(i, j - i);\n                    i = j;\n                    if (tok == \"ALL\") {\n                        for (int u = 0; u < numberOfUsers; u++) mentions[u]++;\n                    } else if (tok == \"HERE\") {\n                        for (int u = 0; u < numberOfUsers; u++) {\n                            if (offlineUntil[u] <= t) mentions[u]++;\n                        }\n                    } else {\n                        int u = stoi(tok.substr(2));\n                        mentions[u]++;\n                    }\n                }\n            }\n        }\n        return mentions;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

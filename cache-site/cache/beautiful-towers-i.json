@@ -1,0 +1,40 @@
+{
+  "slug": "beautiful-towers-i",
+  "title": "Beautiful Towers I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Monotonic Stack",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> left: n entries → O(n)\n- vector<long long> right: n entries → O(n)\n- stack<int> st: up to n entries → O(n)\n- not counted: input heights, returned long long",
+  "approach": "For a fixed peak index i, the optimal mountain is forced: moving left, each tower is the running minimum from i; moving right, similarly. The total for peak i is left[i] + right[i] − heights[i], where left[i] is the sum of the non-decreasing arrangement ending at i and right[i] is the non-increasing arrangement starting at i. A monotonic stack finds the nearest strictly smaller element on each side, giving left[i] = left[j] + (i−j)·heights[i] (or (i+1)·heights[i] if none) in O(n) total.",
+  "hints": [
+    "For a fixed peak index, what forces the height of every other tower as you move away from it?\nThe arrangement must be non-decreasing up to the peak and non-increasing after it.",
+    "Use a monotonic stack to find the nearest strictly smaller element on each side, accumulating contribution sums. For heights = [6,5,3,9,2,7] at peak index 3 (value 9), the left contribution is left[2] + (3−2)·9 = 9 + 9 = 18.",
+    "```\ncompute left[i] = sum of non-decreasing arrangement 0..i with peak i:\n  maintain stack of indices with strictly increasing heights\n  for each i:\n    pop while heights[top] >= heights[i]\n    j = stack top, or -1 if empty\n    left[i] = (j == -1) ? (i+1)*heights[i] : left[j] + (i-j)*heights[i]\n    push i\nsymmetrically compute right[i] scanning right-to-left\nanswer = max over i of (left[i] + right[i] - heights[i])\n```",
+    "**Single tower** - only one index to consider.\n`Input: heights = [7]` → `Expected: 7`\n⚠️ Bug: looping `for (int i = 1; i < n; i++)` for the answer → returns 0\n\n**Overflow** - n up to 10^3 and heights[i] up to 10^9, so sums reach 10^12.\n`Input: heights = [1000000000, 1000000000, 1000000000]` → `Expected: 3000000000`\n⚠️ Bug: storing left/right/ans as int → returns -1294967296\n\n**Peak at boundary** - the optimal peak is at index 0 or n−1.\n`Input: heights = [5,3,4,1,1]` → `Expected: 13`\n⚠️ Bug: skipping i=0 and i=n−1 as peak candidates → returns 12\n\n**Already sorted ascending** - peak should be the last element.\n`Input: heights = [1,2,3,4,5]` → `Expected: 15`\n⚠️ Bug: requiring a decrease after the peak (excluding the last index) → returns 14"
+  ],
+  "followUps": [
+    {
+      "q": "What if heights can be 0, allowing towers to be removed entirely?",
+      "a": "The algorithm is unchanged - 0 is just another height value, and the monotonic stack comparison `>=` still finds the nearest strictly smaller element. TC stays O(n), SC stays O(n)."
+    },
+    {
+      "q": "What if n can be up to 10^6 - does the approach still hold?",
+      "a": "Yes, the monotonic stack is already O(n) time and O(n) space, so it scales directly. The only concern is ensuring all sums use 64-bit integers since 10^6 × 10^9 = 10^15 exceeds int64 only if heights reach 10^9, which is fine for long long."
+    },
+    {
+      "q": "What if you must return the actual mountain array, not just the sum?",
+      "a": "During the stack pass, record for each i the index j of its nearest strictly smaller element. Reconstruct the mountain by walking from the best peak outward, filling each segment [j+1, i] with heights[i]. TC stays O(n), SC becomes O(n) for the output array."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximumSumOfHeights(vector<int>& heights) {\n        int n = heights.size();\n        vector<long long> left(n), right(n);\n        stack<int> st;\n        for (int i = 0; i < n; i++) {\n            while (!st.empty() && heights[st.top()] >= heights[i]) st.pop();\n            if (st.empty()) {\n                left[i] = (long long)(i + 1) * heights[i];\n            } else {\n                int j = st.top();\n                left[i] = left[j] + (long long)(i - j) * heights[i];\n            }\n            st.push(i);\n        }\n        while (!st.empty()) st.pop();\n        for (int i = n - 1; i >= 0; i--) {\n            while (!st.empty() && heights[st.top()] >= heights[i]) st.pop();\n            if (st.empty()) {\n                right[i] = (long long)(n - i) * heights[i];\n            } else {\n                int j = st.top();\n                right[i] = right[j] + (long long)(j - i) * heights[i];\n            }\n            st.push(i);\n        }\n        long long ans = 0;\n        for (int i = 0; i < n; i++) {\n            ans = max(ans, left[i] + right[i] - heights[i]);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "count-number-of-trapezoids-i",
+  "title": "Count Number of Trapezoids I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Map Grouping + Combinatorics",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,int> cnt: up to n entries → O(n)\n- recursion depth: none\n- not counted: input, returned int",
+  "approach": "A horizontal trapezoid requires two horizontal (parallel) sides, which means two points at one y-level and two at another. Group points by y-coordinate; for each group of size k, there are C(k,2) ways to pick a horizontal side. The total count is the sum over all pairs of distinct y-levels of C(k₁,2)·C(k₂,2), which equals ((ΣSᵢ)² − ΣSᵢ²) / 2 where Sᵢ = C(kᵢ,2). This avoids iterating over all pairs of groups.",
+  "hints": [
+    "For four points to form a quadrilateral with a pair of horizontal sides, what must be true about how their y-coordinates are distributed? The constraints allow up to 10^5 points, so checking every 4-tuple directly is too slow.",
+    "Group points by y-coordinate using a hash map. For each y-level with k points, there are C(k,2) ways to choose a horizontal side. In Example 1, y=0 has 3 points (C(3,2)=3) and y=2 has 2 points (C(2,2)=1); the answer is 3×1=3.",
+    "```\ngroup points by y-coordinate\nfor each group of size k:\n    s = k*(k-1)/2\n    total += s\n    sumSq += s*s\nanswer = (total*total - sumSq) / 2   (mod 1e9+7)\n```",
+    "**All same y** - every point shares one y-coordinate, so no two distinct horizontal lines exist.\n`Input: [[0,0],[1,0],[2,0],[3,0]]` → `Expected: 0`\n⚠️ Bug: returning C(total,2) where total=C(4,2)=6 → returns 15\n\n**Group with one point** - one y-level has only 1 point, so C(1,2)=0 and no trapezoid uses it.\n`Input: [[0,0],[1,0],[2,0],[3,1]]` → `Expected: 0`\n⚠️ Bug: using k instead of C(k,2) per group → total=4, sumSq=10, returns (16−10)/2=3\n\n**Overflow** - C(10^5,2)=4999950000 exceeds 2^31−1≈2.1×10^9.\n`Input: 100000 points at y=0, 2 points at y=1` → `Expected: 999949972`\n⚠️ Bug: storing C(k,2) in a 32-bit int → overflow → returns a garbage value\n\n**Modular division** - (total²−sumSq) mod p can be odd even though the true value is even.\n`Input: 31624 points at y=0, 2 points at y=1` → `Expected: 500022876`\n⚠️ Bug: integer-dividing by 2 after taking mod → (1000045752 mod p)=45745, 45745/2=22872 → returns 22872"
+  ],
+  "followUps": [
+    {
+      "q": "Count all trapezoids with sides parallel to any direction, not just horizontal.",
+      "a": "Enumerate all O(n²) pairs of points, group each pair by the slope of its connecting line. For each slope group, apply the same (total²−sumSq)/2 formula to count pairs of parallel segments. Time O(n²), space O(n²) in the worst case for the slope groups."
+    },
+    {
+      "q": "Points arrive one at a time in a stream; report the count after each insertion.",
+      "a": "Maintain the y→count hash map plus running total and sumSq. On inserting a point at y with old count c, subtract the old C(c,2) contribution and add C(c+1,2), updating both running sums in O(1). Recompute the answer as (total²−sumSq)/2 each step. Time O(1) per insertion, space O(n)."
+    },
+    {
+      "q": "Exclude parallelograms so only trapezoids with exactly one pair of parallel sides are counted.",
+      "a": "A parallelogram with horizontal sides occurs when two points at y₁ and two at y₂ have equal x-gaps (b−a = d−c). For each y-level, build a frequency map of x-gaps between point pairs. For each pair of y-levels, subtract the dot product of their gap-frequency vectors. This adds O(n²) worst-case time but can be optimized by hashing gap signatures."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countTrapezoids(vector<vector<int>>& points) {\n        const long long MOD = 1000000007;\n        const long long INV2 = 500000004;\n        unordered_map<int, int> cnt;\n        for (auto& p : points) {\n            cnt[p[1]]++;\n        }\n        long long total = 0, sumSq = 0;\n        for (auto& kv : cnt) {\n            long long c = kv.second;\n            long long s = c * (c - 1) / 2 % MOD;\n            total = (total + s) % MOD;\n            sumSq = (sumSq + s * s % MOD) % MOD;\n        }\n        long long ans = (total * total % MOD - sumSq + MOD) % MOD;\n        ans = ans * INV2 % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}
