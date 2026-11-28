@@ -1,0 +1,40 @@
+{
+  "slug": "count-increasing-quadruplets",
+  "title": "Count Increasing Quadruplets",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Enumeration of Middle Pairs with Running Counts",
+  "tc": "O(n²)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> less: exactly n entries → O(n)\n- running scalar counters (ans, cnt, loop indices): O(1)\n- recursion depth: none (iterative)\n- not counted: input vector nums, returned long long",
+  "approach": "Fix the middle pair (j, k) of the quadruplet: every quadruplet is counted exactly once by multiplying the number of valid i's (i < j with nums[i] < nums[k]) by the number of valid l's (l > k with nums[l] > nums[j]). Sweep j from left to right, maintaining less[k] = number of i < j with nums[i] < nums[k] (updated in one pass per j), and for the same j do a backward pass over k counting, with a running counter, how many l > k have nums[l] > nums[j]. The two passes touch disjoint sets of k (nums[k] > nums[j] vs nums[k] < nums[j]), so the answer is Σ less[k] * cnt over all (j, k). This is O(n²) time, which fits n ≤ 4000, and O(n) extra space instead of the two O(n²) matrices.",
+  "hints": [
+    "With n ≤ 4000, roughly n² work is affordable but n³ is not. If you fix the two middle indices (j, k) with j < k, which two numbers - one about elements left of j, one about elements right of k - would multiply together to count every quadruplet that uses exactly that (j, k) pair?",
+    "Keep a running array less[k] = \"how many i < current j have nums[i] < nums[k]\", refreshed by one forward pass per j, and pair it with a backward pass that counts l > k with nums[l] > nums[j]. In nums = [1,3,2,4,5], the pair (j=1, k=2) has 1 valid i (value 1) and 2 valid l (values 4, 5), contributing 1 × 2 = 2.",
+    "ans = 0\nless = zero array of size n\nfor j = 0 .. n-1:\n    for k = j+1 .. n-1:\n        if nums[k] > nums[j]: less[k] += 1      # nums[j] is a new candidate i\n    cnt = 0                                      # l > k with nums[l] > nums[j]\n    for k = n-1 downto j+1:\n        if nums[k] < nums[j]: ans += less[k] * cnt\n        if nums[k] > nums[j]: cnt += 1\nreturn ans",
+    "**Already sorted** - a fully increasing permutation can contain no quadruplet because nums[k] < nums[j] can never hold when k > j.\n`Input: nums = [1,2,3,4]` → `Expected: 0`\n⚠️ Bug: counting every index quadruple with only nums[i] < nums[j] checked → returns 1\n\n**Middle swap** - the value order is i < k < j < l, NOT the plain increasing order of indices.\n`Input: nums = [1,3,2,4]` → `Expected: 1`\n⚠️ Bug: requiring nums[j] < nums[k] (reading the condition as fully increasing) → returns 0\n\n**Wrong l condition** - the last element must beat nums[j], not nums[k]; the two differ whenever nums[k] < nums[l] < nums[j].\n`Input: nums = [1,4,2,3,5]` → `Expected: 2`\n⚠️ Bug: counting l with nums[l] > nums[k] instead of nums[l] > nums[j] → returns 3 (l = 3 with value 3 < 4 is wrongly counted for j = 1, k = 2)\n\n**Overflow** - with n = 4000 the answer can approach C(4000,4) ≈ 2.7 × 10^13, far past 2^31 − 1 = 2147483647.\n`Input: any n = 4000 permutation with many quadruplets` → `Expected: a value above 2147483647`\n⚠️ Bug: accumulating in int instead of long long → returns a wrapped negative number"
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 - can the (j, k) pair enumeration survive?",
+      "a": "No, the pair enumeration is inherently Ω(n²) since there are ~n²/2 middle pairs to weight. You would need a different decomposition, e.g. a CDQ divide-and-conquer / merge-based counting of the interleaved order pattern, reaching about O(n log² n) time and O(n) space."
+    },
+    {
+      "q": "What if the array could contain duplicates instead of being a permutation?",
+      "a": "All four comparisons are strict, so equal values must be excluded on both sides. Replace the two linear counting passes with range counts (strictly less / strictly greater) from a BIT over compressed values, keeping O(n log n) per sweep or O(n²) overall with the same structure."
+    },
+    {
+      "q": "Can this be done with O(1) auxiliary space?",
+      "a": "Not in O(n²) time - the less[k] counts must persist across all j, which needs Θ(n) memory. You can trade back: recompute each count on demand for O(n³) time and O(1) space, or accept the O(n) array, which is already the minimum for this decomposition."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countQuadruplets(vector<int>& nums) {\n        int n = nums.size();\n        vector<long long> less(n, 0);\n        long long ans = 0;\n        for (int j = 0; j < n; ++j) {\n            // less[k] = number of i < j with nums[i] < nums[k]\n            for (int k = j + 1; k < n; ++k) {\n                if (nums[k] > nums[j]) ++less[k];\n            }\n            // backward pass: cnt = number of l > k with nums[l] > nums[j]\n            long long cnt = 0;\n            for (int k = n - 1; k > j; --k) {\n                if (nums[k] < nums[j]) {\n                    ans += less[k] * cnt;\n                } else if (nums[k] > nums[j]) {\n                    ++cnt;\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

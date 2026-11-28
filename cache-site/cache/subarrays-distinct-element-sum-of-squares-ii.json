@@ -1,0 +1,40 @@
+{
+  "slug": "subarrays-distinct-element-sum-of-squares-ii",
+  "title": "Subarrays Distinct Element Sum of Squares II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Segment Tree with Lazy Propagation (range add / range sum)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- segment tree arrays sm, lz: 4n long long each → O(n)\n- last-occurrence array of size 100001 → O(max value) = O(n)\n- recursion depth of segment tree: O(log n)\n- not counted: input nums",
+  "approach": "For each right endpoint i, maintain d[j] = distinct count of subarray [j..i]. When i advances with value v whose previous occurrence is p, exactly d[j] for j in (p, i-1] increases by 1, so the sum of squares S of subarrays ending at i grows by 2·(range sum of d over (p, i-1]) + (range length), plus 1 for the new singleton. A lazy segment tree with range-add and range-sum maintains d, giving O(n log n) total; sum all S values mod 1e9+7.",
+  "hints": [
+    "When the window's right end moves from i to i+1, which starting positions j see their distinct count change, and by how much - can you express the change in the *sum of squares* using only the changed positions' current values?\nn can be 10^5, so recomputing distinct counts for every subarray from scratch is far too slow.",
+    "Use a segment tree with lazy propagation supporting range add and range sum over d[j]. For nums=[1,2,1]: at i=2 (value 1, previous occurrence 0), you add 1 to d[1], query the sum over [1,1] (=1), so S grows by 2·1+1, then add the new singleton's 1 - S becomes 9, matching 1²+2²+2².",
+    "for i in 0..n-1:\n    p = last occurrence of nums[i] before i (or -1)\n    if p+1 <= i-1:\n        s = range_sum(p+1, i-1)\n        range_add(p+1, i-1, +1)\n        S += 2*s + (i-1 - (p+1) + 1)\n    S += 1\n    answer += S",
+    "**Single element** - smallest input, only one subarray.\n`Input: nums = [7]` → `Expected: 1`\n⚠️ Bug: forgetting to add the new element's own contribution (S += 1) each step → returns 0.\n\n**All equal values** - previous occurrence is always i-1, so the update range is empty.\n`Input: nums = [5,5,5]` → `Expected: 3`\n⚠️ Bug: applying range add over [p+1, i-1] without checking lo ≤ hi corrupts the tree → returns 6.\n\n**Repeated value far back** - value recurs with a gap, range add must cover exactly (p, i-1].\n`Input: nums = [1,2,1]` → `Expected: 15`\n⚠️ Bug: using range (p, i] instead of (p, i-1] double-counts the new position → returns 18.\n\n**Overflow** - S can reach ~10^5 subarrays × (10^5)² = 10^15 per endpoint, far past 2^31-1.\n`Input: nums = [1,2,...,100000 distinct]` → `Expected: (huge value mod 10^9+7)`\n⚠️ Bug: keeping S or the tree sums in int → wrong answer on large inputs."
+  ],
+  "followUps": [
+    {
+      "q": "Can the segment tree be replaced by something with better constants?",
+      "a": "Yes - since updates are always +1 on a suffix-like range and queries are range sums, two Binary Indexed Trees (one for the sum, one for the count of adds) support the same operations in O(log n). Total complexity stays O(n log n) with a much smaller constant and O(n) memory."
+    },
+    {
+      "q": "What if you needed the sum of distinct counts (not squares) for all subarrays?",
+      "a": "Then you only need the plain sum of d[j], maintained with a single range-add/range-sum structure (or even a BIT), adding the range sum plus range length each step. This runs in O(n log n) time, O(n) space."
+    },
+    {
+      "q": "How would you handle a streaming input where nums arrives one element at a time and you must output the running answer after each element?",
+      "a": "The algorithm is already online: after processing element i you have S_i, so just emit the accumulated answer after each step. Time is O(n log n) total, O(n) space, with no need to see the whole array in advance."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<long long> sm, lz;\n    int n;\n\n    void apply(int nd, int l, int r, long long v) {\n        sm[nd] += v * (r - l + 1);\n        lz[nd] += v;\n    }\n    void push(int nd, int l, int r) {\n        if (lz[nd]) {\n            int m = (l + r) / 2;\n            apply(nd * 2, l, m, lz[nd]);\n            apply(nd * 2 + 1, m + 1, r, lz[nd]);\n            lz[nd] = 0;\n        }\n    }\n    void update(int nd, int l, int r, int ql, int qr) {\n        if (qr < l || r < ql) return;\n        if (ql <= l && r <= qr) { apply(nd, l, r, 1); return; }\n        push(nd, l, r);\n        int m = (l + r) / 2;\n        update(nd * 2, l, m, ql, qr);\n        update(nd * 2 + 1, m + 1, r, ql, qr);\n        sm[nd] = sm[nd * 2] + sm[nd * 2 + 1];\n    }\n    long long query(int nd, int l, int r, int ql, int qr) {\n        if (qr < l || r < ql) return 0;\n        if (ql <= l && r <= qr) return sm[nd];\n        push(nd, l, r);\n        int m = (l + r) / 2;\n        return query(nd * 2, l, m, ql, qr) + query(nd * 2 + 1, m + 1, r, ql, qr);\n    }\n\npublic:\n    int sumCounts(vector<int>& nums) {\n        n = nums.size();\n        sm.assign(4 * n, 0);\n        lz.assign(4 * n, 0);\n        vector<int> last(100001, -1);\n        const long long MOD = 1000000007LL;\n        long long S = 0, ans = 0;\n        for (int i = 0; i < n; i++) {\n            int p = last[nums[i]];\n            last[nums[i]] = i;\n            int lo = p + 1, hi = i;\n            long long rs = query(1, 0, n - 1, lo, hi);\n            update(1, 0, n - 1, lo, hi);\n            S = (S + 2 * rs + (hi - lo + 1)) % MOD;\n            ans = (ans + S) % MOD;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

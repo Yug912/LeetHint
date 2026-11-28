@@ -1,0 +1,40 @@
+{
+  "slug": "total-characters-in-string-after-transformations-ii",
+  "title": "Total Characters in String After Transformations II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Matrix Exponentiation",
+  "tc": "O(|s| + log t)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- M, result, base, temp C: each 26×26 long long arrays → O(26²) = O(1)\n- cnt: 26 long longs → O(1)\n- recursion depth: none (iterative)\n- not counted: input string s, input nums",
+  "approach": "The length after t transformations depends only on the count of each letter, not their positions. One transformation is a linear map on the 26-element count vector: character i contributes 1 to each of the next nums[i] characters (wrapping mod 26). This gives a fixed 26×26 matrix M where M[j][i]=1 if letter j is produced by letter i. After t steps the count vector is M^t · cnt₀, computed via binary matrix exponentiation in O(26³ log t). The answer is the sum of all 26 final counts mod 10⁹+7.",
+  "hints": [
+    "The length after t transformations depends only on how many of each letter you have, not their order. With t up to 10⁹, what structure lets you \"skip ahead\" t steps when each step applies the same fixed linear update to the 26 letter counts?",
+    "Represent the 26 letter counts as a vector; one transformation multiplies it by a fixed 26×26 matrix M where M[j][i]=1 if letter j appears in the expansion of letter i. Compute M^t via binary exponentiation. For example, with nums[25]=2, letter 'z' produces 'a' and 'b', so M[0][25]=M[1][25]=1.",
+    "```\nbuild M: M[j][i] = 1 if j = (i+k) mod 26 for some k in 1..nums[i]\ncnt = letter counts of s\nresult = identity matrix (26×26)\nbase = M\nwhile t > 0:\n    if t is odd: result = result × base\n    base = base × base\n    t = t / 2\nanswer = sum over i of (result × cnt)[i], mod 1e9+7\n```",
+    "**Transposed matrix** - building M[i][j] instead of M[j][i] swaps producer/consumer roles\n`Input: s = \"a\", t = 1, nums = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]` → `Expected: 1`\n⚠️ Bug: setting M[i][j] instead of M[j][i] → new_cnt[0] = M[0][1]·cnt[1] = 0 → returns 0\n\n**Wrap-around** - 'z' with nums[25]=25 produces letters a through y, crossing the alphabet boundary\n`Input: s = \"z\", t = 1, nums = [25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25]` → `Expected: 25`\n⚠️ Bug: using `j = i + k` without `% 26` → index 50 out of bounds → undefined behavior / crash\n\n**Overflow** - with t=10⁹ and all nums[i]=25, matrix entries reach ~10⁹ and their products reach ~10¹⁸\n`Input: s = \"a\", t = 1000000000, nums = [25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25]` → `Expected: 616658604`\n⚠️ Bug: using `int` for matrix entries and products → 10⁹ × 10⁹ overflows int → returns garbage\n\n**Duplicate characters** - s has repeated letters that each expand independently\n`Input: s = \"aaa\", t = 1, nums = [2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2]` → `Expected: 6`\n⚠️ Bug: deduplicating s before counting → treats \"aaa\" as one 'a' → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums changes after each transformation according to a known periodic schedule with period p?",
+      "a": "Precompute the product matrix P = M_{p-1} · … · M_1 · M_0 for one full period, then compute P^{t/p} · (remaining partial product) · cnt₀ via exponentiation. Time becomes O(26³ · (p + log(t/p))), space stays O(26²)."
+    },
+    {
+      "q": "What if you must answer q queries, each asking the length after a different t_i for the same s and nums?",
+      "a": "Precompute M^{2^0}, M^{2^1}, …, M^{2^30} once in O(26³ · 30). Each query decomposes t_i in binary and multiplies the relevant precomputed matrices into the count vector, costing O(26² · 30) per query. Total time O(26³ · 30 + q · 26² · 30), space O(26² · 30)."
+    },
+    {
+      "q": "What if the alphabet has 10⁵ symbols instead of 26?",
+      "a": "Dense 10⁵ × 10⁵ matrix exponentiation is infeasible (O(n³ log t)). Since each symbol produces at most 25 others, M is sparse with O(n) nonzeros. Use sparse matrix-vector multiplication with binary exponentiation on the vector: each squaring still requires a sparse-matrix product, but if the sparsity pattern stays bounded this can work in O(n · s · log t) where s is the max row density. Otherwise, spectral methods or finding the dominant eigenvalue may be needed."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int lengthAfterTransformations(string s, int t, vector<int>& nums) {\n        const int MOD = 1e9 + 7;\n        int n = 26;\n        \n        // M[j][i] = 1 if letter j is produced by letter i\n        vector<vector<long long>> M(n, vector<long long>(n, 0));\n        for (int i = 0; i < n; i++) {\n            for (int k = 1; k <= nums[i]; k++) {\n                int j = (i + k) % n;\n                M[j][i] = 1;\n            }\n        }\n        \n        // Initial count vector\n        vector<long long> cnt(n, 0);\n        for (char c : s) cnt[c - 'a']++;\n        \n        // Compute M^t\n        vector<vector<long long>> result = matPow(M, t, n, MOD);\n        \n        // answer = sum of (result * cnt)\n        long long ans = 0;\n        for (int i = 0; i < n; i++) {\n            long long val = 0;\n            for (int j = 0; j < n; j++) {\n                val = (val + result[i][j] * cnt[j]) % MOD;\n            }\n            ans = (ans + val) % MOD;\n        }\n        \n        return (int)ans;\n    }\n    \nprivate:\n    vector<vector<long long>> multiply(vector<vector<long long>>& A,\n                                       vector<vector<long long>>& B,\n                                       int n, int MOD) {\n        vector<vector<long long>> C(n, vector<long long>(n, 0));\n        for (int i = 0; i < n; i++) {\n            for (int k = 0; k < n; k++) {\n                if (A[i][k] == 0) continue;\n                for (int j = 0; j < n; j++) {\n                    C[i][j] = (C[i][j] + A[i][k] * B[k][j]) % MOD;\n                }\n            }\n        }\n        return C;\n    }\n    \n    vector<vector<long long>> matPow(vector<vector<long long>>& M, int t,\n                                     int n, int MOD) {\n        vector<vector<long long>> result(n, vector<long long>(n, 0));\n        for (int i = 0; i < n; i++) result[i][i] = 1; // identity\n        \n        vector<vector<long long>> base = M;\n        while (t > 0) {\n            if (t & 1) result = multiply(result, base, n, MOD);\n            base = multiply(base, base, n, MOD);\n            t >>= 1;\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

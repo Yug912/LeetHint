@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-to-convert-string-ii",
+  "title": "Minimum Cost to Convert String II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP on Prefixes + All-Pairs Shortest Path (Floyd-Warshall) + Rolling Hash",
+  "tc": "O(U³ + n·D)",
+  "sc": "O(U² + n + m·L)",
+  "spaceBreakdown": "- unordered_map<string,int> id: up to 2m ≤ 200 entries → O(U)\n- dist matrix: U×U long longs ≤ 200×200 → O(U²)\n- rolling-hash arrays pw, hs, ht: 3×(n+1) unsigned → O(n)\n- map of rule hash-pairs + set of lengths: ≤ m entries → O(m)\n- dp array: n+1 long longs → O(n)\n- recursion depth: none\n- not counted: input strings/vectors",
+  "approach": "Treat each distinct rule string as a graph node and run Floyd-Warshall to get the cheapest chain of operations converting any rule string to any other (repeatedly rewriting the *same* span is explicitly allowed, so a chain on one span is just a shortest path). Then dp[i] = min cost to convert the first i characters: either the last character already matches (dp[i-1]), or some length L rule converts source[i-L..i-1] to target[i-L..i-1] for cost dist. Substring lookups are made O(1) with rolling hashes, and only rule lengths are tried, giving O(n · #distinctLengths) DP after O(U³) Floyd-Warshall (U ≤ 200).",
+  "hints": [
+    "An operation may be applied repeatedly to the *exact same* span of indices - so if a whole span could be rewritten by a sequence of rules that each cover the entire span, what classic \"cheapest transformation\" question does that reduce to?\nNote the arrays are tiny: at most 100 rules, while the string can be 1000 characters.",
+    "Build a graph whose nodes are the distinct strings in original/changed and run Floyd-Warshall for cheapest chains (e.g. in Example 1, c→b costs min(5, c→e→b = 1+2) = 3). Then scan the string left to right with dp over prefixes, trying every rule length at each position - at i=3 in Example 1, dp[2] + cost(\"c\"→\"b\") = 5+3 = 8.",
+    "for each distinct string in original+changed: assign an id\ndist = FloydWarshall(rules)          # dist[a][b] = min cost chain a→b\ndp[0] = 0\nfor i in 1..n:\n    dp[i] = dp[i-1] if source[i-1] == target[i-1] else INF\n    for each rule length L ≤ i:\n        look up (hash source[i-L..i-1], hash target[i-L..i-1]) → ids x, y\n        dp[i] = min(dp[i], dp[i-L] + dist[x][y])\nanswer = dp[n] (or -1 if INF)",
+    "**Smallest input** - n = 1 with a single length-1 rule.\n`Input: source = \"a\", target = \"b\", original = [\"a\"], changed = [\"b\"], cost = [7]` → `Expected: 7`\n⚠️ Bug: an off-by-one in the dp loop (dp indexed 0..n-1, never reading dp[n]) → returns -1.\n\n**Overflow in dp sums** - costs up to 10^6 chained over 1000 positions.\n`Input: source = \"aaa…a\" (1000 a's), target = \"bbb…b\", original = [\"a\",\"c\"], changed = [\"c\",\"b\"], cost = [1000000,1000000]` → `Expected: 2000000000`\n⚠️ Bug: dp as int - 1000 × (10^6 + 10^6) = 2×10^9 > 2^31−1 → wraps negative, returns garbage instead of 2000000000.\n\n**Reusing the identical span** - a chain of two rules on the same indices is legal.\n`Input: source = \"aa\", target = \"bb\", original = [\"a\",\"c\"], changed = [\"c\",\"b\"], cost = [1,1]` → `Expected: 4`\n⚠️ Bug: treating each span as usable only once (marking spans visited) → returns -1.\n\n**Longer rule beats per-character rules** - a length-2 rule cheaper than two length-1 fixes.\n`Input: source = \"abc\", target = \"adc\", original = [\"b\",\"bc\"], changed = [\"d\",\"dc\"], cost = [10,1]` → `Expected: 1`\n⚠️ Bug: only trying length-1 conversions or greedily stopping at the first matching rule → returns 10.\n\n**Unreachable conversion** - no chain connects the needed strings.\n`Input: source = \"a\", target = \"b\", original = [\"c\"], changed = [\"d\"], cost = [1]` → `Expected: -1`\n⚠️ Bug: assuming dist defaults to 0 instead of infinity for missing pairs → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if source/target can be up to 10^5 characters?",
+      "a": "The DP is already O(n · L) with L ≤ 100 distinct rule lengths, so it scales to 10^5 directly; Floyd-Warshall stays O(U³) since rules are still few. Total remains fast."
+    },
+    {
+      "q": "What if the number of rules m grows to 10^5 (many distinct strings)?",
+      "a": "Replace Floyd-Warshall with Dijkstra from every node, O(m·(E log V)) for shortest paths, and use a trie instead of hashing for substring→id lookups so each dp position only walks candidate lengths present in the trie."
+    },
+    {
+      "q": "How would you answer many queries \"min cost to convert source[l..r] to target[l..r]\"?",
+      "a": "Precompute the rule-graph distances once, then run the same prefix DP on each queried substring in O(len · L) per query; if many queries share structure, memoize dp states keyed by (l, offset) or build the DP over the whole string with segment-tree-style range reuse."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    using ull = unsigned long long;\n    static const ull MOD = (1ULL << 61) - 1;\n    ull mul(ull a, ull b) { return (__uint128_t)a * b % MOD; }\n\n    long long minimumCost(string source, string target, vector<string>& original, vector<string>& changed, vector<int>& cost) {\n        const long long INF = LLONG_MAX / 4;\n        int m = original.size();\n        int n = source.size();\n\n        unordered_map<string, int> id;\n        for (int i = 0; i < m; i++) { id[original[i]]; id[changed[i]]; }\n        int U = 0;\n        for (auto& p : id) p.second = U++;\n\n        vector<vector<long long>> dist(U, vector<long long>(U, INF));\n        for (int i = 0; i < U; i++) dist[i][i] = 0;\n        for (int i = 0; i < m; i++) {\n            int a = id[original[i]], b = id[changed[i]];\n            dist[a][b] = min(dist[a][b], (long long)cost[i]);\n        }\n        for (int k = 0; k < U; k++)\n            for (int i = 0; i < U; i++) {\n                if (dist[i][k] >= INF) continue;\n                for (int j = 0; j < U; j++) {\n                    long long v = dist[i][k] + dist[k][j];\n                    if (v < dist[i][j]) dist[i][j] = v;\n                }\n            }\n\n        const ull B = 1000003;\n        vector<ull> pw(n + 1), hs(n + 1), ht(n + 1);\n        pw[0] = 1;\n        for (int i = 0; i < n; i++) {\n            pw[i + 1] = mul(pw[i], B);\n            hs[i + 1] = (mul(hs[i], B) + (ull)source[i]) % MOD;\n            ht[i + 1] = (mul(ht[i], B) + (ull)target[i]) % MOD;\n        }\n        auto sub = [&](vector<ull>& h, int l, int r) -> ull {\n            return (h[r] + MOD - mul(h[l], pw[r - l])) % MOD;\n        };\n        auto hstr = [&](const string& s) -> ull {\n            ull h = 0;\n            for (char c : s) h = (mul(h, B) + (ull)c) % MOD;\n            return h;\n        };\n\n        unordered_map<ull, int> sid; // string hash -> id\n        sid.reserve(U * 2);\n        set<int> lens;\n        for (int i = 0; i < m; i++) {\n            lens.insert((int)original[i].size());\n            sid[hstr(original[i])] = id[original[i]];\n            sid[hstr(changed[i])] = id[changed[i]];\n        }\n\n        vector<long long> dp(n + 1, INF);\n        dp[0] = 0;\n        for (int i = 1; i <= n; i++) {\n            if (source[i - 1] == target[i - 1]) dp[i] = min(dp[i], dp[i - 1]);\n            for (int L : lens) {\n                if (L > i) break;\n                ull a = sub(hs, i - L, i), b = sub(ht, i - L, i);\n                auto ia = sid.find(a), ib = sid.find(b);\n                if (ia != sid.end() && ib != sid.end()) {\n                    long long d = dist[ia->second][ib->second];\n                    if (d < INF && dp[i - L] < INF)\n                        dp[i] = min(dp[i], dp[i - L] + d);\n                }\n            }\n        }\n        return dp[n] >= INF ? -1 : dp[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

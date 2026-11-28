@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-minimum-area-to-cover-all-ones-ii",
+  "title": "Find the Minimum Area to Cover All Ones II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Guillotine Cut Enumeration + Bounding Box",
+  "tc": "O(m·n³ + m³·n)",
+  "sc": "O(m·n)",
+  "spaceBreakdown": "- vector<vector<int>> g (copy of grid): m×n ints → O(mn)\n- recursion depth: none (all loops)\n- not counted: input grid, returned int",
+  "approach": "Any partition of the ones into 3 disjoint axis-aligned rectangles is a \"guillotine\" partition with two full cut lines: two vertical cuts, two horizontal cuts, or one cut of each kind where the second cut splits only one side. For any subrectangle of the grid, the smallest rectangle covering its ones is just the bounding box of those ones, computable by a direct scan. Enumerate all cut positions for the 6 configuration families and take the minimum sum of bounding-box areas (an empty piece contributes 0, which is safe since fewer-rectangle covers never beat the best 3-rectangle cover).",
+  "hints": [
+    "The three rectangles are disjoint, so there are straight gaps between them. Across the whole grid, how many essentially different arrangements of two full-length horizontal/vertical gap lines can separate the ones into three groups? (The grid is at most 30×30, so trying every cut position is cheap.)",
+    "Enumerate guillotine cuts; for each resulting region compute the covering rectangle as the bounding box of its ones. Example 1: cut after column 0 (left strip area 2), then split columns 1-2 after column 1 → areas 2 + 1 + 2 = 5.",
+    "area(r1,c1,r2,c2): scan region, return bounding-box area of ones (0 if none)\n\nfor each pair of vertical cuts c1 ≤ c2:\n    answer = min(answer, area(left strip) + area(mid strip) + area(right strip))\nfor each pair of horizontal cuts r1 ≤ r2:\n    answer = min(answer, area(top) + area(mid) + area(bottom))\nfor each row cut r:\n    answer = min(answer, area(top band) + best vertical split of bottom band)\n    answer = min(answer, area(bottom band) + best vertical split of top band)\nfor each column cut c:\n    answer = min(answer, area(left band) + best horizontal split of right band)\n    answer = min(answer, area(right band) + best horizontal split of left band)",
+    "**Single row grid** - with m = 1 no horizontal cut exists, only vertical splits are valid.\n`Input: [[1,1,1]]` → `Expected: 3`\n⚠️ Bug: trying horizontal cuts and adding area to an INT_MAX sentinel → integer overflow / garbage answer instead of 3.\n\n**Single column of ones** - vertical cuts are impossible; the answer is three 1×1 strips.\n`Input: [[1],[1],[1]]` → `Expected: 3`\n⚠️ Bug: returning the region's full rectangle area when the region has no ones (min row initialized to 0 instead of a sentinel) → middle/right empty strips count as 3 each → returns 9 instead of 3.\n\n**Diagonal ones** - every strip/band piece holds exactly one one; all cut families must be tried.\n`Input: [[1,0,0],[0,1,0],[0,0,1]]` → `Expected: 3`\n⚠️ Bug: only checking the \"one band + split remainder\" families and missing the two-parallel-cuts family → returns a larger value like 5.\n\n**Ones only at corners** - empty middle pieces occur in strip splits and must contribute 0.\n`Input: [[1,0,1],[0,0,0],[1,0,1]]` → `Expected: 5`\n⚠️ Bug: requiring every piece to be non-empty and skipping cuts whose strip has no ones → misses the top-row(3)+1+1 = 5 split and returns 6."
+  ],
+  "followUps": [
+    {
+      "q": "Generalize to k rectangles (k given, up to the number of ones).",
+      "a": "Same guillotine idea becomes DP over subrectangles: for each subrectangle try every cut and every split of the remainder into k−1 parts, memoizing bounding-box areas. With P precomputed region areas it runs roughly O(P²·k) where P = O(m²n²) subrectangles, and O(P) space for the memo."
+    },
+    {
+      "q": "The grid is huge (e.g. 10⁹ × 10⁹) but contains at most a few thousand ones.",
+      "a": "Compress coordinates to the ≤ few thousand distinct rows/columns containing ones and run the same enumeration on the compressed grid, since bounding boxes only depend on ones' coordinates. Time drops to O(P³) in the number of ones P with O(P²) space."
+    },
+    {
+      "q": "Each cell now has a weight and a rectangle's cost is the sum of weights of ones inside it, minimized.",
+      "a": "The bounding-box trick no longer works because cost depends on which ones are inside, not just the extent; keep the same cut enumeration but compute each region's weight with a 2D prefix-sum of weights in O(1) per query. Total time stays O(m³n + n³m) with O(mn) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int m, n;\n    vector<vector<int>> g;\n\n    int area(int r1, int c1, int r2, int c2) {\n        int minr = INT_MAX, maxr = -1, minc = INT_MAX, maxc = -1;\n        for (int r = r1; r <= r2; ++r)\n            for (int c = c1; c <= c2; ++c)\n                if (g[r][c]) {\n                    if (r < minr) minr = r;\n                    if (r > maxr) maxr = r;\n                    if (c < minc) minc = c;\n                    if (c > maxc) maxc = c;\n                }\n        if (maxr < 0) return 0;\n        return (maxr - minr + 1) * (maxc - minc + 1);\n    }\n\n    int twoVert(int r1, int r2) {\n        int best = INT_MAX;\n        for (int c = 0; c + 1 < n; ++c)\n            best = min(best, area(r1, 0, r2, c) + area(r1, c + 1, r2, n - 1));\n        return best;\n    }\n\n    int twoHorz(int c1, int c2) {\n        int best = INT_MAX;\n        for (int r = 0; r + 1 < m; ++r)\n            best = min(best, area(0, c1, r, c2) + area(r + 1, c1, m - 1, c2));\n        return best;\n    }\n\npublic:\n    int minimumSum(vector<vector<int>>& grid) {\n        g = grid;\n        m = grid.size();\n        n = grid[0].size();\n        int ans = INT_MAX;\n\n        // two vertical cuts: three column strips\n        for (int c1 = 0; c1 + 1 < n; ++c1)\n            for (int c2 = c1; c2 + 1 < n; ++c2)\n                ans = min(ans, area(0, 0, m - 1, c1) + area(0, c1 + 1, m - 1, c2)\n                                 + area(0, c2 + 1, m - 1, n - 1));\n\n        // two horizontal cuts: three row strips\n        for (int r1 = 0; r1 + 1 < m; ++r1)\n            for (int r2 = r1; r2 + 1 < m; ++r2)\n                ans = min(ans, area(0, 0, r1, n - 1) + area(r1 + 1, 0, r2, n - 1)\n                                 + area(r2 + 1, 0, m - 1, n - 1));\n\n        // one horizontal cut; one side whole, other side split vertically\n        for (int r = 0; r + 1 < m; ++r) {\n            int t = twoVert(r + 1, m - 1);\n            if (t < INT_MAX) ans = min(ans, area(0, 0, r, n - 1) + t);\n            t = twoVert(0, r);\n            if (t < INT_MAX) ans = min(ans, area(r + 1, 0, m - 1, n - 1) + t);\n        }\n\n        // one vertical cut; one side whole, other side split horizontally\n        for (int c = 0; c + 1 < n; ++c) {\n            int t = twoHorz(c + 1, n - 1);\n            if (t < INT_MAX) ans = min(ans, area(0, 0, m - 1, c) + t);\n            t = twoHorz(0, c);\n            if (t < INT_MAX) ans = min(ans, area(0, c + 1, m - 1, n - 1) + t);\n        }\n\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

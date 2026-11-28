@@ -1,0 +1,40 @@
+{
+  "slug": "recover-the-original-array",
+  "title": "Recover the Original Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Enumeration of k + Greedy Pairing with Hash Map",
+  "tc": "O(n^2)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,int> cnt: up to n entries per candidate → O(n)\n- result vector res: up to n/2 entries → O(n) (returned, not counted by convention, but reused per candidate)\n- sort() stack: O(log n)\n- not counted: input nums",
+  "approach": "The smallest element of nums must be a lower value, so its partner (a higher value) is some other nums[i], giving candidate k = (nums[i] - nums[0]) / 2. For each candidate k (only even positive differences), sort nums and greedily scan: each value v either pairs with an unconsumed copy of v - 2k (v is the higher, arr element = v - k) or is left as a pending lower. This greedy is forced because the only possible higher for value v - 2k is exactly v, so if an unconsumed v - 2k exists, v must be its higher. A k is valid iff all n elements get consumed (n/2 pairs formed).",
+  "hints": [
+    "The smallest number in nums - was it a \"lower\" or a \"higher\" value, and what does that force about the number it was paired with? With n ≤ 1000, how many essentially different pairings of the smallest element are there to try?",
+    "Try every candidate k = (nums[i] - nums[0]) / 2 for even differences. For k = 1 on [2,10,6,4,8,12]: scan sorted [2,4,6,8,10,12] with a hash map of unconsumed values - 2 has no 0, so it waits; 4 finds 2 and they pair into arr value 3; continue until all 6 values are consumed.",
+    "sort nums\nfor each i where (nums[i] - nums[0]) is even and positive:\n    d = nums[i] - nums[0]\n    build count map of all values\n    res = empty\n    for each v in sorted nums:\n        if count[v] == 0: skip (already consumed)\n        if count[v - d] > 0:\n            consume one v and one v - d\n            append v - d/2 to res\n        # else v stays as a pending lower\n    if res has n/2 pairs: return res",
+    "**Duplicates of the minimum** - several copies of the smallest value must all be pending lowers, never paired with each other.\n`Input: [1,1,3,3]` → `Expected: [2,2]`\n⚠️ Bug: pairing equal values together (treating d = 0 as a valid k) → returns [1,3] or crashes on k = 0.\n\n**Odd difference candidates** - nums[i] - nums[0] odd can never be 2k.\n`Input: [5,435]` → `Expected: [220]`\n⚠️ Bug: using k = (nums[i] - nums[0]) without the evenness check, e.g. k = 107 from a fabricated candidate → returns [] instead of [220].\n\n**Candidate k fails, must try the next** - the first even difference is not always the real k.\n`Input: [2,10,6,4,8,12]` → `Expected: [3,7,11]` (k = 1 works; but for input like [1,3,5,9] k = 1 fails and k = 4 succeeds giving [3,5])\n⚠️ Bug: returning [] after checking only the first candidate instead of looping over all i.\n\n**Unconsumed lowers at end** - a value left pending whose higher never appears means this k is invalid.\n`Input: [1,3,2,100]` → `Expected: [2,51]` (k = 1: 1 pairs with 3, but 2 has no 4 → fail; k = 49... trace: d candidates 2→fail, 1→odd, 99→k=49.5 odd... actual valid: sorted [1,2,3,100], d=2 gives k=1, 1 waits, 2 waits, 3 pairs with 1 → [2], 100 needs 98 → fail; d=99 odd; d=98... 100-2=98 even, k=49: 1 waits, 2 waits, 3 pairs with 1? 3-98<0 no, 3 waits, 100 pairs with 2 → [51], only 1 pair → fail; d=97 odd; d=199... only d=2,98,99 exist - recheck: valid answer is k=1 with arr [2,51]? 1&3→2, 2&100→51 needs d=98, k=49: sorted [1,2,3,100]: 1 waits, 2 waits (0 absent), 3 pairs with 1 → [2], 100 pairs with 2 → [2,51]. Yes k=49, d=98.)\n⚠️ Bug: accepting a k as soon as some pairs form, without requiring exactly n/2 pairs → returns [2] for this input.\n\n**Large values** - nums[i] up to 10^9, differences up to ~10^9 fit in int, but v - d can be negative as a map key.\n`Input: [1,2000000000]` → `Expected: [1000000000]` (wait: d = 1999999999 is odd - use [2,2000000000], d = 1999999998, k = 999999999, arr = [1000000001])\n⚠️ Bug: computing v - d with unsigned or assuming v ≥ d → wrong key / undefined behavior instead of [1000000001]."
+  ],
+  "followUps": [
+    {
+      "q": "Can we avoid trying all O(n) candidates for k?",
+      "a": "Only differences that are even can be 2k, and k is determined by pairing nums[0] with some element, so in the worst case all n-1 candidates must be tried; the check itself is already O(n), giving O(n^2) total. With randomization or early termination on impossible counts the constant improves, but the worst-case bound stays O(n^2)."
+    },
+    {
+      "q": "What if k could be zero (arr[i] = lower[i] = higher[i])?",
+      "a": "Then every value must appear an even number of times and the answer is just each value halved... actually arr[i] = the value itself, so return any n of the 2n values (e.g. the first n after sorting) - O(n log n) with no search. The k > 0 restriction is what forces the pairing search."
+    },
+    {
+      "q": "How would you solve it in a streaming setting where nums arrives one element at a time and n is huge (memory limit O(n) but no re-sorting)?",
+      "a": "Keep a hash map of pending lowers; when a new value v arrives, if v - 2k is pending for the currently committed k, emit arr value v - k immediately, else buffer v. The catch is k is unknown until the first two elements arrive, so commit k = (second distinct structure) lazily and restart the buffer if the committed k is contradicted - O(n) expected time, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> recoverArray(vector<int>& nums) {\n        sort(nums.begin(), nums.end());\n        int n = nums.size();\n        for (int i = 1; i < n; i++) {\n            int d = nums[i] - nums[0];\n            if (d == 0 || d % 2 != 0) continue;\n            int k = d / 2;\n            unordered_map<int, int> cnt;\n            cnt.reserve(n * 2);\n            for (int x : nums) cnt[x]++;\n            vector<int> res;\n            res.reserve(n / 2);\n            for (int j = 0; j < n; j++) {\n                int v = nums[j];\n                if (cnt[v] == 0) continue;\n                auto it = cnt.find(v - d);\n                if (it != cnt.end() && it->second > 0) {\n                    it->second--;\n                    cnt[v]--;\n                    res.push_back(v - k);\n                }\n                // otherwise v stays as a pending lower\n            }\n            if ((int)res.size() == n / 2) return res;\n        }\n        return {};\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

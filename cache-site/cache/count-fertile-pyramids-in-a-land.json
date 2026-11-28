@@ -1,0 +1,40 @@
+{
+  "slug": "count-fertile-pyramids-in-a-land",
+  "title": "Count Fertile Pyramids in a Land",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Dynamic Programming on Grid",
+  "tc": "O(m*n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> dp: n elements → O(n)\n- vector<int> ndp: n elements → O(n)\n- recursion depth: none\n- not counted: input grid, returned int",
+  "approach": "Define dp[r][c] as the maximum height of a pyramid with apex at (r,c). A pyramid of height h≥2 with apex (r,c) requires two pyramids of height h−1 with apexes at (r+1,c−1) and (r+1,c+1), giving the recurrence dp[r][c] = 1 + min(dp[r+1][c−1], dp[r+1][c+1]) when grid[r][c]=1, else 0. Each cell with dp≥2 contributes dp−1 pyramids (heights 2 through dp). Process rows bottom-up for regular pyramids and top-down for inverse pyramids, using two rolling arrays of size n.",
+  "hints": [
+    "For a pyramid of height h with apex at (r, c), look at cells (r+1, c−1) and (r+1, c+1) - what structure must exist centered on each of them?",
+    "Dynamic programming. Let dp[r][c] = max pyramid height with apex (r,c). In Example 1, row 1 is [1,1,1,1]; at (0,1), dp = 1 + min(dp[1][0], dp[1][2]) = 1 + min(1,1) = 2, contributing 2−1 = 1 pyramid.",
+    "```\nfor r from m-2 down to 0:\n  for c in 0..n-1:\n    if grid[r][c] == 0: cur[c] = 0\n    elif c at boundary: cur[c] = 1\n    else: cur[c] = 1 + min(prev[c-1], prev[c+1])\n    ans += max(0, cur[c] - 1)\n  swap(prev, cur)\nrepeat mirrored top-to-bottom for inverse pyramids\n```",
+    "**Single column** - n=1, every cell is a boundary, no pyramid can form.\n`Input: [[1],[1],[1]]` → `Expected: 0`\n⚠️ Bug: not checking `c == 0 || c == n-1`, accessing dp[c-1] at c=0 → out-of-bounds read\n\n**Barren apex in interior** - a 0 cell surrounded by 1s creates a gap in the pyramid.\n`Input: [[1,0,1],[1,1,1],[1,1,1]]` → `Expected: 3`\n⚠️ Bug: not checking `grid[r][c] == 0` before computing dp → returns 4\n\n**All fertile 2×3** - off-by-one in counting heights.\n`Input: [[1,1,1],[1,1,1]]` → `Expected: 2`\n⚠️ Bug: adding `ndp[c]` instead of `ndp[c]-1` → returns 8\n\n**All fertile 3×3** - must count both regular and inverse pyramids.\n`Input: [[1,1,1],[1,1,1],[1,1,1]]` → `Expected: 4`\n⚠️ Bug: only counting regular pyramids, skipping inverse pass → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "Count only pyramids of exactly height k (not all heights ≥ 2).",
+      "a": "Replace `ans += ndp[c] - 1` with `ans += (ndp[c] >= k ? 1 : 0)`. The dp recurrence stays identical; only the contribution formula changes. TC remains O(m*n), SC O(n)."
+    },
+    {
+      "q": "Reduce extra space to O(1) by modifying the input grid in place.",
+      "a": "Store dp values directly in grid. For regular pyramids, process bottom-up writing dp into grid[r][c]. Since dp > 0 iff the original cell was 1, the inverse pass can check `grid[r][c] > 0` instead of `== 1` and overwrite top-down. TC O(m*n), SC O(1)."
+    },
+    {
+      "q": "Rows arrive one at a time in a stream - count inverse pyramids only.",
+      "a": "Maintain a single rolling row of dp values. When row r arrives, compute dp[r][c] = 1 + min(prev[c-1], prev[c+1]) for fertile non-boundary cells, add max(0, dp−1) to the answer, then advance. Regular pyramids are impossible online since they need future rows. TC O(m*n), SC O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countPyramids(vector<vector<int>>& grid) {\n        int m = grid.size();\n        int n = grid[0].size();\n        int ans = 0;\n\n        vector<int> dp(n, 0), ndp(n, 0);\n\n        // Regular pyramids: apex at top, expand downward (process bottom-up)\n        for (int c = 0; c < n; c++) dp[c] = grid[m - 1][c];\n        for (int r = m - 2; r >= 0; r--) {\n            for (int c = 0; c < n; c++) {\n                if (grid[r][c] == 0) {\n                    ndp[c] = 0;\n                } else if (c == 0 || c == n - 1) {\n                    ndp[c] = 1;\n                } else {\n                    ndp[c] = 1 + min(dp[c - 1], dp[c + 1]);\n                }\n                if (ndp[c] >= 2) ans += ndp[c] - 1;\n            }\n            swap(dp, ndp);\n        }\n\n        // Inverse pyramids: apex at bottom, expand upward (process top-down)\n        for (int c = 0; c < n; c++) dp[c] = grid[0][c];\n        for (int r = 1; r < m; r++) {\n            for (int c = 0; c < n; c++) {\n                if (grid[r][c] == 0) {\n                    ndp[c] = 0;\n                } else if (c == 0 || c == n - 1) {\n                    ndp[c] = 1;\n                } else {\n                    ndp[c] = 1 + min(dp[c - 1], dp[c + 1]);\n                }\n                if (ndp[c] >= 2) ans += ndp[c] - 1;\n            }\n            swap(dp, ndp);\n        }\n\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

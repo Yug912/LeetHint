@@ -1,0 +1,40 @@
+{
+  "slug": "find-a-value-of-a-mysterious-function-closest-to-target",
+  "title": "Find a Value of a Mysterious Function Closest to Target",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitwise AND interval enumeration (log-many distinct values per right endpoint)",
+  "tc": "O(n log(max(arr)))",
+  "sc": "O(log(max(arr)))",
+  "spaceBreakdown": "- vector<int> vals (distinct ANDs ending at current r): at most ~20 entries → O(log(max value))\n- temporary vector nv rebuilt each step: also ≤ ~20 entries → O(log(max value))\n- not counted: input arr",
+  "approach": "The AND of subarrays ending at index r takes at most ~20 distinct values as the left endpoint varies, because extending left can only clear bits (each new element clears at least one bit or the value stays the same). So for each r we maintain the deduplicated list of AND(arr[l..r]) for all l, formed by ANDing the previous list with arr[r] and prepending arr[r] itself. We check every value in the list against target; total work is O(n · 20).",
+  "hints": [
+    "When you extend a subarray to the left, its AND value can only lose bits - never gain them. How many *distinct* AND values can subarrays ending at the same index r actually have, given arr[i] ≤ 10^6?",
+    "Keep, for the current right end, the list of AND values of all subarrays ending there (deduplicated). For arr = [9,12,3,7,15] at r=3 the list is {7,3,0}: AND(3..3)=7, AND(2..3)=3, AND(0..3)=0. Each new element just ANDs this small list and adds itself.",
+    "```\nvals = empty list\nfor each x in arr:\n    new = [x]\n    for v in vals:\n        w = v AND x\n        if w != last(new): append w to new\n    vals = new\n    for v in vals: ans = min(ans, |v - target|)\nreturn ans\n```",
+    "**Single element** - n = 1, the only subarray is arr[0] itself.\n`Input: arr = [5], target = 3` → `Expected: 2`\n⚠️ Bug: assuming at least two elements exist when building the list → returns garbage or crashes.\n\n**All elements equal** - every subarray AND equals that element, list never shrinks below one value.\n`Input: arr = [1000000,1000000,1000000], target = 1` → `Expected: 999999`\n⚠️ Bug: deduplicating with a set that drops the value itself (only merging old entries) → returns 999998 or misses the only candidate.\n\n**Target zero with disjoint bits** - answer 0 is reachable only via multi-element ANDs.\n`Input: arr = [1,2,4,8,16], target = 0` → `Expected: 0`\n⚠️ Bug: only checking single elements or stopping the list early → returns 1.\n\n**Ties** - two candidates equidistant from target; absolute difference handles both.\n`Input: arr = [9,12,3,7,15], target = 5` → `Expected: 2` (both 7 and 3 give 2)\n⚠️ Bug: breaking out of the candidate loop after the first value ≥ target without comparing both sides → can return 4 (from 9) instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "Can you answer many (target) queries for the same array faster?",
+      "a": "Build a sparse table for range AND in O(n log n) time and space; each query is O(1). For each query you still enumerate the O(log max) distinct AND values of subarrays ending at each r via binary search on the sparse table, giving O(n log max) per query."
+    },
+    {
+      "q": "What if the function were OR instead of AND?",
+      "a": "Symmetric: extending a subarray with OR only sets bits, so subarrays ending at r also have at most ~20 distinct OR values. The same sliding list works with OR, same O(20n) time and O(20) space."
+    },
+    {
+      "q": "Streaming constraint - arr arrives one element at a time, answer after each element?",
+      "a": "The approach is already online: keep the current list of ≤ ~20 AND values, update it with the new element, and report the best |v − target| seen so far. O(20) time per element and O(20) memory total."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int closestToTarget(vector<int>& arr, int target) {\n        vector<int> vals;\n        int ans = INT_MAX;\n        for (int x : arr) {\n            vector<int> nv;\n            nv.reserve(vals.size() + 1);\n            nv.push_back(x);\n            for (int v : vals) {\n                int w = v & x;\n                if (nv.back() != w) nv.push_back(w);\n            }\n            vals.swap(nv);\n            for (int v : vals) {\n                int d = v - target;\n                if (d < 0) d = -d;\n                if (d < ans) ans = d;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}
