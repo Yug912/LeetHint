@@ -27,7 +27,7 @@ test('companies: popular ones first, then A→Z; empty lists left out; display n
 test('a company list keeps the file order (most asked first) with its full-list rank', () => {
   const list = companyProblems(DOC, 'Amazon');
   assert.deepEqual(list.map(p => p.slug), ['lru-cache', 'two-sum', 'trapping-rain-water', 'meeting-rooms-ii']);
-  assert.deepEqual(list[0], { rank: 1, slug: 'lru-cache', title: 'LRU Cache', times: 117, difficulty: 'Medium', premium: false });
+  assert.deepEqual(list[0], { rank: 1, slug: 'lru-cache', title: 'LRU Cache', times: 117, difficulty: 'Medium', premium: false, freq: null, recency: 4 });
   assert.equal(list[3].premium, true);
   assert.deepEqual(companyProblems(DOC, 'Nobody'), []);
 });
@@ -63,15 +63,53 @@ test('loading: a bad or missing file gives null, never an error', async () => {
   assert.equal(companyProblems(doc, 'Amazon').length, 4);
 });
 
-test('the bundled data file: big companies present, sorted by times asked, valid rows', () => {
+test('the bundled data file (liquidslr + 2022): big companies, sorted by frequency, valid rows', () => {
   const doc = JSON.parse(readFileSync(new URL('../data/company-problems.json', import.meta.url), 'utf8'));
-  for (const c of ['Amazon', 'Google', 'Facebook', 'Microsoft']) {
+  assert.ok(Array.isArray(doc.problems) && doc.problems.length > 3000);
+  assert.ok(Object.keys(doc.companies).length > 200);
+  for (const c of ['Amazon', 'Google', 'Meta', 'Microsoft']) {
     const list = companyProblems(doc, c);
-    assert.ok(list.length > 200, `${c} has ${list.length}`);
-    for (let i = 1; i < list.length; i++) assert.ok(list[i - 1].times >= list[i].times, `${c} sorted at ${i}`);
-    assert.ok(list.every(p => /^[a-z0-9-]+$/.test(p.slug) && p.title && p.times > 0));
+    assert.ok(list.length > 1000, `${c} has ${list.length}`);
+    const fresh = list.filter(p => p.freq != null);
+    for (let i = 1; i < fresh.length; i++) assert.ok(fresh[i - 1].freq >= fresh[i].freq, `${c} sorted at ${i}`);
+    assert.ok(list.every(p => /^[a-z0-9-]+$/.test(p.slug) && p.title && p.recency >= 0 && p.recency <= 4));
+    assert.ok(list.some(p => p.recency === 0), `${c} has problems from the last 30 days`);
   }
-  assert.equal(companyProblems(doc, 'Amazon')[0].slug, 'lru-cache');
-  const all = Object.values(doc.companies).flat();
-  assert.ok(all.filter(r => r[3]).length / all.length > 0.98, 'difficulty known for nearly every row');
+  assert.equal(companyProblems(doc, 'Amazon')[0].slug, 'two-sum');
+  // the 2022 rows come after the new ones and only for small companies
+  for (const [c, rows] of Object.entries(doc.companies)) {
+    const firstOld = rows.findIndex(r => r[2] === 4);
+    if (firstOld >= 0) assert.ok(rows.slice(firstOld).every(r => r[2] === 4), `${c}: 2022 rows last`);
+  }
+  assert.ok(doc.problems.filter(p => p[2]).length / doc.problems.length > 0.98, 'difficulty known for nearly every problem');
+});
+
+test('new format: frequency, recency and the period filter', () => {
+  const doc = { problems: [['a', 'A', 'E', 0], ['b', 'B', 'M', 1], ['c', 'C', 'H', 0], ['d', 'D', 'E', 0]],
+                companies: { X: [[0, 90.5, 0, 12], [1, 60, 2, 0], [2, 40, 3, 0], [3, null, 4, 7]] } };
+  const list = companyProblems(doc, 'X');
+  assert.deepEqual(list[0], { rank: 1, slug: 'a', title: 'A', difficulty: 'Easy', premium: false, freq: 90.5, recency: 0, times: 12 });
+  assert.equal(list[3].freq, null);
+  assert.equal(list[1].premium, true);
+  assert.deepEqual(filterProblems(list, { period: '30d' }).map(p => p.slug), ['a']);
+  assert.deepEqual(filterProblems(list, { period: '6m' }).map(p => p.slug), ['a', 'b']);
+  assert.deepEqual(filterProblems(list, {}).map(p => p.slug), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(filterProblems(list, { period: '3m', difficulty: 'Easy' }).map(p => p.slug), ['a']);
+});
+
+test('"Asked by" tags: new names, at most 4 per problem', () => {
+  const tags = JSON.parse(readFileSync(new URL('../data/companies.json', import.meta.url), 'utf8'));
+  assert.ok(Object.keys(tags).length > 3000);
+  assert.ok(Object.values(tags).every(t => Array.isArray(t) && t.length >= 1 && t.length <= 4));
+  assert.ok(!Object.values(tags).flat().includes('Facebook'), 'Facebook is called Meta now');
+  assert.ok(tags['two-sum'].includes('Google') || tags['two-sum'].includes('Amazon'));
+});
+
+test('problems solved on LeetCode itself (not only with LeetHint) get the ✓', () => {
+  const content = readFileSync(new URL('../content/content.js', import.meta.url), 'utf8');
+  assert.match(content, /message\.type === 'GET_SOLVED_ON_LEETCODE'/);
+  assert.match(content, /filters: \{ status: 'AC' \}/);
+  const tab = readFileSync(new URL('../sidepanel/companies.js', import.meta.url), 'utf8');
+  assert.match(tab, /type: 'GET_SOLVED_ON_LEETCODE'/);
+  assert.match(tab, /solved = new Set\(\[\.\.\.solved, \.\.\.onLeetCode\]\)/);
 });

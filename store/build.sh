@@ -13,7 +13,7 @@ cp -R manifest.json background content sidepanel api data icons "$OUT/"
 mkdir -p "$OUT/shared"
 # Only the shared modules the extension imports (html-text.js is for tools/ and the Worker)
 cp shared/prompts.js shared/problem-data.js shared/revision.js shared/patterns.js shared/complexity.js shared/insights.js "$OUT/shared/"
-rm -f "$OUT/data/build_companies.py" "$OUT/data/build_company_lists.py"
+rm -f "$OUT/data/build_companies.py" "$OUT/data/build_company_lists.py" "$OUT/data/build_company_data.py" "$OUT/data/company-problems-2022.json" "$OUT/data/companies-2022.json" "$OUT/data/priority-lists.json" "$OUT/data/prefill-state.json" "$OUT/data/strict-results.json"
 find "$OUT" -name '.DS_Store' -delete
 node -e '
   const fs = require("fs"), f = process.argv[1];

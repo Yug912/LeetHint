@@ -3,7 +3,7 @@
 // Premium ones, and open any of them. Data: api/company-lists.js.
 // Every storage call is wrapped: a failure only forgets the last choice.
 
-import { loadCompanyLists, companyOptions, companyProblems, filterProblems, solvedSlugs, progress, pickNext } from '../api/company-lists.js';
+import { loadCompanyLists, companyOptions, companyProblems, filterProblems, solvedSlugs, progress, pickNext, RECENCY } from '../api/company-lists.js';
 
 const PAGE = 50;          // rows shown at first and per "Show more"
 const TOP = 50;           // "top 50" progress and the practise button
@@ -13,14 +13,14 @@ const $ = id => document.getElementById(id);
 let el = null;
 let doc = null;
 let ctx = null;
-let prefs = { company: 'Amazon', difficulty: '', hideSolved: false, hidePremium: false };
+let prefs = { company: 'Amazon', difficulty: '', period: '', hideSolved: false, hidePremium: false };
 let shown = PAGE;
 let solved = new Set();
 
 export async function initCompanies(context) {
   ctx = context;
   el = {
-    company: $('co-company'), diffs: [...document.querySelectorAll('#co-difficulty button')],
+    company: $('co-company'), diffs: [...document.querySelectorAll('#co-difficulty button')], periods: [...document.querySelectorAll('#co-period button')],
     hideSolved: $('co-hide-solved'), hidePremium: $('co-hide-premium'),
     progressText: $('co-progress-text'), barFill: $('co-bar-fill'),
     next: $('co-next'), list: $('co-list'), more: $('co-more'), source: $('co-source'), empty: $('co-empty')
@@ -34,6 +34,7 @@ export async function initCompanies(context) {
 
   el.company.addEventListener('change', () => { prefs.company = el.company.value; shown = PAGE; savePrefs(); render(); });
   el.diffs.forEach(b => b.addEventListener('click', () => { prefs.difficulty = b.dataset.diff; shown = PAGE; savePrefs(); render(); }));
+  el.periods.forEach(b => b.addEventListener('click', () => { prefs.period = b.dataset.period; shown = PAGE; savePrefs(); render(); }));
   el.hideSolved.addEventListener('change', () => { prefs.hideSolved = el.hideSolved.checked; shown = PAGE; savePrefs(); render(); });
   el.hidePremium.addEventListener('change', () => { prefs.hidePremium = el.hidePremium.checked; shown = PAGE; savePrefs(); render(); });
   el.more.addEventListener('click', () => { shown += PAGE; render(); });
@@ -54,6 +55,30 @@ export async function renderCompanies() {
   }
   try { solved = solvedSlugs((await chrome.storage.local.get('stats')).stats); } catch { solved = new Set(); }
   render();
+  // Also everything solved on LeetCode itself (before LeetHint, or without it)
+  const onLeetCode = await solvedOnLeetCode();
+  if (onLeetCode.size) { solved = new Set([...solved, ...onLeetCode]); render(); }
+}
+
+// Problems the user has Accepted on LeetCode, read through an open LeetCode
+// problem tab (the content script, with the user's own session). Kept for 10
+// minutes; with no LeetCode tab open, the last list read is used.
+const LC_SOLVED_KEY = 'leetcodeSolved';
+async function solvedOnLeetCode() {
+  let saved = null;
+  try { saved = (await chrome.storage.local.get(LC_SOLVED_KEY))[LC_SOLVED_KEY]; } catch {}
+  if (saved?.at && Date.now() - saved.at < 10 * 60000) return new Set(saved.slugs || []);
+  try {
+    const tabs = await chrome.tabs.query({ url: 'https://leetcode.com/problems/*' });
+    for (const tab of tabs) {
+      const r = await chrome.tabs.sendMessage(tab.id, { type: 'GET_SOLVED_ON_LEETCODE' }).catch(() => null);
+      if (r?.success) {
+        try { await chrome.storage.local.set({ [LC_SOLVED_KEY]: { slugs: r.slugs, at: Date.now() } }); } catch {}
+        return new Set(r.slugs);
+      }
+    }
+  } catch {}
+  return new Set(saved?.slugs || []);
 }
 
 function fillCompanies() {
@@ -67,7 +92,9 @@ function fillCompanies() {
   }
   if (!options.some(o => o.name === prefs.company)) prefs.company = options[0]?.name || '';
   el.company.value = prefs.company;
-  el.source.textContent = `Ranked by how often each problem was reported in that company's interviews. Community data (${doc.source}); older lists can miss recent questions.`;
+  el.source.textContent = doc.problems
+    ? `Ranked by how often each problem comes up in that company's interviews (frequency 0–100). Data: github.com/liquidslr/leetcode-company-wise-problems (thank you!), topped up with the 2022 lists of github.com/hxu296/leetcode-company-wise-problems-2022 where a company has few problems. Community data — it can miss questions.`
+    : `Ranked by how often each problem was reported in that company's interviews. Community data (${doc.source}); older lists can miss recent questions.`;
 }
 
 function render() {
@@ -76,25 +103,29 @@ function render() {
 
   el.company.value = prefs.company;
   el.diffs.forEach(b => b.classList.toggle('active', b.dataset.diff === prefs.difficulty));
+  el.periods.forEach(b => b.classList.toggle('active', b.dataset.period === (prefs.period || '')));
   el.hideSolved.checked = !!prefs.hideSolved;
   el.hidePremium.checked = !!prefs.hidePremium;
 
   const top = progress(all, solved, TOP);
   const whole = progress(all, solved);
-  el.progressText.textContent = `Top ${top.total}: ${top.solved} solved · all ${whole.total}: ${whole.solved} solved`;
+  // How many the filters leave, so "Easy" showing 612 of 2,324 isn't mistaken for missing problems
+  const filtered = rows.length < all.length ? ` · showing ${rows.length.toLocaleString()} of ${all.length.toLocaleString()}` : '';
+  el.progressText.textContent = `Top ${top.total}: ${top.solved} solved · all ${whole.total.toLocaleString()}: ${whole.solved} solved${filtered}`;
   el.barFill.style.width = `${top.total ? Math.round(top.solved / top.total * 100) : 0}%`;
 
-  const maxTimes = all[0]?.times || 1;
+  const maxFreq = Math.max(1, ...all.map(p => p.freq || 0));
+  const maxTimes = Math.max(1, ...all.map(p => p.times || 0));
   el.list.innerHTML = '';
-  rows.slice(0, shown).forEach(p => el.list.appendChild(row(p, maxTimes)));
+  rows.slice(0, shown).forEach(p => el.list.appendChild(row(p, maxFreq, maxTimes)));
   el.empty.hidden = rows.length > 0;
-  el.empty.textContent = 'No problems match these filters.';
+  el.empty.textContent = prefs.period ? 'No problems from this company in that period — try a longer one.' : 'No problems match these filters.';
   el.more.hidden = rows.length <= shown;
   el.more.textContent = `Show more (${rows.length - shown} left)`;
 }
 
 // Built with textContent (not innerHTML) — titles come from a data file
-function row(p, maxTimes) {
+function row(p, maxFreq, maxTimes) {
   const li = document.createElement('li');
   li.className = 'revision-item co-item' + (solved.has(p.slug) ? ' co-solved' : '');
 
@@ -119,14 +150,21 @@ function row(p, maxTimes) {
     diff.textContent = p.difficulty;
     meta.append(diff, ' · ');
   }
-  meta.append(`asked ${p.times}×`);
+  meta.append(p.freq != null ? `frequency ${Math.round(p.freq)}` : `asked ${p.times}× (2022)`);
+  if (p.recency <= 2 || p.recency === 4) {
+    const badge = document.createElement('span');
+    badge.className = 'co-badge' + (p.recency === 0 ? ' hot' : p.recency === 4 ? ' old' : '');
+    badge.textContent = p.recency === 0 ? `🔥 ${RECENCY[0]}` : RECENCY[p.recency];
+    meta.append(badge);
+  }
   info.append(link, meta);
 
   const bar = document.createElement('div');
   bar.className = 'co-freq';
-  bar.title = `Reported ${p.times} times`;
+  const share = p.freq != null ? p.freq / maxFreq : p.times / maxTimes;
+  bar.title = p.freq != null ? `Frequency ${Math.round(p.freq)} of 100` : `Reported ${p.times} times (2022)`;
   const fill = document.createElement('div');
-  fill.style.width = `${Math.max(6, Math.round(p.times / maxTimes * 100))}%`;
+  fill.style.width = `${Math.max(6, Math.round(share * 100))}%`;
   bar.appendChild(fill);
 
   li.append(rank, info, bar);
