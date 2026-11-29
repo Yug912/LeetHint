@@ -50,7 +50,7 @@ if (args.has('--pull-only')) process.exit(0);
 
 // ── 2. publish ──
 const remote = new Map(remoteFiles.map(f => [f, null]));
-const toPublish = readdirSync(join(ROOT, CACHE)).filter(n => n.endsWith('.json')).map(n => `${CACHE}/${n}`).filter(f => {
+const toPublish = readdirSync(join(ROOT, CACHE)).filter(n => /^[a-z0-9-]+\.json$/.test(n)).map(n => `${CACHE}/${n}`).filter(f => {
   const text = readFileSync(join(ROOT, f), 'utf8');
   if (versionOf(text) !== PROMPT_VERSION) return false;
   if (!remote.has(f)) return true;

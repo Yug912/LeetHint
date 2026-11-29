@@ -33,6 +33,9 @@ export function windowStatus(now, { timeZone, start, end, quotaReset }) {
   };
 }
 
+// Before the quota reset, with the reset still inside the window: worth waiting for
+export const canWaitForReset = w => w.phase === 'before' && w.msToReset > 0 && w.msToReset < w.msLeft;
+
 // ── tokens ──
 // state.tokens = { "<UTC day>": { before, after } }: estimated tokens used.
 // Before 05:30 IST it is still the PREVIOUS UTC day — its leftover quota.
@@ -102,14 +105,19 @@ export function planTasks({ ordered, ids = {}, state, cfg, mode = 'auto', prompt
   // New = released after the first listing (higher frontend id); the backlog is the rest
   const maxId = Number(state.backlogMaxId) || 0;
   const isNew = s => maxId > 0 && Number(ids[s]) > maxId;
-  const todo = open.filter(s => !exhausted(s));
+  // Problems that already failed go after the untried ones (stable: priority order
+  // kept within each group), so a few hard problems can't hold up every batch
+  const failedBefore = s => (state.failed?.[s]?.attempts || 0) > 0;
+  const todo = open.filter(s => !exhausted(s)).sort((a, b) => failedBefore(a) - failedBefore(b));
   const backlog = todo.filter(s => !isNew(s));
   const newOnes = todo.filter(isNew);
   const priorityRemaining = backlog.filter(s => priority.has(s)).length;
-  // Done problems that are missing some of the configured languages
+  // Done problems that are missing some of the configured languages (later = added
+  // once the backlog is empty; [] languages + laterLanguages = C++ everywhere first)
+  const later = backfillLanguages(cfg);
   const backfill = cfg.backfillPriorityLanguages
     ? ordered.filter(s => state.done?.[s]?.promptVersion === promptVersion)
-        .map(s => ({ s, missing: cfg.languages.filter(l => !(state.done[s].langs || []).includes(l)) }))
+        .map(s => ({ s, missing: later.filter(l => !(state.done[s].langs || []).includes(l)) }))
         .filter(x => x.missing.length)
         .map(x => ({ slug: x.s, kind: 'translate', langs: x.missing, priority: priority.has(x.s) }))
     : [];
@@ -122,6 +130,8 @@ export function planTasks({ ordered, ids = {}, state, cfg, mode = 'auto', prompt
               : (() => { throw new Error(`Unknown --mode ${mode} (backlog | new | backfill)`); })();
   return { mode: chosen, tasks, remaining: backlog.length, newLeft: newOnes.length, priorityRemaining, exhausted: open.filter(exhausted), cachedNow, backfillLeft: backfill.length };
 }
+
+export const backfillLanguages = cfg => [...new Set([...(cfg.languages || []), ...(cfg.laterLanguages || [])])];
 
 // ── state ──
 export function emptyState() {
@@ -144,7 +154,7 @@ export function recordFailure(state, slug, message, { at, countsAsAttempt = true
 // The AI side is out of capacity or the network/Worker failed — not the problem
 export const isTransient = e =>
   e?.status === 429 || e?.status >= 500 || e?.code === 'busy' || e?.code === 'rate_limited' || !!e?.offline ||
-  /fetch failed|ECONNREFUSED|ECONNRESET|ETIMEDOUT|network|aborted|timed? ?out/i.test(String(e?.message || ''));
+  /fetch failed|ECONNREFUSED|ECONNRESET|ETIMEDOUT|network|aborted|timed? ?out|terminated|socket hang up|Could not reach/i.test(String(e?.message || ''));
 
 // ── summary ──
 // Average new problems per day over the last 7 scheduled runs (fallback when none)

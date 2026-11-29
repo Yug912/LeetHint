@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { windowStatus, tokensLeft, spendTokens, estimateTokens, orderProblems, companyFrequency, planTasks,
-         emptyState, recordDone, recordFailure, isTransient, perDay, daysLeft, hackathonWarning, hm } from '../tools/prefill-lib.mjs';
+         emptyState, recordDone, recordFailure, isTransient, perDay, daysLeft, hackathonWarning, hm, canWaitForReset, backfillLanguages } from '../tools/prefill-lib.mjs';
 
 const cfg = JSON.parse(readFileSync(new URL('../tools/prefill.config.json', import.meta.url)));
 const win = { timeZone: 'Asia/Kolkata', start: '05:00', end: '06:00', quotaReset: '05:30' };
@@ -19,6 +19,15 @@ test('window: 05:00–06:00 IST, phase flips at 05:30 IST = 00:00 UTC', () => {
   assert.throws(() => windowStatus(ist('05:00'), { ...win, end: '04:00' }), /after the start/);
   assert.throws(() => hm('25:00'));
   assert.equal(new Date(ist('05:30')).toISOString().slice(11, 16), '00:00');
+});
+
+test('busy before 05:30 in the 05:00–08:00 window → wait for the fresh quota; after it → stop', () => {
+  const wide = { ...win, end: '08:00' };
+  assert.equal(canWaitForReset(windowStatus(ist('05:10'), wide)), true);
+  assert.equal(canWaitForReset(windowStatus(ist('05:40'), wide)), false);
+  assert.equal(canWaitForReset(windowStatus(ist('05:10'), { ...win, end: '05:20' })), false);   // reset after the window
+  assert.equal(cfg.window.end, '08:00');
+  assert.ok(cfg.tokens.afterReset >= 300000, 'the after-reset budget must cover a full morning');
 });
 
 test('budgets: before-reset tokens belong to the old UTC day, after-reset to the new one', () => {
@@ -45,7 +54,7 @@ test('order: Blind 75 → NeetCode 150 → most reported company problems → mo
   assert.deepEqual(orderProblems(free, lists, freq), ['lru-cache', 'two-sum', 'valid-sudoku', 'asked', 'popular', 'quiet']);
 });
 
-const c = { ...cfg, priority: { count: 3, languages: [] }, languages: ['java', 'python3'], maxAttempts: 5, backfillPriorityLanguages: true };
+const c = { ...cfg, priority: { count: 3, languages: [] }, languages: ['java', 'python3'], laterLanguages: [], maxAttempts: 5, backfillPriorityLanguages: true };
 const ordered = orderProblems(free, lists, freq);
 
 test('plan: priority problems C++ only first, then the rest with all languages', () => {
@@ -99,7 +108,7 @@ test('recordDone merges languages for the same prompt version, failures are clea
 });
 
 test('transient errors: 429, busy, 5xx, network', () => {
-  for (const e of [{ status: 429 }, { status: 503 }, { code: 'busy' }, { offline: true }, new Error('fetch failed')]) assert.ok(isTransient(e), JSON.stringify(e));
+  for (const e of [{ status: 429 }, { status: 503 }, { code: 'busy' }, { offline: true }, new Error('fetch failed'), new Error('terminated'), new Error('Could not reach the LeetHint server — check your connection.')]) assert.ok(isTransient(e), JSON.stringify(e));
   for (const e of [new Error('wrong on LeetCode\'s examples'), { status: 400 }]) assert.ok(!isTransient(e));
 });
 
@@ -117,4 +126,25 @@ test('priority lists: Blind 75 and NeetCode 150 have the right sizes', () => {
   const l = JSON.parse(readFileSync(new URL('../data/priority-lists.json', import.meta.url)));
   assert.equal(new Set(l.blind75).size, 75);
   assert.equal(new Set(l.neetcode150).size, 150);
+});
+
+test('C++ everywhere first: languages [] + laterLanguages → no translations until the backlog is empty, then backfill', () => {
+  const c2 = { ...c, languages: [], laterLanguages: ['java', 'python3'] };
+  const p = planTasks({ ordered, state: emptyState(), cfg: c2, promptVersion: 'p9' });
+  assert.ok(p.tasks.every(t => t.kind === 'full' && t.langs.length === 0));
+  const s = emptyState(); s.backlogMaxId = 100;
+  for (const slug of ordered) recordDone(s, slug, { promptVersion: 'p9', langs: ['cpp'], at: 't' });
+  const done = planTasks({ ordered, state: s, cfg: c2, promptVersion: 'p9' });
+  assert.equal(done.backfillLeft, ordered.length);
+  assert.ok(done.tasks.every(t => t.kind === 'translate' && t.langs.join('+') === 'java+python3'));
+  assert.deepEqual(backfillLanguages(cfg), ['java', 'python3', 'javascript']);
+  assert.deepEqual(cfg.languages, []);
+});
+
+test('plan: problems that already failed wait behind the untried ones (priority order kept in each group)', () => {
+  const s = emptyState();
+  recordFailure(s, 'lru-cache', 'empty reply', { at: 't' });
+  recordFailure(s, 'valid-sudoku', 'not optimal', { at: 't' });
+  const p = planTasks({ ordered, state: s, cfg: c, promptVersion: 'p9' });
+  assert.deepEqual(p.tasks.map(t => t.slug), ['two-sum', 'asked', 'popular', 'quiet', 'lru-cache', 'valid-sudoku']);
 });
