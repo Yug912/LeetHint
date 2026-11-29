@@ -1,0 +1,40 @@
+{
+  "slug": "select-cells-in-grid-with-maximum-score",
+  "title": "Select Cells in Grid With Maximum Score",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitmask DP",
+  "tc": "O(2^m · m · n)",
+  "sc": "O(2^m + m·n)",
+  "spaceBreakdown": "- map<int,vector<int>> groups: stores all m·n cells grouped by value → O(m·n)\n- vector<int> values: up to 100 distinct values → O(m·n)\n- vector<int> dp: 2^m entries → O(2^m)\n- vector<int> newDp: 2^m entries → O(2^m)\n- sort(): O(log V) stack where V ≤ 100\n- recursion: none\n- not counted: input grid, returned int",
+  "approach": "Group all cells by their value. Process distinct values in descending order with DP: state is a bitmask of which rows are already occupied. For each value group, either skip it or pick one cell from an unused row. This guarantees unique values (at most one pick per value group) and unique rows (bitmask tracks used rows). The answer is dp[0][0] - best score starting from the largest value with no rows used.",
+  "hints": [
+    "With at most 10 rows in the grid, what do you need to remember about your past selections to know whether picking a value from a particular row is still legal? The grid has at most 10 rows and values range from 1 to 100.",
+    "Dynamic programming with a bitmask of used rows as the state, processing distinct values in descending order. In Example 1, value 4 appears only in row 1, so from mask=0 we transition to mask=2 (row 1 marked) with score 4.",
+    "```\ngroup cells by value, sort distinct values descending\ndp[mask] = 0 for all masks\nfor each value v in descending order:\n    newDp = copy of dp          # skip this value\n    for each mask:\n        for each row r where v appears:\n            if r not in mask:\n                newDp[mask] = max(newDp[mask], v + dp[mask | (1<<r)])\n    dp = newDp\nreturn dp[0]\n```",
+    "**All same values** - every cell has the same value, so only one can be selected.\n`Input: [[1,1],[1,1]]` → `Expected: 1`\n⚠️ Bug: not enforcing value uniqueness, picking one per row → returns 2\n\n**Duplicate value across rows** - same high value in different rows tempts picking it twice.\n`Input: [[100,1],[1,100]]` → `Expected: 101`\n⚠️ Bug: not enforcing value uniqueness, picking 100 from both rows → returns 200\n\n**Greedy choice is suboptimal** - highest value in the first row is not always the best pick.\n`Input: [[10,5],[10,6],[1,10]]` → `Expected: 21`\n⚠️ Bug: greedily picking 10 from row 0 (first occurrence) → picks 10+6+1=17\n\n**Single cell** - minimum grid size.\n`Input: [[5]]` → `Expected: 5`\n⚠️ Bug: initializing dp to -1 instead of 0 → returns -1"
+  ],
+  "followUps": [
+    {
+      "q": "What if the grid has up to 200 rows and 200 columns with values up to 10^5?",
+      "a": "The bitmask over rows becomes infeasible (2^200 states). Model the problem as maximum weight bipartite matching between rows and distinct values, where edge (row, value) has weight = value if that value appears in that row. Solve with the Hungarian algorithm in O(n^3) time where n = max(rows, distinct values)."
+    },
+    {
+      "q": "What if you must select exactly k cells (k ≤ number of rows)?",
+      "a": "Add a count dimension to the DP state: dp[group][mask][selected] where selected tracks how many cells have been chosen so far. Transition either skips the group or picks one cell (incrementing selected). Return dp[0][0][k]. Time becomes O(2^m · m · n · k)."
+    },
+    {
+      "q": "What if the uniqueness constraint on values is removed?",
+      "a": "The problem simplifies to picking the maximum value from each row independently, since there is no cross-row constraint. The answer is the sum of the maximum value in each row, computable in O(m·n) time and O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxScore(vector<vector<int>>& grid) {\n        int m = grid.size();\n        int n = grid[0].size();\n        \n        // Group cells by value: value -> list of rows containing that value\n        map<int, vector<int>> groups;\n        for (int i = 0; i < m; i++) {\n            for (int j = 0; j < n; j++) {\n                groups[grid[i][j]].push_back(i);\n            }\n        }\n        \n        // Extract distinct values sorted descending\n        vector<int> values;\n        for (auto& [v, rows] : groups) {\n            values.push_back(v);\n        }\n        sort(values.rbegin(), values.rend());\n        \n        int numGroups = values.size();\n        int fullMask = (1 << m);\n        \n        // dp[mask] = max score achievable from current group onward\n        //            given rows in mask are already used\n        vector<int> dp(fullMask, 0);\n        \n        // Process groups from smallest value to largest (reverse DP)\n        for (int i = numGroups - 1; i >= 0; i--) {\n            int val = values[i];\n            vector<int>& rows = groups[val];\n            vector<int> newDp = dp; // option: skip this value entirely\n            for (int mask = 0; mask < fullMask; mask++) {\n                for (int r : rows) {\n                    if (!(mask & (1 << r))) {\n                        newDp[mask] = max(newDp[mask], val + dp[mask | (1 << r)]);\n                    }\n                }\n            }\n            dp = move(newDp);\n        }\n        \n        return dp[0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

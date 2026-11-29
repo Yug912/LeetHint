@@ -1,0 +1,40 @@
+{
+  "slug": "total-sum-of-interaction-cost-in-tree-groups",
+  "title": "Total Sum of Interaction Cost in Tree Groups",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Tree Edge-Contribution Counting (reroot/subtree counting)",
+  "tc": "O(20·n)",
+  "sc": "O(20·n)",
+  "spaceBreakdown": "- adjacency list adj: 2(n−1) ints → O(n)\n- parent, order, vis, BFS queue q: O(n) each\n- cnt flat array: n×20 long longs → O(n)\n- tot[20]: O(1)\n- BFS queue max size: O(n); no recursion (iterative BFS)\n- not counted: input edges/group, returned value",
+  "approach": "Each edge, when removed, splits the tree into a subtree side and the rest; a same-group pair's path crosses an edge exactly iff the pair is split by it. So for each edge and each group g, the edge contributes cnt_g(side) × (total_g − cnt_g(side)). Do one BFS to get parents, then process nodes in reverse BFS order accumulating group counts into the parent, summing contributions. This is O(20n) time, far within limits.",
+  "hints": [
+    "When you cut one edge of the tree, the tree splits into two connected pieces - for a pair of same-group nodes, when does their path cross that cut?\nNote group[i] ≤ 20, and n can be 10^5, so summing distances pair by pair is out of reach.",
+    "Count, for every node, how many nodes of each of the 20 groups lie in its subtree (postorder over a BFS-built parent structure). Example 1 (path 0-1-2, all group 1): edge (1,2) has subtree count 1 on one side, contributing 1×(3−1)=2; edge (0,1) likewise contributes 2; total 4.",
+    "build adjacency; BFS from node 0 recording parent and visit order\ntot[g] = number of nodes with group g\nfor u in reverse BFS order:\n    cnt[u][group[u]] += 1\n    if u has a parent p:\n        for each g: ans += cnt[u][g] * (tot[g] - cnt[u][g])\n        add cnt[u][*] into cnt[p][*]\nreturn ans",
+    "**Single node** - no edges exist, so no pair contributes anything.\n`Input: n = 1, edges = [], group = [5]` → `Expected: 0`\n⚠️ Bug: assuming edges.length ≥ 1 and dereferencing edges[0] → runtime error.\n\n**Overflow with int** - a balanced split of 10^5 nodes gives 50000 × 50000 = 2.5×10^9 per edge, past 2^31 − 1.\n`Input: n = 100000, path tree, all group equal` → `Expected: a value near 10^14`\n⚠️ Bug: accumulating with int (or computing c*(tot−c) in int) → wrong negative/large outputs.\n\n**Skewed tree** - a path of 10^5 nodes makes recursive DFS hit stack overflow.\n`Input: n = 100000, edges = [[i,i+1]] for all i, group all 1` → `Expected: sum of all pairwise distances = (n³−n)/3 ≈ 3.3×10^14`\n⚠️ Bug: recursive postorder DFS → stack overflow / RE on LeetCode.\n\n**All nodes in one group vs. all distinct** - group = [1,1,...] maximizes contributions; group = [1..n] (distinct labels ≤ 20 only if n ≤ 20) gives 0.\n`Input: n = 2, edges = [[0,1]], group = [9,8]` → `Expected: 0`\n⚠️ Bug: counting pairs before checking group equality (summing all pairwise distances) → returns 1 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if group[i] can be up to 10^5 instead of 20?",
+      "a": "Use a hash map of group→count per subtree instead of a fixed 20-slot array; merging children costs O(min(distinct groups)) per node, giving O(n·d) worst case but typically near O(n). Space becomes O(n·d) worst case, or use small-to-large merging for O(n log n)."
+    },
+    {
+      "q": "What if we need the sum of interaction costs over all pairs (not just same group), i.e., all pairs?",
+      "a": "That is just the classic sum of all pairwise distances: for each edge, contribution = size(side) × (n − size(side)), one pass, O(n) time and O(n) space - the group dimension disappears."
+    },
+    {
+      "q": "What if the tree is given as a stream of edge updates (edges added over time) and we must answer after each addition?",
+      "a": "Adding an edge between two trees merges them; maintain per-component group counts and, when merging components A and B across the new edge, add Σ_g cntA[g]·cntB[g]·1 plus recompute - actually each merge adds Σ_g cntA[g]·cntB[g] for the new cross pairs at distance 1, and existing sums carry over. Use union-find with per-root group-count arrays: O(20) per union, O(20n + updates) total, O(20n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long interactionCosts(int n, vector<vector<int>>& edges, vector<int>& group) {\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        vector<int> parent(n, -1), order;\n        order.reserve(n);\n        vector<char> vis(n, 0);\n        vector<int> q;\n        q.reserve(n);\n        q.push_back(0);\n        vis[0] = 1;\n        for (size_t i = 0; i < q.size(); ++i) {\n            int u = q[i];\n            order.push_back(u);\n            for (int v : adj[u]) {\n                if (!vis[v]) {\n                    vis[v] = 1;\n                    parent[v] = u;\n                    q.push_back(v);\n                }\n            }\n        }\n        vector<long long> tot(20, 0);\n        for (int i = 0; i < n; ++i) tot[group[i] - 1]++;\n        vector<long long> cnt((size_t)n * 20, 0);\n        long long ans = 0;\n        for (int i = n - 1; i >= 0; --i) {\n            int u = order[i];\n            size_t base = (size_t)u * 20;\n            cnt[base + group[u] - 1]++;\n            int p = parent[u];\n            if (p != -1) {\n                size_t pb = (size_t)p * 20;\n                for (int g = 0; g < 20; ++g) {\n                    long long c = cnt[base + g];\n                    if (c) ans += c * (tot[g] - c);\n                }\n                for (int g = 0; g < 20; ++g) cnt[pb + g] += cnt[base + g];\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

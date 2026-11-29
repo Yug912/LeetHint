@@ -1,0 +1,40 @@
+{
+  "slug": "count-subarrays-with-cost-less-than-or-equal-to-k",
+  "title": "Count Subarrays With Cost Less Than or Equal to K",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sliding Window with Monotonic Deques",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- deque<int> maxD: up to n indices → O(n)\n- deque<int> minD: up to n indices → O(n)\n- scalar variables (n, l, r, ans): O(1)\n- not counted: input nums, returned value",
+  "approach": "The cost of a subarray is non-decreasing as the window grows (max can only increase, min can only decrease, and length increases). So for each right endpoint r, the set of valid left endpoints forms a contiguous suffix [l, r]. We maintain a sliding window with two monotonic deques - one for the maximum and one for the minimum in the current window - giving O(1) amortized access to both. When the window's cost exceeds k, we advance l until it's valid again, then count all (r − l + 1) subarrays ending at r.",
+  "hints": [
+    "For a fixed right endpoint, as the left endpoint moves rightward, how does the cost of the subarray change?  The array length can be up to 10^5, so checking every subarray individually is too slow.",
+    "Use a sliding window with two monotonic deques - one for the window maximum, one for the minimum.  For nums = [1,3,2], k = 4: when r = 2 the window [1,3,2] has cost 6 > 4, so advance l to 1 giving [3,2] with cost 2, and count 2 subarrays ending at r = 2.",
+    "```\nl = 0, ans = 0\nfor r in 0 .. n-1:\n    push r into max-deque, popping back while back value ≤ nums[r]\n    push r into min-deque, popping back while back value ≥ nums[r]\n    while (max-front value - min-front value) * (r - l + 1) > k:\n        pop front of either deque if its index == l\n        l += 1\n    ans += r - l + 1\nreturn ans\n```",
+    "**Off-by-one shrink** - all elements equal, k = 0, every subarray is valid.\n`Input: nums = [5,5,5,5], k = 0` → `Expected: 10`\n⚠️ Bug: shrinking while `cost >= k` instead of `cost > k` → returns 0\n\n**Stale deque indices** - forgetting to pop the front of a deque when the left boundary advances past it.\n`Input: nums = [5,1,3], k = 4` → `Expected: 4`\n⚠️ Bug: not calling `pop_front()` when `front == l` → returns 3\n\n**Integer overflow** - (max − min) × length can reach 10^9 × 10^5 = 10^14.\n`Input: nums = [1,1000000000,1000000000], k = 2500000000` → `Expected: 5`\n⚠️ Bug: computing cost as `int × int` → returns 6\n\n**Single element** - only one subarray exists.\n`Input: nums = [7], k = 0` → `Expected: 1`\n⚠️ Bug: adding `r - l` instead of `r - l + 1` to the answer → returns 0"
+  ],
+  "followUps": [
+    {
+      "q": "Count subarrays whose cost is exactly equal to k.",
+      "a": "Run the sliding window twice: once with threshold k and once with threshold k − 1, then subtract. Since cost is always a non-negative integer, count(≤ k) − count(≤ k − 1) gives the exact answer. Time O(n), space O(n)."
+    },
+    {
+      "q": "What if nums can contain negative values?",
+      "a": "The monotonicity still holds - extending a window never decreases (max − min) and always increases length, so cost is still non-decreasing as the window grows. The same two-deque sliding window works unchanged. Time O(n), space O(n)."
+    },
+    {
+      "q": "The array arrives as a stream; you can only store B elements at a time. How do you approximate the count?",
+      "a": "Process in blocks of size B. Within each block, run the full sliding window. Across block boundaries, recompute the window's left boundary by scanning backward up to B elements, maintaining deques only for the current block. Time O(n² / B), space O(B)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countSubarrays(vector<int>& nums, long long k) {\n        int n = nums.size();\n        deque<int> maxD, minD;\n        int l = 0;\n        long long ans = 0;\n        for (int r = 0; r < n; r++) {\n            while (!maxD.empty() && nums[maxD.back()] <= nums[r]) maxD.pop_back();\n            while (!minD.empty() && nums[minD.back()] >= nums[r]) minD.pop_back();\n            maxD.push_back(r);\n            minD.push_back(r);\n            while (!maxD.empty() && !minD.empty() &&\n                   (long long)(nums[maxD.front()] - nums[minD.front()]) * (r - l + 1) > k) {\n                if (maxD.front() == l) maxD.pop_front();\n                if (minD.front() == l) minD.pop_front();\n                l++;\n            }\n            ans += (r - l + 1);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

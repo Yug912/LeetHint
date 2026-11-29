@@ -1,0 +1,40 @@
+{
+  "slug": "count-the-number-of-infection-sequences",
+  "title": "Count the Number of Infection Sequences",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Combinatorics (multinomial + Fermat inverse)",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- vector<int>& sick input: not counted\n- no containers allocated besides reading sick (m = sick.size()); loop variables and a few long longs → O(1) auxiliary; total SC O(m) counting the input scan, O(1) extra\n- recursion depth: none (iterative loops + one modpow)",
+  "approach": "The uninfected people form maximal segments between (or outside) infected ones; within a segment the relative order of infection from each end is fixed, only the interleaving of \"which segment contributes next\" is free. So the answer is the multinomial S! / ∏(len_i!) times 2^(len_i − 1) for each interior segment (both ends infected give 2 choices per step; boundary segments give 1). Compute factorials on the fly per segment, multiply all len! into one product P, and invert P once with Fermat's little theorem - O(n) time, O(m) space.",
+  "hints": [
+    "The infected people split the line into runs of uninfected people - how does the number of valid global orders depend only on the *sizes* of those runs and on whether a run touches the line's end? With n up to 10^5, any per-order enumeration is hopeless.",
+    "Multinomial counting: for n=5, sick=[0,4], the run [1,3] has 3 people and each step can take either end → 3!/3! · 2² = 4, matching the expected output.",
+    "S = n − m\nans = S!\nfor each maximal run of uninfected people of length L:\n    ans /= L!   (accumulate all L! into P, invert P once at the end)\n    if run has infected neighbors on both sides:\n        ans *= 2^(L−1)\nreturn ans mod 1e9+7",
+    "**Single boundary run** - a run touching position 0 or n−1 has only one infectable end, so it contributes no factor of 2.\n`Input: n = 3, sick = [0]` → `Expected: 1`\n⚠️ Bug: applying 2^(L−1) to boundary runs too → returns 2 instead of 1.\n\n**Infected at both ends with middle run** - interior run of length 1 still gets 2^0 = 1, but length 2 gets 2.\n`Input: n = 3, sick = [1]` → `Expected: 2`\n⚠️ Bug: forgetting the 2^(L−1) factor for interior runs → returns 1 instead of 2.\n\n**Largest run overflow** - S! with S up to 10^5 − 1 vastly exceeds 2^31 − 1 (10^5! ≫ 10^14).\n`Input: n = 100000, sick = [0]` → `Expected: 1`\n⚠️ Bug: computing factorials in `int` without `% MOD` each step → integer overflow, wrong answer.\n\n**Run of length zero between adjacent infected** - sick[i] − sick[i−1] − 1 can be 0 and must be skipped, since 0! = 1 but 2^(−1) is invalid.\n`Input: n = 4, sick = [1,2]` → `Expected: 2`\n⚠️ Bug: applying 2^(L−1) with L = 0 → computes 2^(−1), garbage result instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if we only need the count modulo several different primes (not just 1e9+7)?",
+      "a": "Fermat's little theorem requires the modulus to be prime; for a composite modulus compute the inverse via the extended Euclidean algorithm instead. The rest of the multinomial formula is unchanged, still O(n) per modulus."
+    },
+    {
+      "q": "What if infection can also spread to people adjacent within distance 2 (two neighbors on each side)?",
+      "a": "Each interior run then has up to 4 infectable ends per step, changing the per-run factor from 2^(L−1) to a product over steps of the number of currently exposed ends, computable with a small DP over the run. Overall time stays O(n) per run with the same multinomial interleaving of runs."
+    },
+    {
+      "q": "What if the sick array arrives as a stream and n is too large to store?",
+      "a": "You only need S and each run's length as it closes, so process runs incrementally: keep a running product of len! values and the accumulated power of 2, then one modular inverse at the end. This gives O(1) streaming space (plus the running factorial) and O(n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long mpow(long long b, long long e, long long M) {\n        long long r = 1;\n        b %= M;\n        while (e) {\n            if (e & 1) r = r * b % M;\n            b = b * b % M;\n            e >>= 1;\n        }\n        return r;\n    }\npublic:\n    int numberOfSequence(int n, vector<int>& sick) {\n        const long long MOD = 1000000007LL;\n        int m = sick.size();\n        long long S = n - (long long)m;\n        long long factS = 1;\n        for (long long i = 2; i <= S; i++) factS = factS * i % MOD;\n        long long P = 1, two = 1;\n        auto process = [&](long long len, bool interior) {\n            long long f = 1;\n            for (long long i = 2; i <= len; i++) f = f * i % MOD;\n            P = P * f % MOD;\n            if (interior) two = two * mpow(2, len - 1, MOD) % MOD;\n        };\n        for (int i = 1; i < m; i++) {\n            long long len = (long long)sick[i] - sick[i - 1] - 1;\n            if (len > 0) process(len, true);\n        }\n        if (sick[0] > 0) process((long long)sick[0], false);\n        if (sick[m - 1] < n - 1) process((long long)n - 1 - sick[m - 1], false);\n        long long ans = factS * mpow(P, MOD - 2, MOD) % MOD * two % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

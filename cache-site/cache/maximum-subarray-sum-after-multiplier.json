@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-subarray-sum-after-multiplier",
+  "title": "Maximum Subarray Sum After Multiplier",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Kadane DP with State Machine",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- four long long rolling variables (a, b, c, d): O(1)\n- recursion depth: none\n- not counted: input array",
+  "approach": "Run Kadane's DP with four states per position: no operation used yet, currently multiplying, currently dividing, and operation already finished. Each state extends from itself or starts fresh, and the \"finished\" state can also continue from the multiply/divide states. Division uses truncation toward zero (C++ integer division), and the answer is the max over all states and positions.",
+  "hints": [
+    "The operation applies to one contiguous block, but the best-sum subarray may cover only part of it - or none of it. As you scan left to right, what different \"situations\" can the current running subarray be in regarding that one operation?",
+    "Use Kadane's DP with 4 states: no-op, multiplying, dividing, op-finished. In Example 1, at index 3 the \"multiplying\" state holds 6+8=14, which is the answer.",
+    "for each x in nums:\n  a = max(a + x, x)                      # no op yet\n  b = max(b + k*x, k*x, a_prev + k*x)    # currently multiplying\n  c = max(c + trunc(x/k), trunc(x/k), a_prev + trunc(x/k))  # currently dividing\n  d = max(d + x, x, b_prev + x, c_prev + x)  # op finished\n  answer = max(answer, a, b, c, d)",
+    "**Single element** - n = 1, the op subarray and sum subarray are the same element.\n`Input: nums = [-3], k = 2` → `Expected: -1`\n⚠️ Bug: initializing the answer to 0 instead of the first state values → returns 0.\n\n**Truncation toward zero** - dividing a negative must round up (ceil), not floor.\n`Input: nums = [-5,-4,-3], k = 2` → `Expected: -1`\n⚠️ Bug: using floor division for negatives (e.g. -3/2 → -2) → returns -2.\n\n**Overflow** - k·x reaches 10^5 × 10^5 = 10^10, and n = 10^5 such terms sum to ~10^15, past 2^31-1.\n`Input: nums = [100000]*100000, k = 100000` → `Expected: 10000000000000000`\n⚠️ Bug: keeping states as int → overflow, wrong answer.\n\n**All negatives, op must shrink magnitude** - best move is dividing one element.\n`Input: nums = [-5,-4,-3], k = 2` → `Expected: -1`\n⚠️ Bug: never considering the \"dividing\" state as a final answer → returns -2.\n\n**Operation not used at all** - sometimes doing nothing beats any op.\n`Input: nums = [1,-2,3,4,-5], k = 2` → `Expected: 14`\n⚠️ Bug: forcing the op subarray and sum subarray to be identical → returns 8."
+  ],
+  "followUps": [
+    {
+      "q": "What if you could apply the operation to at most two (possibly overlapping) subarrays?",
+      "a": "Extend the state machine with more states tracking how many operations have been started/finished (e.g. none, in-op-1, done-1, in-op-2, done-2), still O(n) time with a constant number of states, O(1) space."
+    },
+    {
+      "q": "What if nums is given as a stream and n can be 10^9?",
+      "a": "The DP is already streaming: keep only the four state values and the running answer, so it runs in O(n) time and O(1) memory without storing the array."
+    },
+    {
+      "q": "What if the operation must cover the entire chosen sum subarray (they must be the same subarray)?",
+      "a": "Drop the \"no-op\" and \"finished\" states; the answer is the max over the multiply and divide Kadane states only, still O(n) time and O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxSubarraySum(vector<int>& nums, int k) {\n        long long a = LLONG_MIN / 4, b = LLONG_MIN / 4, c = LLONG_MIN / 4, d = LLONG_MIN / 4;\n        long long ans = LLONG_MIN;\n        for (int x : nums) {\n            long long na = max(a + x, (long long)x);\n            long long nb = max({b + (long long)k * x, (long long)k * x, a + (long long)k * x});\n            long long dv = x / k; // truncates toward zero: floor for +, ceil for -\n            long long nc = max({c + dv, dv, a + dv});\n            long long nd = max({d + x, (long long)x, b + x, c + x});\n            a = na; b = nb; c = nc; d = nd;\n            ans = max({ans, a, b, c, d});\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

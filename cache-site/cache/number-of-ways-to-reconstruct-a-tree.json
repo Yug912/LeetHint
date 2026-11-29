@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-ways-to-reconstruct-a-tree",
+  "title": "Number Of Ways To Reconstruct A Tree",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Degree-Sorted Tree Reconstruction (Greedy + Bitset Subset Check)",
+  "tc": "O(m + V²)",
+  "sc": "O(V²)",
+  "spaceBreakdown": "- bitset<501> adj[501]: 501 × 64 bytes ≈ 32 KB → O(V²) bits\n- deg/present arrays: O(V)\n- nodes vector: O(V)\n- sort stack: O(log V)\n- not counted: input pairs",
+  "approach": "The node paired with every other node must be the root; then each remaining node's parent is its adjacent node with the smallest degree that is still ≥ its own, and its neighbor set must be a subset of its parent's neighbors plus the parent. Processing nodes in decreasing degree order with bitset subset checks verifies the tree; whenever a node's degree equals its parent's, the two can swap, so the answer is 2 instead of 1. Any failed check (no root, no parent candidate, subset violation) means 0.",
+  "hints": [
+    "Which node must appear in a pair with every single other node, and what does it mean if no unique node has that property?\nValues are bounded by 500, so there are at most 500 distinct nodes even with 10^5 pairs.",
+    "Sort nodes by pair-count descending; use a bitset per node for its neighbors. In example 3, node 1's neighbors {2,5} are not contained in node 2's neighbors {1,3,4} plus {2} - the extra set {2,5} has size 2, so the answer is 0.",
+    "for each pair: set adjacency bits, increment both degrees\nsort nodes by degree descending\nif max degree != n-1: return 0\nfor each node u after the first:\n    parent = nearest earlier node adjacent to u\n    if none: return 0\n    if degree(u) == degree(parent): ways = 2\n    if (neighbors(u) minus neighbors(parent)) != {parent}: return 0\nreturn ways",
+    "**Single pair** - two nodes, either can be the root.\n`Input: [[1,2]]` → `Expected: 2`\n⚠️ Bug: requiring the root's degree check to yield a unique strict ordering and returning 1 → returns 1.\n\n**Degree tie between parent and child** - adjacent nodes with equal pair-counts are swappable.\n`Input: [[1,2],[2,3],[1,3]]` → `Expected: 2`\n⚠️ Bug: treating equal degrees as a contradiction and returning 0 → returns 0.\n\n**Extra pair that breaks ancestry** - a node's neighbors are not covered by its parent's neighbors.\n`Input: [[1,2],[2,3],[2,4],[1,5]]` → `Expected: 0`\n⚠️ Bug: only comparing degrees and skipping the subset check → returns 1.\n\n**No universal node** - no node is paired with all others, so no root exists.\n`Input: [[1,2],[3,4]]` → `Expected: 0`\n⚠️ Bug: defaulting the parent search to the first earlier node without checking adjacency → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if values go up to 10^5 instead of 500?",
+      "a": "Replace bitsets with sorted adjacency lists and check the subset condition with two pointers during a merge, giving O(m log m + m·avg-degree) time and O(m) space. Alternatively use hashing of neighbor sets with a 64-bit rolling signature plus verification."
+    },
+    {
+      "q": "What if we must count the exact number of trees, not just 0/1/2?",
+      "a": "Multiply 2 for every parent-child degree tie, since each tied adjacent pair can be ordered independently once the subset conditions hold; the count can be exponential, so return it modulo a prime. The same degree-sorted pass computes it in O(m + V²)."
+    },
+    {
+      "q": "What if pairs arrive as a stream and we must answer after each prefix?",
+      "a": "Maintain degrees and adjacency incrementally, recompute the root candidate and re-run the O(V²) validation per query, giving O(V²) per update. With V = 500 that is 2.5×10^5 ops per query, acceptable for up to ~10^3 queries; larger streams need batch revalidation."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int checkWays(vector<vector<int>>& pairs) {\n        bitset<501> adj[501];\n        int deg[501] = {0};\n        bool present[501] = {false};\n        for (auto& p : pairs) {\n            int x = p[0], y = p[1];\n            adj[x][y] = adj[y][x] = 1;\n            deg[x]++; deg[y]++;\n            present[x] = present[y] = true;\n        }\n        vector<int> nodes;\n        for (int i = 1; i <= 500; i++) if (present[i]) nodes.push_back(i);\n        int n = nodes.size();\n        sort(nodes.begin(), nodes.end(),\n             [&](int a, int b){ return deg[a] > deg[b]; });\n        if (deg[nodes[0]] != n - 1) return 0;\n        int ways = 1;\n        for (int i = 1; i < n; i++) {\n            int u = nodes[i];\n            int par = -1;\n            for (int j = i - 1; j >= 0; j--) {\n                if (adj[u][nodes[j]]) { par = nodes[j]; break; }\n            }\n            if (par == -1) return 0;\n            if (deg[u] == deg[par]) ways = 2;\n            bitset<501> extra = adj[u] & ~adj[par];\n            if (extra.count() != 1) return 0;\n        }\n        return ways;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

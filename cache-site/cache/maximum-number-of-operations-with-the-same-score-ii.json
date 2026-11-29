@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-operations-with-the-same-score-ii",
+  "title": "Maximum Number of Operations With the Same Score II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP on Intervals",
+  "tc": "O(n^2)",
+  "sc": "O(n^2)",
+  "spaceBreakdown": "- vector<vector<int>> dp: n×n entries → O(n^2)\n- recursion call-stack depth: up to O(n) in the worst skewed path\n- not counted: input vector nums, returned int",
+  "approach": "The first operation must be one of three types (first two, last two, or first+last), so the common score can only be one of three values: nums[0]+nums[1], nums[n-2]+nums[n-1], or nums[0]+nums[n-1]. For each candidate score s, run memoized recursion on intervals: dp[l][r] = max operations achievable on nums[l..r] using only operations of score s. At each state, try all three removal types whose pair sums to s and take the max. The answer is the max over the three candidate scores. Correctness follows because any valid sequence's first move fixes s, and the DP exhaustively explores all removal orders for that s.",
+  "hints": [
+    "The first operation can only be one of three types. How many distinct values can its score possibly take?\nConstraints: 2 ≤ nums.length ≤ 2000.",
+    "Use memoized recursion on intervals: dp[l][r] = max operations on nums[l..r] for a fixed score s. For nums=[3,2,1,2,3,4] with s=5: dp[0][5]=1+dp[2][5] (remove 3,2), dp[2][5]=1+dp[3][4] (remove 1,4), dp[3][4]=1+dp[5][4]=1, total 3.",
+    "```\nfor each s in {nums[0]+nums[1], nums[n-2]+nums[n-1], nums[0]+nums[n-1]}:\n    reset dp to uncomputed\n    answer = max(answer, solve(0, n-1, s))\n\nfunction solve(l, r, s):\n    if l >= r: return 0\n    if dp[l][r] computed: return dp[l][r]\n    best = 0\n    if nums[l]+nums[l+1] == s: best = max(best, 1 + solve(l+2, r, s))\n    if nums[r-1]+nums[r] == s: best = max(best, 1 + solve(l, r-2, s))\n    if nums[l]+nums[r] == s:     best = max(best, 1 + solve(l+1, r-1, s))\n    dp[l][r] = best\n    return best\n```",
+    "**Smallest input** - only one operation is possible.\n`Input: nums = [5,5]` → `Expected: 1`\n⚠️ Bug: returning 0 when `l == r-1` instead of checking the pair → returns 0.\n\n**All elements equal** - every pair sums to the same value, so multiple removal orders tie.\n`Input: nums = [2,2,2,2]` → `Expected: 2`\n⚠️ Bug: only trying the first-two removal type → rec(0,3)=1+rec(2,3)=1+1=2... actually returns 1 because rec(2,3) only checks first-two giving 1+rec(4,3)=1, so total 2; but skipping the first+last branch on [2,2,2,2] with a buggy `l+1 < r` guard (strict) blocks rec(0,1) → returns 1.\n\n**No match beyond the first move** - only one operation fits the chosen score.\n`Input: nums = [1,2,3,4,5,6]` → `Expected: 1`\n⚠️ Bug: initializing `best = 1` instead of `0` → returns 2.\n\n**Ties across candidate scores** - example 2: all three candidate scores yield 2.\n`Input: nums = [3,2,6,1,4]` → `Expected: 2`\n⚠️ Bug: not resetting dp between candidate scores, so dp[1][3] cached as 0 from score 5 leaks into score 7 → returns 1.\n\n**Boundary indices** - first and last elements are used together in one operation type.\n`Input: nums = [3,2,1,2,3,4]` → `Expected: 3`\n⚠️ Bug: using `nums[l]+nums[r-1]` instead of `nums[l]+nums[r]` for the ends operation → misses the (1,4) removal, returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "If nums.length can be up to 10^5, how would you adapt?",
+      "a": "The O(n^2) interval DP no longer fits. One would need to exploit structure (e.g., the sequence of removals forms a nested shrinking of the array, so for a fixed score s the problem reduces to finding the longest chain of matching pairs from the ends inward), likely O(n) or O(n log n) per candidate score with greedy/stack-based matching. Total O(n) over the three candidates."
+    },
+    {
+      "q": "If any adjacent pair (not just ends) could be removed, how does the problem change?",
+      "a": "It becomes a sequence-matching problem similar to removing matching parentheses: pair up adjacent equal-sum pairs and find the maximum non-crossing matching. This is solvable with interval DP in O(n^2) but the candidate scores are now O(n) many, so you'd group pairs by sum first and run DP per group, still O(n^2) overall."
+    },
+    {
+      "q": "If you must process the array as a stream with O(n) memory and cannot revisit old elements?",
+      "a": "You cannot run interval DP since you lack random access to the middle. You'd maintain only the two ends of a deque and greedily match against the fixed score s; this loses optimality in general but gives an O(n)-time, O(1)-extra-space approximation, returning a lower bound on the true answer."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    vector<int> nums;\n    vector<vector<int>> dp;\n    int target;\n    \n    int rec(int l, int r) {\n        if (l >= r) return 0;\n        if (dp[l][r] != -1) return dp[l][r];\n        int best = 0;\n        if (l + 1 <= r && nums[l] + nums[l + 1] == target)\n            best = max(best, 1 + rec(l + 2, r));\n        if (r - 1 >= l && nums[r - 1] + nums[r] == target)\n            best = max(best, 1 + rec(l, r - 2));\n        if (nums[l] + nums[r] == target)\n            best = max(best, 1 + rec(l + 1, r - 1));\n        dp[l][r] = best;\n        return best;\n    }\n    \n    int solve(int t) {\n        target = t;\n        dp.assign(n, vector<int>(n, -1));\n        return rec(0, n - 1);\n    }\npublic:\n    int maxOperations(vector<int>& nums_) {\n        nums = nums_;\n        n = nums.size();\n        if (n < 2) return 0;\n        int s1 = nums[0] + nums[1];\n        int s2 = nums[n - 2] + nums[n - 1];\n        int s3 = nums[0] + nums[n - 1];\n        return max({solve(s1), solve(s2), solve(s3)});\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

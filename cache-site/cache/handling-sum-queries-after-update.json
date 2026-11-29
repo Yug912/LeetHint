@@ -1,0 +1,40 @@
+{
+  "slug": "handling-sum-queries-after-update",
+  "title": "Handling Sum Queries After Update",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Lazy Segment Tree",
+  "tc": "O((n + m) log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> tree: 4*n entries → O(n)\n- vector<int> lazy: 4*n entries → O(n)\n- recursion depth: O(log n) for balanced segment tree\n- not counted: input arrays, returned vector ans",
+  "approach": "The key insight is that type-2 queries only need the **sum** of nums1 (not individual values), and type-3 queries only need the **sum** of nums2. So we maintain a running `sum2` and a lazy segment tree on nums1 that supports range flip (0↔1) and stores the count of 1s in each segment. For a type-1 query, we flip [l,r] in O(log n). For a type-2 query, we add `p * tree[root]` (the total count of 1s) to `sum2` in O(1). For a type-3 query, we record `sum2`. All values use `long long` to avoid overflow since sum2 can reach ~10^14+.",
+  "hints": [
+    "For a type-2 query that adds `nums1[i] * p` to every `nums2[i]`, what single aggregate of nums1 determines the total change to the sum of nums2? The constraint n ≤ 10^5 with up to 10^5 queries rules out updating nums2 element-by-element.",
+    "Use a lazy propagation segment tree on nums1 supporting range flip (0↔1) and range sum. In Example 1, flipping index 1 of [1,0,1] changes the stored sum from 2 to 3, so the type-2 query adds 1×3=3 to sum(nums2).",
+    "```\nbuild segment tree on nums1, each node stores count of 1s\nsum2 = sum of all nums2\nfor each query:\n    if type 1: flip range [l, r] in segment tree\n    if type 2: sum2 += p * tree.root_sum\n    if type 3: append sum2 to answers\nreturn answers\n```",
+    "**Single element flip** - n=1, the only element gets flipped\n`Input: nums1=[0], nums2=[0], queries=[[1,0,0],[2,5,0],[3,0,0]]` → `Expected: [5]`\n⚠️ Bug: recursing into children without checking full-coverage base case first → infinite recursion / stack overflow\n\n**Overflow on initial sum** - sum of nums2 alone can exceed 2^31-1 (3×10^9 > 2.147×10^9)\n`Input: nums1=[1,1,1], nums2=[1000000000,1000000000,1000000000], queries=[[3,0,0]]` → `Expected: [3000000000]`\n⚠️ Bug: storing sum2 as int → 3000000000 wraps to -1294967296\n\n**Full range flip zeroes the sum** - flipping all 1s to 0s\n`Input: nums1=[1,1,1], nums2=[0,0,0], queries=[[1,0,2],[2,1,0],[3,0,0]]` → `Expected: [0]`\n⚠️ Bug: toggling lazy flag without updating tree[node] = (r-l+1) - tree[node] → returns 3\n\n**Repeated type 3 with no updates** - same answer recorded multiple times\n`Input: nums1=[1], nums2=[5], queries=[[3,0,0],[3,0,0]]` → `Expected: [5,5]`\n⚠️ Bug: overwriting ans[0] instead of appending → returns [5]"
+  ],
+  "followUps": [
+    {
+      "q": "What if type-2 queries specify a range [l, r] instead of all indices?",
+      "a": "Maintain a second lazy segment tree on nums2 supporting range addition and range sum. Type-2 adds p × (sum of nums1 in [l,r]) to nums2's [l,r]; type-3 queries the full range sum of nums2. TC: O(m log n), SC: O(n)."
+    },
+    {
+      "q": "What if a fourth query type asks for the sum of nums1 in a range [l, r]?",
+      "a": "The existing segment tree already supports range sum queries - add a query function that returns the count of 1s in [l,r] with lazy pushdown. No structural change needed. TC: O(m log n), SC: O(n)."
+    },
+    {
+      "q": "What if nums1 values are arbitrary integers and type-1 sets [l,r] to a value v instead of flipping?",
+      "a": "Replace the lazy XOR-flip tag with a lazy assignment tag. On assignment, tree[node] = v × (r-l+1) and lazy[node] = v with a \"has assignment\" flag. Pushdown overwrites children's values and tags. TC: O(m log n), SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    vector<int> tree, lazy;\n\n    void build(vector<int>& nums1, int node, int l, int r) {\n        if (l == r) {\n            tree[node] = nums1[l];\n            return;\n        }\n        int mid = (l + r) / 2;\n        build(nums1, 2 * node, l, mid);\n        build(nums1, 2 * node + 1, mid + 1, r);\n        tree[node] = tree[2 * node] + tree[2 * node + 1];\n    }\n\n    void pushDown(int node, int l, int r) {\n        if (lazy[node]) {\n            int mid = (l + r) / 2;\n            tree[2 * node] = (mid - l + 1) - tree[2 * node];\n            lazy[2 * node] ^= 1;\n            tree[2 * node + 1] = (r - mid) - tree[2 * node + 1];\n            lazy[2 * node + 1] ^= 1;\n            lazy[node] = 0;\n        }\n    }\n\n    void flip(int node, int l, int r, int ql, int qr) {\n        if (qr < l || r < ql) return;\n        if (ql <= l && r <= qr) {\n            tree[node] = (r - l + 1) - tree[node];\n            lazy[node] ^= 1;\n            return;\n        }\n        pushDown(node, l, r);\n        int mid = (l + r) / 2;\n        flip(2 * node, l, mid, ql, qr);\n        flip(2 * node + 1, mid + 1, r, ql, qr);\n        tree[node] = tree[2 * node] + tree[2 * node + 1];\n    }\n\npublic:\n    vector<long long> handleQuery(vector<int>& nums1, vector<int>& nums2, vector<vector<int>>& queries) {\n        n = nums1.size();\n        tree.assign(4 * n, 0);\n        lazy.assign(4 * n, 0);\n\n        build(nums1, 1, 0, n - 1);\n\n        long long sum2 = 0;\n        for (int x : nums2) sum2 += x;\n\n        vector<long long> ans;\n        for (auto& q : queries) {\n            if (q[0] == 1) {\n                flip(1, 0, n - 1, q[1], q[2]);\n            } else if (q[0] == 2) {\n                sum2 += (long long)q[1] * tree[1];\n            } else {\n                ans.push_back(sum2);\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

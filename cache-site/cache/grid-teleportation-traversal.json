@@ -1,0 +1,40 @@
+{
+  "slug": "grid-teleportation-traversal",
+  "title": "Grid Teleportation Traversal",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "BFS with Portal Super-Nodes",
+  "tc": "O(m·n)",
+  "sc": "O(m·n)",
+  "spaceBreakdown": "- pos[26]: lists of all portal cells → O(m·n) total\n- vis (m·n chars) and dist (m·n ints) → O(m·n)\n- BFS queue: up to O(m·n) cells\n- used[26]: O(1)\n- not counted: input matrix",
+  "approach": "Treat all cells with the same portal letter as one super-node: the first time BFS touches a letter, every cell with that letter becomes visited at the current distance (zero-cost teleport). Standard BFS over the grid then gives minimum moves. Correct because each cell is visited once and each letter is \"activated\" at the earliest possible BFS level, so teleport edges never need to be relaxed later.",
+  "hints": [
+    "When you first step on a portal letter, which other cells in the grid become reachable at zero extra cost - and can a shortest path ever benefit from \"saving\" a letter for later instead of using it the first time it's touched?",
+    "Run a BFS over the grid; the moment a cell with letter 'A' is reached, push every 'A' cell into the queue at the same distance. In example 1, reaching (0,0)='A' immediately puts (1,1) at distance 0, so the answer is 2 moves.",
+    "mark start visited, activate its letter\nqueue = [start]\nwhile queue not empty:\n    cell = pop front\n    if cell is target: return its distance\n    for each of 4 neighbors in bounds and not '#':\n        if not visited:\n            mark visited, dist = dist[cell]+1, push\n            if neighbor has an unused letter: mark letter used, push all cells with that letter at same distance\nreturn -1",
+    "**1x1 grid** - start equals target, no moves needed.\n`Input: [\"A\"]` → `Expected: 0`\n⚠️ Bug: checking the target only after moving → returns 0 only by luck, but a version that skips processing the start cell's portal returns 0 here while failing case below.\n\n**Start is a portal** - the teleport from (0,0) must happen before any move.\n`Input: [\"A..\",\".A.\",\"...\"]` → `Expected: 2`\n⚠️ Bug: forgetting to expand the start cell's letter → BFS walks 4 moves instead of 2.\n\n**Unreachable target** - obstacles wall off the bottom-right completely.\n`Input: [\".#\",\".#\"]` → `Expected: -1`\n⚠️ Bug: returning 0 or crashing when the queue empties without reaching the target.\n\n**Same letter reused as a wall of portals** - many cells share one letter; the letter must activate only once.\n`Input: [\"A.A\",\"...\",\"A.A\"]` → `Expected: 2`\n⚠️ Bug: re-activating a letter each time any of its cells is popped → pushes cells repeatedly, wrong distances / TLE on 1000×1000 grids."
+  ],
+  "followUps": [
+    {
+      "q": "What if each portal letter could be used only once per cell instance (each portal cell is a one-time teleport to a paired cell)?",
+      "a": "Model it as 0-1 BFS: each portal cell gets a single zero-cost edge to its paired cell, and normal moves cost 1. Time and space stay O(m·n)."
+    },
+    {
+      "q": "What if teleporting cost 1 move instead of 0?",
+      "a": "Plain BFS still works - just treat the teleport as another cost-1 edge from each portal cell to every same-letter cell, or add letter super-nodes with cost-1 edges. Time remains O(m·n)."
+    },
+    {
+      "q": "What if the grid is too large to store (streamed row by row) but you only need reachability?",
+      "a": "You can't do BFS without random access; instead precompute, per letter, the row/column extents of its cells and reason about connectivity, or accept O(m·n) memory as required - a streaming solution generally needs a different problem formulation."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minMoves(vector<string>& matrix) {\n        int m = matrix.size(), n = matrix[0].size();\n        vector<vector<int>> pos(26);\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++) {\n                char c = matrix[i][j];\n                if (c >= 'A' && c <= 'Z') pos[c - 'A'].push_back(i * n + j);\n            }\n        int total = m * n;\n        vector<char> vis(total, 0), used(26, 0);\n        vector<int> dist(total, -1);\n        deque<int> q;\n        auto expand = [&](int cell) {\n            char c = matrix[cell / n][cell % n];\n            if (c >= 'A' && c <= 'Z' && !used[c - 'A']) {\n                used[c - 'A'] = 1;\n                for (int p : pos[c - 'A'])\n                    if (!vis[p]) { vis[p] = 1; dist[p] = dist[cell]; q.push_back(p); }\n            }\n        };\n        vis[0] = 1; dist[0] = 0; q.push_back(0); expand(0);\n        while (!q.empty()) {\n            int cell = q.front(); q.pop_front();\n            if (cell == total - 1) return dist[cell];\n            int i = cell / n, j = cell % n;\n            int di[4] = {1, -1, 0, 0}, dj[4] = {0, 0, 1, -1};\n            for (int d = 0; d < 4; d++) {\n                int ni = i + di[d], nj = j + dj[d];\n                if (ni < 0 || nj < 0 || ni >= m || nj >= n || matrix[ni][nj] == '#') continue;\n                int np = ni * n + nj;\n                if (vis[np]) continue;\n                vis[np] = 1; dist[np] = dist[cell] + 1; q.push_back(np); expand(np);\n            }\n        }\n        return dist[total - 1];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "inverse-coin-change",
+  "title": "Inverse Coin Change",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy Coin Recovery (Inverse Unbounded Knapsack)",
+  "tc": "O(n^2)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> f of size n+1 (copy of input plus sentinel f[0]=1) → O(n)\n- returned vector ans: up to n coins → O(n) (output, not counted by convention)\n- recursion depth: none\n- not counted: input numWays",
+  "approach": "The smallest amount with a nonzero way-count must be the smallest coin, and there it equals exactly 1 (only the coin itself). Greedily recover coins in increasing order: whenever the current count for amount c is exactly 1, c is a coin; remove its contribution with the unbounded-knapsack inverse f[s] -= f[s-c] processed in descending s (so old values are used). If any count remains nonzero at the end, no valid set exists; otherwise the accumulated coins are a valid answer (the final all-zero check guarantees the set reproduces numWays exactly).",
+  "hints": [
+    "Look at the given way-counts: what must the count be at the smallest amount that is reachable at all, and which coin is forced to be responsible for it? (n ≤ 100, so even an O(n²) pass over amounts is cheap.)",
+    "Greedy reconstruction on a 1D DP array: when f[c] == 1, coin c is real - subtract its contribution f[s] -= f[s-c] going s from n DOWN to c. Example 1: after removing coin 2, f becomes [_,0,0,2,0,1,0,1,0,1], exposing coin 4 at amount 4.",
+    "f[0] = 1; f[1..n] = numWays\nans = empty list\nfor c from 1 to n:\n    if f[c] == 1:\n        add c to ans\n        for s from n down to c:\n            f[s] -= f[s-c]\nif any f[i] != 0 for i in 1..n: return empty\nreturn ans",
+    "**Single element** - n = 1 with one way means the only coin is 1.\n`Input: numWays = [1]` → `Expected: [1]`\n⚠️ Bug: forgetting the virtual f[0] = 1 sentinel makes f[1] -= f[0] subtract garbage/0 → returns [] instead of [1].\n\n**Zero ways at amount 1** - no coin can be 1, and with n = 1 no other coin fits, so the empty set is the only candidate.\n`Input: numWays = [0]` → `Expected: []`\n⚠️ Bug: treating f[c] == 0 as \"add no coin but keep looping\" is fine, but a version that returns [] only on negative values and skips the final all-zero scan returns [] here by luck - the same version on the next case fails.\n\n**Count greater than 1 at a candidate** - a value of 2 at some amount is never a new coin; it must be left for later subtractions to cancel.\n`Input: numWays = [2]` → `Expected: []`\n⚠️ Bug: adding a coin whenever f[c] != 0 (instead of == 1) returns [1] and then the final check fails differently, or worse returns [1] as a \"valid\" answer.\n\n**Invalid tail value** - a large leftover count that no coin removal can zero out must trigger the empty result.\n`Input: numWays = [1,2,3,4,15]` → `Expected: []`\n⚠️ Bug: iterating the subtraction loop in ASCENDING s uses already-updated f[s-c] (the wrong recurrence) → on Example 1 it returns [] instead of [2,4,6].\n\n**Large values** - numWays[i] can be 2·10^8 and invalid inputs can drive intermediate values to about n·2·10^8 ≈ 2·10^10 during failed subtractions.\n`Input: numWays = [0,0,...,200000000] (n = 100)` → `Expected: []`\n⚠️ Bug: using int for the working array overflows past 2^31 - 1 (2·10^10 > 2.1·10^9) → undefined/wrong final check."
+  ],
+  "followUps": [
+    {
+      "q": "What if denominations could be up to 10^9, larger than the array length?",
+      "a": "Then amounts beyond n are unobservable, so only coins ≤ n are recoverable; the same greedy over amounts 1..n still works unchanged in O(n²). Coins larger than n never affect the first n amounts, so the answer is simply restricted to coins ≤ n."
+    },
+    {
+      "q": "What if numWays had length up to 10^5?",
+      "a": "The O(n²) removal loop becomes 10^10 operations and TLEs; you would need a generating-function / polynomial-division view (divide the way-generating series by the geometric series of each recovered coin) using NTT-style tricks, targeting roughly O(n log n) per recovered coin."
+    },
+    {
+      "q": "How would you handle a streaming numWays where amount i arrives one at a time?",
+      "a": "Maintain the working array f and the coin list; when amount i arrives, set f[i] and immediately test whether f[i] == 1 (emit coin i and run the descending subtraction over 1..i) or f[i] == 0 (emit nothing), otherwise report invalid as soon as a value can no longer be fixed. Each arrival costs O(i), giving O(n²) total time and O(n) memory - the same as the batch solution."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> findCoins(vector<int>& numWays) {\n        int n = numWays.size();\n        vector<long long> f(n + 1);\n        f[0] = 1;\n        for (int i = 0; i < n; i++) f[i + 1] = numWays[i];\n        vector<int> ans;\n        for (int c = 1; c <= n; c++) {\n            if (f[c] == 1) {\n                ans.push_back(c);\n                for (int s = n; s >= c; s--) f[s] -= f[s - c];\n            }\n        }\n        for (int i = 1; i <= n; i++)\n            if (f[i] != 0) return {};\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

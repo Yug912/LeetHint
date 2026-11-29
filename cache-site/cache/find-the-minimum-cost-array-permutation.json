@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-minimum-cost-array-permutation",
+  "title": "Find the Minimum Cost Array Permutation",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitmask DP (TSP Hamiltonian cycle)",
+  "tc": "O(2^n * n^2)",
+  "sc": "O(2^n * n)",
+  "spaceBreakdown": "- dp table of size 2^n × n ints → O(2^n · n)\n- result vector res: up to n entries → O(n) (output, not counted by convention but allocated)\n- no recursion\n- not counted: input nums",
+  "approach": "The score is a cycle, so fixing perm[0] = 0 loses nothing, and with n ≤ 14 we can solve the resulting cycle as TSP with bitmask DP: dp[mask][last] = minimum cost of a path that starts at 0, visits exactly the indices in mask, and ends at last. The answer is min over last of dp[full][last] + |last − nums[0]|, and reconstructing by always taking the smallest next index that still lies on an optimal path yields the lexicographically smallest permutation.",
+  "hints": [
+    "The score wraps around from the last element back to the first - what freedom does that give you about which value the permutation must start with?\nGiven that, with n ≤ 14, how many different subsets of \"already placed\" indices are there?",
+    "Bitmask DP over subsets, TSP-style: dp[mask][last] = min cost of a path starting at index 0, visiting exactly mask, ending at last. For nums = [1,0,2]: dp[{0,1},1] = |0 − nums[1]| = 0, then extending to 2 gives |1 − nums[2]| = 1, and closing the cycle adds |2 − nums[0]| = 1 → total 2.",
+    "for each mask containing bit 0, in increasing order:\n  for each last in mask with finite dp[mask][last]:\n    for each j not in mask:\n      dp[mask|j][j] = min(dp[mask|j][j], dp[mask][last] + |last − nums[j]|)\nbest = min over last of dp[full][last] + |last − nums[0]|\nreconstruct: from (mask={0}, last=0), repeatedly pick the smallest j outside mask such that cost_so_far + |last − nums[j]| + (dp[mask|j][j], or |j − nums[0]| if mask|j is full) equals best",
+    "**Smallest input n = 2**\nOnly one permutation starts with 0, so the answer is forced.\n`Input: nums = [1,0]` → `Expected: [0,1]`\n⚠️ Bug: not forcing perm[0] = 0 and also trying perm = [1,0] → returns [1,0], which is not lexicographically smallest.\n\n**Lexicographic tie**\nTwo permutations can reach the same minimum score; the smaller one must win.\n`Input: nums = [0,1,2]` → `Expected: [0,1,2]`\n⚠️ Bug: reconstructing by keeping the first optimal continuation found without preferring the smallest index → returns [0,2,1] (both cost 4).\n\n**Greedy smallest-next fails**\nAlways appending the smallest unused index is not optimal.\n`Input: nums = [1,2,0]` → `Expected: [0,2,1]`\n⚠️ Bug: greedy \"always take smallest available next index\" → returns [0,1,2] with cost 4 instead of 2.\n\n**Closing edge forgotten**\nThe edge from the last element back to perm[0] = 0 must be counted.\n`Input: nums = [1,2,0]` → `Expected: [0,2,1]`\n⚠️ Bug: computing only the path cost dp[full][last] without adding |last − nums[0]| → picks last = 1 and returns [0,1,2] believing cost 2 when its true cost is 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 20?",
+      "a": "O(2^n · n^2) becomes ~4·10^8 states-transitions, still feasible in optimized C++ with a flat array, but memory (20·2^20 ints ≈ 80 MB) forces using 16-bit dp values or computing the answer score with Held-Karp on half masks. Time stays O(2^n · n^2), space O(2^n · n) or O(2^(n/2)) with meet-in-the-middle tricks for the score only."
+    },
+    {
+      "q": "What if you only need the minimum score, not the permutation?",
+      "a": "The same dp works but you skip reconstruction entirely, and you can drop the lexicographic tie handling. Time remains O(2^n · n^2), space O(2^n · n), or O(n · 2^n) reduced by iterating masks in a single rolling layer is not possible here since transitions go mask → superset, so keep O(2^n · n)."
+    },
+    {
+      "q": "What if the permutation must be built online (streaming), choosing perm[i] before seeing future choices?",
+      "a": "Exact optimality requires knowing the whole array, so streaming exact answers is impossible in general; the best you can do is the same offline dp precomputation in O(2^n · n^2) and then answer each position in O(n) per query, or give a 2-approximation greedily in O(n^2) per step."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> findPermutation(vector<int>& nums) {\n        int n = nums.size();\n        int full = (1 << n) - 1;\n        const int INF = 1000000000;\n        // dp[mask][last] = minimum REMAINING cost to complete the cycle\n        // starting from state (mask, last), where mask includes 0 and last.\n        vector<vector<int>> dp(1 << n, vector<int>(n, INF));\n        for (int last = 0; last < n; last++) {\n            dp[full][last] = abs(last - nums[0]);\n        }\n        for (int mask = full - 1; mask >= 1; mask--) {\n            if (!(mask & 1)) continue;\n            for (int last = 0; last < n; last++) {\n                if (!((mask >> last) & 1)) continue;\n                int best = INF;\n                for (int j = 0; j < n; j++) {\n                    if ((mask >> j) & 1) continue;\n                    int nm = mask | (1 << j);\n                    int c = abs(last - nums[j]) + dp[nm][j];\n                    if (c < best) best = c;\n                }\n                dp[mask][last] = best;\n            }\n        }\n        // Reconstruct lexicographically smallest permutation.\n        vector<int> res;\n        res.push_back(0);\n        int mask = 1, last = 0;\n        while (mask != full) {\n            for (int j = 0; j < n; j++) {\n                if ((mask >> j) & 1) continue;\n                int nm = mask | (1 << j);\n                int c = abs(last - nums[j]) + dp[nm][j];\n                if (c == dp[mask][last]) {\n                    res.push_back(j);\n                    mask = nm;\n                    last = j;\n                    break;\n                }\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

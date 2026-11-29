@@ -1,0 +1,40 @@
+{
+  "slug": "find-nth-smallest-integer-with-k-one-bits",
+  "title": "Find Nth Smallest Integer With K One Bits",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Combinatorial Enumeration with Greedy Bit Construction",
+  "tc": "O(k^2 + log V)",
+  "sc": "O(k^2)",
+  "spaceBreakdown": "- long long C[51][51]: 2601 entries, fixed size → O(1)\n- no recursion, no dynamic containers\n- not counted: input parameters, returned value",
+  "approach": "The answer has at most 50 bits (since it's < 2^50). For a number with exactly L bits and k set bits, the MSB is fixed to 1, leaving C(L−1, k−1) ways to distribute the remaining k−1 ones. We first iterate over lengths L = k, k+1, …, subtracting each length's count from n until n falls within the current length's range. Then we greedily build the answer bit-by-bit from MSB to LSB: at each position p with `rem` ones still to place, putting a 0 yields C(p, rem) completions; if n exceeds that count, we place a 1 and subtract. Binomial coefficients are precomputed up to 50×50 with a cap to avoid overflow.",
+  "hints": [
+    "The answer is strictly less than 2^50, so it uses at most 50 bits. For a number with exactly L bits and k set bits, the most significant bit must be 1 - how many ways can the remaining k−1 ones be distributed among the other L−1 positions?",
+    "Precompute binomial coefficients C(i, j) for 0 ≤ i, j ≤ 50. For n=4, k=2: length L=2 gives C(1,1)=1, L=3 gives C(2,1)=2 (cumulative 3), L=4 gives C(3,1)=3 (cumulative 6 ≥ 4), so the answer has 4 bits.",
+    "```\nprecompute C[i][j] for 0..50\nL = k\nwhile n > C[L-1][k-1]:\n    n -= C[L-1][k-1]\n    L += 1\nans = 1 << (L-1)\nrem = k - 1\nfor p from L-2 down to 0:\n    if n > C[p][rem]:\n        ans |= (1 << p)\n        n -= C[p][rem]\n        rem -= 1\nreturn ans\n```",
+    "**Smallest input** - n=1, k=1, the minimum valid input.\n`Input: n=1, k=1` → `Expected: 1`\n⚠️ Bug: starting the length search at L=k+1 instead of L=k → returns 2.\n\n**Boundary count** - n equals exactly the count for the first valid length.\n`Input: n=1, k=2` → `Expected: 3`\n⚠️ Bug: using `n < C[L-1][k-1]` instead of `n > C[L-1][k-1]` in the length loop → returns 4.\n\n**All bits set** - k=50 forces every bit to 1, answer is 2^50−1.\n`Input: n=1, k=50` → `Expected: 1125899906842623`\n⚠️ Bug: using `int` for the answer variable → overflow, returns -1.\n\n**Large shift** - the MSB can be at position 49, requiring a 50-bit number.\n`Input: n=50, k=1` → `Expected: 562949953421312`\n⚠️ Bug: using `1 << (L-1)` instead of `1LL << (L-1)` → undefined behavior when L−1 ≥ 32, returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the answer could be up to 2^1000?",
+      "a": "Use big integers for both the binomial table and the answer. The algorithm structure is identical: find the length, then greedily place bits. TC becomes O(L^2) where L is the bit-length (up to 1000), dominated by big-integer addition in the Pascal's triangle precomputation."
+    },
+    {
+      "q": "What if you must answer many (n, k) queries efficiently?",
+      "a": "Precompute the 51×51 binomial table once. Each query then costs O(50) to find the length and O(50) to place bits. With Q queries, total TC is O(50^2 + Q·50), SC stays O(50^2) for the shared table."
+    },
+    {
+      "q": "What if k is given as a range [k_lo, k_hi] and you need the n-th smallest number with set-bit count in that range?",
+      "a": "For each length L, sum C(L−1, j−1) for j in [k_lo, k_hi] to get the count of valid numbers of that length. Find which length contains the n-th number, then binary-search within the range to determine the exact k for the answer, and proceed with the same greedy bit placement. TC is O(50·(k_hi−k_lo) + 50) per query."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long nthSmallest(long long n, int k) {\n        const long long CAP = (1LL << 50) + 1;\n        long long C[51][51];\n        for (int i = 0; i <= 50; i++)\n            for (int j = 0; j <= 50; j++)\n                C[i][j] = 0;\n        for (int i = 0; i <= 50; i++) {\n            C[i][0] = 1;\n            for (int j = 1; j <= i; j++) {\n                C[i][j] = C[i - 1][j - 1] + C[i - 1][j];\n                if (C[i][j] > CAP) C[i][j] = CAP;\n            }\n        }\n\n        int L = k;\n        while (L <= 50 && n > C[L - 1][k - 1]) {\n            n -= C[L - 1][k - 1];\n            L++;\n        }\n\n        long long ans = 1LL << (L - 1);\n        int rem = k - 1;\n        for (int p = L - 2; p >= 0; p--) {\n            if (n > C[p][rem]) {\n                ans |= (1LL << p);\n                n -= C[p][rem];\n                rem--;\n            }\n        }\n\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

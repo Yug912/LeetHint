@@ -1,0 +1,40 @@
+{
+  "slug": "select-k-disjoint-special-substrings",
+  "title": "Select K Disjoint Special Substrings",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Interval Expansion + Greedy Interval Scheduling",
+  "tc": "O(26 · n)",
+  "sc": "O(26)",
+  "spaceBreakdown": "- arrays first[26], last[26]: O(26)\n- vector of intervals: at most 26 pairs → O(26)\n- sort of ≤26 intervals: O(log 26) stack\n- not counted: input string",
+  "approach": "For each letter, take the interval from its first to last occurrence and expand it until every character inside has all its occurrences inside (fixed point). Discard the interval covering the whole string; the remaining closed intervals are exactly the candidate special substrings. Maximum number of disjoint candidates is found by interval scheduling (sort by right endpoint, greedy pick); answer is count ≥ k.",
+  "hints": [
+    "A special substring must contain every occurrence of each character it uses - so where can its left and right ends possibly sit? The alphabet has only 26 letters; what does that limit about the number of distinct candidate substrings worth examining?",
+    "Build one interval per letter: start at [first, last] of that letter and grow it until it is \"closed\" (no letter inside appears outside). In \"abcdbaefab\", letter 'c' gives [2,2] - already closed, so \"cd\"... rather \"c\" itself is a valid special substring.",
+    "```\nfor each letter c present:\n    st = first[c], en = last[c]\n    repeat until stable:\n        for each position i in [st, en]:\n            en = max(en, last[s[i]])\n            st = min(st, first[s[i]])\n    if (st, en) is not the whole string: add interval\nsort intervals by right end\ngreedily count disjoint intervals; return count >= k\n```",
+    "**k = 0** - no substrings needed at all.\n`Input: s = \"abeabe\", k = 0` → `Expected: true`\n⚠️ Bug: requiring cnt ≥ 1 when k = 0 (e.g. `return cnt >= max(k,1)`) → returns false.\n\n**Whole-string interval** - the only closed interval is s itself, which is forbidden.\n`Input: s = \"aa\", k = 1` → `Expected: false`\n⚠️ Bug: forgetting to skip the interval equal to the entire string → returns true.\n\n**Single-letter intervals** - a letter occurring once is a length-1 special substring.\n`Input: s = \"ab\", k = 2` → `Expected: true`\n⚠️ Bug: forcing substring length ≥ 2 → returns false.\n\n**Nested intervals collapse** - letters interleaved force one big interval.\n`Input: s = \"abab\", k = 1` → `Expected: false`\n⚠️ Bug: using raw [first,last] without expanding until closed (picking \"a\" = [0,1] while 'b' appears at 3) → wrongly returns true."
+  ],
+  "followUps": [
+    {
+      "q": "Return the maximum number of disjoint special substrings instead of a boolean?",
+      "a": "The greedy count already computes it - just return cnt instead of cnt ≥ k. Same O(n) time, O(26) space."
+    },
+    {
+      "q": "What if the alphabet were Unicode / up to 10^5 distinct characters?",
+      "a": "Expansion per character still works but the per-pass scan must be over stored positions; total cost becomes O(n · distinct) worst case, better done by merging intervals with a stack in O(n log n). Space grows to O(distinct)."
+    },
+    {
+      "q": "What if substrings must also be non-adjacent (a gap of at least one character between them)?",
+      "a": "Change the greedy acceptance test from `p.first > end` to `p.first > end + 1`; the interval scheduling argument still holds. Time and space stay O(n) and O(26)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool maxSubstringLength(string s, int k) {\n        int n = s.size();\n        int first[26], last[26];\n        for (int i = 0; i < 26; i++) { first[i] = -1; last[i] = -1; }\n        for (int i = 0; i < n; i++) {\n            int c = s[i] - 'a';\n            if (first[c] < 0) first[c] = i;\n            last[c] = i;\n        }\n        vector<pair<int,int>> iv;\n        for (int c = 0; c < 26; c++) {\n            if (first[c] < 0) continue;\n            int st = first[c], en = last[c];\n            bool changed = true;\n            while (changed) {\n                changed = false;\n                for (int i = st; i <= en; i++) {\n                    int ch = s[i] - 'a';\n                    if (last[ch] > en) { en = last[ch]; changed = true; }\n                    if (first[ch] < st) { st = first[ch]; changed = true; }\n                }\n            }\n            if (st == 0 && en == n - 1) continue;\n            iv.push_back({st, en});\n        }\n        sort(iv.begin(), iv.end(), [](const pair<int,int>& a, const pair<int,int>& b) {\n            return a.second < b.second;\n        });\n        int cnt = 0, end = -1;\n        for (auto& p : iv) {\n            if (p.first > end) { cnt++; end = p.second; }\n        }\n        return cnt >= k;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

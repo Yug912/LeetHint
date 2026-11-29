@@ -1,0 +1,40 @@
+{
+  "slug": "count-of-unfinished-tasks-after-each-shift",
+  "title": "Count of Unfinished Tasks After Each Shift",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Sum + Binary Search",
+  "tc": "O(n + m log n)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- vector<long long> prefix: n entries → O(n)\n- vector<int> ans: m entries (returned output, not counted)\n- drelvanito (pair of vector copies): O(n + m) transient, but freed before return; dominant is O(n)\n- recursion depth: none\n- not counted: input vectors, returned vector",
+  "approach": "Track a single running value `completed` = total work done in the current pass through all tasks (reset to 0 whenever a shift finishes every task). Build a prefix-sum array of task times. For each shift, add its length to `completed`; if `completed ≥ total`, all tasks are done (ans = 0, reset). Otherwise, use `upper_bound` on the prefix array to find how many tasks are fully completed, and subtract from n. This works because the prefix array is sorted, so binary search directly gives the count of tasks whose cumulative time ≤ completed.",
+  "hints": [
+    "Across shifts that don't finish all tasks, the work done accumulates into the same pass. What single running quantity, if tracked across shifts, lets you derive how many tasks are fully completed after each shift?",
+    "Use a prefix-sum array of task times and binary search (`upper_bound`) on it. For tasks=[1,4,4] the prefix is [1,5,9]; with 5 units completed, `upper_bound` returns index 2, so 3−2=1 task is unfinished.",
+    "```\nprefix[i] = sum of tasks[0..i]\ntotal = prefix[n-1]\ncompleted = 0\nfor each shift s:\n    completed += s\n    if completed >= total:\n        ans = 0\n        completed = 0\n    else:\n        c = upper_bound(prefix, completed)   // first index where prefix > completed\n        ans = n - c\n```",
+    "**Single task** - n=1, the smallest valid input.\n`tasks = [5], shifts = [3, 7]` → `Expected: [1, 0]`\n⚠️ Bug: returning `n - c - 1` instead of `n - c` → shift 0: upper_bound returns 0, ans = 1 - 0 - 1 = 0, returns `[0, 0]`.\n\n**Overflow** - n tasks each up to 10^9; the cumulative sum reaches 10^5 × 10^9 = 10^14.\n`tasks = [1000000000, 1000000000, 1000000000], shifts = [1000000000, 1000000000, 1000000000]` → `Expected: [2, 1, 0]`\n⚠️ Bug: storing prefix sums in `int` → 3×10^9 = 3,000,000,000 overflows signed 32-bit (max 2,147,483,647), total wraps negative, `completed >= total` is true on shift 0, returns `[0, 0, 0]`.\n\n**Restart after completion** - completed must reset to 0 when all tasks finish.\n`tasks = [3, 3], shifts = [6, 1]` → `Expected: [0, 2]`\n⚠️ Bug: not resetting `completed = 0` after finishing all tasks → shift 1: completed = 6 + 1 = 7 ≥ 6, returns `[0, 0]`.\n\n**Boundary index** - completed exactly equals a prefix value.\n`tasks = [2, 2], shifts = [2, 2]` → `Expected: [1, 0]`\n⚠️ Bug: using `lower_bound` instead of `upper_bound` → shift 0: lower_bound([2,4], 2) returns 0, ans = 2 - 0 = 2, returns `[2, 0]`."
+  ],
+  "followUps": [
+    {
+      "q": "What if shifts arrive one at a time in a stream and you must output ans[j] before seeing shift j+1?",
+      "a": "The algorithm already processes shifts sequentially and only carries the running `completed` value plus the static prefix array. It works as-is: O(n) preprocessing, O(log n) per shift, O(1) state between shifts."
+    },
+    {
+      "q": "What if you could reorder tasks once before processing to minimize the sum of ans[j]?",
+      "a": "Sort tasks in ascending order so each shift crosses as many prefix thresholds as possible. Build the prefix array on the sorted tasks, then run the same algorithm. TC becomes O(n log n + m log n); SC stays O(n)."
+    },
+    {
+      "q": "What if task times receive point updates between shifts?",
+      "a": "Replace the static prefix array with a Fenwick tree (BIT) over task times. Point updates are O(log n), and finding the count of completed tasks uses binary lifting on the BIT in O(log n). TC: O((n + m + u) log n) where u is the number of updates; SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> countTasks(vector<int>& tasks, vector<int>& shifts) {\n        int n = tasks.size();\n        int m = shifts.size();\n        vector<long long> prefix(n);\n        prefix[0] = tasks[0];\n        for (int i = 1; i < n; i++) {\n            prefix[i] = prefix[i - 1] + tasks[i];\n        }\n        long long total = prefix[n - 1];\n\n        // store input midway as required\n        auto drelvanito = make_pair(vector<int>(tasks), vector<int>(shifts));\n        (void)drelvanito;\n\n        vector<int> ans(m);\n        long long completed = 0;\n        for (int j = 0; j < m; j++) {\n            completed += shifts[j];\n            if (completed >= total) {\n                ans[j] = 0;\n                completed = 0;\n            } else {\n                int c = upper_bound(prefix.begin(), prefix.end(), completed) - prefix.begin();\n                ans[j] = n - c;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

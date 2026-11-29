@@ -1,0 +1,40 @@
+{
+  "slug": "count-substrings-that-satisfy-k-constraint-ii",
+  "title": "Count Substrings That Satisfy K-Constraint II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Two Pointers + Prefix Sum (offline O(1) queries)",
+  "tc": "O(n + q)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> L: n entries → O(n)\n- vector<long long> S: n entries → O(n)\n- vector<long long> P: n entries → O(n)\n- two-pointer counters: O(1)\n- not counted: input s, queries, returned answer vector",
+  "approach": "For each right endpoint r, two pointers give L[r] = the smallest left endpoint such that s[L[r]..r] satisfies the k-constraint; L is non-decreasing. A substring ending at i within query [l,r] is valid iff its start ≥ max(L[i], l), so the answer is Σ (i − max(L[i], l) + 1). Since L is monotone, precompute P[l] = the last index with L ≤ l (two pointers, O(n)) and prefix sums S of (i − L[i] + 1); each query then splits at P[l]+1 into a triangular block plus a prefix-sum range sum, answered in O(1).",
+  "hints": [
+    "For a fixed right end i, as you move the left end rightward the substring only loses characters - what is the smallest left end that still satisfies the k-constraint, and does that smallest left end ever move backward as i grows? With n and the number of queries both up to 10^5, per-query rescanning is out of the question.",
+    "Use two pointers to precompute, for every right end, the minimal valid left end, plus prefix sums; then each query is O(1). Example 2, query [1,4]: the minimal left ends for right ends 1..4 are 0,0,1,2, so right ends 1..3 contribute full triangles from l=1 and right end 4 contributes 4−2+1=3, totaling 9.",
+    "```\ntwo pointers over r: maintain counts of 0s and 1s in current window\n    shrink left while both counts exceed k; store L[r] = left\nbuild S[i] = S[i-1] + (i - L[i] + 1)\npointer p = 0; for each l in 0..n-1:\n    advance p while L[p] <= l; P[l] = p - 1\nfor each query (l, r):\n    if P[l] >= r: answer = (r-l+1)(r-l+2)/2\n    else: st = P[l] + 1\n          answer = (st-l)(st-l+1)/2 + S[r] - S[st-1]\n```",
+    "**Smallest input** - n = 1, single character, one query.\n`Input: s = \"0\", k = 1, queries = [[0,0]]` → `Expected: [1]`\n⚠️ Bug: shrinking the window while `cnt0 > k && cnt1 > k` with `>=` instead of `>` on one count over-shrinks and yields L[0] = 1 → returns 0.\n\n**Overflow** - total substrings of a 10^5 string reach 10^5 × (10^5 + 1) / 2 ≈ 5 × 10^9, past 2^31 − 1.\n`Input: s = \"000...0\" (10^5 zeros), k = 10^5, queries = [[0,99999]]` → `Expected: [5000050000]`\n⚠️ Bug: computing the triangular count or prefix sums in `int` → returns a wrapped negative value instead of 5000050000.\n\n**All queries on one side** - many distinct queries with the same l exercise the monotone P pointer.\n`Input: s = \"010101\", k = 1, queries = [[2,3],[2,5]]` → `Expected: [3,9]`\n⚠️ Bug: recomputing P[l] by an O(n) scan per query (or binary searching an unsorted array) → TLE or wrong split index; e.g. splitting at the first index with L[i] ≥ l instead of > l gives 6 for [2,3].\n\n**Boundary query [0, n−1]** - the split index P[0]+1 must be the first right end whose minimal left is 1, not 0.\n`Input: s = \"0001111\", k = 2, queries = [[0,6]]` → `Expected: [26]`\n⚠️ Bug: treating indices with L[i] == l as belonging to the prefix-sum side (off-by-one at the split) → returns 30 instead of 26."
+  ],
+  "followUps": [
+    {
+      "q": "Can the queries be answered online, without seeing them all first?",
+      "a": "Yes - L is monotone, so replace P with binary search over L per query; each query costs O(log n), giving O(n + q log n) time and the same O(n) space. The prefix sums S are built once and reused unchanged."
+    },
+    {
+      "q": "What if the string arrives as a stream and only the queries must be answered at the end with O(k) memory?",
+      "a": "You cannot store all L values, but you can process queries offline sorted by r: sweep r with the two-pointer window, keeping only a Fenwick tree over left endpoints to count valid (start, end) pairs per query, for O((n + q) log n) time and O(n) space - or O(k) space if queries are also streamed sorted by r."
+    },
+    {
+      "q": "What if the alphabet grows from binary to m distinct letters and the constraint is \"at most k of any single letter\"?",
+      "a": "The two-pointer minimal-left computation still works in O(n · m) with an array of m counts (or O(n log m) with a count of \"letters exceeding k\"), and L stays monotone, so the same P/S precomputation and O(1) per query carry over unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<long long> countKConstraintSubstrings(string s, int k, vector<vector<int>>& queries) {\n        int n = s.size();\n        vector<int> L(n);\n        int cnt0 = 0, cnt1 = 0, l = 0;\n        for (int r = 0; r < n; r++) {\n            if (s[r] == '0') cnt0++; else cnt1++;\n            while (cnt0 > k && cnt1 > k) {\n                if (s[l] == '0') cnt0--; else cnt1--;\n                l++;\n            }\n            L[r] = l;\n        }\n        vector<long long> S(n), P(n);\n        long long run = 0;\n        for (int i = 0; i < n; i++) {\n            run += (long long)(i - L[i] + 1);\n            S[i] = run;\n        }\n        int p = 0;\n        for (int i = 0; i < n; i++) {\n            while (p < n && L[p] <= i) p++;\n            P[i] = p - 1;\n        }\n        vector<long long> ans;\n        ans.reserve(queries.size());\n        for (auto& q : queries) {\n            int ql = q[0], qr = q[1];\n            long long len = qr - ql + 1;\n            long long res;\n            if (P[ql] >= qr) {\n                res = len * (len + 1) / 2;\n            } else {\n                int st = P[ql] + 1;\n                long long m = st - ql;\n                res = m * (m + 1) / 2 + S[qr] - S[st - 1];\n            }\n            ans.push_back(res);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

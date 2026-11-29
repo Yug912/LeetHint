@@ -1,0 +1,40 @@
+{
+  "slug": "widest-possible-fence",
+  "title": "Widest Possible Fence",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hashing + Enumeration of Pairwise Sums",
+  "tc": "O(n^2)",
+  "sc": "O(n^2)",
+  "spaceBreakdown": "- unordered_map<long long,int> freq: up to n entries → O(n)\n- vector<pair<long long,int>> a (distinct values + counts): up to n entries → O(n)\n- unordered_set<long long> candidates (all heights + all pairwise sums): up to n(n+1)/2 entries → O(n^2)\n- no recursion\n- not counted: input vector",
+  "approach": "Every fence plank is either one original plank or the sum of two distinct originals, so the only possible fence heights are the distinct plank heights plus all pairwise sums (n ≤ 1000 gives ≤ ~5·10^5 candidates). For each candidate height h, count freq[h] singles plus, for each pair of values x < h−x, min(freq[x], freq[h−x]) disjoint pairs (x == h−x contributes freq[x]/2); a sorted array of distinct (value, count) with two pointers does this in one pass. The answer is the maximum count over all candidates, and it is correct because any valid fence decomposes exactly into such singles and disjoint pairs for its height.",
+  "hints": [
+    "Every plank in the fence is either one original plank or the sum of two distinct originals - with n ≤ 1000, which finite set of target heights does that let you enumerate?\nIn Example 1 the height 5 is achieved both by originals (two of them) and by sums 1+4 and 3+2.",
+    "Collect all distinct heights and all pairwise sums in a hash set of candidates. For h = 5 in Example 1 the frequency map is {1:2, 2:2, 3:1, 4:1, 5:2, 7:1}, giving 2 singles + min(2,1) + min(2,1) = 4.",
+    "build map value -> count\ncandidates = all distinct values ∪ all pairwise sums\nbest = 1\nfor each h in candidates:\n    l = 0, r = last, cnt = 0\n    while l <= r:\n        s = value[l] + value[r]\n        if s == h:\n            cnt += (l == r ? count[l] / 2 : min(count[l], count[r]))\n            l++, r--\n        else if s < h: l++\n        else: r--\n    best = max(best, cnt)\nreturn best",
+    "Single plank - n = 1 has no pairs at all.\n`Input: planks = [7]` → `Expected: 1`\n⚠️ Bug: returning 0 when no pair or duplicate height exists → returns 0.\n\nOverflow in sums - two planks of 10^9 sum to 2·10^9, past INT_MAX (2^31 − 1 ≈ 2.147·10^9).\n`Input: planks = [1000000000,1000000000]` → `Expected: 2`\n⚠️ Bug: storing pairwise sums in int overflows to a negative candidate → returns 1 instead of 2.\n\nEqual halves - when x == h − x the pair count is freq[x]/2, not min(freq[x], freq[x]).\n`Input: planks = [1,1,2]` → `Expected: 2`\n⚠️ Bug: using min(freq[x], freq[h−x]) without the /2 for x == h−x → returns 3.\n\nAll equal - every plank is its own single, no pairing needed.\n`Input: planks = [5,5,5,5]` → `Expected: 4`\n⚠️ Bug: forcing every plank into a sum pair first → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if memory is limited to O(n) - can we avoid storing all pairwise sums?",
+      "a": "Yes: iterate candidate heights on the fly - first pass over all pairs (i, j), and for each sum h compute the count immediately from the frequency map, keeping only the running maximum. Time stays O(n^3) worst case but auxiliary space drops to O(n)."
+    },
+    {
+      "q": "What if you may combine up to k distinct original planks (k ≥ 2) into one fence plank?",
+      "a": "Enumerate candidate heights as sums of at most k distinct planks (O(n^k) candidates for small k) and, for a fixed height, solve a matching-style count of disjoint groups summing to h, greedily pairing smallest complements first. Complexity grows to roughly O(n^(k+1)) time with O(n^k) space for the candidate set."
+    },
+    {
+      "q": "Return not just the width but an actual selection of planks achieving it?",
+      "a": "After finding the best height h, reconstruct greedily: take all freq[h] singles, then for each x < h−x pair up min(freq[x], freq[h−x]) planks of each value (freq[x]/2 self-pairs when x = h−x), storing the index pairs. Reconstruction adds O(n) time and space on top of the existing O(n^3) / O(n^2) solution."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maximumWidth(vector<int>& planks) {\n        unordered_map<long long, int> freq;\n        for (int p : planks) freq[(long long)p]++;\n\n        vector<pair<long long, int>> a(freq.begin(), freq.end());\n        sort(a.begin(), a.end());\n\n        int m = a.size();\n        unordered_map<long long, int> contrib;\n\n        // Single planks of height h\n        for (int i = 0; i < m; i++) {\n            contrib[a[i].first] += a[i].second;\n        }\n\n        // Pairs of distinct heights x < y, summing to h = x + y\n        for (int i = 0; i < m; i++) {\n            for (int j = i + 1; j < m; j++) {\n                long long h = a[i].first + a[j].first;\n                contrib[h] += min(a[i].second, a[j].second);\n            }\n        }\n\n        // Pairs of same height x = y, summing to h = 2*x\n        for (int i = 0; i < m; i++) {\n            contrib[2 * a[i].first] += a[i].second / 2;\n        }\n\n        int best = 1;\n        for (auto& p : contrib) {\n            best = max(best, p.second);\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

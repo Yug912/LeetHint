@@ -1,0 +1,40 @@
+{
+  "slug": "find-subtree-sizes-after-changes",
+  "title": "Find Subtree Sizes After Changes",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DFS with ancestor tracking (last-seen per character)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- adj (children lists): n-1 entries total → O(n)\n- newp (copy of parent, modified): n ints → O(n)\n- order (preorder): n ints → O(n)\n- last[26]: O(1)\n- explicit DFS stack: at most O(h) ≤ O(n) entries\n- ans (returned sizes): not counted (output); input parent/s not counted",
+  "approach": "For each node x, its new parent is the nearest original-tree ancestor with the same character, so a DFS from the root maintaining the most recent ancestor seen for each of the 26 letters lets us compute every node's new parent in O(n). Because each new parent is an ancestor in the original tree, the modified graph is still a tree; computing subtree sizes is then just summing each node's size into its new parent while visiting nodes in reverse DFS preorder. An explicit stack avoids recursion-depth overflow on skewed trees.",
+  "hints": [
+    "When node x gets re-parented, which nodes are even eligible to become its new parent - and how many candidates could there be along one root-to-x path?\nWith n up to 10^5, checking every ancestor of every node individually is too slow, so the eligible candidate must be found in O(1) per node.",
+    "Do one DFS keeping last[26]: the closest ancestor currently on the recursion path for each letter. In example 2 (\"abbba\"), when DFS reaches node 2, last['b'] is node 1, so node 2's new parent is 1.",
+    "dfs from root with last[26] = closest ancestor per letter on current path:\n  on entering node x:\n    old = last[s[x]]; last[s[x]] = x\n    newParent[x] = old if old exists else original parent[x]\n  on leaving node x:\n    last[s[x]] = old\nafter the DFS, visit nodes in reverse preorder:\n  size[newParent[x]] += size[x]",
+    "**Single node** - n = 1, root only, no changes at all.\n`Input: parent = [-1], s = \"a\"` → `Expected: [1]`\n⚠️ Bug: assuming newParent[0] is a valid node and adding size into it → out-of-bounds or wrong [1] handling.\n\n**Skewed chain** - a linked-list-shaped tree makes recursion depth n = 10^5.\n`Input: parent = [-1,0,1,2], s = \"abcd\"` → `Expected: [4,3,2,1]`\n⚠️ Bug: recursive DFS without raising the limit → stack overflow on 10^5-deep chains.\n\n**Restore on exit** - a node's letter match must only count ancestors on the current path.\n`Input: parent = [-1,0,0,1], s = \"abbc\"` → `Expected: [4,2,1,1]`\n⚠️ Bug: never restoring last['b'] after leaving node 1 → node 3 (child of 0) wrongly re-parents to 1, giving [3,3,1,1].\n\n**Simultaneous re-parenting** - new parents come from the ORIGINAL tree's ancestor chain, not the modified one.\n`Input: parent = [-1,0,4,0,1], s = \"abbba\"` → `Expected: [5,2,1,1,1]`\n⚠️ Bug: applying changes sequentially so node 2 sees node 4's new position → wrong sizes like [5,3,1,1,1]."
+  ],
+  "followUps": [
+    {
+      "q": "What if the string s can change and we must answer queries \"re-parent and report sizes\" online?",
+      "a": "Re-run the O(n) DFS per update, or maintain a link-cut tree over the forest to handle re-parenting and subtree-size queries in O(log n) per operation instead of O(n) rebuilds."
+    },
+    {
+      "q": "What if we must handle up to 26 letters but n up to 10^7 with a memory limit?",
+      "a": "Replace the children adjacency lists with a child-count + counting-sort layout (two int arrays of size n) and compute newParent and sizes with two iterative passes, keeping auxiliary memory at a few O(n) int arrays with no per-node vector overhead."
+    },
+    {
+      "q": "What if instead of subtree sizes we need, for every node, the depth of its deepest descendant in the final tree?",
+      "a": "Use the same DFS to build newParent, then process nodes in reverse preorder computing depth[x] = depth[newParent[x]] + 1, and forward preorder propagating max depths upward - still O(n) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> findSubtreeSizes(vector<int>& parent, string s) {\n        int n = parent.size();\n        vector<vector<int>> adj(n);\n        for (int i = 1; i < n; ++i) adj[parent[i]].push_back(i);\n\n        vector<int> newp(parent);\n        vector<int> last(26, -1);\n        vector<int> order;\n        order.reserve(n);\n\n        // iterative DFS; stack entry {node, -2} = enter, {-(node+1), oldLast} = exit\n        vector<pair<int,int>> st;\n        st.push_back({0, -2});\n        while (!st.empty()) {\n            pair<int,int> top = st.back();\n            st.pop_back();\n            int a = top.first, b = top.second;\n            if (a >= 0) {\n                int c = s[a] - 'a';\n                int old = last[c];\n                last[c] = a;\n                newp[a] = (old != -1) ? old : parent[a];\n                order.push_back(a);\n                st.push_back({-(a + 1), old});\n                for (int v : adj[a]) st.push_back({v, -2});\n            } else {\n                int node = -a - 1;\n                last[s[node] - 'a'] = b;\n            }\n        }\n\n        vector<int> ans(n, 1);\n        for (int i = n - 1; i >= 0; --i) {\n            int x = order[i];\n            if (newp[x] != -1) ans[newp[x]] += ans[x];\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

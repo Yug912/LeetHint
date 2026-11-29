@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-grid-of-region-average",
+  "title": "Find the Grid of Region Average",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Brute-force enumeration with accumulation",
+  "tc": "O(m × n)",
+  "sc": "O(m × n)",
+  "spaceBreakdown": "- vector<vector<long long>> sum: m×n entries → O(m×n)\n- vector<vector<int>> cnt: m×n entries → O(m×n)\n- vector<vector<int>> result: m×n entries → O(m×n) (returned output, not counted by convention)\n- recursion depth: none",
+  "approach": "Every region is a 3×3 subgrid, so we can enumerate all (m−2)×(n−2) possible top-left corners. For each subgrid, check all 12 adjacent pairs (horizontal and vertical); if every difference is ≤ threshold, the subgrid is a valid region. Compute its floored average (sum/9), then add that average to a per-pixel accumulator and increment a per-pixel counter. After processing all subgrids, each pixel's result is its accumulated sum divided by its count (floored), or the original pixel value if it belongs to no region.",
+  "hints": [
+    "How many different 3×3 subgrids could contain a given pixel in an m×n image?",
+    "Use two 2D arrays, `sum` and `count`, to accumulate the floored average of each valid region. For Example 1's first region (sum = 81, avg = 9), add 9 to `sum` and 1 to `count` for all 9 pixels in that 3×3 block.",
+    "```\nfor each 3×3 subgrid with top-left (r, c):\n    if all adjacent pixel diffs ≤ threshold:\n        avg = (sum of 9 pixels) / 9\n        for each pixel (i, j) in subgrid:\n            sum[i][j] += avg\n            count[i][j] += 1\nfor each pixel (i, j):\n    if count[i][j] > 0:\n        result[i][j] = sum[i][j] / count[i][j]\n    else:\n        result[i][j] = image[i][j]\n```",
+    "**Threshold boundary** - adjacent difference exactly equals threshold, must use `<=` not `<`\n`Input: image = [[5,8,5],[8,5,8],[5,8,5]], threshold = 3` → `Expected: [[6,6,6],[6,6,6],[6,6,6]]`\n⚠️ Bug: using `>=` instead of `>` to reject a pair → |5−8|=3, 3>=3 is true, rejects the valid region → returns `[[5,8,5],[8,5,8],[5,8,5]]`\n\n**No valid regions** - result must equal the original image\n`Input: image = [[5,6,7],[8,9,10],[11,12,13]], threshold = 1` → `Expected: [[5,6,7],[8,9,10],[11,12,13]]`\n⚠️ Bug: initializing `result` to 0 instead of copying `image` → returns `[[0,0,0],[0,0,0],[0,0,0]]`\n\n**Minimum 3×3 input** - only one possible subgrid, loop bound must be inclusive\n`Input: image = [[0,0,0],[0,9,0],[0,0,0]], threshold = 9` → `Expected: [[1,1,1],[1,1,1],[1,1,1]]`\n⚠️ Bug: loop condition `r < m-3` instead of `r <= m-3` → m−3=0, `r < 0` skips all subgrids → returns `[[0,0,0],[0,9,0],[0,0,0]]`\n\n**Overlapping regions** - must floor each region average before averaging across regions\n`Input: image = [[0,29,0,1],[0,30,0,1],[0,30,0,1]], threshold = 255` → `Expected: [[9,9,9,10],[9,9,9,10],[9,9,9,10]]`\n⚠️ Bug: using float division for region averages (89/9.0≈9.89, 92/9.0≈10.22) then averaging → (9.89+10.22)/2=10.05, floor=10 for overlapping pixels → returns `[[9,10,10,10],[9,10,10,10],[9,10,10,10]]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if the region size is k×k instead of 3×3, where k can be up to min(m, n)?",
+      "a": "The same enumeration approach works: iterate all (m−k+1)×(n−k+1) subgrids, check adjacent pairs, compute averages, and accumulate. Each subgrid requires O(k²) work for checking and updating, so the total time becomes O(m×n×k²)."
+    },
+    {
+      "q": "What if the image is too large to fit in memory and arrives row-by-row?",
+      "a": "Buffer only k rows (here 3) at a time. When a new row arrives, process all subgrids that use the buffered rows, accumulate sums and counts, and emit results for rows that can no longer be part of any future subgrid. Space drops to O(n)."
+    },
+    {
+      "q": "What if regions are arbitrary connected components of pixels (not fixed 3×3 subgrids) where adjacent differences are within threshold?",
+      "a": "Run BFS/DFS over the grid, grouping pixels into connected components where every edge has difference ≤ threshold. Compute each component's average and assign it to all member pixels. Time complexity remains O(m×n) for the traversal."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> resultGrid(vector<vector<int>>& image, int threshold) {\n        int m = image.size();\n        int n = image[0].size();\n        vector<vector<long long>> sum(m, vector<long long>(n, 0));\n        vector<vector<int>> cnt(m, vector<int>(n, 0));\n        \n        for (int r = 0; r <= m - 3; r++) {\n            for (int c = 0; c <= n - 3; c++) {\n                bool valid = true;\n                for (int i = 0; i < 3 && valid; i++) {\n                    for (int j = 0; j < 3 && valid; j++) {\n                        if (j + 1 < 3) {\n                            if (abs(image[r+i][c+j] - image[r+i][c+j+1]) > threshold) {\n                                valid = false;\n                                break;\n                            }\n                        }\n                        if (i + 1 < 3) {\n                            if (abs(image[r+i][c+j] - image[r+i+1][c+j]) > threshold) {\n                                valid = false;\n                                break;\n                            }\n                        }\n                    }\n                }\n                \n                if (valid) {\n                    long long s = 0;\n                    for (int i = 0; i < 3; i++) {\n                        for (int j = 0; j < 3; j++) {\n                            s += image[r+i][c+j];\n                        }\n                    }\n                    int avg = s / 9;\n                    for (int i = 0; i < 3; i++) {\n                        for (int j = 0; j < 3; j++) {\n                            sum[r+i][c+j] += avg;\n                            cnt[r+i][c+j]++;\n                        }\n                    }\n                }\n            }\n        }\n        \n        vector<vector<int>> result(m, vector<int>(n));\n        for (int i = 0; i < m; i++) {\n            for (int j = 0; j < n; j++) {\n                if (cnt[i][j] > 0) {\n                    result[i][j] = sum[i][j] / cnt[i][j];\n                } else {\n                    result[i][j] = image[i][j];\n                }\n            }\n        }\n        \n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

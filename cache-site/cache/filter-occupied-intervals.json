@@ -1,0 +1,40 @@
+{
+  "slug": "filter-occupied-intervals",
+  "title": "Filter Occupied Intervals",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Interval Merging",
+  "tc": "O(n log n)",
+  "sc": "O(log n)",
+  "spaceBreakdown": "- sort() introsort stack: O(log n)\n- result vector: returned output, not counted\n- no other containers allocated",
+  "approach": "Sort the intervals by start, then merge in a single pass: extend the current merged interval while the next interval's start is at most one past the current end (touching counts). For each fully merged interval, subtract the free range [freeStart, freeEnd] by emitting up to two pieces - the left part [start, min(end, freeStart−1)] and the right part [max(start, freeEnd+1), end] - each only if non-empty. This is correct because after sorting, every interval that should merge is adjacent, and subtracting a single contiguous range from a contiguous interval yields at most two contiguous pieces.",
+  "hints": [
+    "Given two intervals [a,b] and [c,d] where a ≤ c, what single comparison between c and b tells you whether they overlap or touch?",
+    "Sort by start, then merge in one pass: extend the current merged interval while the next interval's start ≤ current end + 1. For [[2,6],[4,8]]: 4 ≤ 6+1, so merge into [2,8].",
+    "```\nsort intervals by start\ni = 0\nwhile i < n:\n    start, end = interval[i]\n    extend end while next.start <= end + 1\n    emit [start, min(end, freeStart-1)] if min(end, freeStart-1) >= start\n    emit [max(start, freeEnd+1), end] if max(start, freeEnd+1) <= end\n    i = next unmerged index\n```",
+    "**Touching intervals** - [1,1] and [2,2] touch and must merge into one\n`Input: [[1,1],[2,2]], freeStart=5, freeEnd=5` → `Expected: [[1,2]]`\n⚠️ Bug: merging with `next.start <= current.end` instead of `<= current.end + 1` → returns [[1,1],[2,2]]\n\n**Interval split by free** - the free range is strictly inside a merged interval\n`Input: [[1,10]], freeStart=4, freeEnd=6` → `Expected: [[1,3],[7,10]]`\n⚠️ Bug: only emitting one piece after subtraction → returns [[1,3]]\n\n**Interval fully inside free** - the entire merged interval is removed\n`Input: [[3,4]], freeStart=1, freeEnd=10` → `Expected: []`\n⚠️ Bug: pushing the original interval without checking overlap with free → returns [[3,4]]\n\n**Free covers all merged intervals** - every merged interval is swallowed\n`Input: [[1,5],[3,7]], freeStart=1, freeEnd=10` → `Expected: []`\n⚠️ Bug: not checking `leftEnd >= start` before pushing → returns [[1,0]]"
+  ],
+  "followUps": [
+    {
+      "q": "What if there are multiple free intervals instead of just one?",
+      "a": "Sort and merge the free intervals first into a non-overlapping list. Then for each merged occupied interval, subtract each merged free interval in sorted order using a two-pointer sweep. TC becomes O(n log n + m log m); SC O(n + m)."
+    },
+    {
+      "q": "What if occupiedIntervals arrives as an unbounded stream too large to fit in memory?",
+      "a": "If the stream is pre-sorted by start, merge and filter on the fly keeping only the current merged interval in memory. If unsorted, buffer sorted runs on disk and k-way merge them. TC stays O(n log n) with disk I/O; SC drops to O(1) for the sorted streaming case."
+    },
+    {
+      "q": "What if you must answer many queries asking how many occupied points remain in a range [l, r]?",
+      "a": "Precompute the filtered intervals, then build a prefix-sum array of their lengths. For each query, binary search the first interval overlapping l and the last overlapping r, summing full lengths in between and partial lengths at the ends. TC O(n log n) preprocessing, O(log n) per query; SC O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> filterOccupiedIntervals(vector<vector<int>>& occupiedIntervals, int freeStart, int freeEnd) {\n        sort(occupiedIntervals.begin(), occupiedIntervals.end());\n        vector<vector<int>> result;\n        int n = occupiedIntervals.size();\n        int i = 0;\n        while (i < n) {\n            long long start = occupiedIntervals[i][0];\n            long long end = occupiedIntervals[i][1];\n            int j = i + 1;\n            while (j < n && (long long)occupiedIntervals[j][0] <= end + 1) {\n                if (occupiedIntervals[j][1] > end) end = occupiedIntervals[j][1];\n                j++;\n            }\n            // Left piece: [start, min(end, freeStart - 1)]\n            long long leftEnd = min(end, (long long)freeStart - 1);\n            if (leftEnd >= start) {\n                result.push_back({(int)start, (int)leftEnd});\n            }\n            // Right piece: [max(start, freeEnd + 1), end]\n            long long rightStart = max(start, (long long)freeEnd + 1);\n            if (rightStart <= end) {\n                result.push_back({(int)rightStart, (int)end});\n            }\n            i = j;\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

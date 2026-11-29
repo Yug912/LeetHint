@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-number-of-flips-to-make-binary-grid-palindromic-ii",
+  "title": "Minimum Number of Flips to Make Binary Grid Palindromic II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy on Symmetry Groups",
+  "tc": "O(m·n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- int variables (m, n, ans, b, c, B, extra): constant → O(1)\n- no containers, no recursion, no auxiliary arrays\n- not counted: input grid",
+  "approach": "Palindromic rows and columns force cells into symmetry groups of size 4 (corners), size 2 (middle row/column pairs), or size 1 (center). Each group must be all-0 or all-1; we pick the cheaper option. Size-4 groups contribute 0 or 4 ones (always ≡0 mod 4), so they never affect divisibility. Size-2 groups with one 1 cost 1 either way but can contribute 0 or 2 ones - these are the \"free\" mod-4 adjusters. If the forced ones from k=2 pairs leave a remainder of 2 mod 4 and no free adjuster exists, we pay +2 to flip a forced pair. The center cell (if both dimensions are odd) must be 0 (its 1 would make the total odd, unfixable), costing its original value.",
+  "hints": [
+    "If every row reads the same forward and backward, and every column does too, which cells are forced to share the same value as the cell at position (x, y)?",
+    "Group cells by palindromic symmetry: (x,y), (m-1-x,y), (x,n-1-y), (m-1-x,n-1-y) must all match. In Example 1, the four corners {1,0,0,1} form one group with two 1s, costing min(2, 2) = 2 flips.",
+    "```\nfor each 4-cell symmetry group:\n    k = count of 1s in group\n    ans += min(k, 4-k)          # 0 or 4 ones, no mod-4 impact\nfor each 2-cell group (middle row/col):\n    k = count of 1s in pair\n    if k == 1: ans += 1; c++    # free mod-4 adjuster (0 or 2 ones)\n    if k == 2: b++              # forced 2 ones\nif b is odd and c == 0: ans += 2   # no adjuster to fix remainder 2\nif center exists: ans += center_value  # must be 0 (odd ones unfixable)\nreturn ans\n```",
+    "**Single cell** - m=1, n=1; the only cell is the center and the entire grid.\n`Input: grid = [[1]]` → `Expected: 1`\n⚠️ Bug: skipping the center cell when both dimensions are odd → returns 0\n\n**Forced pair with no adjuster** - two cells in a column, both 1, no size-4 groups or k=1 pairs to absorb the mod-4 deficit.\n`Input: grid = [[1],[1]]` → `Expected: 2`\n⚠️ Bug: not adding +2 when b is odd and c == 0 → returns 0\n\n**k=1 pair must supply 2 ones** - a k=2 pair leaves remainder 2 mod 4; a k=1 pair in the same middle row must be set to all-1 to fix it.\n`Input: grid = [[1,0,0,1],[1,1,1,0],[1,0,0,1]]` → `Expected: 1`\n⚠️ Bug: always setting k=1 pairs to all-0 instead of choosing 0 or 2 ones → returns 3\n\n**Center forces extra flip** - all cells are 1 in a 3×3 grid; the center must become 0 to keep total ones even.\n`Input: grid = [[1,1,1],[1,1,1],[1,1,1]]` → `Expected: 1`\n⚠️ Bug: ignoring the center cell's contribution to the ones count → returns 0"
+  ],
+  "followUps": [
+    {
+      "q": "What if the total number of 1's must be divisible by k instead of 4?",
+      "a": "Size-4 groups still contribute 0 or 4 (mod k). Size-2 groups contribute 0 or 2, and the center 0 or 1. The fix-up becomes a subset-sum mod k problem: choose how many k=1 pairs to set to all-1 and whether to set the center to 1. For small k this is O(k) via a residue DP; for k=4 it collapses to the parity logic above. TC: O(m·n + k), SC: O(k)."
+    },
+    {
+      "q": "What if flipping 0→1 costs a and 1→0 costs b (asymmetric costs)?",
+      "a": "Each group's all-0 cost is (number of 1s)·b and all-1 cost is (number of 0s)·a. The cheaper option is still greedy per group, but k=1 pairs are no longer \"free\" - their two choices may have different costs. The mod-4 fix-up must compare the cheapest way to add 0 or 2 ones among all size-2 groups. TC: O(m·n), SC: O(1)."
+    },
+    {
+      "q": "What if the grid arrives as a row stream and you can only store O(n) cells?",
+      "a": "Buffer the last unpaired row. Process rows in pairs (row i with row m-1-i): for each column pair, form the 4-cell group on the fly. The middle row (if m is odd) needs one extra row buffered. Middle-column pairs are handled when their two rows are both in memory. TC: O(m·n), SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minFlips(vector<vector<int>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        int ans = 0;\n        int b = 0; // count of size-2 groups with k=2 (forced 2 ones each)\n        int c = 0; // count of size-2 groups with k=1 (free mod-4 adjusters)\n\n        // Size-4 symmetry groups: contribute 0 or 4 ones (always 0 mod 4)\n        for (int i = 0; i < m / 2; i++) {\n            for (int j = 0; j < n / 2; j++) {\n                int k = grid[i][j] + grid[m - 1 - i][j]\n                      + grid[i][n - 1 - j] + grid[m - 1 - i][n - 1 - j];\n                ans += min(k, 4 - k);\n            }\n        }\n\n        // Middle row pairs (if m is odd)\n        if (m % 2 == 1) {\n            for (int j = 0; j < n / 2; j++) {\n                int k = grid[m / 2][j] + grid[m / 2][n - 1 - j];\n                if (k == 1) { ans += 1; c++; }\n                else if (k == 2) { b++; }\n            }\n        }\n\n        // Middle column pairs (if n is odd)\n        if (n % 2 == 1) {\n            for (int i = 0; i < m / 2; i++) {\n                int k = grid[i][n / 2] + grid[m - 1 - i][n / 2];\n                if (k == 1) { ans += 1; c++; }\n                else if (k == 2) { b++; }\n            }\n        }\n\n        // B = total forced ones from k=2 pairs, mod 4\n        int B = (b % 2 == 1) ? 2 : 0;\n\n        int extra = 0;\n        // If remainder is 2 and no free adjuster, pay +2 to flip a forced pair\n        if (B == 2 && c == 0) extra += 2;\n        // Center cell must be 0 (a single 1 makes total odd, unfixable)\n        if (m % 2 == 1 && n % 2 == 1) extra += grid[m / 2][n / 2];\n\n        return ans + extra;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

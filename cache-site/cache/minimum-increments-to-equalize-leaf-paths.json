@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-increments-to-equalize-leaf-paths",
+  "title": "Minimum Increments to Equalize Leaf Paths",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Tree DFS (re-rooting style subtree aggregation)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<vector<int>> adj: 2(n−1) entries → O(n)\n- parent[], order[]: n ints each → O(n)\n- rootSum[], down[], minD[]: n long long each → O(n)\n- explicit DFS stack: up to O(n) (skewed tree)\n- recursion depth: none (iterative DFS used)\n- not counted: input edges/cost, returned int",
+  "approach": "Every root-to-leaf path must end at maxLeaf (the largest current root-to-leaf sum), since costs can only be increased. For each node v compute need[v] = maxLeaf − (root-to-v sum) − (maximum sum from v down to a leaf below, excluding v); this is the smallest deficit among leaves under v, i.e., exactly how much total increase the path through v toward its \"best\" leaf still needs. Along any root-leaf path the applied increases must be non-decreasing and end exactly at that leaf's deficit, and the optimal assignment raises v exactly when need[v] differs from need[parent] - so the answer is the count of non-root nodes where need[v] ≠ need[parent]. One iterative DFS for subtree maxima plus one pass for root sums gives O(n).",
+  "hints": [
+    "In Example 3, raising node 1 by 2 repairs two paths at once, while node 4's path is already at the target - what property of a node decides whether raising it is necessary and sufficient?\nWith n up to 10^5 and costs up to 10^9, whatever you compute per node must come from a single pass over the tree.",
+    "Use DFS on the tree: compute each node's maximum downward path sum to a leaf, and each node's sum from the root; the target is the largest root-to-leaf sum (5 in Example 1). Then node 1 needs 5−(2+1)=2 while its parent (the root) needs 5−2−3=0 - count the nodes whose needed amount differs from their parent's.",
+    "build adjacency lists\niterative DFS from root recording parent[] and preorder order[]\nfor v in reverse order:\n    down[v] = cost[v] + max(down[child] over children, default 0)\nmaxLeaf = down[root]\nfor v in preorder (skip root):\n    rootSum[v] = rootSum[parent[v]] + cost[v]\n    need[v] = maxLeaf − rootSum[v] − (down[v] − cost[v])\nanswer = count of v ≠ root with need[v] ≠ need[parent[v]]",
+    "**Smallest input** - a single edge, both paths trivially equal.\n`Input: n = 2, edges = [[0,1]], cost = [1,1]` → `Expected: 0`\n⚠️ Bug: counting the root as a node to increase (treating its need as nonzero) → returns 1\n\n**Overflow** - a chain of 10^5 nodes each with cost 10^9 gives root-to-leaf sums of 10^14, far past 2^31−1.\n`Input: n = 100000, edges = [[i,i+1] for i], cost = [1000000000] * 100000` → `Expected: 0`\n⚠️ Bug: storing rootSum/down/need in int → wraps around and returns a garbage count instead of 0\n\n**Asymmetric star (Example 3)** - one leaf is already at the target, two are short.\n`Input: n = 5, edges = [[0,4],[0,1],[1,2],[1,3]], cost = [3,4,1,1,7]` → `Expected: 1`\n⚠️ Bug: using the minimum downward leaf sum instead of the maximum when computing need → node 4 and node 1 both counted → returns 2\n\n**Star with unequal leaves** - all leaves hang directly off the root with different deficits.\n`Input: n = 4, edges = [[0,1],[0,2],[0,3]], cost = [1,1,1,3]` → `Expected: 2`\n⚠️ Bug: computing need[v] as the maximum leaf deficit below v instead of the minimum → root need 2, leaves 2,2,0, only the 0-leaf differs from parent → returns 1"
+  ],
+  "followUps": [
+    {
+      "q": "What if decreases were also allowed, so paths could meet at any common value T?",
+      "a": "You would try each candidate target (the distinct root-to-leaf sums, or a ternary/parametric search over T) and for each T run the same DFS counting nodes whose required adjustment differs from their parent's, taking the best. With s distinct leaf sums this is O(n·s), or O(n log n) with a sweep over sorted candidate targets."
+    },
+    {
+      "q": "What if we must minimize the total amount of increase (sum of all increments) instead of the number of nodes touched?",
+      "a": "The per-node increments are forced once need[] is known: node v is raised by need[parent]−need[v] when positive, so the total is Σ over edges of max(0, need[parent]−need[v]), computed in the same O(n) pass. Only the aggregation changes, not the DFS."
+    },
+    {
+      "q": "What if n is up to 10^9 but the tree is given as parent[i] for i ≥ 1 and we have O(√n) memory?",
+      "a": "Process nodes in batches by recomputing parent pointers on demand: first compute depths in O(n) time with O(1) extra space via pointer-jumping on the parent array stored externally, then evaluate need[] top-down streaming by depth. Time becomes O(n log n) (or O(n) with repeated external passes) while auxiliary memory stays O(√n) besides the input arrays."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minIncrease(int n, vector<vector<int>>& edges, vector<int>& cost) {\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        vector<int> parent(n, -1), order;\n        order.reserve(n);\n        vector<long long> rootSum(n), down(n), need(n);\n        // iterative DFS to get parents and an order where parents come first\n        {\n            vector<int> st;\n            st.push_back(0);\n            while (!st.empty()) {\n                int v = st.back();\n                st.pop_back();\n                order.push_back(v);\n                for (int u : adj[v]) {\n                    if (u != parent[v]) {\n                        parent[u] = v;\n                        st.push_back(u);\n                    }\n                }\n            }\n        }\n        // down[v] = max sum from v to a leaf in its subtree (inclusive of cost[v])\n        for (int i = n - 1; i >= 0; --i) {\n            int v = order[i];\n            long long mx = 0;\n            for (int u : adj[v]) {\n                if (u != parent[v]) mx = max(mx, down[u]);\n            }\n            down[v] = cost[v] + mx;\n        }\n        long long maxLeaf = down[0]; // largest root-to-leaf sum\n        rootSum[0] = cost[0];\n        need[0] = maxLeaf - rootSum[0] - (down[0] - cost[0]); // always 0\n        int ans = 0;\n        for (int i = 0; i < n; ++i) {\n            int v = order[i];\n            if (v == 0) continue;\n            rootSum[v] = rootSum[parent[v]] + cost[v];\n            need[v] = maxLeaf - rootSum[v] - (down[v] - cost[v]);\n            if (need[v] != need[parent[v]]) ++ans;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

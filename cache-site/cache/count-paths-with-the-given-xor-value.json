@@ -1,0 +1,40 @@
+{
+  "slug": "count-paths-with-the-given-xor-value",
+  "title": "Count Paths With the Given XOR Value",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP on Grid with Bitmask State",
+  "tc": "O(m·n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<array<int,16>> prev: n entries × 16 ints → O(n)\n- vector<array<int,16>> curr: n entries × 16 ints → O(n)\n- array<int,16> tmp: 16 ints, reused per cell → O(1)\n- recursion call-stack: none\n- not counted: input grid, returned int",
+  "approach": "Since every grid value is 0-15 (4 bits), the XOR of any path is also 0-15. We use DP where `dp[j][x]` = number of paths to the current row's column `j` with running XOR `x`. For each cell `(i,j)`, the new count for XOR `v` is the sum of incoming counts for XOR `v ^ grid[i][j]` from the cell above and the cell to the left. We keep two rolling rows (`prev`, `curr`) to achieve O(n) space. The answer is `prev[n-1][k]` after processing all rows.",
+  "hints": [
+    "With every grid cell holding a value below 16, what is the complete set of possible XOR values a path from (0,0) to (m−1,n−1) could produce?",
+    "Use a 2-D DP table `dp[j][x]` = paths reaching column `j` of the current row with XOR `x`. For cell (1,1) in Example 1 (value 10), the count for XOR `v` becomes `dp_above[v^10] + dp_left[v^10]`.",
+    "```\ndp[0][grid[0][0]] = 1\nfor j in 1..n-1:\n    for x in 0..15:\n        new[j][x ^ grid[0][j]] = new[j-1][x]\nfor i in 1..m-1:\n    for j in 0..n-1:\n        for x in 0..15:\n            val = prev[j][x]            # from above\n            if j > 0: val += curr[j-1][x]  # from left\n            curr[j][x ^ grid[i][j]] = val % MOD\n    swap(prev, curr)\nreturn prev[n-1][k]\n```",
+    "**Single cell** - m = n = 1, the only \"path\" is the cell itself.\n`Input: grid = [[5]], k = 5` → `Expected: 1`\n⚠️ Bug: initialising `dp[0][0][0] = 1` instead of `dp[0][0][grid[0][0]] = 1` → returns 0.\n\n**Single row** - only right moves exist, exactly one path.\n`Input: grid = [[1,2,3]], k = 0` → `Expected: 1` (1^2^3 = 0)\n⚠️ Bug: skipping first-row initialization and starting the main loop at i=0 → double-counts or crashes on j=0 boundary.\n\n**All-equal 2×2** - every path XORs three identical values.\n`Input: grid = [[1,1],[1,1]], k = 1` → `Expected: 2`\n⚠️ Bug: XOR-ing `grid[i][j]` into the result but forgetting the starting cell `grid[0][0]` → returns 0.\n\n**Path-count overflow** - an 18×18 all-zero grid has C(34,17) = 2 333 606 220 paths, exceeding 2³¹−1 = 2 147 483 647.\n`Input: grid = [[0,…,0]] (18×18), k = 0` → `Expected: 333606206`\n⚠️ Bug: accumulating counts in `int` without `% (10⁹+7)` → signed overflow at the final cell, returns −1961361076."
+  ],
+  "followUps": [
+    {
+      "q": "What if grid values can be up to 10⁹ instead of 15?",
+      "a": "The XOR of a path can be up to ~2³⁰, so the state space per cell explodes to ~10⁹. A meet-in-the-middle approach splitting the path at the anti-diagonal (m+n−2 steps, each half ~15 steps for a 300×300 grid) keeps each half's XOR space manageable. Time becomes O(m·n·2¹⁵) with a hash map per anti-diagonal cell."
+    },
+    {
+      "q": "What if you must also reconstruct one valid path?",
+      "a": "Store a parent pointer alongside each DP state: for `dp[i][j][x]`, record whether the contributing transition came from above or from the left. After filling the table, backtrack from `(m−1,n−1,k)` to `(0,0)`. Time and space both increase by a constant factor for the parent array."
+    },
+    {
+      "q": "What if the grid is too large to fit in memory and arrives row-by-row as a stream?",
+      "a": "Keep only the previous row's `dp[j][x]` array (n×16 ints). As each new row arrives, compute `curr` from `prev` and the incoming row, then discard the old row. Space drops to O(n·16) = O(n) with no dependence on m, and time stays O(m·n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countPathsWithXorValue(vector<vector<int>>& grid, int k) {\n        const int MOD = 1000000007;\n        int m = (int)grid.size();\n        int n = (int)grid[0].size();\n        // prev[j][x] = paths to (prev row, j) with XOR x\n        // curr[j][x] = paths to (curr row, j) with XOR x\n        vector<array<int,16>> prev(n), curr(n);\n        for (auto& a : prev) a.fill(0);\n        prev[0][grid[0][0]] = 1;\n        // First row: only one path (all right moves)\n        for (int j = 1; j < n; j++) {\n            int g = grid[0][j];\n            array<int,16> tmp; tmp.fill(0);\n            for (int x = 0; x < 16; x++)\n                tmp[x ^ g] = prev[j-1][x];\n            prev[j] = tmp;\n        }\n        for (int i = 1; i < m; i++) {\n            // Column 0: only from above\n            {\n                int g = grid[i][0];\n                array<int,16> tmp; tmp.fill(0);\n                for (int x = 0; x < 16; x++)\n                    tmp[x ^ g] = prev[0][x];\n                curr[0] = tmp;\n            }\n            // Columns 1..n-1: from above (prev[j]) and left (curr[j-1])\n            for (int j = 1; j < n; j++) {\n                int g = grid[i][j];\n                array<int,16> tmp; tmp.fill(0);\n                for (int x = 0; x < 16; x++) {\n                    int val = prev[j][x] + curr[j-1][x];\n                    if (val >= MOD) val -= MOD;\n                    tmp[x ^ g] = val;\n                }\n                curr[j] = tmp;\n            }\n            swap(prev, curr);\n        }\n        return prev[n-1][k];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

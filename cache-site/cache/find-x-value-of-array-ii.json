@@ -1,0 +1,40 @@
+{
+  "slug": "find-x-value-of-array-ii",
+  "title": "Find X Value of Array II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Segment Tree with Modded Product Distribution",
+  "tc": "O((n + q·log n)·k)",
+  "sc": "O(n·k)",
+  "spaceBreakdown": "- cnt: vector<array<int,5>> of size 4n → O(n·k)\n- prod: vector<int> of size 4n → O(n)\n- recursion stack for build/update/query: O(log n)\n- per-query temporaries: O(k)\n- not counted: input nums/queries, returned vector",
+  "approach": "After removing the prefix, the remaining candidates are nums[start..j] for every j ≥ start, so the answer is the number of j whose running product from start is ≡ x (mod k). Build a segment tree where each node stores its total product mod k and a count array cnt[r] = how many positions j in the node's range have product of the node's prefix up to j ≡ r. Merging shifts the right child's counts by the left child's product; a query on [start, n-1] combines O(log n) nodes left-to-right and reads cnt[x]. Updates are point updates; k ≤ 5 keeps every merge O(k²).",
+  "hints": [
+    "Once the front part is discarded, the answer counts how many ending positions of the kept part yield each remainder. With k ≤ 5, what tiny summary could you attach to each chunk of the array so that two adjacent chunks can be summarized together in a handful of operations?",
+    "Use a segment tree; each node keeps its product mod k plus a size-k array counting, for each remainder r, how many positions inside the node give that remainder as a running product from the node's left edge. E.g. for [1,2] with k=3: product = 2, counts {1:1, 2:1}; merging with right sibling [2] shifts its count {2:1} by product 2 → adds to remainder 1.",
+    "build(node): leaf → prod = a[i] mod k, cnt[prod] = 1\npull(node): prod = prodL·prodR mod k\n            cnt = cntL; for each r: cnt[(prodL·r) mod k] += cntR[r]\nupdate(index, v): rebuild leaf, pull ancestors\nquery(l, r): combine nodes left to right:\n    combine(p, c, p2, c2): for each r: c[(p·r) mod k] += c2[r]; p = p·p2 mod k\nanswer = query(start, n-1).cnt[x]",
+    "**Single element** - start = n-1 leaves exactly one candidate.\n`Input: nums = [7], k = 3, queries = [[0,7,0,1]]` → `Expected: [1]`\n⚠️ Bug: querying an empty range when start = n returns identity with count 0 → returns 0 instead of 1.\n\n**k = 1** - every product is ≡ 0, so every ending position counts.\n`Input: nums = [2,3,4], k = 1, queries = [[0,2,1,0]]` → `Expected: [2]`\n⚠️ Bug: indexing cnt arrays with size k but shifting by (p·r) mod k with p from a stale/unreduced product → wrong bucket, returns 0.\n\n**Overflow of raw products** - 10^9 · 10^9 = 10^18 exceeds 2^31−1 (and even 2^63−1 with many terms).\n`Input: nums = [1000000000,1000000000], k = 5, queries = [[0,1000000000,0,0]]` → `Expected: [2]`\n⚠️ Bug: storing the raw prefix product in int instead of taking mod k at each merge → overflow garbage, returns wrong count.\n\n**Update changes divisibility** - the point update must persist before the query is answered.\n`Input: nums = [1,1,2,1,1], k = 2, queries = [[2,1,0,1]]` → `Expected: [5]`\n⚠️ Bug: answering the query on the old array (update applied after) → prefixes 1,1,2,2,2 give count 2 instead of 5."
+  ],
+  "followUps": [
+    {
+      "q": "What if k could be up to 10^5 instead of 5?",
+      "a": "The per-node count array becomes too large; replace it with a merge-sort-tree / offline-sweep over prefix products using a hash map per level, answering each query by counting positions with prefix product ≡ x·inv(prodBefore) in O(log n) with a Fenwick tree over sorted remainders. Total O((n+q) log n) time, O(n) space."
+    },
+    {
+      "q": "What if queries asked for a range [start, end] instead of a forced suffix?",
+      "a": "The same tree works but the merge is not invertible for arbitrary ranges, so use a segment tree on both directions or answer with two descents (prefix counts from start and suffix counts up to end) and combine in O(k log n). Time stays O(q·k·log n)."
+    },
+    {
+      "q": "Can updates be batched / streamed with only O(k) memory?",
+      "a": "No - arbitrary point updates with subarray product-count queries need the full tree; a streaming pass only supports append-only updates. With append-only you can keep a running stack of (product, counts) blocks in O(log n) space and answer in O(k log n) amortized."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int K, n;\n    vector<int> prod_;\n    vector<array<int,5>> cnt_;\n\n    void pull(int nd) {\n        int L = nd*2, R = L+1;\n        prod_[nd] = (int)((long long)prod_[L] * prod_[R] % K);\n        cnt_[nd] = cnt_[L];\n        for (int j = 0; j < K; ++j)\n            if (cnt_[R][j])\n                cnt_[nd][(int)((long long)prod_[L] * j % K)] += cnt_[R][j];\n    }\n\n    void build(int nd, int l, int r, vector<int>& a) {\n        if (l == r) {\n            prod_[nd] = a[l] % K;\n            cnt_[nd].fill(0);\n            cnt_[nd][prod_[nd]]++;\n            return;\n        }\n        int m = (l + r) / 2;\n        build(nd*2, l, m, a);\n        build(nd*2+1, m+1, r, a);\n        pull(nd);\n    }\n\n    void update(int nd, int l, int r, int idx, int v) {\n        if (l == r) {\n            prod_[nd] = v % K;\n            cnt_[nd].fill(0);\n            cnt_[nd][prod_[nd]]++;\n            return;\n        }\n        int m = (l + r) / 2;\n        if (idx <= m) update(nd*2, l, m, idx, v);\n        else update(nd*2+1, m+1, r, idx, v);\n        pull(nd);\n    }\n\n    void comb(int& p, array<int,5>& c, int p2, const array<int,5>& c2) {\n        for (int j = 0; j < K; ++j)\n            if (c2[j])\n                c[(int)((long long)p * j % K)] += c2[j];\n        p = (int)((long long)p * p2 % K);\n    }\n\n    void query(int nd, int l, int r, int ql, int qr, int& p, array<int,5>& c) {\n        if (qr < l || r < ql) return;\n        if (ql <= l && r <= qr) {\n            if (p < 0) { p = prod_[nd]; c = cnt_[nd]; }\n            else comb(p, c, prod_[nd], cnt_[nd]);\n            return;\n        }\n        int m = (l + r) / 2;\n        query(nd*2, l, m, ql, qr, p, c);\n        query(nd*2+1, m+1, r, ql, qr, p, c);\n    }\n\npublic:\n    vector<int> resultArray(vector<int>& nums, int k, vector<vector<int>>& queries) {\n        n = nums.size();\n        K = k;\n        prod_.assign(4*n, 1);\n        cnt_.assign(4*n, {});\n        build(1, 0, n-1, nums);\n        vector<int> res;\n        res.reserve(queries.size());\n        for (auto& q : queries) {\n            update(1, 0, n-1, q[0], q[1]);\n            int p = -1;\n            array<int,5> c{};\n            query(1, 0, n-1, q[2], n-1, p, c);\n            res.push_back(c[q[3]]);\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

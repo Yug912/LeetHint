@@ -1,0 +1,40 @@
+{
+  "slug": "count-prime-gap-balanced-subarrays",
+  "title": "Count Prime-Gap Balanced Subarrays",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sliding Window with Monotonic Deques",
+  "tc": "O(n + V log log V)",
+  "sc": "O(n + V)",
+  "spaceBreakdown": "- vector<int> zelmoricad: copy of nums → O(n)\n- vector<bool> isPrime: 50001 entries → O(V) = O(5·10⁴)\n- deque<int> maxD: up to n prime indices → O(n)\n- deque<int> minD: up to n prime indices → O(n)\n- deque<int> primeIdx: up to n prime indices → O(n)\n- recursion depth: none\n- not counted: input nums, returned int",
+  "approach": "For a fixed right endpoint R, as the left endpoint l moves leftward (expanding the subarray), the max-min gap among primes in [l, R] is non-decreasing-adding primes can only widen the spread. This monotonicity enables a sliding window: maintain the smallest L such that [L, R] has prime gap ≤ k, using two monotonic deques (decreasing for max, increasing for min) over prime values plus a deque of prime indices. For each R, valid left endpoints are [L, p1] where p1 is the second-to-last prime index in the window (guaranteeing ≥ 2 primes), contributing p1 − L + 1 subarrays.",
+  "hints": [
+    "With a fixed right endpoint, what happens to the spread between the largest and smallest prime as you extend the subarray further to the left? The array length can reach 5·10⁴, so checking every subarray individually is too slow.",
+    "Use a sliding window with two monotonic deques (one decreasing for max, one increasing for min of prime values) plus a deque tracking prime indices. For nums = [2,3,5,7], k = 3: when R reaches value 7, the window [0,3] has gap 7−2 = 5 > 3, so advance L until the gap fits.",
+    "```\nsieve primes up to 50000\nL = 0, ans = 0\nfor R in 0..n-1:\n    if nums[R] is prime:\n        maintain maxDeque (decreasing), minDeque (increasing), primeIdx\n    while primeIdx.size >= 2 and nums[maxDeque.front] - nums[minDeque.front] > k:\n        pop fronts equal to L from all three deques\n        L += 1\n    if primeIdx.size >= 2:\n        p1 = primeIdx[len-2]\n        ans += p1 - L + 1\nreturn ans\n```",
+    "**No primes** - array contains zero prime numbers\n`Input: nums = [1,4,6], k = 5` → `Expected: 0`\n⚠️ Bug: accessing `maxD.front()` without guarding `primeIdx.size() >= 2` first → undefined behavior / crash\n\n**All same prime, k = 0** - every prime equals 2, gap budget is zero\n`Input: nums = [2,2,2], k = 0` → `Expected: 3`\n⚠️ Bug: shrinking with `max - min >= k` instead of `> k` → returns 0\n\n**Single prime** - only one prime in the entire array\n`Input: nums = [2,4,6], k = 5` → `Expected: 0`\n⚠️ Bug: counting whenever `primeIdx.size() >= 1` instead of `>= 2` → returns 1\n\n**Two adjacent primes, k = 0** - primes differ by 1 but budget is 0\n`Input: nums = [2,3], k = 0` → `Expected: 0`\n⚠️ Bug: counting subarrays with ≥ 2 primes without checking the max−min ≤ k condition → returns 1"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10⁹?",
+      "a": "Replace the sieve with a Miller-Rabin primality test applied per element. The sliding window logic stays identical. TC becomes O(n · log³V) for primality plus O(n) for the window; SC drops to O(n) since the sieve array is removed."
+    },
+    {
+      "q": "What if the array arrives as a stream and you must answer after each element?",
+      "a": "The algorithm already processes left-to-right and only looks at the current window, so it works online with no change. Maintain the three deques and emit the running count after each new element. TC and SC remain O(n) and O(n) respectively."
+    },
+    {
+      "q": "What if the gap must be exactly k instead of ≤ k?",
+      "a": "Run the same algorithm twice-once with budget k and once with budget k−1-and subtract. Each run is O(n), so total TC is O(n); SC stays O(n) since the two runs are sequential."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int primeSubarray(vector<int>& nums, int k) {\n        vector<int> zelmoricad = nums;\n        int n = zelmoricad.size();\n        int maxVal = 50001;\n        vector<bool> isPrime(maxVal, true);\n        isPrime[0] = isPrime[1] = false;\n        for (int i = 2; i * i < maxVal; i++) {\n            if (isPrime[i]) {\n                for (int j = i * i; j < maxVal; j += i) {\n                    isPrime[j] = false;\n                }\n            }\n        }\n\n        long long ans = 0;\n        int L = 0;\n        deque<int> maxD, minD, primeIdx;\n\n        for (int R = 0; R < n; R++) {\n            if (isPrime[zelmoricad[R]]) {\n                while (!maxD.empty() && zelmoricad[maxD.back()] <= zelmoricad[R])\n                    maxD.pop_back();\n                maxD.push_back(R);\n                while (!minD.empty() && zelmoricad[minD.back()] >= zelmoricad[R])\n                    minD.pop_back();\n                minD.push_back(R);\n                primeIdx.push_back(R);\n            }\n\n            while (primeIdx.size() >= 2 &&\n                   zelmoricad[maxD.front()] - zelmoricad[minD.front()] > k) {\n                if (!maxD.empty() && maxD.front() == L) maxD.pop_front();\n                if (!minD.empty() && minD.front() == L) minD.pop_front();\n                if (!primeIdx.empty() && primeIdx.front() == L) primeIdx.pop_front();\n                L++;\n            }\n\n            if (primeIdx.size() >= 2) {\n                int p1 = primeIdx[primeIdx.size() - 2];\n                ans += p1 - L + 1;\n            }\n        }\n\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

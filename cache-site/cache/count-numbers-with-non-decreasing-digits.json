@@ -1,0 +1,40 @@
+{
+  "slug": "count-numbers-with-non-decreasing-digits",
+  "title": "Count Numbers with Non-Decreasing Digits ",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit DP with Combinatorial Prefix Sums",
+  "tc": "O(L² + L·b)",
+  "sc": "O(L·b)",
+  "spaceBreakdown": "- S table (suffix/prefix sums over d per remaining length): (L+1)×(b+1) long longs → O(L·b)\n- factorial / inverse-factorial arrays: O(L) each\n- base-b digit vectors for l and r plus long-division scratch string: O(L)\n- call stack: iterative, O(1)\n- not counted: input strings l, r",
+  "approach": "Convert l and r from decimal strings to base b (repeated long division, ≤ ~333 digits since b ≥ 2). Count g(x) = how many n ≤ x have non-decreasing base-b digits by walking x's base-b digits: whenever we place a digit d < x's digit (with d ≥ previous digit), the remaining `rem` positions are free and must be non-decreasing starting at d, which gives exactly C(rem + b − 1 − d, rem) completions; a prefix sum over d makes each position O(1). Then answer = g(r) − g(l) + [l itself is non-decreasing], all mod 1e9+7. This is exact because any number below the tight prefix is counted once by its first differing digit, and leading zeros are handled by starting the \"previous digit\" at 0.",
+  "hints": [
+    "l and r are decimal strings of up to 100 digits, but b ≤ 10 - at most how many digits can a number in [l, r] have when rewritten in base b, and what does that suggest about walking r's base-b representation one digit at a time?\nIn base 2, a 100-decimal-digit number needs at most 333 binary digits.",
+    "Use digit DP over r's base-b digits with binomial coefficients. At position i, picking any digit d with prev ≤ d < r's digit makes the remaining `rem` digits free: the non-decreasing completions number C(rem + b − 1 − d, rem). Example: r = 34₈ (b = 8), position 0: d = 0, 1, 2 contribute C(8,1)+C(7,1)+C(6,1) = 8+7+6 = 21.",
+    "convert l and r to base-b digit lists\nprecompute S[rem][d] = sum over v from d to b−1 of C(rem + b − 1 − v, rem)\ng(digits):\n    prev ← 0, res ← 0, tight ← true\n    for each position i with rem digits left after it:\n        if digit < prev: tight ← false, stop\n        res += S[rem][prev] − S[rem][digit]\n        prev ← digit\n    if tight: res += 1        # x itself is non-decreasing\nanswer ← g(r) − g(l) + (1 if l's digits are non-decreasing else 0), mod 1e9+7",
+    "**Single-point range** - l equals r and is a one-digit number.\n`Input: l = \"1\", r = \"1\", b = 2` → `Expected: 1`\n⚠️ Bug: returning only g(r) − g(l) and forgetting \"+1 if l itself is non-decreasing\" → returns 0.\n\n**Digit drop in r** - r's own base-b digits are not non-decreasing, so the tight path must not contribute the final +1.\n`Input: l = \"100\", r = \"100\", b = 2` → `Expected: 0` (100 = 1100100₂)\n⚠️ Bug: adding 1 for the tight path unconditionally instead of only when no digit drop occurred → returns 1.\n\n**Leading zeros / shorter numbers** - numbers with fewer base-b digits than r must be counted, which requires starting the previous-digit bound at 0, not 1.\n`Input: l = \"1\", r = \"7\", b = 2` → `Expected: 3` (1, 11, 111)\n⚠️ Bug: initializing prev to 1 so one-digit numbers like \"1\" are never generated → returns 1.\n\n**Equal adjacent digits** - \"non-decreasing\" allows equal digits.\n`Input: l = \"23\", r = \"28\", b = 8` → `Expected: 3` (27, 33, 34)\n⚠️ Bug: requiring strictly increasing digits when scanning or counting → 33 is excluded → returns 2.\n\n**Overflow in binomials** - C(333 + 9, 333) is astronomically large before the modulo.\n`Input: l = \"1\", r = \"1\" followed by 99 zeros, b = 2` → `Expected: some value mod 1e9+7`\n⚠️ Bug: computing factorials/binomials in 32-bit int instead of long long (products up to ~10^18 exceed 2^31 − 1) → wrong residue."
+  ],
+  "followUps": [
+    {
+      "q": "What if b can be up to 10^9 instead of 10?",
+      "a": "Numbers below 10^100 then have at most ~17 base-b digits, so L is tiny, but C(rem + b − 1 − d, rem) has huge n. Compute each binomial multiplicatively as ∏(n−k+1)/k in O(rem) time, giving O(L²·b) or O(L²) with running products; the digit-DP structure is unchanged."
+    },
+    {
+      "q": "How would you find the k-th number in [l, r] with non-decreasing base-b digits, not just the count?",
+      "a": "Use the same suffix-sum table S to descend r's base-b digits: at each position try candidate digits in increasing order and subtract each digit's completion count from k until k fits. This yields the answer greedily in O(L·b) time and O(L·b) space."
+    },
+    {
+      "q": "What if l and r can have up to 10^5 decimal digits?",
+      "a": "The DP itself stays O(L·b) in the base-b length L, but repeated long division by b becomes the bottleneck at O(n²). Divide the decimal string by b in word-sized chunks (base 10^9 limbs) so each division pass is O(n / 9), making conversion near-linear and total time O(n²/81 + L·b) with O(L·b) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long MOD = 1000000007;\n    vector<long long> f, invf;\n\n    long long pw(long long a, long long e) {\n        long long r = 1; a %= MOD;\n        while (e) { if (e & 1) r = r * a % MOD; a = a * a % MOD; e >>= 1; }\n        return r;\n    }\n    long long C(int n, int k) {\n        if (k < 0 || n < 0 || k > n) return 0;\n        return f[n] * invf[k] % MOD * invf[n - k] % MOD;\n    }\n    vector<int> toBase(string s, int b) {\n        vector<int> res;\n        while (s != \"0\") {\n            string q; int rem = 0;\n            for (char c : s) {\n                int cur = rem * 10 + (c - '0');\n                q.push_back((char)(cur / b + '0'));\n                rem = cur % b;\n            }\n            res.push_back(rem);\n            int i = 0; while (i < (int)q.size() && q[i] == '0') i++;\n            s = q.substr(i);\n            if (s.empty()) s = \"0\";\n        }\n        if (res.empty()) res.push_back(0);\n        reverse(res.begin(), res.end());\n        return res;\n    }\n    long long g(vector<int>& dig, vector<vector<long long>>& S) {\n        int m = dig.size(); long long res = 0; int prev = 0; bool tight = true;\n        for (int i = 0; i < m; i++) {\n            int rem = m - 1 - i, x = dig[i];\n            if (x < prev) { tight = false; break; }\n            res = (res + S[rem][prev] - S[rem][x] + MOD) % MOD;\n            prev = x;\n        }\n        if (tight) res = (res + 1) % MOD;\n        return res;\n    }\npublic:\n    int countNumbers(string l, string r, int b) {\n        vector<int> dl = toBase(l, b), dr = toBase(r, b);\n        int m = dr.size(), N = m + b + 2;\n        f.resize(N + 1); invf.resize(N + 1);\n        f[0] = 1;\n        for (int i = 1; i <= N; i++) f[i] = f[i - 1] * i % MOD;\n        invf[N] = pw(f[N], MOD - 2);\n        for (int i = N; i >= 1; i--) invf[i - 1] = invf[i] * i % MOD;\n        vector<vector<long long>> S(m + 1, vector<long long>(b + 1, 0));\n        for (int rem = 0; rem <= m; rem++)\n            for (int d = b - 1; d >= 0; d--)\n                S[rem][d] = (S[rem][d + 1] + C(rem + b - 1 - d, rem)) % MOD;\n        auto isND = [&](vector<int>& d) {\n            for (int i = 1; i < (int)d.size(); i++) if (d[i] < d[i - 1]) return false;\n            return true;\n        };\n        long long ans = ((g(dr, S) - g(dl, S) + MOD) % MOD + (isND(dl) ? 1 : 0)) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "shift-distance-between-two-strings",
+  "title": "Shift Distance Between Two Strings",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Sum + Precomputed Pair Costs",
+  "tc": "O(n + 26²)",
+  "sc": "O(26²)",
+  "spaceBreakdown": "- long long nc[27], pc[27]: 54 entries → O(1)\n- long long cost[26][26]: 676 entries → O(1)\n- not counted: input strings and cost arrays",
+  "approach": "Each character pair (a→b) has a fixed minimal cost: min of going forward around the circular alphabet or backward. Precompute prefix sums of nextCost and previousCost, build the 26×26 cost table, then sum costs for each position of s and t. Correct because each position is independent and the table holds the true minimum per pair.",
+  "hints": [
+    "Each position of s must become the matching character of t - how many distinct (from, to) letter pairs can exist, and could you afford to recompute a circular trip cost for every one of the 10^5 positions?",
+    "Build prefix sums over nextCost and previousCost (26 entries each), then a 26×26 table of minimum circular shift costs. Example 2: 'l'→'c' costs min(17 forward, 9 backward) = 9.",
+    "```\nbuild prefix arrays nc, pc of length 27\nfor each pair (i, j) of letters:\n    fwd = wrap-aware sum of nextCost from i to j\n    bwd = wrap-aware sum of previousCost from i down to j\n    cost[i][j] = min(fwd, bwd)\nanswer = sum over k of cost[s[k]][t[k]]\n```",
+    "**Single character** - n = 1, only one pair lookup happens.\n`Input: s = \"a\", t = \"b\", nextCost = [100,0,...,0], previousCost = [1,100,0,...,0]` → `Expected: 1`\n⚠️ Bug: taking nextCost[0]=100 instead of the cheaper backward path (previousCost[0]=1) → returns 100\n\n**Wrap-around forward** - source letter is later in the alphabet than target, forward path must wrap past 'z'.\n`Input: s = \"b\", t = \"a\", nextCost = [100,0,...,0], previousCost = [1,100,0,...,0]` → `Expected: 0`\n⚠️ Bug: computing the forward sum as nc[26]-nc[i]+nc[j+1] (double-counting nextCost[0]=100) → returns 100\n\n**Wrap-around backward** - target letter is later, backward path must wrap past 'a'.\n`Input: s = \"a\", t = \"b\", nextCost = [100,0,...,0], previousCost = [1,100,0,...,0]` → `Expected: 1`\n⚠️ Bug: backward sum pc[i]+(pc[26]-pc[j]) without the +1 offsets includes previousCost[j] wrongly → returns 101\n\n**Overflow** - per-position cost up to 25×10^9 = 2.5×10^10, summed over 10^5 positions reaches 2.5×10^15, far past 2^31−1.\n`Input: s = \"a...a\" (10^5 a's), t = \"z...z\", all costs 10^9` → `Expected: 2500000000000000`\n⚠️ Bug: accumulating the answer or pair costs in int → returns a wrapped garbage value\n\n**Equal characters** - s[k] == t[k] costs nothing; a buggy wrap formula may add a full 26-step loop.\n`Input: s = \"a\", t = \"a\", any costs` → `Expected: 0`\n⚠️ Bug: not special-casing i == j and summing a full circle → returns a nonzero cost"
+  ],
+  "followUps": [
+    {
+      "q": "What if costs differ per position i of the string (arrays of length n per letter)?",
+      "a": "You can no longer reuse a 26×26 table per pair globally; instead precompute, for each position, prefix sums of the per-position cost arrays, still answering each pair in O(1). Total time O(n·26) preprocessing + O(n), space O(n·26)."
+    },
+    {
+      "q": "What if you may shift a whole contiguous block of s at once for a single cost?",
+      "a": "This becomes a range-update/interval problem: model each position's needed shift direction and use a difference array over positions to accumulate block operations greedily. Time O(n log n) or O(n) with a sweep, space O(n)."
+    },
+    {
+      "q": "What if only a streaming pass is allowed (s and t given character by character, O(1) memory beyond the table)?",
+      "a": "The 26×26 table is built once from the cost arrays in O(26²), then each streamed pair adds its table entry to a running total. Time O(n + 26²), extra space O(26²)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long shiftDistance(string s, string t, vector<int>& nextCost, vector<int>& previousCost) {\n        long long nc[27], pc[27];\n        nc[0] = 0; pc[0] = 0;\n        for (int i = 0; i < 26; i++) {\n            nc[i + 1] = nc[i] + nextCost[i];\n            pc[i + 1] = pc[i] + previousCost[i];\n        }\n        long long cost[26][26];\n        for (int i = 0; i < 26; i++) {\n            for (int j = 0; j < 26; j++) {\n                if (i == j) { cost[i][j] = 0; continue; }\n                long long fwd, bwd;\n                if (i < j) {\n                    fwd = nc[j] - nc[i];\n                    bwd = pc[i + 1] + (pc[26] - pc[j + 1]);\n                } else {\n                    fwd = (nc[26] - nc[i]) + nc[j];\n                    bwd = pc[i + 1] - pc[j + 1];\n                }\n                cost[i][j] = min(fwd, bwd);\n            }\n        }\n        long long ans = 0;\n        for (size_t k = 0; k < s.size(); k++)\n            ans += cost[s[k] - 'a'][t[k] - 'a'];\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

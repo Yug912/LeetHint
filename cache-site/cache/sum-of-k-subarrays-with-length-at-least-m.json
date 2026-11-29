@@ -1,0 +1,40 @@
+{
+  "slug": "sum-of-k-subarrays-with-length-at-least-m",
+  "title": "Sum of K Subarrays With Length at Least M",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix-Sum DP with Running Maximum",
+  "tc": "O(n·k)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pre: n+1 entries → O(n)\n- vector<long long> Aprev, Acur, G: n+1 entries each → O(n)\n- no recursion\n- not counted: input nums",
+  "approach": "Let pre[j] be the prefix sum. Define A[s][j] = maximum total sum using exactly s finished subarrays within the first j elements (elements may stay unused). Any subarray ending at j with length ≥ m started at some t+1 with t ≤ j−m, contributing A[s−1][t] + pre[j] − pre[t]; keeping the running maximum of A[s−1][t] − pre[t] makes each transition O(1), giving O(n·k) total. A[s][j] also inherits A[s][j−1] (element j unused), and the answer is A[k][n]; the constraint k ≤ n/m guarantees this is finite.",
+  "hints": [
+    "A chosen subarray is fully described by its start and end - but if you fix the end j, what single quantity about the start t would let you pick the best start instantly? Also note k can reach n (when m = 1) with n up to 2000, so an O(n²·k) scan over all starts is too slow.",
+    "Use prefix sums plus a DP table A[s][j] = best sum with s finished subarrays in the first j elements. In Example 1, A[1][6] = 12 comes from one subarray 1..6 (or 4..6 plus nothing better), and A[2][6] = 13 comes from subarray 4..6 (sum 10) plus subarray 1..2 (sum 3).",
+    "pre[j] = sum of first j elements\nA_prev[j] = best with s−1 subarrays (row s−1), A_cur = row s\nfor s = 1..k:\n    G[t] = running max over t' ≤ t of (A_prev[t'] − pre[t'])\n    for j = 1..n:\n        A_cur[j] = A_cur[j−1]\n        if j ≥ m: A_cur[j] = max(A_cur[j], pre[j] + G[j−m])\nreturn A_cur[n]",
+    "**Single element** - smallest input, k = m = 1 must return the element itself even when negative.\n`Input: nums = [-5], k = 1, m = 1` → `Expected: -5`\n⚠️ Bug: initialising DP values to 0 instead of −∞ makes the DP \"skip\" placing a subarray → returns 0.\n\n**All-negative with k = n, m = 1** - every element must be used; answer is the total sum, not the best single element.\n`Input: nums = [-10,3,-1,-2], k = 4, m = 1` → `Expected: -10`\n⚠️ Bug: allowing \"at most k\" subarrays instead of exactly k → returns -7 (just the subarray [3]).\n\n**Long subarray beats two short ones** - a length-≥m closing window must consider all start positions ≤ j−m, not only j−m.\n`Input: nums = [1,2,-1,3,3,4], k = 2, m = 2` → `Expected: 13`\n⚠️ Bug: closing only via the state \"open subarray ends exactly at j−m\" misses subarray 4..6 → returns 12.\n\n**Overflow of sentinel arithmetic** - |sum| ≤ 2000 × 10^4 = 2×10^7 fits int, but a −∞ sentinel like LLONG_MIN plus pre[j] underflows.\n`Input: nums = [1,2,-1,3,3,4], k = 2, m = 2` → `Expected: 13`\n⚠️ Bug: using LLONG_MIN as NEG and computing pre[j] + NEG → undefined overflow/wrong wraparound value instead of 13."
+  ],
+  "followUps": [
+    {
+      "q": "What if m can be up to n (not just 3)?",
+      "a": "The same DP still works - the running maximum G[j−m] is just indexed further back, and k ≤ n/m shrinks the table, so time stays O(n·k) ≤ O(n²/m). Space stays O(n) with row rolling."
+    },
+    {
+      "q": "Can you do it with O(k) space?",
+      "a": "Yes: row s only reads row s−1 (via G) and itself left-to-right, so keep only the previous row, its G array, and the current row - that is already O(n); reducing below O(n) is not possible since A_cur[j−1] is needed for all j, though a divide-and-conquer / online variant can stream with O(k) if the array is processed with prefix sums stored implicitly."
+    },
+    {
+      "q": "What if we need the maximum sum of exactly k non-overlapping subarrays each of length exactly m?",
+      "a": "Drop the \"inherit A[s][j−1] and running max over all t ≤ j−m\" flexibility and transition only from t = j−m: A[s][j] = max(A[s][j−1], A[s−1][j−m] + pre[j] − pre[j−m]), still O(n·k) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxSum(vector<int>& nums, int k, int m) {\n        int n = nums.size();\n        vector<long long> pre(n + 1, 0);\n        for (int i = 0; i < n; i++) pre[i + 1] = pre[i] + nums[i];\n        const long long NEG = LLONG_MIN / 4;\n        vector<long long> Aprev(n + 1, 0), Acur(n + 1, NEG), G(n + 1, NEG);\n        for (int s = 1; s <= k; s++) {\n            long long run = NEG;\n            for (int t = 0; t <= n; t++) {\n                run = max(run, Aprev[t] - pre[t]);\n                G[t] = run;\n            }\n            Acur[0] = NEG;\n            for (int j = 1; j <= n; j++) {\n                long long best = Acur[j - 1];\n                if (j >= m && G[j - m] > NEG / 2)\n                    best = max(best, pre[j] + G[j - m]);\n                Acur[j] = best;\n            }\n            swap(Aprev, Acur);\n        }\n        return (int)Aprev[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

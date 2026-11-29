@@ -1,0 +1,40 @@
+{
+  "slug": "minimize-manhattan-distances",
+  "title": "Minimize Manhattan Distances",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Coordinate Rotation + Top-2 Extremes",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- a few scalar variables (max/min values + indices for u and v): O(1)\n- no containers allocated\n- not counted: input points",
+  "approach": "Rotate coordinates to u=x+y, v=x−y; the max pairwise Manhattan distance of a set equals max(u_max−u_min, v_max−v_min). For each candidate removal, the range excluding that point is obtained by keeping the top-2 maxima and top-2 minima of u and v (with indices), so if the removed point holds the extreme we substitute the runner-up. Take the minimum over all removals - one O(n) pass after computing extremes, correct because the extreme pair after deletion always uses one of the two tracked extremes.",
+  "hints": [
+    "The answer for the whole set is the largest Manhattan distance between any two points - which just two numbers of the whole set decide that value, and what happens to those numbers when one point disappears?\n(Constraint: n ≤ 10^5 rules out checking every pair for every removal.)",
+    "Use the rotation u = x+y, v = x−y (Manhattan distance = max of the two ranges). For [[3,10],[5,15],[10,2],[4,4]]: u = 13,20,12,8 and v = −7,−10,8,0; removing (10,2) gives u-range 20−8=12, v-range 0−(−10)=10 → 12.",
+    "for each point: u = x+y, v = x−y\ntrack max1,max2 and min1,min2 of u (with indices), same for v\nans = infinity\nfor each point i:\n    umax = (i is index of u.max1 ? u.max2 : u.max1), similarly umin, vmax, vmin\n    ans = min(ans, max(umax - umin, vmax - vmin))\nreturn ans",
+    "**All points identical** - every u and v is equal, all ranges are 0.\n`Input: [[1,1],[1,1],[1,1]]` → `Expected: 0`\n⚠️ Bug: initialising max trackers to 0 instead of the first point's value → returns 0 only by accident; with [[1,1],[1,1],[2,2]] it returns 0 instead of 2.\n\n**Ties for the maximum** - two points can share the same extreme u value with different indices.\n`Input: [[1,1],[1,2],[2,1]]` → `Expected: 1`\n⚠️ Bug: storing only the single argmax (no second-best) → after removing one extreme the other extreme is lost, returning 0 instead of 1.\n\n**Smallest input n = 3** - removing any point leaves exactly 2 points, so the second-best extremes must exist.\n`Input: [[3,10],[5,15],[10,2]]` → `Expected: 12`\n⚠️ Bug: assuming max2/min2 always exist only when values differ - with n=3 and duplicate extremes an index-based check on the wrong tie breaks it, e.g. returning 15 instead of 12.\n\n**Large coordinates** - u = x+y reaches 2×10^8 and differences of v reach 2×10^8, both fine, but intermediate sums in a naive pairwise check (10^8 − 1 + 10^8 − 1 ≈ 2×10^8) are safe only in 32-bit by a small margin.\n`Input: [[100000000,100000000],[1,1],[100000000,1]]` → `Expected: 99999999`\n⚠️ Bug: computing x_i−x_j+y_i−y_j across four terms in int without care in a brute-force variant → wrong result on boundary values; use long long for safety."
+  ],
+  "followUps": [
+    {
+      "q": "What if you must remove exactly k points instead of one?",
+      "a": "The max distance is still max(u-range, v-range), but after k removals the extremes depend on which points survive, so a greedy top-(k+1) tracking no longer suffices. A binary search on the answer with a check, or sorting u and v and reasoning about which points can be sacrificed, gives roughly O(n log n)."
+    },
+    {
+      "q": "What if points arrive in a stream and you must answer the minimum-after-one-removal at any time?",
+      "a": "Keep the top-2 maxima/minima of u and v with indices in O(1) per update; the answer is recomputed in O(1) from those eight values. Total O(n) time and O(1) space."
+    },
+    {
+      "q": "What if you must return which point to remove, and ties should prefer the smallest index?",
+      "a": "Track indices alongside the values and, when values tie, keep the smaller index in the primary slot. The final scan picks the first index achieving the minimum, adding only O(n) time and O(1) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumDistance(vector<vector<int>>& points) {\n        long long uMax1 = LLONG_MIN, uMax2 = LLONG_MIN, uMin1 = LLONG_MAX, uMin2 = LLONG_MAX;\n        long long vMax1 = LLONG_MIN, vMax2 = LLONG_MIN, vMin1 = LLONG_MAX, vMin2 = LLONG_MAX;\n        int uMaxI1 = -1, uMinI1 = -1, vMaxI1 = -1, vMinI1 = -1;\n        int n = points.size();\n        for (int i = 0; i < n; i++) {\n            long long u = (long long)points[i][0] + points[i][1];\n            long long v = (long long)points[i][0] - points[i][1];\n            if (u > uMax1) { uMax2 = uMax1; uMax1 = u; uMaxI1 = i; }\n            else if (u > uMax2) { uMax2 = u; }\n            if (u < uMin1) { uMin2 = uMin1; uMin1 = u; uMinI1 = i; }\n            else if (u < uMin2) { uMin2 = u; }\n            if (v > vMax1) { vMax2 = vMax1; vMax1 = v; vMaxI1 = i; }\n            else if (v > vMax2) { vMax2 = v; }\n            if (v < vMin1) { vMin2 = vMin1; vMin1 = v; vMinI1 = i; }\n            else if (v < vMin2) { vMin2 = v; }\n        }\n        long long ans = LLONG_MAX;\n        for (int i = 0; i < n; i++) {\n            long long umax = (i == uMaxI1 ? uMax2 : uMax1);\n            long long umin = (i == uMinI1 ? uMin2 : uMin1);\n            long long vmax = (i == vMaxI1 ? vMax2 : vMax1);\n            long long vmin = (i == vMinI1 ? vMin2 : vMin1);\n            ans = min(ans, max(umax - umin, vmax - vmin));\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

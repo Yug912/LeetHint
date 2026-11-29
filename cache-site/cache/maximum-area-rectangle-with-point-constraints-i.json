@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-area-rectangle-with-point-constraints-i",
+  "title": "Maximum Area Rectangle With Point Constraints I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "2D Prefix Sum",
+  "tc": "O(n²)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- grid: 101×101 ints, constant size → O(1)\n- pref: 102×102 ints, constant size → O(1)\n- recursion depth: none\n- not counted: input points, returned int",
+  "approach": "Since coordinates are bounded to [0, 100], we build a 101×101 binary grid marking point locations, then compute a 2D prefix sum over it. For each pair of points that could be opposite corners of an axis-aligned rectangle (distinct x and y), we verify the other two corners exist via the grid, then use the prefix sum to count all points inside the closed rectangle in O(1). If exactly 4 points lie in the closed rectangle (the corners only), the rectangle is valid and we track the maximum area.",
+  "hints": [
+    "The coordinates are bounded to [0, 100]. What if you could precompute, for any axis-aligned sub-rectangle, exactly how many input points fall inside it?",
+    "Build a 2D prefix sum over a 101×101 grid. For points [[1,1],[1,3],[3,1],[3,3]], mark those cells, then query the count in [1..3]×[1..3] - it returns 4, confirming no extra points.",
+    "```\nmark points on 101x101 grid\nbuild 2D prefix sum\nfor each pair (i, j) with distinct x and y:\n    if (xi, yj) and (xj, yi) both exist in grid:\n        count = prefix query on closed rectangle\n        if count == 4: update max area\nreturn max area or -1\n```",
+    "**Border point** - a point lies on an edge of the rectangle but is not a corner.\n`Input: [[0,0],[0,2],[2,0],[2,2],[0,1]]` → `Expected: -1`\n⚠️ Bug: querying only the open interior (strict inequalities) instead of the closed rectangle → returns 4\n\n**Smallest input** - only one point, no rectangle possible.\n`Input: [[0,0]]` → `Expected: -1`\n⚠️ Bug: initialising maxArea to 0 instead of -1 → returns 0\n\n**All collinear** - every point shares the same x-coordinate.\n`Input: [[0,0],[0,1],[0,2]]` → `Expected: -1`\n⚠️ Bug: not skipping pairs where x1 == x2 or y1 == y2 → computes area 0 and returns 0\n\n**Multiple valid rectangles** - two valid rectangles with different areas exist.\n`Input: [[0,0],[0,4],[4,0],[4,4],[0,1],[4,1]]` → `Expected: 12`\n⚠️ Bug: returning the first valid area found instead of tracking the maximum → returns 4"
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 with coordinates still in [0, 100]?",
+      "a": "Enumerate pairs of distinct x-values (at most C(101,2) ≈ 5000) instead of point pairs. For each x-pair, collect common y-values, then check each consecutive y-pair using the prefix sum. Time O(V³) where V=101, space O(1)."
+    },
+    {
+      "q": "What if coordinates can be up to 10^9?",
+      "a": "Coordinate-compress all x and y values to ranks in [0, n), then build the 2D prefix sum on the compressed grid of size O(n) × O(n). Each pair check remains O(1). Time O(n²), space O(n²)."
+    },
+    {
+      "q": "What if points arrive one at a time and you must report the current max area after each insertion?",
+      "a": "Maintain the 101×101 grid and recompute the affected prefix sum row/column in O(V) per insertion. Re-enumerate all point pairs for the max area query in O(n²) per query. Time O(V + n²) per operation, space O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxRectangleArea(vector<vector<int>>& points) {\n        int n = points.size();\n        const int V = 101;\n        vector<vector<int>> grid(V, vector<int>(V, 0));\n        for (auto& p : points) {\n            grid[p[0]][p[1]] = 1;\n        }\n        vector<vector<int>> pref(V + 1, vector<int>(V + 1, 0));\n        for (int i = 1; i <= V; i++) {\n            for (int j = 1; j <= V; j++) {\n                pref[i][j] = grid[i-1][j-1] + pref[i-1][j] + pref[i][j-1] - pref[i-1][j-1];\n            }\n        }\n        auto countRect = [&](int x1, int y1, int x2, int y2) -> int {\n            return pref[x2+1][y2+1] - pref[x1][y2+1] - pref[x2+1][y1] + pref[x1][y1];\n        };\n        int maxArea = -1;\n        for (int i = 0; i < n; i++) {\n            for (int j = i + 1; j < n; j++) {\n                int x1 = points[i][0], y1 = points[i][1];\n                int x2 = points[j][0], y2 = points[j][1];\n                if (x1 == x2 || y1 == y2) continue;\n                if (x1 > x2) { swap(x1, x2); swap(y1, y2); }\n                if (!grid[x1][y2] || !grid[x2][y1]) continue;\n                int lo = min(y1, y2), hi = max(y1, y2);\n                int cnt = countRect(x1, lo, x2, hi);\n                if (cnt != 4) continue;\n                int area = (x2 - x1) * (hi - lo);\n                maxArea = max(maxArea, area);\n            }\n        }\n        return maxArea;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "longest-subarray-with-at-most-k-distinct-prime-factors",
+  "title": "Longest Subarray With at Most K Distinct Prime Factors",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sliding Window with Prime Factorization",
+  "tc": "O(M log log M + n log M)",
+  "sc": "O(M)",
+  "spaceBreakdown": "- static vector<int> spf (size 100001): O(M)\n- unordered_map<int,int> freq: at most ~9592 primes ≤ 10^5 → O(M)\n- other scalar variables: O(1)\n- not counted: input nums, return value",
+  "approach": "Precompute the smallest prime factor (SPF) for every integer up to 10^5 using a sieve, then factorize each nums[i] into its distinct primes in O(log nums[i]) time. Run a sliding window over the array, maintaining a frequency map of how many window elements contain each prime. Track the count of primes with positive frequency; whenever it exceeds k, shrink the left end (removing that element's distinct primes) until the count is ≤ k. The answer is the maximum window size seen.",
+  "hints": [
+    "For a fixed right endpoint, as you extend a subarray to the left, can the set of distinct prime factors ever shrink? Given n ≤ 10^5, what does this monotonicity imply about how you can search for the longest valid subarray ending at each position?",
+    "Use a **sliding window** with a hash map counting how many elements in the window contain each prime. For nums = [7,6,10,12,11], k = 3: after adding 10 the window {7,6,10} has primes {2,3,5,7} (4 distinct > 3), so shrink left past 7 to get {6,10} with {2,3,5} (3 ≤ 3).",
+    "```\nprecompute SPF sieve up to 100000\nfreq = empty map, distinct = 0, left = 0, best = 0\nfor right in 0..n-1:\n    for each distinct prime p of nums[right]:\n        if freq[p] == 0: distinct += 1\n        freq[p] += 1\n    while distinct > k:\n        for each distinct prime p of nums[left]:\n            freq[p] -= 1\n            if freq[p] == 0: distinct -= 1\n        left += 1\n    best = max(best, right - left + 1)\nreturn best\n```",
+    "**No valid subarray** - single element whose prime factor count exceeds k\n`Input: nums = [6], k = 1` → `Expected: 0`\n⚠️ Bug: initializing best to 1 instead of 0 → returns 1\n\n**All elements equal** - same primes repeated, window should grow freely\n`Input: nums = [6,6,6], k = 2` → `Expected: 3`\n⚠️ Bug: using `>=` instead of `>` in the shrink condition → returns 1\n\n**Duplicate prime factors in one element** - 12 = 2²·3, each prime counted once\n`Input: nums = [12], k = 2` → `Expected: 1`\n⚠️ Bug: not deduplicating primes during factorization (counting 2 twice) → distinct = 3, returns 0\n\n**Large value at boundary** - 100000 = 2⁵·5⁴, sieve must cover full range\n`Input: nums = [100000], k = 2` → `Expected: 1`\n⚠️ Bug: sieve array sized to 317 (≈√10⁵) instead of 100001 → spf[100000] = 0, infinite loop"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10^9?",
+      "a": "Precompute primes up to √10^9 ≈ 31623 with a sieve, then factorize each nums[i] by trial division using those primes. This costs O(n · π(31623)) ≈ O(n · 3400) which may be tight; Pollard's rho reduces per-number factorization to roughly O(n · M^{1/4}). The sliding window logic stays identical. TC becomes O(√M log log √M + n · π(√M)), SC becomes O(√M) for the prime list plus O(π(√M)) for the frequency map."
+    },
+    {
+      "q": "What if the array arrives as a stream and you cannot store all elements?",
+      "a": "You must still buffer the prime factorizations of every element currently inside the sliding window, because shrinking requires removing the leftmost element's primes. Keep a circular buffer of factorizations with capacity equal to the current best window length; if the window grows beyond the buffer, expand it. SC becomes O(best · avg_primes) where best is the longest valid window found so far, and TC is unchanged."
+    },
+    {
+      "q": "What if you need the count of all valid subarrays instead of the longest?",
+      "a": "Maintain the same sliding window. For each right endpoint, after shrinking so the window is valid, every start index in [left, right] gives a valid subarray, so add (right − left + 1) to the answer. TC stays O(M log log M + n), SC unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestSubarray(vector<int>& nums, int k) {\n        int n = nums.size();\n        const int MAXV = 100001;\n\n        static vector<int> spf;\n        static bool initialized = false;\n        if (!initialized) {\n            spf.assign(MAXV, 0);\n            for (int i = 2; i < MAXV; i++) {\n                if (spf[i] == 0) {\n                    spf[i] = i;\n                    for (long long j = (long long)i * i; j < MAXV; j += i) {\n                        if (spf[j] == 0) spf[j] = i;\n                    }\n                }\n            }\n            initialized = true;\n        }\n\n        unordered_map<int, int> freq;\n        int distinct = 0;\n        int left = 0;\n        int best = 0;\n\n        for (int right = 0; right < n; right++) {\n            int v = nums[right];\n            int prev = 0;\n            while (v > 1) {\n                int p = spf[v];\n                if (p != prev) {\n                    if (freq[p] == 0) distinct++;\n                    freq[p]++;\n                    prev = p;\n                }\n                v /= p;\n            }\n\n            while (distinct > k) {\n                int u = nums[left];\n                int prev2 = 0;\n                while (u > 1) {\n                    int p = spf[u];\n                    if (p != prev2) {\n                        freq[p]--;\n                        if (freq[p] == 0) distinct--;\n                        prev2 = p;\n                    }\n                    u /= p;\n                }\n                left++;\n            }\n\n            best = max(best, right - left + 1);\n        }\n\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

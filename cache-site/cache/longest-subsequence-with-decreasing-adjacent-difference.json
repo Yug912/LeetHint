@@ -1,0 +1,40 @@
+{
+  "slug": "longest-subsequence-with-decreasing-adjacent-difference",
+  "title": "Longest Subsequence With Decreasing Adjacent Difference",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP over (last difference, last value)",
+  "tc": "O(n · V)",
+  "sc": "O(V²)",
+  "spaceBreakdown": "- static int dp[301][301]: 301×301 ints ≈ 363 KB, independent of n → O(V²)\n- len[301], suf[301]: two fixed 301-int arrays → O(V)\n- recursion depth: none\n- not counted: input vector, returned int",
+  "approach": "Since values are bounded by 300, the state \"last absolute difference\" has only 301 possibilities. Keep dp[d][v] = length of the longest valid subsequence ending at value v whose last absolute difference is ≥ d. For each new element x and each diff d, the best extension is 1 + max(dp[d][x+d], dp[d][x-d]); a suffix maximum over d then updates row x, guaranteeing dp stays a suffix-max so every query is O(1). This is correct because a new difference d may only follow an old difference e ≥ d.",
+  "hints": [
+    "The differences must be non-increasing, so when you append an element you only care about the previous difference - but a new difference must not exceed it. Values are capped at 300 (1 ≤ nums[i] ≤ 300): how many distinct \"last difference\" states can a subsequence ever be in, and could a table indexed by both the last value and the last difference capture everything needed to extend it?",
+    "Use a 2D DP table dp[d][v] = longest subsequence ending at value v whose last difference is at least d. For nums = [16,6,3]: after 16 the row for value 16 is filled; at 6 with d = 10 you look up value 16 and get length 2; at 3 with d = 3 you look up value 6 and get length 3.",
+    "for each x in nums:\n  len[0] = dp[0][x] + 1\n  for d = 1..300:\n    len[d] = 1 + max(dp[d][x+d] if valid, dp[d][x-d] if valid)\n  build suffix max: suf[d] = max(len[d], suf[d+1]) for d = 300..0\n  ans = max(ans, suf[0])\n  for d = 0..300: dp[d][x] = max(dp[d][x], suf[d])\nreturn ans",
+    "**All-equal values** - adjacent equal elements give a difference of 0, which is a valid (and smallest) difference.\n`Input: [5,5,5]` → `Expected: 3`\n⚠️ Bug: looping d from 1 to 300 and ignoring d = 0 → returns 1 (never extends equal neighbors).\n\n**Minimum size** - two elements always form a valid subsequence regardless of order.\n`Input: [7,7]` → `Expected: 2`\n⚠️ Bug: initialising ans to 0 and only updating when a diff-d extension succeeds with d ≥ 1 → returns 0.\n\n**Duplicate values with different roles** - the same value can end subsequences with different last differences; rows must merge by max, not overwrite.\n`Input: [10,20,10,19,10,20]` → `Expected: 5`\n⚠️ Bug: storing dp[d][v] = len[d] directly (exact diff) instead of the suffix max over d ≥ current → misses extensions like 10,20,10,19,10 and returns 4.\n\n**Boundary values** - x+d can reach 600 and x−d can go negative; indices outside 1..300 must be skipped, not read.\n`Input: [300,1]` → `Expected: 2`\n⚠️ Bug: indexing dp[d][x+d] without the x+d ≤ 300 guard → reads out of bounds / wrong cell, undefined result.\n\n**Decreasing then flat** - a large difference followed by zero differences is valid since 0 ≤ any d.\n`Input: [9,1,1,1]` → `Expected: 4`\n⚠️ Bug: requiring strictly positive differences only and never chaining the equal 1s after the 9 → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10^9 so values can't index a table?",
+      "a": "Keep the same DP but key states by (last value, last difference) in a hash map, iterating all previous indices as predecessors. That costs O(n²) time and O(n²) space in the worst case."
+    },
+    {
+      "q": "What if the array arrives as a stream and you may only use O(V) extra memory?",
+      "a": "You cannot keep dp[d][v] for all v; instead keep, for each d, only the best few recent lengths per value bucket is impossible exactly - the exact answer then requires O(V²) memory, so with O(V) memory you must switch to an approximation or recompute per query. Exact streaming in O(V) is not achievable with this state space."
+    },
+    {
+      "q": "What if the differences must be strictly decreasing instead of non-increasing?",
+      "a": "Change the transition so a new difference d may only follow an old difference e > d: query dp over e ≥ d+1 (shift the suffix-max lookup by one) and handle d = 0 so it can only be the final difference. Time and space stay O(n·V) and O(V²)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestSubsequence(vector<int>& nums) {\n        // dp[d][v] = longest valid subsequence ending at value v\n        //            whose last absolute difference is >= d\n        static int dp[301][301];\n        memset(dp, 0, sizeof(dp));\n        int len[301], suf[301];\n        int ans = 1;\n        for (int x : nums) {\n            // diff 0: previous element equal to x\n            len[0] = dp[0][x] + 1;\n            for (int d = 1; d <= 300; d++) {\n                int best = 0;\n                if (x + d <= 300) best = dp[d][x + d];\n                if (x - d >= 1 && dp[d][x - d] > best) best = dp[d][x - d];\n                len[d] = best + 1;\n            }\n            // suffix max so dp[d][x] covers all exact diffs >= d\n            suf[300] = len[300];\n            for (int d = 299; d >= 0; d--) suf[d] = len[d] > suf[d + 1] ? len[d] : suf[d + 1];\n            if (suf[0] > ans) ans = suf[0];\n            for (int d = 0; d <= 300; d++)\n                if (suf[d] > dp[d][x]) dp[d][x] = suf[d];\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

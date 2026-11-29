@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-bitwise-or-from-grid",
+  "title": "Minimum Bitwise OR From Grid",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy Bitwise Construction (MSB→LSB)",
+  "tc": "O(m * n * log V)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- only scalars ans, mask, loop indices → O(1)\n- no containers, no recursion\n- not counted: input grid",
+  "approach": "Build the answer bit by bit from the most significant bit (bit 16, since values ≤ 10^5 < 2^17) down to bit 0. For each bit, tentatively try to EXCLUDE it: check whether every row contains at least one value that has this bit unset and also all previously-excluded bits unset. If some row has no such value, the bit is unavoidable - set it in the answer. This greedy is correct because excluding higher bits never conflicts with lower decisions beyond the accumulated \"excluded mask\", and any achievable OR must contain every bit that cannot be excluded.",
+  "hints": [
+    "The answer is an OR of chosen numbers - what determines whether a specific bit position appears in that final OR? With m·n ≤ 10^5, how many bits could you afford to make a separate decision about, if each decision required a full scan of the grid?",
+    "Greedy over bits from high to low. Example 2, grid=[[3,5],[6,4]]: bit 2 (value 4) - row 1 has only 6 (110) and 4 (100), both have bit 2 set, so bit 2 must stay in the answer.",
+    "ans = 0\nfor b from 16 down to 0:\n    mask = ans OR (1 << b)\n    if every row has some value v with (v AND mask) == 0:\n        leave bit b excluded (do nothing)\n    else:\n        ans = ans OR (1 << b)\nreturn ans",
+    "**Single row** - you must pick exactly one element, so the answer is at least that row's minimum; a buggy check that ignores the \"all previously excluded bits unset\" condition can return 0.\n`Input: [[7,9,8]]` → `Expected: 7`\n⚠️ Bug: checking only the current bit per row (mask = 1<<b instead of ans|(1<<b)) lets bit 2 be \"excluded\" via 9 (1001), returning 9|2|1 = 11 instead of 7.\n\n**All rows identical** - duplicates across rows; the same element must satisfy every row's check simultaneously.\n`Input: [[5],[5]]` → `Expected: 5`\n⚠️ Bug: pre-computing a per-bit \"exists unset\" flag over the whole grid instead of per row returns 0 here.\n\n**Single element grid** - smallest shape, answer equals that element.\n`Input: [[1]]` → `Expected: 1`\n⚠️ Bug: starting the bit loop at bit 30 with values ≤ 10^5 is fine, but starting at bit 0 upward and \"including\" greedily without checking returns 0.\n\n**Large value near 10^5** - needs bits up to bit 16 (2^16 = 65536 ≤ 100000 < 131072); looping only to bit 15 truncates the answer.\n`Input: [[100000]]` → `Expected: 100000`\n⚠️ Bug: looping b from 15 down to 0 drops bit 16, returning 34976 instead of 100000.\n\n**Zero achievable OR is impossible** - values ≥ 1, but a naive \"exclude everything\" pass may claim OR 0.\n`Input: [[1,2],[1,2]]` → `Expected: 3`\n⚠️ Bug: excluding bit 0 via row 1 choosing 2 and bit 1 via row 1 choosing 1 without re-checking both bits together returns 0 instead of 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if we had to pick one element per row to MINIMIZE the AND instead of the OR?",
+      "a": "Symmetric greedy from MSB: a bit can be KEPT only if every row has a value with that bit set (and all previously kept bits set); otherwise it is dropped. Same O(17·m·n) time and O(1) space."
+    },
+    {
+      "q": "What if m·n could be 10^7 instead of 10^5?",
+      "a": "The per-bit full scan costs 17·m·n ≈ 1.7·10^8, still borderline-feasible in C++; alternatively precompute for each row a set of candidate masks, but the bit-greedy scan is already near-optimal since each element must be inspected. Time stays O(17·m·n), space O(1)."
+    },
+    {
+      "q": "What if the grid is given as a stream (rows arrive one at a time, cannot store the whole grid)?",
+      "a": "The bit-greedy needs multiple passes, so instead maintain, per bit, nothing - process rows sequentially keeping a running set of \"still-excludable\" masks is exponential; a practical variant keeps for each row only the values that survive the current excluded mask, but memory becomes O(m·n) worst case. A clean streaming alternative: keep a per-row reduced candidate list, O(m·n) time, O(max row length) extra space per row processed."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumOR(vector<vector<int>>& grid) {\n        int ans = 0;\n        int excluded = 0;\n        for (int b = 16; b >= 0; --b) {\n            int mask = excluded | (1 << b);\n            bool ok = true;\n            for (auto& row : grid) {\n                bool found = false;\n                for (int v : row) {\n                    if ((v & mask) == 0) { found = true; break; }\n                }\n                if (!found) { ok = false; break; }\n            }\n            if (ok) {\n                excluded |= (1 << b);\n            } else {\n                ans |= (1 << b);\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

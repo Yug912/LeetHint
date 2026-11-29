@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-value-of-concatenated-binary-segments",
+  "title": "Maximum Value of Concatenated Binary Segments",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy + Sorting (exchange-argument comparator)",
+  "tc": "O(n log n + n log L)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> idx (sort indices): n ints → O(n)\n- sort() introsort stack: O(log n)\n- modpow: O(1) per call, no growth\n- not counted: input arrays, returned int",
+  "approach": "Swapping two adjacent segments only changes those two terms, so an exchange argument gives the optimal order: X before Y iff X·(2^{len(Y)}−1) > Y·(2^{len(X)}−1), i.e. sort by the key r = (2^a−1)·2^b / (2^{a+b}−1) descending. This key equals 1 when b=0, and for b≥1 it orders exactly by a descending, then b ascending (since (2^b−1)/2^{a+b−1}... rigorously, (2^b−1)/(2^{a+b}−1) < 2^{−a} ≤ 1/(2^{a′+1}−1) whenever a > a′). Then fold left-to-right: ans = ans·2^{a+b} + (2^a−1)·2^b, all mod 1e9+7.",
+  "hints": [
+    "If you swap two adjacent segments in the final concatenation, every other segment keeps its exact position and contribution - so what two quantities of just those two segments decide which of the two orders produces the larger number?\n(The total length of all segments is at most 2·10^5, so the final string is short, but n can be 10^5.)",
+    "Use sorting with an exchange comparator: X precedes Y iff X·(2^{len(Y)}−1) > Y·(2^{len(X)}−1), which simplifies to the per-segment key (2^a−1)·2^b/(2^{a+b}−1) - equal to 1 when b=0, otherwise \"a descending, then b ascending\". Example 1: keys are 1 for \"11\" and 2/3 for \"10\", so \"11\" goes first → \"1110\" = 14.",
+    "order segments: those with b = 0 first, then by a descending, ties by b ascending\nans = 0\nfor each segment (a, b) in that order:\n    val = (2^a − 1) · 2^b   (mod p)\n    ans = ans · 2^(a+b) + val   (mod p)\nreturn ans",
+    "**Zero-only-ones segment (b = 0)** - a segment of pure 1s has key 1 and must precede even segments with more ones.\n`Input: nums1 = [1,2], nums0 = [0,1]` → `Expected: 14`\n⚠️ Bug: sorting by a descending alone puts \"110\" before \"1\" → returns 13.\n\n**Tie on a, order of b** - equal counts of ones are broken by fewer zeros first.\n`Input: nums1 = [1,1], nums0 = [2,1]` → `Expected: 20`\n⚠️ Bug: tie-breaking b descending puts \"100\" before \"10\" → returns 18.\n\n**Overflow past 2^31 − 1** - the folded value grows like the real binary number before the mod.\n`Input: nums1 = [32], nums0 = [0]` → `Expected: 294967268`\n⚠️ Bug: accumulating ans·2^len + val in 32-bit int overflows (2^32 − 1 = 4294967295 > 2147483647) → wrong residue.\n\n**All-zero segments** - a = 0 is legal; the value is 0 and such segments must sit at the end.\n`Input: nums1 = [0,1], nums0 = [1,0]` → `Expected: 2`\n⚠️ Bug: a comparator that divides by (2^b − 1) to form a ratio crashes/missorts when b = 0 → wrong answer or runtime error."
+  ],
+  "followUps": [
+    {
+      "q": "Return the actual concatenated binary string (as a string) instead of the value mod 1e9+7?",
+      "a": "Same sort, then append each segment's characters directly instead of folding modular arithmetic. Time O(total length) ≤ O(2·10^5), space O(total length) for the result."
+    },
+    {
+      "q": "The segments arrive as a stream and cannot all be stored; a and b are still ≤ 10^4. Can you still output the maximum value?",
+      "a": "Yes - bucket-count occurrences of each (a, b) pair (at most 10^4·10^4 pairs, or compact by distinct pairs actually seen), then emit buckets in the sorted key order without storing the stream. Time O(n + D log D) for D distinct pairs, space O(D)."
+    },
+    {
+      "q": "What if each segment could optionally be reversed (0s then 1s) before concatenation?",
+      "a": "Reversal almost always lowers the value (it moves 1s right), so greedily keep the original orientation and the same order; only an all-0s segment is unchanged either way. Same O(n log n) time, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxValue(vector<int>& nums1, vector<int>& nums0) {\n        const long long MOD = 1000000007LL;\n        int n = nums1.size();\n        vector<int> idx(n);\n        for (int i = 0; i < n; ++i) idx[i] = i;\n        sort(idx.begin(), idx.end(), [&](int x, int y) {\n            int ax = nums1[x], bx = nums0[x];\n            int ay = nums1[y], by = nums0[y];\n            bool zx = (bx == 0), zy = (by == 0);\n            if (zx != zy) return zx;              // b == 0 (all ones) first\n            if (ax != ay) return ax > ay;         // more ones first\n            return bx < by;                       // fewer zeros first\n        });\n        long long ans = 0;\n        for (int k = 0; k < n; ++k) {\n            int i = idx[k];\n            long long a = nums1[i], b = nums0[i];\n            long long val = (pw(2, a, MOD) - 1 + MOD) % MOD * pw(2, b, MOD) % MOD;\n            ans = (ans * pw(2, a + b, MOD) + val) % MOD;\n        }\n        return (int)ans;\n    }\nprivate:\n    long long pw(long long base, long long e, long long mod) {\n        long long r = 1 % mod;\n        base %= mod;\n        while (e > 0) {\n            if (e & 1) r = r * base % mod;\n            base = base * base % mod;\n            e >>= 1;\n        }\n        return r;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

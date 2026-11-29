@@ -1,0 +1,40 @@
+{
+  "slug": "masking-personal-information",
+  "title": "Masking Personal Information",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Two-Pass String Scan",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- string last4: exactly 4 characters → O(1)\n- string result: return value, not counted\n- int digitCount, countryCode, digitIndex: O(1)\n- no recursion, no other containers",
+  "approach": "Detect email vs. phone by checking for '@'. For email, lowercase everything and mask the name's middle with exactly 5 asterisks (regardless of name length). For phone, use a two-pass approach: first count digits to determine the country-code length (total digits − 10), then scan again to extract only the last 4 digits and build the output directly-no need to store all digits. This avoids O(n) auxiliary space for the digits string.",
+  "hints": [
+    "Looking at the four masked phone formats, what from the original number actually appears in the output, and what determines which format to use?",
+    "Two-pass scan: first count digits to determine country-code length, then scan again to collect only the last four digits and assemble the output. For \"1(234)567-890\": pass 1 counts 10 digits (country code 0), pass 2 extracts \"7890\" → \"***-***-7890\".",
+    "```\nif '@' at position p in s:\n    return lower(s[0]) + \"*****\" + lower(s[p-1]) + \"@\" + lower(s[p+1:])\ncount = total digits in s\ncc = count - 10\nlast4 = last 4 digits of s (track digit index during second scan)\nprefix = (\"+\" + \"*\" * cc + \"-\") if cc > 0 else \"\"\nreturn prefix + \"***-***-\" + last4\n```",
+    "**Two-character email name** - name has exactly 2 letters, so the \"middle\" is empty but still gets 5 asterisks.\n`Input: \"AB@qq.com\"` → `Expected: \"a*****b@qq.com\"`\n⚠️ Bug: using `nameLen - 2` asterisks instead of always 5 → returns \"ab@qq.com\"\n\n**Three-digit country code** - 13 digits total, needs \"+***-\" prefix with 3 stars.\n`Input: \"+123(456)7890123\"` → `Expected: \"+***-***-***-0123\"`\n⚠️ Bug: hardcoding 2 stars for country code → returns \"+**-***-***-0123\"\n\n**Uppercase domain** - domain letters must also be lowercased.\n`Input: \"LeetCode@LeetCode.com\"` → `Expected: \"l*****e@leetcode.com\"`\n⚠️ Bug: lowercasing only the name, not the domain → returns \"l*****e@LeetCode.com\"\n\n**Zero country code** - exactly 10 digits, no '+' prefix at all.\n`Input: \"1(234)567-890\"` → `Expected: \"***-***-7890\"`\n⚠️ Bug: always prepending '+' → returns \"+-***-***-7890\""
+  ],
+  "followUps": [
+    {
+      "q": "What if the input arrives as a character stream with unknown length and no end marker?",
+      "a": "For phone, maintain a digit counter and a 4-character circular buffer that always holds the last 4 digits seen. When the stream ends, the counter gives the country-code length and the buffer holds the last 4 digits. For email, buffer until '@' is found, then stream the domain. TC: O(n), SC: O(1)."
+    },
+    {
+      "q": "What if the document contains many emails and phone numbers mixed with other text?",
+      "a": "Scan for '@' to detect email boundaries (backtrack to name start, forward-scan domain) and for digit-separator sequences of length 10-13 to detect phone numbers. Replace each detected region with its masked form using the same two-pass logic per region. TC: O(n), SC: O(1) auxiliary."
+    },
+    {
+      "q": "What if phone numbers could include extensions like \"123-456-7890 ext 1234\"?",
+      "a": "Detect the extension marker (\"ext\" or \"x\") and treat digits after it as separate from the main number. Count only the main-number digits for country-code calculation and last-4 extraction, then append a masked or preserved extension. TC: O(n), SC: O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string maskPII(string s) {\n        size_t atPos = s.find('@');\n        if (atPos != string::npos) {\n            string result;\n            char first = s[0];\n            result += (first >= 'A' && first <= 'Z') ? (char)(first - 'A' + 'a') : first;\n            result += \"*****\";\n            char last = s[atPos - 1];\n            result += (last >= 'A' && last <= 'Z') ? (char)(last - 'A' + 'a') : last;\n            result += '@';\n            for (size_t i = atPos + 1; i < s.size(); i++) {\n                char c = s[i];\n                result += (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;\n            }\n            return result;\n        }\n\n        int digitCount = 0;\n        for (char c : s) {\n            if (c >= '0' && c <= '9') digitCount++;\n        }\n\n        int countryCode = digitCount - 10;\n\n        string last4;\n        int digitIndex = 0;\n        for (char c : s) {\n            if (c >= '0' && c <= '9') {\n                if (digitIndex >= digitCount - 4) {\n                    last4 += c;\n                }\n                digitIndex++;\n            }\n        }\n\n        string result;\n        if (countryCode > 0) {\n            result += '+';\n            for (int i = 0; i < countryCode; i++) result += '*';\n            result += '-';\n        }\n        result += \"***-***-\";\n        result += last4;\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

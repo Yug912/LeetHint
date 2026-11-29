@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-swaps-to-avoid-forbidden-values",
+  "title": "Minimum Swaps to Avoid Forbidden Values",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy Counting",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,int> freq: up to 2n distinct values → O(n)\n- unordered_map<int,int> badCount: up to n distinct values → O(n)\n- recursion depth: none\n- not counted: input arrays, returned int",
+  "approach": "A position is \"bad\" when `nums[i] == forbidden[i]`. Swapping two bad positions with **different** values fixes both in one swap; swapping two bad positions with the **same** value changes nothing, so those must each be paired with a good position (one fix per swap). This gives two lower bounds: `ceil(totalBad / 2)` (each swap fixes at most two bad positions) and `maxBadPerValue` (same-value bad positions cannot be paired with each other). The answer is the maximum of these two bounds. Impossibility arises when a value `v` appears more than `n` times total across both arrays (pigeonhole: not enough safe slots exist), detected by checking `freq[v] >= n + 1`.",
+  "hints": [
+    "Among indices where `nums[i] == forbidden[i]`, what distinguishes a pair that one swap can fix together from a pair that requires two separate swaps?",
+    "Use a hash map to count, per value, how many bad indices have that value. In Example 2, bad indices 0, 1, 3 have values 4, 6, 5 - each count is 1, sum is 3, max is 1, so the answer is `max(ceil(3/2), 1) = 2`.",
+    "```\nfreq = count of each value across nums and forbidden\nif any freq[v] >= n+1: return -1\nbadSum = 0, maxBad = 0\nfor each i where nums[i] == forbidden[i]:\n    badCount[nums[i]] += 1\n    badSum += 1\n    maxBad = max(maxBad, badCount[nums[i]])\nreturn max(ceil(badSum / 2), maxBad)\n```",
+    "**Single element collision** - n=1 with the only value forbidden at its own position.\n`nums = [1], forbidden = [1]` → `Expected: -1`\n⚠️ Bug: skipping the frequency impossibility check → returns 0\n\n**Same-value bad cluster** - all bad positions share one value, so no two can be paired in one swap.\n`nums = [1,1,2,3], forbidden = [1,1,4,5]` → `Expected: 2`\n⚠️ Bug: using only `ceil(badSum/2)` without `maxBadPairs` → returns 1\n\n**All different bad values** - four bad positions with four distinct values, each cross-pair fixable in one swap.\n`nums = [1,2,3,4], forbidden = [1,2,3,4]` → `Expected: 2`\n⚠️ Bug: using only `maxBadPairs` without `ceil(badSum/2)` → returns 1\n\n**Impossible by frequency** - a value appears too many times across both arrays to avoid all forbidden slots.\n`nums = [1,1,2], forbidden = [1,1,3]` → `Expected: -1`\n⚠️ Bug: skipping the frequency check → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "What if swaps are restricted to adjacent indices only?",
+      "a": "The problem changes fundamentally. You would first determine a valid target arrangement (which value goes to which position), then compute the minimum adjacent swaps to transform `nums` into that arrangement using inversion counting on the resulting permutation. Time complexity becomes O(n log n) due to the inversion count via Fenwick tree or merge sort."
+    },
+    {
+      "q": "What if `forbidden[i]` can be -1, meaning any value is acceptable at position i?",
+      "a": "The frequency impossibility check only counts non-wildcard forbidden values, and bad pairs are only counted where `forbidden[i] != -1` and `nums[i] == forbidden[i]`. The formula `max(ceil(badSum/2), maxBad)` still applies unchanged since wildcard positions are always safe swap targets. Time and space complexity remain O(n)."
+    },
+    {
+      "q": "What if n is up to 10^9 and the arrays arrive as a single-pass stream?",
+      "a": "The solution only needs aggregate statistics: frequency counts and bad-pair counts per value. Process both arrays element by element, maintaining two hash maps. Space becomes O(number of distinct values) instead of O(n). If distinct values are also too large, use approximate counting (e.g., Count-Min Sketch) with O(1/ε · log(1/δ)) space for approximate results."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minSwaps(vector<int>& nums, vector<int>& forbidden) {\n        int n = nums.size();\n        unordered_map<int, int> freq;\n        for (int i = 0; i < n; i++) {\n            freq[nums[i]]++;\n            freq[forbidden[i]]++;\n        }\n        for (auto& p : freq) {\n            if (p.second >= n + 1) return -1;\n        }\n        unordered_map<int, int> badCount;\n        int badSum = 0;\n        int maxBad = 0;\n        for (int i = 0; i < n; i++) {\n            if (nums[i] == forbidden[i]) {\n                int v = nums[i];\n                badCount[v]++;\n                badSum++;\n                if (badCount[v] > maxBad) maxBad = badCount[v];\n            }\n        }\n        return max((badSum + 1) / 2, maxBad);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

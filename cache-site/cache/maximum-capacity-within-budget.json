@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-capacity-within-budget",
+  "title": "Maximum Capacity Within Budget",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sort + Prefix Maximum + Binary Search",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<pair<int,int>> a: n entries → O(n)\n- vector<int> pref: n entries → O(n)\n- sort() introsort stack: O(log n)\n- not counted: input arrays, returned int",
+  "approach": "Sort machines by cost, then for each machine i the best partner is the maximum capacity among earlier machines with cost < budget - costs[i]; a running prefix-maximum of capacity over the sorted order makes that lookup O(1) after a binary search for the cutoff index. Also consider picking machine i alone if its cost < budget. This is correct because any optimal pair, when sorted by cost, has its cheaper member at some earlier index whose prefix-max captures the best possible partner.",
+  "hints": [
+    "If you fix the more expensive of the two machines you pick, what property would the ideal cheaper partner have - and how many candidates could you afford to scan per machine when n ≤ 10^5?",
+    "Sort machines by cost and keep a prefix maximum of capacity. In example 1 sorted order is (3,7),(4,1),(5,2),(8,5); fixing cost 4, the partner must cost < 4, and the best capacity before it is 7, giving 1+7=8.",
+    "```\nsort pairs (cost, capacity) by cost\npref[i] = max capacity among first i+1 machines\nans = 0\nfor each i:\n    if cost[i] < budget: ans = max(ans, cap[i])\n    find largest j < i with cost[j] < budget - cost[i]   # binary search\n    if j exists: ans = max(ans, cap[i] + pref[j])\nreturn ans\n```",
+    "**Single machine only** - n = 1 with one affordable machine must return its capacity alone.\n`Input: costs = [4], capacity = [9], budget = 7` → `Expected: 9`\n⚠️ Bug: only checking pairs and never the one-machine case → returns 0.\n\n**Strict inequality** - total cost must be strictly less than budget, not ≤.\n`Input: costs = [3,4], capacity = [5,6], budget = 7` → `Expected: 6`\n⚠️ Bug: using `cost[j] <= budget - cost[i]` in the binary search → returns 11 instead of 6.\n\n**Duplicate costs** - equal costs must still pair with each other via the prefix max.\n`Input: costs = [2,2,2], capacity = [3,5,4], budget = 5` → `Expected: 9`\n⚠️ Bug: binary search that requires strictly smaller cost than the *partner's own* cost when scanning j < i incorrectly excludes equal-cost machines → returns 8 instead of 9.\n\n**No affordable machine** - budget smaller than every cost leaves the answer at the initial value.\n`Input: costs = [5], capacity = [7], budget = 1` → `Expected: 0`\n⚠️ Bug: initialising ans to capacity[0] unconditionally → returns 7 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if you may select up to k machines instead of two?",
+      "a": "With k up to ~2 you can still use the sorted prefix-max trick, but for general k the problem becomes a knapsack: DP over budget with dp[b] = max capacity using cost < b, giving O(n · budget) time and O(budget) space. Items are processed one at a time with a backward sweep over budget."
+    },
+    {
+      "q": "What if the arrays arrive as a stream and you cannot store all n machines?",
+      "a": "You cannot sort globally, so keep a running structure: for the one-machine case track the best capacity with cost < budget. For pairs, keep a bucket/segment structure indexed by cost (costs ≤ 10^5) storing the max capacity per cost value, then answer each query by scanning cost values up to budget - costs[i], giving O(n · budget) worst case or O(n · √budget) with sqrt decomposition."
+    },
+    {
+      "q": "What if total cost must be exactly budget - 1 (or ≤ budget instead of < budget)?",
+      "a": "Only the comparison constant changes: replace the strict `<` with `<=` in the binary search cutoff (budget - costs[i] + 1 vs budget - costs[i]); the sort + prefix-max structure is unchanged. Complexity stays O(n log n) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxCapacity(vector<int>& costs, vector<int>& capacity, int budget) {\n        int n = costs.size();\n        vector<pair<int,int>> a(n);\n        for (int i = 0; i < n; i++) a[i] = {costs[i], capacity[i]};\n        sort(a.begin(), a.end());\n        vector<int> pref(n);\n        pref[0] = a[0].second;\n        for (int i = 1; i < n; i++) pref[i] = max(pref[i-1], a[i].second);\n        int ans = 0;\n        for (int i = 0; i < n; i++) {\n            if (a[i].first < budget) ans = max(ans, a[i].second);\n            int rem = budget - a[i].first;\n            int lo = 0, hi = i - 1, pos = -1;\n            while (lo <= hi) {\n                int mid = lo + (hi - lo) / 2;\n                if (a[mid].first < rem) { pos = mid; lo = mid + 1; }\n                else hi = mid - 1;\n            }\n            if (pos >= 0) ans = max(ans, a[i].second + pref[pos]);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

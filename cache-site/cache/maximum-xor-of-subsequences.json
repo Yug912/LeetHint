@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-xor-of-subsequences",
+  "title": "Maximum XOR of Subsequences",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Linear XOR Basis",
+  "tc": "O(n log V)",
+  "sc": "O(log V)",
+  "spaceBreakdown": "- int basis[30]: fixed 30 entries → O(1)\n- recursion depth: none\n- not counted: input vector, returned int",
+  "approach": "Since subsequences may overlap and XOR is commutative/associative, X and Y can each be any XOR achievable by some subset of nums. The set S of achievable subset-XORs is a linear subspace over GF(2) (closed under XOR, contains 0). Therefore {X XOR Y : X,Y ∈ S} = S itself, so the answer is simply the maximum element of S. We compute S's linear XOR basis via Gaussian elimination, then greedily maximize the XOR.",
+  "hints": [
+    "Since the two subsequences may overlap and XOR is order-independent, how much extra freedom does picking two subsequences give you over picking just one? n ≤ 10^5 rules out enumerating all subsequence pairs.",
+    "Use a linear XOR basis (Gaussian elimination over GF(2)). For nums = [1,2,3]: insert 1 → basis[0]=1; insert 2 → basis[1]=2; insert 3 → 3^2=1, 1^1=0, so 3 is dependent. Basis {1,2} spans {0,1,2,3}; max element is 3.",
+    "basis[0..29] = 0\nfor each x in nums:\n    for b from 29 down to 0:\n        if bit b of x is 0: continue\n        if basis[b] == 0: basis[b] = x; break\n        x = x XOR basis[b]\nans = 0\nfor b from 29 down to 0:\n    if basis[b] != 0 and bit b of ans is 0:\n        ans = ans XOR basis[b]\nreturn ans",
+    "**All zeros** - every element is 0, so the basis stays empty.\n`Input: nums = [0,0]` → `Expected: 0`\n⚠️ Bug: initializing ans to nums[0] instead of 0 → returns 0 here by luck but fails on `[0,1]` returning 0 instead of 1.\n\n**Duplicates** - repeated identical values collapse to one basis vector.\n`Input: nums = [7,7]` → `Expected: 7`\n⚠️ Bug: skipping the reduction step `x ^= basis[b]` and inserting x unconditionally → basis holds {7,7}, max query does 7^7 = 0.\n\n**Single distinct value** - only one nonzero basis vector exists.\n`Input: nums = [5,5,5]` → `Expected: 5`\n⚠️ Bug: counting multiplicity when building the basis → returns 0 (5^5^5 = 5 is fine, but a buggy \"pair them up\" approach gives 5^5 = 0).\n\n**High bit near 10^9** - 10^9 < 2^30, so bit 29 can be set.\n`Input: nums = [536870912]` → `Expected: 536870912`\n⚠️ Bug: looping b from 28 down to 0 (only 29 bits) → misses bit 29, returns 0.\n\n**Two independent high bits** - both top bits come from different elements.\n`Input: nums = [536870912, 268435456]` → `Expected: 805306368`\n⚠️ Bug: using `int` loop bound `< 30` but starting at 28 → returns 268435456 instead of 805306368."
+  ],
+  "followUps": [
+    {
+      "q": "What if the two subsequences must be disjoint (no shared indices)?",
+      "a": "Then X and Y cannot reuse the same element, so the subspace-closure argument breaks. With small values (≤ 2^20), use DP over positions tracking (xorA, xorB) states in O(n · 2^40) - too big; instead track reachable pairs incrementally, still exponential in value range. For larger values this becomes a hard partition-style problem."
+    },
+    {
+      "q": "What if nums[i] can be up to 10^18?",
+      "a": "Use 60 bits instead of 30. The basis array grows to size 60, time becomes O(60n), space stays O(60) = O(1). The greedy max query loops over 60 bits. Everything else is identical."
+    },
+    {
+      "q": "Count the number of ordered pairs (X, Y) achieving the maximum value.",
+      "a": "After building the basis of rank r, the subspace has 2^r elements and the maximum M is unique. For every X in S, Y = X XOR M is also in S (closure), so every X yields a valid pair. Answer = 2^r (mod 10^9+7 if required). Compute r as the number of nonzero basis slots."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxXorSubsequences(vector<int>& nums) {\n        int basis[30];\n        for (int i = 0; i < 30; i++) basis[i] = 0;\n        for (int x : nums) {\n            for (int b = 29; b >= 0; b--) {\n                if (!((x >> b) & 1)) continue;\n                if (basis[b] == 0) { basis[b] = x; break; }\n                x ^= basis[b];\n            }\n        }\n        int ans = 0;\n        for (int b = 29; b >= 0; b--) {\n            if (basis[b] != 0 && !((ans >> b) & 1)) ans ^= basis[b];\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

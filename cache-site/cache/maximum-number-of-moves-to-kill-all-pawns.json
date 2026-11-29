@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-moves-to-kill-all-pawns",
+  "title": "Maximum Number of Moves to Kill All Pawns",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitmask Game DP + Multi-source BFS preprocessing",
+  "tc": "O(16·2500 + 2^n · n²)",
+  "sc": "O(2^n · n)",
+  "spaceBreakdown": "- dist[16][50][50] int table: 16·2500 ints ≈ 160 KB → O(1) w.r.t. n (fixed board)\n- dp vector: (2^n) × (n+1) ints → O(2^n · n)\n- BFS queue: at most 2500 cells → O(1)\n- not counted: input positions",
+  "approach": "Pawns never block the knight, so the move count between any two points is plain knight distance on an empty 50×50 board - precompute it with BFS from each pawn plus the knight start (16 sources). Then solve the game with bitmask DP: dp[mask][i] = optimal total moves from now on when the remaining pawns are `mask` and the knight stands at node i; the player to move is determined by how many pawns are already captured (parity of popcount), Alice maximizing and Bob minimizing over which pawn j to capture next (cost dist[i][j], then knight is at j). Answer is dp[fullMask][knightIndex].",
+  "hints": [
+    "With up to 15 pawns, what does the total cost of the game depend on besides *which* pawns are left - and how few distinct \"places\" can the knight ever be standing at when a turn begins?\n(Constraint: positions.length ≤ 15, board is 50×50.)",
+    "Precompute pairwise knight distances with BFS from every pawn and the start; then run bitmask DP over (remaining pawns, knight location), alternating max/min by turn parity. Example 2: from (0,2), Alice picks pawn (2,2) costing 2, knight lands there, Bob then pays dist((2,2),(3,3)) = 2.",
+    "for each source s in pawns + knight: BFS full board → dist[s][*]\ndp[0][*] = 0\nfor mask from 1 to full:\n  player = Alice if (n - popcount(mask)) even else Bob\n  for each node i:\n    best = max/min over j in mask of ( dist[i][j] + dp[mask without j][j] )\n  dp[mask][i] = best\nreturn dp[full][knightIndex]",
+    "**Single pawn** - n = 1 must just return the knight-to-pawn distance.\n`Input: kx=1, ky=1, positions=[[0,0]]` → `Expected: 4`\n⚠️ Bug: starting the DP loop at mask=0 or indexing the knight as node 0 → returns 0 or wrong node's distance.\n\n**Knight as extra node** - the knight start is not a pawn and must not be capturable.\n`Input: kx=0, ky=0, positions=[[1,2],[2,4]]` → `Expected: 3`\n⚠️ Bug: looping j over all n+1 nodes instead of only pawns → lets the \"knight node\" be captured, wrong totals.\n\n**Turn parity** - Bob moves after the 1st, 3rd, … capture; parity depends on captures already made, not on popcount directly.\n`Input: kx=0, ky=2, positions=[[1,1],[2,2],[3,3]]` → `Expected: 8`\n⚠️ Bug: using popcount(mask) % 2 to pick max/min (instead of (n − popcount) % 2) flips Alice/Bob on odd n → returns 6 instead of 8.\n\n**Corner pawns** - pawns at (0,0) or (49,49) have fewer knight moves; BFS bounds must be 0..49 inclusive.\n`Input: kx=49, ky=49, positions=[[0,0]]` → `Expected: 6`\n⚠️ Bug: off-by-one bounds (nx<49) → distance never found / wrong value."
+  ],
+  "followUps": [
+    {
+      "q": "What if pawns blocked the knight's path (could not be passed)?",
+      "a": "BFS distances would depend on which pawns remain, so you could not precompute a fixed table; you would need BFS per (mask, source) state, giving roughly O(2^n · n · 2500) time and the same order of space - likely too slow for n=15 without pruning."
+    },
+    {
+      "q": "What if there could be up to 20 pawns?",
+      "a": "2^20 × 20 × 20 ≈ 4·10^8 transitions is borderline; you would need to prune states (e.g., only keep reachable knight nodes per mask) or meet-in-the-middle over the mask halves."
+    },
+    {
+      "q": "What if we only needed the total under fixed alternating order (Alice always picks first-available) instead of optimal play?",
+      "a": "The game-theory max/min disappears - a simple greedy simulation over the precomputed distance table runs in O(n²) time and O(n²) space, no bitmask DP needed."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxMoves(int kx, int ky, vector<vector<int>>& positions) {\n        int n = positions.size();\n        int N = n + 1;\n        vector<array<int,2>> pts(N);\n        for (int i = 0; i < n; i++) { pts[i] = {positions[i][0], positions[i][1]}; }\n        pts[n] = {kx, ky};\n\n        static int dist[16][50][50];\n        const int dx[8] = {1,2,2,1,-1,-2,-2,-1};\n        const int dy[8] = {2,1,-1,-2,-2,-1,1,2};\n\n        for (int s = 0; s < N; s++) {\n            for (int i = 0; i < 50; i++)\n                fill(dist[s][i], dist[s][i] + 50, -1);\n            queue<pair<int,int>> q;\n            dist[s][pts[s][0]][pts[s][1]] = 0;\n            q.push({pts[s][0], pts[s][1]});\n            while (!q.empty()) {\n                auto [x, y] = q.front(); q.pop();\n                int d = dist[s][x][y];\n                for (int k = 0; k < 8; k++) {\n                    int nx = x + dx[k], ny = y + dy[k];\n                    if (nx >= 0 && nx < 50 && ny >= 0 && ny < 50 && dist[s][nx][ny] < 0) {\n                        dist[s][nx][ny] = d + 1;\n                        q.push({nx, ny});\n                    }\n                }\n            }\n        }\n\n        int full = (1 << n) - 1;\n        vector<vector<int>> dp(1 << n, vector<int>(N, 0));\n\n        for (int mask = 1; mask <= full; mask++) {\n            int captured = n - __builtin_popcount(mask);\n            bool alice = (captured % 2 == 0);\n            for (int i = 0; i < N; i++) {\n                int best = alice ? -1 : INT_MAX;\n                for (int j = 0; j < n; j++) {\n                    if (mask >> j & 1) {\n                        int v = dist[i][pts[j][0]][pts[j][1]] + dp[mask ^ (1 << j)][j];\n                        if (alice) best = max(best, v);\n                        else best = min(best, v);\n                    }\n                }\n                dp[mask][i] = best;\n            }\n        }\n        return dp[full][n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

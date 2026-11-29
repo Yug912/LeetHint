@@ -1,0 +1,40 @@
+{
+  "slug": "count-pairs-of-connectable-servers-in-a-weighted-tree-network",
+  "title": "Count Pairs of Connectable Servers in a Weighted Tree Network",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DFS on Tree / Rerooting",
+  "tc": "O(n²)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- adj (vector of n vectors of pairs): 2(n−1) edges stored → O(n)\n- recursion call-stack depth: up to O(n) for a skewed (path-shaped) tree\n- not counted: input edges, returned vector ans",
+  "approach": "The key observation is that in a tree, two paths from c to a and c to b share no edges if and only if a and b lie in different subtrees of c (when c is treated as root). For each node c as root, run DFS into each child subtree counting nodes whose accumulated distance from c is divisible by signalSpeed. If child subtree i contributes countᵢ such nodes, the number of valid pairs across different subtrees is (S² − Σcountᵢ²)/2 where S = Σcountᵢ, since this counts all cross-subtree pairs exactly once.",
+  "hints": [
+    "Given that the graph is a tree, when do two paths starting from the same server c share no edges? The tree has n ≤ 1000 vertices.",
+    "Use DFS rooted at each node c. For Example 1 with c = 1 as root, DFS from child 0 finds 1 divisible node and DFS from child 2 finds 4, giving 1 × 4 = 4 connectable pairs.",
+    "```\nfor each node c as root:\n    counts = []\n    for each neighbor v of c:\n        cnt = DFS(v, c, weight(c,v))\n        counts.append(cnt)\n    S = sum(counts)\n    ans[c] = (S*S - sum(cnt*cnt)) / 2\n\nDFS(node, parent, dist):\n    cnt = 1 if dist % signalSpeed == 0 else 0\n    for each neighbor v of node, v != parent:\n        cnt += DFS(v, node, dist + weight(node,v))\n    return cnt\n```",
+    "**All non-divisible** - no distance from any root to another node is divisible by signalSpeed.\n`Input: edges = [[0,1,1],[1,2,1]], signalSpeed = 100` → `Expected: [0,0,0]`\n⚠️ Bug: counting all nodes in each subtree instead of only those with divisible distance → returns `[0,1,0]`\n\n**Root self-counting** - distance 0 from c to itself is always divisible by signalSpeed.\n`Input: edges = [[0,1,3],[0,2,3]], signalSpeed = 3` → `Expected: [1,0,0]`\n⚠️ Bug: adding 1 to the total for the root itself (distance 0 is divisible) → returns `[3,0,0]`\n\n**Formula without halving** - each cross-subtree pair is counted twice.\n`Input: edges = [[0,1,3],[0,2,3],[0,3,3]], signalSpeed = 3` → `Expected: [3,0,0,0]`\n⚠️ Bug: computing Σ countᵢ × (S − countᵢ) without dividing by 2 → returns `[6,0,0,0]`\n\n**Skewed tree** - path graph requires deep recursion with parent tracking.\n`Input: edges = [[0,1,1],[1,2,1],[2,3,1]], signalSpeed = 1` → `Expected: [0,2,2,0]`\n⚠️ Bug: not passing parent to DFS, revisiting the previous node → infinite recursion, stack overflow"
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10⁵ - can you still solve it in O(n) or O(n log n)?",
+      "a": "Use a rerooting DFS: first compute for an arbitrary root the count of divisible-distance nodes in each subtree, then propagate changes when shifting the root to each child. This gives O(n) total, but you must also track per-child subtree sums to compute the cross-subtree pair count in O(degree) per node."
+    },
+    {
+      "q": "What if signalSpeed can change between queries (multiple queries on the same tree)?",
+      "a": "Precompute all-pairs distances is O(n²). For each query with a new signalSpeed, iterate over each node c and group its neighbors' subtree nodes by distance mod signalSpeed using the precomputed distances. This is O(n²) per query, or O(n² + Q·n²) overall."
+    },
+    {
+      "q": "What if the tree edges can be updated (weight changes) between queries?",
+      "a": "Use Heavy-Light Decomposition with a segment tree supporting subtree distance queries, or Euler tour + LCA with dynamic weight updates. Each query for a root c would require recomputing subtree divisible-counts, costing O(n log n) per query after O(n log n) preprocessing."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> countPairsOfConnectableServers(vector<vector<int>>& edges, int signalSpeed) {\n        int n = edges.size() + 1;\n        vector<vector<pair<int,int>>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back({e[1], e[2]});\n            adj[e[1]].push_back({e[0], e[2]});\n        }\n        vector<int> ans(n, 0);\n        for (int c = 0; c < n; c++) {\n            long long total = 0;\n            long long sumSq = 0;\n            for (auto& [v, w] : adj[c]) {\n                int cnt = dfs(v, c, (long long)w, adj, signalSpeed);\n                total += cnt;\n                sumSq += (long long)cnt * cnt;\n            }\n            ans[c] = (int)((total * total - sumSq) / 2);\n        }\n        return ans;\n    }\nprivate:\n    int dfs(int node, int parent, long long dist,\n            vector<vector<pair<int,int>>>& adj, int signalSpeed) {\n        int count = (dist % signalSpeed == 0) ? 1 : 0;\n        for (auto& [v, w] : adj[node]) {\n            if (v == parent) continue;\n            count += dfs(v, node, dist + w, adj, signalSpeed);\n        }\n        return count;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

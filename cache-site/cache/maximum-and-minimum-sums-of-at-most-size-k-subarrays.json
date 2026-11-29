@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-and-minimum-sums-of-at-most-size-k-subarrays",
+  "title": "Maximum and Minimum Sums of at Most Size K Subarrays",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Monotonic Stack",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- four int arrays pg, ng, pl, nl: n entries each → O(n)\n- one reusable index stack (vector used as stack): up to n entries → O(n)\n- recursion depth: none\n- not counted: input vector nums",
+  "approach": "For each element, count the subarrays of length ≤ k in which it is the maximum (and separately the minimum), using monotonic stacks to find the window where it dominates: previous strictly greater / next greater-or-equal (and the mirrored pair for min). The strict/non-strict split on the two sides prevents double counting ties. The length-≤-k restriction turns the (left×right) pair count into a closed-form arithmetic-series count, so the whole algorithm is O(n).",
+  "hints": [
+    "For a fixed element, in how many subarrays (of any length) is it the largest - and what two \"boundaries\" around it decide that count? With n up to 80000, enumerating all O(n²) subarrays is hopeless, so what quantity per element would let you add up contributions instead?",
+    "Use monotonic stacks: for nums=[1,2,3], element 2 has previous-greater at none (left reach 2) and next-greater-or-equal at index 2 (right reach 1), giving 2 subarrays where 2 is the max - then cap the subarray length at k=2 when counting pairs.",
+    "for each i:\n    left  = i - prev_strictly_greater(i)      # monotonic stack, pop while top <= nums[i]\n    right = next_greater_or_equal(i) - i      # monotonic stack, pop while top < nums[i]\n    ans += nums[i] * count_pairs(left, right, k)   # a+b-1 <= k, closed form\nrepeat with strictly_less / less_or_equal for the minimum\nreturn ans",
+    "**All elements equal** - ties must be split strictly on one side, non-strictly on the other.\n`Input: nums = [2,2,2], k = 2` → `Expected: 20`\n⚠️ Bug: using strictly-greater on BOTH sides (or non-strict on both) double-counts or drops tied maxima → returns 16 or 24 instead of 20.\n\n**k larger than needed / k = n** - the length cap must become a no-op, not clamp counts to 0.\n`Input: nums = [3,1,2], k = 3` → `Expected: 23`\n⚠️ Bug: computing pairs as min(left, k) * min(right, k) instead of enforcing a+b-1 ≤ k → returns 21 on this input.\n\n**Single element** - smallest input; both max and min are the element itself, counted once each.\n`Input: nums = [5], k = 1` → `Expected: 10`\n⚠️ Bug: forgetting that the same element contributes to both the max pass and the min pass → returns 5.\n\n**Negative values with wide reach** - a very small element is the min of many subarrays and drags the total down.\n`Input: nums = [1,-3,1], k = 2` → `Expected: -6`\n⚠️ Bug: accumulating in int or clamping negative contributions to 0 → returns 1 instead of -6.\n\n**Overflow in counts** - total subarray count reaches n·k ≈ 80000 × 80000 = 6.4×10^9, and multiplied by values up to 10^6 gives ≈ 6.4×10^15, far past 2^31−1.\n`Input: nums = 80000 copies of 10^6, k = 80000` → `Expected: 6400000000000000`\n⚠️ Bug: computing pair counts or the answer in int → overflow, wrong (possibly negative) result."
+  ],
+  "followUps": [
+    {
+      "q": "What if the length must be EXACTLY k instead of at most k?",
+      "a": "Keep the same monotonic-stack reaches, but count pairs with a = k and b = 1... more precisely only pairs (a, b) with a + b − 1 = k, i.e. a from max(1, k−right+1) to min(left, k), which is a single range count. Time and space stay O(n)."
+    },
+    {
+      "q": "What if k can be up to 10^9 while n stays 80000?",
+      "a": "Nothing changes: the closed-form pair count already depends on k only arithmetically, and any count is capped by left·right ≤ n². Still O(n) time, O(n) space."
+    },
+    {
+      "q": "Can this be done in O(1) auxiliary space (streaming)?",
+      "a": "Not with this exact technique, since the next-greater reaches look forward; however, a sliding-window variant maintaining deques of window maxima/minima and summing contributions incrementally achieves O(n) time with O(k) space for the window deques."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long cnt(long long left, long long right, long long k) {\n        long long m = left < k ? left : k;\n        if (m <= 0) return 0;\n        long long t = k + 1 - right;\n        if (t >= m) return m * right;\n        if (t <= 0) return m * (k + 1) - m * (m + 1) / 2;\n        return t * right + (m - t) * (k + 1) - (m + t + 1) * (m - t) / 2;\n    }\n\n    long long minMaxSubarraySum(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<int> pg(n), ng(n), pl(n), nl(n);\n        vector<int> st;\n        st.reserve(n);\n\n        st.clear();\n        for (int i = 0; i < n; i++) {\n            while (!st.empty() && nums[st.back()] <= nums[i]) st.pop_back();\n            pg[i] = st.empty() ? -1 : st.back();\n            st.push_back(i);\n        }\n        st.clear();\n        for (int i = n - 1; i >= 0; i--) {\n            while (!st.empty() && nums[st.back()] < nums[i]) st.pop_back();\n            ng[i] = st.empty() ? n : st.back();\n            st.push_back(i);\n        }\n        st.clear();\n        for (int i = 0; i < n; i++) {\n            while (!st.empty() && nums[st.back()] >= nums[i]) st.pop_back();\n            pl[i] = st.empty() ? -1 : st.back();\n            st.push_back(i);\n        }\n        st.clear();\n        for (int i = n - 1; i >= 0; i--) {\n            while (!st.empty() && nums[st.back()] > nums[i]) st.pop_back();\n            nl[i] = st.empty() ? n : st.back();\n            st.push_back(i);\n        }\n\n        long long K = k, ans = 0;\n        for (int i = 0; i < n; i++) {\n            ans += (long long)nums[i] * cnt(i - pg[i], ng[i] - i, K);\n            ans += (long long)nums[i] * cnt(i - pl[i], nl[i] - i, K);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

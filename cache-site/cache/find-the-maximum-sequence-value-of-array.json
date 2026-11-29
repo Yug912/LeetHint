@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-maximum-sequence-value-of-array",
+  "title": "Find the Maximum Sequence Value of Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitset DP over OR values at split points",
+  "tc": "O(n·k·128 + n·128²)",
+  "sc": "O(n·128)",
+  "spaceBreakdown": "- vector<bitset<128>> L: n masks of 128 bits → O(n·128) bits = O(n)\n- vector<bitset<128>> R: n masks → O(n·128) bits = O(n)\n- rolling dp array: k+1 bitsets of 128 bits → O(k) = O(n)\n- temporaries per transition: O(1)\n- not counted: input nums",
+  "approach": "Values are < 128, so for every split point i we only need the set of possible OR values of k elements chosen from the prefix nums[0..i-1] and from the suffix nums[i..n-1]. Compute both sets with a DP whose state dp[j] is a 128-bit mask: bit v is set if some k-subset of the processed elements ORs to v; adding element x spreads each reachable v to v|x. The answer is the max XOR of a value from the prefix set at split i and one from the suffix set at the same split. Storing only the size-k mask per position (rolling dp array of size k+1) gives O(n·k·128 + n·128²) time and O(n·128) space.",
+  "hints": [
+    "The answer combines two groups of exactly k elements separated by some position - what few distinct numbers can the OR of the left group possibly be at each split point, given nums[i] < 2^7?",
+    "DP with a 128-bit mask per count: dp[j] has bit v set iff some j elements seen so far OR to v. For nums=[2,6,7], k=1, after processing 2 and 6 the mask for j=1 has bits {2,6}.",
+    "for each position i left-to-right:\n    for j from k down to 1:\n        dp[j] |= spread(dp[j-1], nums[i])   # every set bit v becomes v|nums[i]\n    L[i] = dp[k]\ndo the same right-to-left into R[i]\nanswer = max over split i, a in L[i-1], b in R[i] of a XOR b",
+    "**Smallest input** - n = 2, k = 1, the only split is between the two elements.\n`Input: nums = [3,1], k = 1` → `Expected: 2`\n⚠️ Bug: iterating splits from i = 0 instead of i = 1 reads an empty left mask → returns 0.\n\n**All equal values** - every OR collapses to the same value, XOR is 0.\n`Input: nums = [7,7,7,7], k = 2` → `Expected: 0`\n⚠️ Bug: seeding dp[0] with bit 0 unset (forgetting the empty-subset base case) leaves all masks empty → returns 0 by default but misses real answers elsewhere, e.g. returns 0 on [4,2,5,6,7] instead of 2.\n\n**Split validity** - a split with fewer than k elements on one side must be skipped.\n`Input: nums = [2,6,7], k = 1` → `Expected: 5`\n⚠️ Bug: combining L[i] with R[i] at the same index i (off-by-one, both sides share element i) gives 7^7 = 0 on this input instead of 5.\n\n**Duplicate contributions** - re-adding the same element twice inflates the OR set.\n`Input: nums = [1,1], k = 1` → `Expected: 0`\n⚠️ Bug: updating dp[j] from the already-updated dp[j-1] (looping j upward instead of downward) lets one element be used twice; on [1,3] k=1 it wrongly allows 1^1 = 0 as well as 3^3, returning 0 instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] < 2^20 instead of 2^7?",
+      "a": "The 128-bit mask becomes a 2^20-bit set, so the combine step is too costly; instead keep, for each count j, only the maximum OR achievable (OR is monotone, the max OR dominates all XOR candidates only partially - actually you must keep a Pareto set of OR values). Time grows to roughly O(n·k·|values|) with |values| up to 2^20, so bitset packing over words is needed."
+    },
+    {
+      "q": "What if the sequence must be contiguous (a subarray of size 2k)?",
+      "a": "Then each side's OR is computable with a sliding-window trick (logarithmic OR windows), and you maximize OR(left window) XOR OR(right window) over all starts in O(n log V) time and O(n) space - no subset choice remains."
+    },
+    {
+      "q": "What if you only get one pass with O(k) memory (streaming)?",
+      "a": "You can compute the suffix masks only after seeing the whole stream, so keep the prefix masks for all positions (O(n·128) bits) while streaming, then stream again backward for the suffix masks and combine on the fly - O(n·128) bits space, two passes, same time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxValue(vector<int>& nums, int k) {\n        int n = nums.size();\n        using B = bitset<128>;\n        vector<B> L(n), R(n);\n        {\n            vector<B> dp(k + 1);\n            dp[0].set(0);\n            for (int i = 0; i < n; i++) {\n                int x = nums[i];\n                int hi = min(k, i + 1);\n                for (int j = hi; j >= 1; j--) {\n                    B cur = dp[j - 1], sp;\n                    for (int v = 0; v < 128; v++)\n                        if (cur[v]) sp[v | x] = true;\n                    dp[j] |= sp;\n                }\n                L[i] = dp[k];\n            }\n        }\n        {\n            vector<B> dp(k + 1);\n            dp[0].set(0);\n            for (int i = n - 1; i >= 0; i--) {\n                int x = nums[i];\n                int hi = min(k, n - i);\n                for (int j = hi; j >= 1; j--) {\n                    B cur = dp[j - 1], sp;\n                    for (int v = 0; v < 128; v++)\n                        if (cur[v]) sp[v | x] = true;\n                    dp[j] |= sp;\n                }\n                R[i] = dp[k];\n            }\n        }\n        int ans = 0;\n        for (int i = 1; i < n; i++) {\n            if (i < k || n - i < k) continue;\n            for (int a = 0; a < 128; a++)\n                if (L[i - 1][a])\n                    for (int b = 0; b < 128; b++)\n                        if (R[i][b])\n                            ans = max(ans, a ^ b);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

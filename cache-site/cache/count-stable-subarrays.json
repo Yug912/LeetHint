@@ -1,0 +1,40 @@
+{
+  "slug": "count-stable-subarrays",
+  "title": "Count Stable Subarrays",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Sum + Binary Search",
+  "tc": "O(n + q log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> start: n entries → O(n)\n- vector<long long> psum: n+1 entries → O(n)\n- vector<long long> ans: returned output (not counted)\n- recursion depth: none\n- not counted: input, returned vector",
+  "approach": "A subarray is stable iff it is non-decreasing. For each index i, let start[i] be the leftmost index of the maximal non-decreasing run ending at i (so nums[start[i]..i] is non-decreasing but nums[start[i]-1..i] is not). The number of stable subarrays ending at i is i−start[i]+1. For a query [l,r], summing these counts and subtracting the subarrays that begin before l gives the answer. Since start[] is non-decreasing, binary search finds the split point where start[k]≥l, and a prefix sum of start[] handles the rest in O(1) per piece.",
+  "hints": [
+    "For a fixed right endpoint i, what single quantity about the elements to its left determines how many stable subarrays end at i? The array can have up to 10^5 elements and 10^5 queries, so per-query work must be near-constant or logarithmic.",
+    "Precompute start[i] = leftmost index of the maximal non-decreasing run ending at i, plus a prefix sum of start[]. For nums=[3,1,2], start=[0,1,1]; subarrays ending at index 2 = 2−1+1 = 2. For query [l,r], binary search the first k in [l,r] where start[k]≥l (start[] is non-decreasing), then split the sum of max(start[i],l) into a constant-l part and a prefix-sum part.",
+    "```\nstart[0] = 0\nfor i in 1..n-1:\n    start[i] = (nums[i] >= nums[i-1]) ? start[i-1] : i\npsum[0] = 0\nfor i in 0..n-1:\n    psum[i+1] = psum[i] + start[i]\nfor each query [l, r]:\n    total = (r+1)*(r+2)/2 - l*(l+1)/2\n    k = lower_bound(start, l, r, value=l)   # first index in [l,r] with start[k] >= l\n    subtract = (k - l) * l + (psum[r+1] - psum[k])\n    ans = total - subtract\n```",
+    "**Single element** - n=1, the only query covers one index.\n`Input: nums=[5], queries=[[0,0]]` → `Expected: [1]`\n⚠️ Bug: binary-searching in [l,r] instead of [l,r+1] so k never reaches r+1 → returns 0\n\n**All equal** - every adjacent pair satisfies the non-decreasing condition.\n`Input: nums=[2,2,2], queries=[[0,2]]` → `Expected: [6]`\n⚠️ Bug: using `nums[i] > nums[i-1]` instead of `>=` to extend runs → returns 3\n\n**Reverse sorted** - no two-element subarray is stable.\n`Input: nums=[3,2,1], queries=[[0,2]]` → `Expected: [3]`\n⚠️ Bug: skipping the subtraction of subarrays starting before l → returns 6\n\n**Overflow** - n=10^5 all equal gives answer 10^5·(10^5+1)/2 ≈ 5·10^9.\n`Input: nums=[1]*100000, queries=[[0,99999]]` → `Expected: [5000050000]`\n⚠️ Bug: storing psum or total in int (max ~2.1·10^9) → returns negative or wrapped value"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums can be updated between queries (point updates)?",
+      "a": "Use a segment tree storing, for each node, the run-start structure at boundaries and the count of stable subarrays within. Each update costs O(log n) to recompute boundary info, and each query still needs the split-point logic adapted to the tree, giving O(log^2 n) per query."
+    },
+    {
+      "q": "What if \"stable\" means strictly increasing instead of non-decreasing?",
+      "a": "Change the run-extension test from `nums[i] >= nums[i-1]` to `nums[i] > nums[i-1]`. Everything else-start[], prefix sum, binary search split-stays identical, so complexity remains O(n + q log n)."
+    },
+    {
+      "q": "What if queries arrive as a stream and only O(√n) memory is allowed beyond the input?",
+      "a": "Precompute start[] in-place (O(n) time, O(1) extra) and answer queries in batches: for each batch of √n queries sharing nearby l-values, scan once. This trades time for O(√n) working memory while keeping O(n + q√n) total time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<long long> countStableSubarrays(vector<int>& nums, vector<vector<int>>& queries) {\n        int n = nums.size();\n        vector<int> start(n);\n        start[0] = 0;\n        for (int i = 1; i < n; i++) {\n            if (nums[i] >= nums[i - 1]) start[i] = start[i - 1];\n            else start[i] = i;\n        }\n        vector<long long> psum(n + 1, 0);\n        for (int i = 0; i < n; i++) psum[i + 1] = psum[i] + start[i];\n        \n        vector<long long> ans;\n        ans.reserve(queries.size());\n        for (auto& q : queries) {\n            int l = q[0], r = q[1];\n            long long total = (long long)(r + 1) * (r + 2) / 2 - (long long)l * (l + 1) / 2;\n            int lo = l, hi = r + 1;\n            while (lo < hi) {\n                int mid = (lo + hi) / 2;\n                if (start[mid] >= l) hi = mid;\n                else lo = mid + 1;\n            }\n            int k = lo;\n            long long subtract = (long long)(k - l) * l + (psum[r + 1] - psum[k]);\n            ans.push_back(total - subtract);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

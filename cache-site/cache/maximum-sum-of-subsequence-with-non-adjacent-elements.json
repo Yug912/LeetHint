@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-sum-of-subsequence-with-non-adjacent-elements",
+  "title": "Maximum Sum of Subsequence With Non-adjacent Elements",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Segment Tree with DP-state merge (Matrix-like combine)",
+  "tc": "O(n + q log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<Node> t (segment tree, 4 long longs per node): 4n nodes → O(n)\n- recursion depth of build/upd on a balanced tree: O(log n)\n- not counted: input nums, queries",
+  "approach": "The classic house-robber DP has states \"take/skip current\", which composes over segments: for any range we only need 4 numbers - the best non-adjacent sum given whether the first and last elements are taken. Build a segment tree whose nodes store these 4 values and merge children in O(1); each point update touches O(log n) nodes, and the answer is the max of the root's 4 values (clamped at 0 for the empty subsequence). Invalid leaf states are stored as 0, which is safe because the final answer is clamped at 0 anyway.",
+  "hints": [
+    "With n, q ≤ 5·10^4, rescanning the whole array after every single-element update is ~2.5·10^9 operations - too slow. After one element changes, what small set of facts about a left chunk and a right chunk would let you produce the answer for their concatenation without looking inside either chunk?",
+    "Use a segment tree where each node keeps 4 values: best sum of the segment with (first taken?, last taken?) ∈ {0,1}². For nums=[3,5,9], the leaf for 5 is (0,0,0,5), and the node for [3,5] has \"first not, last taken\" = 5, \"both taken\" = 8.",
+    "build leaf: (0, 0, 0, value)\nmerge(L, R):\n    a = max(L.a, L.b) + max(R.a, R.c)   # first not, last not\n    b = max(L.a, L.b) + max(R.b, R.d)   # first not, last taken\n    c = max(L.c, L.d) + max(R.a, R.c)   # first taken, last not\n    d = max(L.c, L.d) + max(R.b, R.d)   # first taken, last taken\nfor each query: point-update leaf, pull ancestors\nanswer = max(root.a, root.b, root.c, root.d), clamp at 0, add to total mod 1e9+7",
+    "**Single element** - n = 1, the root is a leaf.\n`Input: nums = [7], queries = [[0,-7]]` → `Expected: 0`\n⚠️ Bug: forgetting the clamp at 0 (empty subsequence) → returns -7 instead of 0.\n\n**All negatives** - every element is unattractive, answer is always 0.\n`Input: nums = [-1,-2,-3], queries = [[1,-2],[2,-1]]` → `Expected: 0`\n⚠️ Bug: initialising merge results or the answer to a negative-free assumption like returning root.d → returns -3 instead of 0.\n\n**Overflow** - 5·10^4 elements × 10^5 = 5·10^9 exceeds 2^31 − 1 (≈2.1·10^9).\n`Input: nums = [100000 repeated 50000 times], queries = [[0,100000]]` → `Expected: 500000000 mod 1e9+7 = 500000000`\n⚠️ Bug: storing node values or the running total in int → wraps around and returns a wrong residue.\n\n**Repeated updates to the same position** - the tree must fully replace, not accumulate.\n`Input: nums = [3,5,9], queries = [[1,-2],[1,4],[1,-2]]` → `Expected: 12 + 12 + 12 = 36`\n⚠️ Bug: a lazy/additive update instead of assignment → second query gives 16, total 40.\n\n**Boundary positions** - updating index 0 or n−1 changes only one side of every merge on the path.\n`Input: nums = [3,5,9], queries = [[2,-1],[0,10]]` → `Expected: 12 + 15 = 27`\n⚠️ Bug: an off-by-one in the recursive descent (p <= m vs p < m) → updates the wrong leaf, e.g. returns 14 + 15 = 29."
+  ],
+  "followUps": [
+    {
+      "q": "What if updates were range assignments (set nums[l..r] = x) instead of single-point?",
+      "a": "Add lazy propagation: an all-x segment's 4-value node can be computed in O(1) from x (a=b=c=0 clamped logic, d = max(x,0)-style per element), and pushes down lazily. Each query/update becomes O(log n), total O((n+q) log n), same O(n) space."
+    },
+    {
+      "q": "What if you also had to report the actual selected subsequence, not just the sum?",
+      "a": "Store the tree but after each query walk down from the root: at each merge, compare the two max terms to decide whether the boundary elements are taken, reconstructing the choice in O(log n) extra per query (or O(n) once for the final state). Time stays O((n+q) log n), space grows to O(n) for the output."
+    },
+    {
+      "q": "What if the array arrived as a stream and only the current answer after each appended element was needed (no updates to old positions)?",
+      "a": "A rightward-only merge is just the house-robber DP: keep (skip, take) as two rolling variables, O(1) time per element and O(1) space; the segment tree is unnecessary since no middle element ever changes."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    struct Node { long long a, b, c, d; }; // (first taken?, last taken?) = (0,0),(0,1),(1,0),(1,1)\n    vector<Node> t;\n    int n;\n    void pull(int i) {\n        Node &L = t[2*i], &R = t[2*i+1], &N = t[i];\n        N.a = max(L.a, L.b) + max(R.a, R.c);\n        N.b = max(L.a, L.b) + max(R.b, R.d);\n        N.c = max(L.c, L.d) + max(R.a, R.c);\n        N.d = max(L.c, L.d) + max(R.b, R.d);\n    }\n    void build(int i, int l, int r, vector<int>& nums) {\n        if (l == r) { t[i] = {0, 0, 0, (long long)nums[l]}; return; }\n        int m = (l + r) / 2;\n        build(2*i, l, m, nums);\n        build(2*i+1, m+1, r, nums);\n        pull(i);\n    }\n    void upd(int i, int l, int r, int p, int v) {\n        if (l == r) { t[i] = {0, 0, 0, (long long)v}; return; }\n        int m = (l + r) / 2;\n        if (p <= m) upd(2*i, l, m, p, v); else upd(2*i+1, m+1, r, p, v);\n        pull(i);\n    }\npublic:\n    int maximumSumSubsequence(vector<int>& nums, vector<vector<int>>& queries) {\n        n = nums.size();\n        t.assign(4 * n, Node{0, 0, 0, 0});\n        build(1, 0, n - 1, nums);\n        long long ans = 0;\n        for (auto& q : queries) {\n            upd(1, 0, n - 1, q[0], q[1]);\n            long long best = max({t[1].a, t[1].b, t[1].c, t[1].d});\n            ans = (ans + max(best, 0LL)) % 1000000007;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

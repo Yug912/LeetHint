@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-spending-after-buying-items",
+  "title": "Maximum Spending After Buying Items",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy with Min-Heap (k-way merge style)",
+  "tc": "O(m·n·log m)",
+  "sc": "O(m)",
+  "spaceBreakdown": "- priority_queue with up to m entries (one per shop) → O(m)\n- no recursion\n- not counted: input values",
+  "approach": "Since day d multiplies the price, expensive items should be bought late; equivalently, the cheapest currently-available (rightmost) item should be bought earliest. Exchange argument: swapping any two adjacent days never helps, so greedily each day buy the item with the smallest rightmost value across all shops. Keep a min-heap of each shop's current rightmost value; pop the minimum, add value*day, push the shop's next rightmost value.",
+  "hints": [
+    "Day d multiplies the price by d, so which items deserve the largest multipliers? With m ≤ 10 shops each sorted non-increasing, what is the only item you can buy from a shop right now, and how does that restrict your choices each day?",
+    "Use a min-heap holding each shop's current rightmost (cheapest available) value. Example 1, day 1: rightmost values are 2, 1, 3 → pop 1 (shop 1), spend 1·1, push shop 1's next rightmost 4.",
+    "for each shop, push (last value, shop index)\nfor day = 1 to m*n:\n    pop (v, i) with smallest v\n    answer += v * day\n    if shop i still has items, push its new last value\nreturn answer",
+    "**Single shop** - m = 1 forces buying items in stored order.\n`Input: [[5]]` → `Expected: 5`\n⚠️ Bug: forgetting to handle a shop becoming empty after its last pop → reads garbage / crashes.\n\n**Overflow** - values up to 10^6 and day up to m·n = 10^5 give terms up to 10^11, and the total exceeds 2^31−1.\n`Input: [[1000000],[1000000]]` → `Expected: 3000000` (10^6·1 + 10^6·2)\n⚠️ Bug: accumulating in int → wrong result for large inputs like 10 shops × 10^4 items of value 10^6 (total ≈ 5·10^14).\n\n**Ties** - equal rightmost values across shops; either tie-break is fine but the heap must pop, not stall.\n`Input: [[3,1],[3,1]]` → `Expected: 1 + 2 + 6 + 8 = 17`\n⚠️ Bug: a comparator that never swaps equal keys combined with manual index juggling → double-counts a shop, returns 20.\n\n**All equal values** - every shop is a flat row; order within a shop is forced, across shops any order works.\n`Input: [[2,2],[2,2]]` → `Expected: 2·1 + 2·2 + 2·3 + 2·4 = 20`\n⚠️ Bug: recomputing the rightmost index with a stale pointer after a pop → buys the same slot twice, returns 16."
+  ],
+  "followUps": [
+    {
+      "q": "What if shops were not sorted, so any item can be bought at any time?",
+      "a": "Then the optimal strategy is simply to sort all m·n values ascending and pay value·day for day = 1..m·n, which is O(mn log mn) time and O(mn) space (or O(1) extra if sorting in place). The heap approach generalizes to this too by pushing all values."
+    },
+    {
+      "q": "What if you could buy at most k items per day?",
+      "a": "The same greedy still holds - on each day take the k smallest currently-available rightmost values, all multiplied by the same day number; a heap still gives O(mn log m). Correctness follows from the same exchange argument within each day."
+    },
+    {
+      "q": "What if m were huge (e.g. 10^5 shops) instead of ≤ 10?",
+      "a": "The heap size becomes m, so time is O(mn log m) and space O(m) - still fine, but if only a stream of shops is available you process shops lazily, keeping at most the current best candidate per shop in the heap, so memory stays O(m) rather than loading all values."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxSpending(vector<vector<int>>& values) {\n        int m = values.size(), n = values[0].size();\n        priority_queue<pair<int,int>, vector<pair<int,int>>, greater<pair<int,int>>> pq;\n        vector<int> idx(m);\n        for (int i = 0; i < m; i++) {\n            idx[i] = n - 1;\n            pq.push({values[i][n - 1], i});\n        }\n        long long ans = 0;\n        for (int d = 1; d <= m * n; d++) {\n            auto [v, i] = pq.top(); pq.pop();\n            ans += (long long)v * d;\n            if (idx[i] > 0) {\n                idx[i]--;\n                pq.push({values[i][idx[i]], i});\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

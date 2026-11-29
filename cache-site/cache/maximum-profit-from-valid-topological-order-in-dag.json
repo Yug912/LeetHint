@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-profit-from-valid-topological-order-in-dag",
+  "title": "Maximum Profit from Valid Topological Order in DAG",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitmask DP over subsets (topological order extension)",
+  "tc": "O(2^n · n)",
+  "sc": "O(2^n)",
+  "spaceBreakdown": "- vector<int> pre: n entries → O(n)\n- vector<long long> dp: 2^n entries → O(2^n)\n- no recursion, no queues\n- not counted: input edges/score",
+  "approach": "Bitmask DP: dp[mask] = maximum profit when exactly the nodes in mask have been placed (in some valid order). A node v can be appended next only if all its predecessors are already in mask (checked via a predecessor bitmask), contributing score[v]·(|mask|+1). Since any valid prefix of a topological order is itself a valid ordering of that subset, extending optimal prefixes covers all topological orders.",
+  "hints": [
+    "n can be up to 22 - how many distinct sets of already-processed nodes can exist during any valid processing order?\nIf you knew the best achievable profit for every such set, what single choice would extend one set to a larger one?",
+    "Bitmask DP: dp[mask] = best profit with exactly the nodes of mask placed. Example 2: from mask {0} (dp = 1·1 = 1), node 2 is available (its only predecessor 0 is placed), giving dp[{0,2}] = 1 + 3·2 = 7.",
+    "pre[v] = bitmask of v's predecessors\ndp[0] = 0\nfor each mask with dp[mask] set:\n    for each node v not in mask:\n        if all bits of pre[v] are inside mask:\n            dp[mask | bit(v)] = max(dp[mask | bit(v)], dp[mask] + score[v] * (popcount(mask) + 1))\nanswer = dp[full mask]",
+    "**Single node** - n = 1 with no edges; the only position is 1.\n`Input: n = 1, edges = [], score = [100000]` → `Expected: 100000`\n⚠️ Bug: looping positions from 0 instead of 1 (0-based multiplier) → returns 0.\n\n**Dependency ignored** - a naive \"pick highest score first\" ignores edges.\n`Input: n = 2, edges = [[0,1]], score = [3,2]` → `Expected: 7` (order [0,1]: 3·1 + 2·2)\n⚠️ Bug: placing node 1 first because score 2 < 3 is not checkable without the predecessor mask → returns 8.\n\n**Chain forces unique order** - a path 0→1→2 leaves no freedom; only one valid order exists.\n`Input: n = 3, edges = [[0,1],[1,2]], score = [5,1,5]` → `Expected: 5 + 2 + 15 = 22`\n⚠️ Bug: using original indegree-0 status instead of \"all remaining predecessors placed\" lets node 1 be placed before node 0 → returns 18.\n\n**Equal scores** - all scores equal, every topological order gives the same profit; DP must still reach the full mask.\n`Input: n = 3, edges = [[0,1],[0,2]], score = [4,4,4]` → `Expected: 4 + 8 + 12 = 24`\n⚠️ Bug: marking dp states unreachable when no transition is found instead of leaving them at -1 sentinel → wrong/zero answer on states reached only through non-greedy prefixes."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5?",
+      "a": "Bitmask DP is impossible; the problem becomes a scheduling/sequencing problem solvable greedily on the DAG structure (e.g., ratio/parallel-chain based rules like Sidney decomposition or a priority-queue greedy over available nodes), typically O((V+E) log V). Exact optimality for arbitrary scores generally requires the exponential approach, so the changed constraint implies a restricted score structure."
+    },
+    {
+      "q": "What if we must output the actual optimal topological order, not just the profit?",
+      "a": "Store, for each mask, the predecessor mask (argmax choice) that achieved dp[mask]; after filling, walk back from the full mask recovering one node per step. This adds O(2^n) space for the parent array and O(n) reconstruction time."
+    },
+    {
+      "q": "What if memory is limited to O(n · C) for small C instead of O(2^n)?",
+      "a": "You cannot keep all 2^n states; instead do memoized DFS over masks with a bounded-width beam: keep only the best C dp values per popcount layer, giving O(2^n) time worst case but O(n·C) space, at the cost of losing the exact optimum guarantee (it becomes a heuristic unless C = 2^n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxProfit(int n, vector<vector<int>>& edges, vector<int>& score) {\n        int full = 1 << n;\n        vector<int> pre(n, 0);\n        for (auto& e : edges) pre[e[1]] |= 1 << e[0];\n        vector<long long> dp(full, -1);\n        dp[0] = 0;\n        for (int mask = 0; mask < full; mask++) {\n            if (dp[mask] < 0) continue;\n            int cnt = __builtin_popcount(mask);\n            for (int v = 0; v < n; v++) {\n                if ((mask >> v) & 1) continue;\n                if ((mask & pre[v]) != pre[v]) continue;\n                long long nd = dp[mask] + (long long)score[v] * (cnt + 1);\n                int nm = mask | (1 << v);\n                if (nd > dp[nm]) dp[nm] = nd;\n            }\n        }\n        return (int)dp[full - 1];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

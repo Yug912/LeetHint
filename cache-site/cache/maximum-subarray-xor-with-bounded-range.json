@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-subarray-xor-with-bounded-range",
+  "title": "Maximum Subarray XOR with Bounded Range",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sliding Window + Binary Trie with Counts",
+  "tc": "O(n · 15)",
+  "sc": "O(n · 15)",
+  "spaceBreakdown": "- trie child array ch: up to (n+1)·15+1 nodes × 2 ints → O(n)\n- trie count array cnt: same node count → O(n)\n- two monotonic deques of indices: each holds at most n indices → O(n)\n- prefix array pref: n+1 ints → O(n)\n- recursion depth: none (all iterative)\n- not counted: input nums, returned int",
+  "approach": "The XOR of subarray nums[l..r] is pref[r+1]^pref[l], so for each r we want the prefix value in the valid window [L..r] maximizing XOR with pref[r+1]. Maintain the window with monotonic deques (max/min), insert pref[l] into a binary trie with per-node counts as r advances, and delete pref[l] counts as L moves. The trie query greedily picks opposite bits, giving max XOR in O(15) per step.",
+  "hints": [
+    "If a subarray is nums[l..r], what single array P lets you write its XOR using only P at two positions? And once you have that, for a fixed right end, which left positions are still legal when the window's max−min must stay ≤ k?",
+    "Use prefix XORs plus a binary trie holding the legal left endpoints, with a count per node so endpoints can be removed as the window's left edge moves. Example: nums=[5,4,5,6], k=2 gives pref=[0,5,1,4,2]; at r=3 the trie holds {0,5,1,4} and querying with pref[4]=2 yields 2^5=7.",
+    "```\npref[0]=0; pref[i+1]=pref[i]^nums[i]\nL=0\nfor r in 0..n-1:\n    push r onto max-deque and min-deque (pop larger/smaller from back)\n    while nums[maxDeque.front]-nums[minDeque.front] > k:\n        remove count of pref[L] from trie; L++\n    insert pref[r] into trie (with counts)\n    ans = max(ans, trie.query(pref[r+1]))\n```",
+    "**Single element** - n=1, the only subarray is the element itself.\n`Input: nums = [7], k = 0` → `Expected: 7`\n⚠️ Bug: querying before inserting pref[0]=0 (empty trie) → returns 0.\n\n**All equal values** - every window is valid, XOR of an even count of equal values is 0.\n`Input: nums = [3,3,3,3], k = 0` → `Expected: 3`\n⚠️ Bug: shrinking the window with `<` instead of `<=` on max−min > k is fine here, but forgetting to erase pref[L] when L advances leaves stale prefixes → returns 0 instead of 3 on [3,3] (stale 3^3=0 path wins).\n\n**Window shrink at right end** - the max−min condition can force L all the way to r.\n`Input: nums = [1,2], k = 0` → `Expected: 2`\n⚠️ Bug: inserting pref[r] before shrinking the window lets an illegal left endpoint (pref[1] when L becomes 1 is fine, but pref[0] when L=1 is not) participate → returns 3 instead of 2.\n\n**Zero values** - nums[i] can be 0, and pref values repeat.\n`Input: nums = [0,0], k = 1` → `Expected: 0`\n⚠️ Bug: a trie without counts that hard-deletes nodes shared by several prefixes corrupts other paths → returns a wrong value instead of 0.\n\n**Large window, high bits** - values up to 2^15−1 need all 15 bits considered.\n`Input: nums = [16384, 1], k = 16383` → `Expected: 16385`\n⚠️ Bug: iterating only 14 bits (values < 2^14 assumption) drops bit 14 → returns 1 instead of 16385."
+  ],
+  "followUps": [
+    {
+      "q": "What if k could be negative, i.e., the subarray must have max = min (all elements equal)?",
+      "a": "Only runs of equal values qualify; XOR of a run of value v is v if the run length is odd, 0 if even. Scan runs in O(n) time and O(1) space - no trie needed."
+    },
+    {
+      "q": "What if nums[i] < 2^31 and you must support streaming queries (each new element answered before the next arrives)?",
+      "a": "The same online trie works since each step only inserts pref[r] and erases pref[L]; time becomes O(n · 32) and space O(n · 32) nodes, which for n = 4·10^4 is still fine but grows linearly with stream length."
+    },
+    {
+      "q": "What if n grows to 10^6 and memory is capped?",
+      "a": "Replace the trie with a 15-bit-length approach per window using a hash map of prefix counts plus Gaussian-elimination-style greedy over a linear basis rebuilt per window - O(n · 15) time but O(15 + window) space; alternatively batch process with the same trie but free nodes on erase to keep live nodes O(window · 15)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<array<int,2>> ch;\n    vector<int> cnt;\n    int nodes;\n    \n    void insert(int x) {\n        int u = 0;\n        for (int b = 14; b >= 0; --b) {\n            int c = (x >> b) & 1;\n            if (!ch[u][c]) ch[u][c] = ++nodes;\n            u = ch[u][c];\n            cnt[u]++;\n        }\n    }\n    \n    void erase(int x) {\n        int u = 0;\n        for (int b = 14; b >= 0; --b) {\n            int c = (x >> b) & 1;\n            u = ch[u][c];\n            cnt[u]--;\n        }\n    }\n    \n    int query(int x) {\n        int u = 0, res = 0;\n        for (int b = 14; b >= 0; --b) {\n            int c = (x >> b) & 1, w = c ^ 1;\n            if (ch[u][w] && cnt[ch[u][w]] > 0) {\n                res |= 1 << b;\n                u = ch[u][w];\n            } else {\n                u = ch[u][c];\n            }\n        }\n        return res;\n    }\n    \npublic:\n    int maxXor(vector<int>& nums, int k) {\n        int n = nums.size();\n        nodes = 0;\n        ch.assign((n + 1) * 15 + 1, {0, 0});\n        cnt.assign((n + 1) * 15 + 1, 0);\n        \n        vector<int> pref(n + 1, 0);\n        for (int i = 0; i < n; ++i) pref[i + 1] = pref[i] ^ nums[i];\n        \n        deque<int> dqMax, dqMin;\n        int L = 0, ans = 0;\n        \n        for (int r = 0; r < n; ++r) {\n            while (!dqMax.empty() && nums[dqMax.back()] <= nums[r]) dqMax.pop_back();\n            while (!dqMin.empty() && nums[dqMin.back()] >= nums[r]) dqMin.pop_back();\n            dqMax.push_back(r);\n            dqMin.push_back(r);\n            \n            while (nums[dqMax.front()] - nums[dqMin.front()] > k) {\n                erase(pref[L]);\n                L++;\n                if (dqMax.front() < L) dqMax.pop_front();\n                if (dqMin.front() < L) dqMin.pop_front();\n            }\n            \n            insert(pref[r]);\n            ans = max(ans, query(pref[r + 1]));\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

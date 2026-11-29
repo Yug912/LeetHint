@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-to-move-between-indices",
+  "title": "Minimum Cost to Move Between Indices",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Sum on Directed Chain",
+  "tc": "O(n + q)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> F, B (per-edge step costs): n−1 entries each → O(n)\n- vector<long long> PF, PB (prefix sums): n entries each → O(n)\n- recursion: none\n- not counted: input nums/queries, returned answer vector",
+  "approach": "Since nums is strictly increasing, closest(x) is x−1 if the left gap ≤ right gap (tie → smaller index), else x+1. So the cost of one \"closest\" step between adjacent indices i and i+1 is fixed per direction: 1 if the closest edge points that way, otherwise the full gap. Precompute prefix sums of these per-edge costs in both directions; each query [l,r] is answered as min(direct jump cost, sum of closest-step costs along the way), because any cheaper path must still cross every gap between l and r, and the closest-chain walk achieves the per-gap minimum.",
+  "hints": [
+    "Between adjacent indices i and i+1, when does the \"cost 1\" edge point right, and when does it point left - and what does a tie decide? With n up to 10^5 and up to 10^5 queries, how many times can you afford to look at each adjacent pair?",
+    "Precompute prefix sums of per-edge step costs in both directions. In example 1 (nums=[-5,-2,3]), the rightward step costs are [1, 5], so query [0,2] via the chain costs 1+5=6, compared against the direct jump 8.",
+    "for each adjacent pair (i, i+1):\n    rightStep[i] = 1 if closest(i) = i+1 else gap(i, i+1)\n    leftStep[i+1] = 1 if closest(i+1) = i else gap(i, i+1)\nbuild prefix sums P of rightStep and Q of leftStep\nfor each query (l, r):\n    if l < r: ans = min(nums[r] - nums[l], P[r] - P[l])\n    else:     ans = min(nums[l] - nums[r], Q[l] - Q[r])",
+    "**Tie rule** - equal adjacent gaps must resolve to the smaller index.\n`Input: nums = [0,5,10], queries = [[0,2]]` → `Expected: 10`\n⚠️ Bug: using strict `<` for the left-gap-wins tie (closest(1) should be 0, not 2) → chain path costs 5+5=10 vs direct 10, but the mirrored backward query [[2,0]] would return 10 instead of 2.\n\n**Overflow of gaps** - nums spans −10^9 to 10^9, so one gap can be 2×10^9 > 2^31−1.\n`Input: nums = [-1000000000, 1000000000], queries = [[0,1]]` → `Expected: 2000000000`\n⚠️ Bug: computing nums[i+1]−nums[i] in 32-bit int → overflow, returns −294967296.\n\n**Query with l > r** - direction of the chain walk reverses.\n`Input: nums = [0,2,3,9], queries = [[3,0]]` → `Expected: 4`\n⚠️ Bug: always using the rightward prefix array → returns 9 (direct) instead of min(9, 1+1+2=4).\n\n**Adjacent indices** - l and r differ by 1.\n`Input: nums = [0,2,3,9], queries = [[1,2]]` → `Expected: 1`\n⚠️ Bug: forgetting that a single closest step costs 1 even when the gap is larger, or vice versa when the edge points the wrong way (here closest(1)=2 so it is 1; for [[2,1]] the edge also points left, also 1 - but for nums=[0,3,4], query [[0,1]] must be 3, not 1).\n\n**Minimum size** - n = 2, only one edge.\n`Input: nums = [1,2], queries = [[0,1],[1,0]]` → `Expected: [1,1]`\n⚠️ Bug: indexing nums[i+2] or nums[i−1] without bounds check → out-of-bounds read / wrong closest."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums were not strictly increasing (duplicates allowed)?",
+      "a": "closest(x) may be ambiguous with equal neighbors; break ties by smaller index as stated, and gaps of 0 make some closest steps free - the same prefix-sum structure works unchanged, still O(n + q). Only the per-edge cost computation needs the tie rule applied to zero gaps."
+    },
+    {
+      "q": "Can you answer queries without O(n) extra space, given nums as a stream you can only pass over once before queries arrive?",
+      "a": "You still need both directional prefix arrays to answer arbitrary queries in O(1); with one pass you can store them compactly, but if memory is capped you could answer each query in O(r−l) by walking edges on demand, giving O(n·q) worst case. Alternatively process queries offline sorted by l with a running sum, O(n log n + q log q) time and O(q) space."
+    },
+    {
+      "q": "What if the cost-1 move could be used to any index within distance k instead of just closest(x)?",
+      "a": "Then a single cost-1 jump covers up to k−1 gaps, so the chain cost per block of k edges is at most (k−1)·1 plus one gap; the answer becomes min over jump positions, computable with a sliding-window minimum over gap prefix sums in O(n + q). Direct jumps still give the upper bound nums[r]−nums[l]."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> minCost(vector<int>& nums, vector<vector<int>>& queries) {\n        int n = nums.size();\n        vector<long long> PF(n, 0), PB(n, 0);\n        for (int i = 0; i + 1 < n; ++i) {\n            long long g = (long long)nums[i + 1] - (long long)nums[i];\n\n            // c_right(i): cost to move from i to i+1\n            // closest(i) = i+1 when i==0 (boundary) or g[i] < g[i-1] (interior, strict because tie -> smaller/left)\n            long long stepF;\n            if (i == 0) {\n                stepF = 1;\n            } else {\n                long long prevGap = (long long)nums[i] - (long long)nums[i - 1];\n                stepF = (g < prevGap) ? 1LL : g;\n            }\n            PF[i + 1] = PF[i] + stepF;\n\n            // c_left(i): cost to move from i+1 to i\n            // closest(i+1) = i when i==n-2 (boundary) or g[i] <= g[i+1] (interior, tie -> smaller/left)\n            long long stepB;\n            if (i == n - 2) {\n                stepB = 1;\n            } else {\n                long long nextGap = (long long)nums[i + 2] - (long long)nums[i + 1];\n                stepB = (g <= nextGap) ? 1LL : g;\n            }\n            PB[i + 1] = PB[i] + stepB;\n        }\n\n        vector<int> ans;\n        ans.reserve(queries.size());\n        for (auto& q : queries) {\n            int l = q[0], r = q[1];\n            long long direct = (l < r) ? (long long)nums[r] - (long long)nums[l]\n                                       : (long long)nums[l] - (long long)nums[r];\n            long long chain = (l < r) ? (PF[r] - PF[l]) : (PB[l] - PB[r]);\n            ans.push_back((int)min(direct, chain));\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

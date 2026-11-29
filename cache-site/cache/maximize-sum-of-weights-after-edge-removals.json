@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-sum-of-weights-after-edge-removals",
+  "title": "Maximize Sum of Weights after Edge Removals",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Tree DP (rerooting-style two-state DFS)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- adj (vector of pairs): 2(n−1) entries → O(n)\n- f0, f1 (long long arrays): n each → O(n)\n- parent, order (int arrays): n each → O(n)\n- gains, takes, notakes, idx (reused per node): max degree ≤ n → O(n)\n- no recursion (iterative BFS + reverse processing): O(1) stack",
+  "approach": "Root the tree at node 0 and run a tree DP with two states per node: `f0[u]` = max sum in u's subtree when the parent edge is NOT kept (u can keep up to k child edges), `f1[u]` = max sum when the parent edge IS kept (u can keep up to k−1 child edges). For each child v with edge weight w, the gain of keeping edge (u,v) is `w + f1[v] − f0[v]`. Sort children by gain descending and add the top positive gains up to the limit (k for f0, k−1 for f1). The answer is `f0[root]`.",
+  "hints": [
+    "Root the tree at node 0. For any node u, the edge to its parent is the only edge leaving u's subtree. How does keeping vs. dropping that one edge change how many of u's child edges can remain?",
+    "Tree DP with two states per node. In Example 1, node 2 has children 3 (w=12) and 4 (w=6); with k=2, f[2][0]=18 (keep both) but f[2][1]=12 (keep only one, since the parent edge uses a slot).",
+    "```\ndfs(u, parent):\n  for each child v with weight w:\n    dfs(v, u)\n    gain[v] = (w + f1[v]) - f0[v]\n  sort children by gain descending\n  f0[u] = sum(f0[v]) + sum of top-k positive gains\n  f1[u] = sum(f0[v]) + sum of top-(k-1) positive gains\nreturn f0[root]\n```",
+    "**Single edge** - n=2, k=1, the tree is one edge.\n`edges = [[0,1,7]], k = 1` → `Expected: 7`\n⚠️ Bug: returning f1[root] instead of f0[root] → returns 0\n\n**Path with k=1** - each node can keep at most one edge, so it becomes max-weight matching on a path.\n`edges = [[0,1,5],[1,2,10],[2,3,5]], k = 1` → `Expected: 10`\n⚠️ Bug: using `j < k` instead of `j < k-1` when computing f1 → returns 20\n\n**Overflow** - n=10^5 edges each weight 10^6, k=n−1 (keep all). Sum = 10^5 × 10^6 = 10^11 > 2^31−1.\n`edges = [[0,1,1000000],[1,2,1000000],...], k = 99999` → `Expected: 100000000000`\n⚠️ Bug: storing f0/f1 as int → overflow, returns garbage\n\n**Star with k=1** - root has many leaf children; only the heaviest edge can stay.\n`edges = [[0,1,3],[0,2,5],[0,3,1]], k = 1` → `Expected: 5`\n⚠️ Bug: adding gain without checking `gain > 0` when all gains are positive → still 5, but on a star with a zero-weight edge `[[0,1,0],[0,2,5]], k=1` → returns 5 correctly; the real bug is adding negative gains: `[[0,1,5],[0,2,3],[1,2,100]], k=1` (not a tree, skip). Use the path case above for the negative-gain bug."
+  ],
+  "followUps": [
+    {
+      "q": "What if each node u has its own degree limit k[u] instead of a global k?",
+      "a": "Replace the global k with k[u] in the DP: f0[u] takes up to k[u] children, f1[u] takes up to k[u]−1. The sort-and-select logic is unchanged. TC stays O(n log n), SC stays O(n)."
+    },
+    {
+      "q": "What if edge weights can be zero or negative?",
+      "a": "The gain calculation `w + f1[v] − f0[v]` still works; only gains that are strictly positive get added, so non-positive edges are naturally excluded. No algorithm change needed. TC and SC unchanged."
+    },
+    {
+      "q": "What if the tree is given as an edge stream too large to hold in memory?",
+      "a": "Use an explicit-stack post-order traversal, processing each node once all children are done, and discard a child's DP values after the parent consumes them. SC drops to O(h) for the stack plus O(max degree) for the current node's gains, where h is the tree height."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximizeSumOfWeights(vector<vector<int>>& edges, int k) {\n        int n = edges.size() + 1;\n        vector<vector<pair<int,int>>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back({e[1], e[2]});\n            adj[e[1]].push_back({e[0], e[2]});\n        }\n        vector<long long> f0(n, 0), f1(n, 0);\n        vector<int> parent(n, -1);\n        vector<int> order;\n        order.reserve(n);\n        order.push_back(0);\n        parent[0] = -2; // mark root visited\n        for (int i = 0; i < (int)order.size(); i++) {\n            int u = order[i];\n            for (auto& [v, w] : adj[u]) {\n                if (parent[v] == -1) {\n                    parent[v] = u;\n                    order.push_back(v);\n                }\n            }\n        }\n        vector<long long> gains, takes, notakes;\n        for (int i = n - 1; i >= 0; i--) {\n            int u = order[i];\n            gains.clear(); takes.clear(); notakes.clear();\n            for (auto& [v, w] : adj[u]) {\n                if (v == parent[u]) continue;\n                long long tk = (long long)w + f1[v];\n                long long nk = f0[v];\n                gains.push_back(tk - nk);\n                takes.push_back(tk);\n                notakes.push_back(nk);\n            }\n            int m = (int)gains.size();\n            vector<int> idx(m);\n            for (int j = 0; j < m; j++) idx[j] = j;\n            sort(idx.begin(), idx.end(), [&](int a, int b) {\n                return gains[a] > gains[b];\n            });\n            long long s0 = 0, s1 = 0;\n            for (int j = 0; j < m; j++) {\n                int id = idx[j];\n                s0 += notakes[id];\n                s1 += notakes[id];\n                if (gains[id] > 0) {\n                    if (j < k) s0 += gains[id];\n                    if (j < k - 1) s1 += gains[id];\n                }\n            }\n            f0[u] = s0;\n            f1[u] = s1;\n        }\n        return f0[0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

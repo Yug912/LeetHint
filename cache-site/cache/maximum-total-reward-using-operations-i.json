@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-total-reward-using-operations-i",
+  "title": "Maximum Total Reward Using Operations I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "0/1 Knapsack DP",
+  "tc": "O(n log n + n·M)",
+  "sc": "O(M)",
+  "spaceBreakdown": "- bitset<4001> dp: 4001 bits (≈500 bytes) → O(M) where M = max reward value\n- sort(): O(log n) stack frames (introsort)\n- not counted: input vector rewardValues",
+  "approach": "Sort the rewards ascending. Maintain a bitset `dp` where `dp[j]` means total reward `j` is reachable. For each reward `v` in sorted order, for every reachable sum `j` with `j < v`, mark `j + v` as reachable. The answer is the largest reachable sum. Sorting is optimal because each pick requires the reward to exceed the current sum, so collecting smaller rewards first maximizes the set of valid future picks. The maximum possible sum is `2·max−1 ≤ 3999`, so a fixed-size bitset suffices.",
+  "hints": [
+    "If you commit to collecting a specific subset of rewards, does the order in which you collect them affect whether every pick is valid? Each pick requires `rewardValues[i] > current total x`.",
+    "Dynamic programming with a bitset. Sort rewards ascending; let `dp[j]` mean \"total reward j is reachable.\" For each reward `v`, for every reachable `j < v`, mark `j + v` reachable. Example: rewards `[1,2,3]` → after `v=1`: `{0,1}`; after `v=2`: `{0,1,2,3}`; after `v=3`: `{0,1,2,3,4,5}`, answer `5`.",
+    "```\nsort rewards ascending\ndp[0] = true\nfor each v in rewards:\n    for j from 0 to v - 1:\n        if dp[j]:\n            dp[j + v] = true\nreturn largest j with dp[j] true\n```",
+    "**Single element** - only one reward exists, so the answer is that reward itself.\n`Input: rewardValues = [5]` → `Expected: 5`\n⚠️ Bug: forgetting to initialize `dp[0] = true` → returns `0`\n\n**Unsorted input** - rewards arrive in descending order.\n`Input: rewardValues = [3,1]` → `Expected: 4`\n⚠️ Bug: skipping the sort step, processing `[3,1]` in given order → `dp = {0,1,3}`, returns `3`\n\n**Off-by-one in inner loop** - iterating `j` up to `v` inclusive instead of `v - 1`.\n`Input: rewardValues = [1,1,3,3]` → `Expected: 4`\n⚠️ Bug: using `j <= v` instead of `j < v` → sets `dp[6]` from `dp[3]` with `v=3`, returns `6`\n\n**Array too small** - two rewards whose sum exceeds `max(rewardValues)`.\n`Input: rewardValues = [1999,2000]` → `Expected: 3999`\n⚠️ Bug: allocating `dp` with size `max(rewardValues)+1 = 2001` instead of `2·max+1` → out-of-bounds write at index `3999`"
+  ],
+  "followUps": [
+    {
+      "q": "What if `n` can be up to `10^5` (with `rewardValues[i]` still ≤ 2000)?",
+      "a": "Replace the per-element inner loop with a bitset shift: `dp |= ((dp << (4001 - v)) >> (4001 - v)) << v`. Each operation is `O(M/64)`, giving total `O(n·M/64)` ≈ `3×10^6`. The double-shift masks bits `0..v-1` before shifting left by `v`."
+    },
+    {
+      "q": "What if you must also return the sequence of original indices chosen?",
+      "a": "Store a parent pointer `from[j+v] = j` and `usedVal[j+v] = v` whenever you set `dp[j+v]`. Backtrack from the maximum reachable sum to reconstruct the chain. Space increases to `O(M)` for the parent arrays; time is unchanged plus `O(M)` for reconstruction."
+    },
+    {
+      "q": "What if `rewardValues[i]` can be up to `10^9`?",
+      "a": "The sum-based bitset is infeasible. However, the answer is still bounded by `2·max−1`. Sort and maintain reachable sums in a sorted set; since each new value `v` only creates sums in `[v, 2v−1]` from prior sums in `[0, v−1]`, the set size stays `O(max)` in practice. Total time `O(n·max)` worst case, which is only viable if `max` is moderate."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxTotalReward(vector<int>& rewardValues) {\n        sort(rewardValues.begin(), rewardValues.end());\n        bitset<4001> dp;\n        dp[0] = 1;\n        for (int v : rewardValues) {\n            for (int j = 0; j < v; j++) {\n                if (dp[j]) dp[j + v] = 1;\n            }\n        }\n        for (int j = 4000; j >= 0; j--) {\n            if (dp[j]) return j;\n        }\n        return 0;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

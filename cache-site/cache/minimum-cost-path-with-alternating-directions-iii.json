@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-path-with-alternating-directions-iii",
+  "title": "Minimum Cost Path with Alternating Directions III",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Dijkstra on State-Space Graph",
+  "tc": "O(mn log(mn))",
+  "sc": "O(mn)",
+  "spaceBreakdown": "- vector<long long> dist: 2*m*n entries → O(mn)\n- priority_queue pq: at most O(mn) entries → O(mn)\n- not counted: input `penalty`, returned scalar",
+  "approach": "Model each state as (cell, parity) where parity tells whether the *next* action is odd or even. From a state, waiting flips parity and costs `penalty[i][j]`; each of the 4 moves flips parity and costs `entrance(dest) + (penalty[i][j] if the direction violates the current parity rule else 0)`. All edge weights are non-negative, so run Dijkstra from `((0,0), odd)` with initial distance `1` (the entry cost of (0,0)), and return the smaller of the two distances to `((m-1,n-1), odd)` and `((m-1,n-1), even)`. There are `2·m·n ≤ 2·10^5` states and ≤5 edges each, so Dijkstra with a binary heap is well within budget.",
+  "hints": [
+    "Beyond your current cell, what single bit of information do you need to remember to know which moves are cheap versus penalized? The action number alternates after every action, including waits.",
+    "Use Dijkstra over states `(i, j, parity)` where parity is the next action's parity. From `((0,0), odd)` with distance 1, action 1 (odd) lets you move down to (1,0) for entrance cost 2 with no penalty, reaching `((1,0), even)` at distance 3.",
+    "```\ndist[(0,0,odd)] = 1\npush (1, (0,0,odd))\nwhile heap not empty:\n    pop (d, (i,j,p)) with smallest d\n    if d > dist[(i,j,p)]: continue\n    for each of {wait, right, down, left, up}:\n        compute (ni,nj) and cost = (wait? penalty[i][j] : entrance(ni,nj) + (violates? penalty[i][j] : 0))\n        np = 1 - p\n        if d + cost < dist[(ni,nj,np)]:\n            update and push\nreturn min(dist[(m-1,n-1,odd)], dist[(m-1,n-1,even)])\n```",
+    "**Single row** - m=1 forces all movement to be horizontal, so \"down\" never exists.\n`Input: m = 1, n = 2, penalty = [[0,0]]` → `Expected: 3`\n⚠️ Bug: indexing `cell = u >> 1` with `i = cell / n` but using `n` as the column count when `m=1` still works, yet a buggy version that hardcodes 4 directions without bounds-checking returns out-of-range memory access.\n\n**1×n with zero penalties** - waiting is free, so parity can be flipped at no cost.\n`Input: m = 1, n = 3, penalty = [[0,0,0]]` → `Expected: 6`\n⚠️ Bug: forgetting the wait transition entirely → cannot reach (0,2) on the correct parity, returns a larger value or `LLONG_MAX`.\n\n**Large entrance costs** - with m=n≈316, entrance costs reach ~10^5 and paths can have ~2·10^5 states.\n`Input: m = 316, n = 316, penalty = all 10^5` → `Expected: large (sum > 2^31 - 1)`\n⚠️ Bug: storing distances in `int` instead of `long long` → overflow wraps to negative and returns a wrong minimum."
+  ],
+  "followUps": [
+    {
+      "q": "What if penalty values could be negative - would Dijkstra still work?",
+      "a": "No, Dijkstra requires non-negative edge weights. With negative penalties you would need Bellman-Ford or SPFA on the same state graph, raising the time complexity to O(V·E) = O((mn)^2)."
+    },
+    {
+      "q": "What if you must reach the destination in exactly k actions?",
+      "a": "Add an action-count dimension to the state, giving states `(i, j, parity, t mod 2)` if only parity of t matters, or `(i, j, t)` for small k. Run 0-1 BFS or Dijkstra on this layered graph; complexity becomes O(k·mn log(k·mn))."
+    },
+    {
+      "q": "What if the grid is too large to fit in memory (m, n up to 10^9) but penalties follow a closed-form formula?",
+      "a": "Replace the explicit `penalty` lookup with the formula evaluated on demand, and use a hash map for `dist` instead of a flat array, since only visited states matter. Complexity stays O(V log V) where V is the number of actually reachable states."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minCost(int m, int n, vector<vector<int>>& penalty) {\n        int total = m * n;\n        int N = total * 2;\n        vector<long long> dist(N, LLONG_MAX);\n        // state index: ((i*n + j) << 1) | p, where p=0 means next action is odd, p=1 even\n        priority_queue<pair<long long,int>, vector<pair<long long,int>>, greater<pair<long long,int>>> pq;\n        dist[0] = 1; // (0,0) entry cost = (0+1)*(0+1) = 1, next action odd\n        pq.push({1, 0});\n        const int di[4] = {0, 1, 0, -1};\n        const int dj[4] = {1, 0, -1, 0};\n        while (!pq.empty()) {\n            auto [d, u] = pq.top(); pq.pop();\n            if (d > dist[u]) continue;\n            int p = u & 1;\n            int cell = u >> 1;\n            int i = cell / n, j = cell % n;\n            // wait\n            {\n                int v = (cell << 1) | (1 - p);\n                long long nd = d + penalty[i][j];\n                if (nd < dist[v]) { dist[v] = nd; pq.push({nd, v}); }\n            }\n            // moves\n            for (int k = 0; k < 4; k++) {\n                int ni = i + di[k], nj = j + dj[k];\n                if (ni < 0 || ni >= m || nj < 0 || nj >= n) continue;\n                bool allowed;\n                if (p == 0) allowed = (k == 0 || k == 1); // odd: right or down\n                else allowed = (k == 2 || k == 3);        // even: left or up\n                long long nd = d + (long long)(ni + 1) * (nj + 1) + (allowed ? 0 : (long long)penalty[i][j]);\n                int v = (ni * n + nj) * 2 + (1 - p);\n                if (nd < dist[v]) { dist[v] = nd; pq.push({nd, v}); }\n            }\n        }\n        int target = ((m - 1) * n + (n - 1)) * 2;\n        return min(dist[target], dist[target + 1]);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

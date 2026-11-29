@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-sum-of-values-by-dividing-array",
+  "title": "Minimum Sum of Values by Dividing Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP with Monotonic Queue over distinct subarray ANDs",
+  "tc": "O(n · m · log V)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> dpPrev, dpCur: n+1 entries each → O(n)\n- vector<int> dq (monotonic deque): n+1 entries → O(n)\n- vector<pair<int,int>> lst (distinct ANDs ending at current index): ≤ log V ≈ 17 entries → O(log V)\n- no recursion\n- not counted: input arrays, returned int",
+  "approach": "For a fixed end index, the ANDs of all subarrays ending there take at most ~17 distinct values (each new element can only clear bits), and each value is achieved on a contiguous range of start positions. DP over layers j (one per andValues[j]): dp[s] = min cost to split the first s elements into j+1 parts; for each end e, find the start range [lo, hi] whose AND equals andValues[j] (from the distinct-AND list), and take the min of dp over that range with a monotonic deque, since both lo and hi only move right. Rolling the two dp arrays and rebuilding the small AND-list per (layer, end) gives O(n·m·log V) time and O(n) space.",
+  "hints": [
+    "For subarrays that all end at the same index, how does the bitwise AND behave as you extend the subarray leftward - and how many distinct AND values can there be (nums[i] < 10^5)?\nAlso note m ≤ 10, so doing m separate passes over the array is cheap.",
+    "Use DP layered by andValues index, plus the classic \"distinct ANDs of subarrays ending here\" list (≤ 17 pairs of (value, smallest start)). In nums = [1,4,3,3,2], the subarrays ending at index 2 have ANDs {0 (starts 0-1), 3 (start 2)} - each value covers a contiguous start range, and a monotonic deque answers \"min dp over that range\" as the range slides right.",
+    "dp[0] = 0, dp[s>0] = INF\nfor j in 0..m-1:\n  newdp = all INF; deque empty; lst = empty\n  for e in 0..n-1:\n    update lst: AND every entry with nums[e], drop duplicate values keeping the earliest start, append (nums[e], e)\n    find t = andValues[j] in lst\n    if found: lo = its start, hi = next entry's start - 1 (or e if last)\n      slide deque window to [lo, hi] over dp values\n      newdp[e+1] = window_min + nums[e]\n  dp = newdp\nreturn dp[n] if finite else -1",
+    "**Smallest input** - n = 1, m = 1, the single element must itself match.\n`Input: nums = [5], andValues = [5]` → `Expected: 5`\n⚠️ Bug: forgetting to append the single-element entry (nums[e], e) to the AND list → returns -1.\n\n**Target zero** - AND 0 is reached by many start ranges and must be found in the list.\n`Input: nums = [1,4], andValues = [0]` → `Expected: 4`\n⚠️ Bug: only checking the full-prefix AND instead of all start ranges → returns -1.\n\n**Duplicate values** - equal elements collapse to one list entry; the kept start must be the earliest so the range [lo, hi] stays wide.\n`Input: nums = [7,7,7,7], andValues = [7,7]` → `Expected: 14`\n⚠️ Bug: deduping by keeping the later (larger) start shrinks the valid range → returns 21.\n\n**No valid division** - INF must survive all layers.\n`Input: nums = [1,2,3,4], andValues = [2]` → `Expected: -1`\n⚠️ Bug: leaving unset dp cells as 0 instead of INF → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if m could be up to n (unbounded number of parts)?",
+      "a": "The layered DP becomes O(n·m·log V) which is too slow for m = n; you would need to merge layers, e.g. a single DP over positions tracking parts used, still exploiting the ≤ log V distinct ANDs per end. Time O(n² log V) worst case, space O(n) with rolling arrays."
+    },
+    {
+      "q": "Can you return the actual partition, not just the sum?",
+      "a": "Store, for each (layer, end), the chosen start index (the deque front argmin) in an int parent table of size n·m, then walk back from (m-1, n-1). Time unchanged O(n·m·log V), space grows to O(n·m) for the parent table."
+    },
+    {
+      "q": "What if the array arrives as a stream and n is huge (say 10^9) but m ≤ 10?",
+      "a": "Each layer only needs the previous dp array and a sliding window, so process the stream layer by layer is impossible without storing per-layer state; instead keep all m layers' dp arrays (O(m·n) is too big) - use the fact that dp values only matter at O(log V) start positions per end, giving O(m log V) live state, processing each element once in O(m log V)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumValueSum(vector<int>& nums, vector<int>& andValues) {\n        int n = nums.size(), m = andValues.size();\n        const long long INF = (long long)1e18;\n        vector<long long> dpPrev(n + 1, INF), dpCur(n + 1, INF);\n        dpPrev[0] = 0;\n        vector<pair<int,int>> lst;   // (AND value, smallest start index), values strictly decreasing\n        lst.reserve(20);\n        vector<int> dq(n + 1);\n        for (int j = 0; j < m; j++) {\n            int t = andValues[j];\n            for (int s = 0; s <= n; s++) dpCur[s] = INF;\n            int qh = 0, qt = 0, pushed = -1;\n            lst.clear();\n            for (int e = 0; e < n; e++) {\n                int x = nums[e];\n                int k = 0, sz = lst.size();\n                for (int idx = 0; idx < sz; idx++) {\n                    int v = lst[idx].first & x;\n                    if (k > 0 && lst[k-1].first == v) continue; // keep earliest start\n                    lst[k] = {v, lst[idx].second};\n                    k++;\n                }\n                lst.resize(k);\n                if (!(k > 0 && lst[k-1].first == x)) { lst.push_back({x, e}); k++; }\n                int found = -1;\n                for (int idx = 0; idx < k; idx++)\n                    if (lst[idx].first == t) { found = idx; break; }\n                if (found >= 0) {\n                    int lo = lst[found].second;\n                    int hi = (found + 1 < k) ? lst[found + 1].second - 1 : e;\n                    while (pushed < hi) {\n                        pushed++;\n                        long long v = dpPrev[pushed];\n                        while (qt > qh && dpPrev[dq[qt-1]] >= v) qt--;\n                        dq[qt++] = pushed;\n                    }\n                    while (qh < qt && dq[qh] < lo) qh++;\n                    if (qh < qt && dpPrev[dq[qh]] < INF)\n                        dpCur[e + 1] = dpPrev[dq[qh]] + nums[e];\n                }\n            }\n            swap(dpPrev, dpCur);\n        }\n        return dpPrev[n] >= INF ? -1 : (int)dpPrev[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

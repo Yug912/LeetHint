@@ -1,0 +1,40 @@
+{
+  "slug": "check-if-the-rectangle-corner-is-reachable",
+  "title": "Check if the Rectangle Corner Is Reachable",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Union-Find on Geometric Barriers",
+  "tc": "O(n^2 log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> pa (DSU parent): n + 4 ints → O(n)\n- recursion depth: none (iterative find with path halving)\n- no other containers; not counted: input circles",
+  "approach": "A path exists unless the circles form a connected \"wall\" that, together with the rectangle's boundary, seals off a corner. Build a DSU with one node per circle plus four nodes for the rectangle's edge segments; union two circles when their disks intersect (center distance ≤ r1+r2), and union a circle with an edge when its disk intersects that edge segment (exact point-to-segment distance ≤ r). The answer is false exactly when the left edge connects to the bottom edge, or the right edge connects to the top edge, or a circle covers a corner - this is the classic separator argument for two-point reachability among disk obstacles.",
+  "hints": [
+    "The path must stay inside the rectangle, so the rectangle's own border acts like walls too. If a single disk can't seal off a corner, how could a whole connected cluster of overlapping disks, together with pieces of the border, cut the rectangle into two disconnected regions?",
+    "Give each circle and each of the four border segments a node in a Disjoint Set Union; union circles whose disks intersect. In Example 3, [[2,1,1]] touches the bottom and right segments, [[1,2,1]] touches the left and top, and the disks overlap - so both fatal side-pairs become connected and the answer is false.",
+    "make DSU nodes: one per circle, plus nodes left, right, bottom, top\nfor each circle:\n    if it covers a corner point: return false\n    union circle with each border segment whose segment it intersects\nfor each pair of circles:\n    if center distance ≤ r1 + r2: union them\nreturn not (left connected to bottom or right connected to top)",
+    "**Tangent circle** - a disk exactly touching an edge or another disk still blocks (touch counts).\n`Input: xCorner = 3, yCorner = 3, circles = [[1,1,1]]` → `Expected: false`\n⚠️ Bug: using strict `<` in the intersection tests (dist < r) misses tangency → returns true.\n\n**Circle past the corner on an edge's extension** - a disk may overlap the infinite border line outside the segment without blocking anything.\n`Input: xCorner = 3, yCorner = 3, circles = [[1,4,1]]` → `Expected: true`\n⚠️ Bug: testing bounding-box overlap (y − r ≤ yCorner) instead of exact point-to-segment distance links it to left and bottom → returns false.\n\n**Overflow at max coordinates** - squared distances reach ~2×10^18 and (r1+r2)² reaches 4×10^18.\n`Input: xCorner = 1000000000, yCorner = 1000000000, circles = [[1000000000,999999999,1]]` → `Expected: false`\n⚠️ Bug: computing x*x + y*y in 32-bit int overflows and misclassifies edge touches → returns true.\n\n**Wrong blocking pairs** - only left-bottom and right-top connections seal a corner; other side pairs leave a way around.\n`Input: xCorner = 3, yCorner = 4, circles = [[2,1,1]]` → `Expected: true`\n⚠️ Bug: also treating left-top or right-bottom connectivity as blocking → returns false."
+  ],
+  "followUps": [
+    {
+      "q": "What if the path is allowed to touch circles but not enter them?",
+      "a": "Replace every \"≤ r\" distance test with \"< r\" (strict), so tangent contacts become legal. The DSU structure and O(n²) time / O(n) space stay identical."
+    },
+    {
+      "q": "What if circles.length could be up to 10^5, making the O(n²) pair loop too slow?",
+      "a": "Bucket circles by grid cells of size ~max radius and only test pairs in neighboring cells, or build a proximity graph via a sweep line; DSU then runs in near O(n α(n)) expected time with O(n) space."
+    },
+    {
+      "q": "What if the rectangle had obstacles that are axis-aligned squares instead of circles?",
+      "a": "Use the same DSU-over-obstacles-plus-edges scheme, replacing disk intersection with rectangle-overlap tests (interval overlap on both axes) and segment intersection with rectangle-vs-segment tests; complexity stays O(n²) pairs, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> pa;\n    int find(int x) {\n        while (pa[x] != x) { pa[x] = pa[pa[x]]; x = pa[x]; }\n        return x;\n    }\n    void uni(int a, int b) { pa[find(a)] = find(b); }\npublic:\n    bool canReachCorner(int xCorner, int yCorner, vector<vector<int>>& circles) {\n        int n = circles.size();\n        pa.resize(n + 4);\n        for (int i = 0; i < n + 4; i++) pa[i] = i;\n        int L = n, R = n + 1, B = n + 2, T = n + 3;\n        long long X = xCorner, Y = yCorner;\n        for (int i = 0; i < n; i++) {\n            long long x = circles[i][0], y = circles[i][1], r = circles[i][2];\n            if (x * x + y * y <= r * r ||\n                (x - X) * (x - X) + (y - Y) * (y - Y) <= r * r) return false;\n            long long yc = min(Y, max(0LL, y));   // closest point on left/right edge segments\n            long long xc = min(X, max(0LL, x));   // closest point on bottom/top edge segments\n            if (x * x + (y - yc) * (y - yc) <= r * r) uni(i, L);\n            if (y * y + (x - xc) * (x - xc) <= r * r) uni(i, B);\n            if ((x - X) * (x - X) + (y - yc) * (y - yc) <= r * r) uni(i, R);\n            if ((y - Y) * (y - Y) + (x - xc) * (x - xc) <= r * r) uni(i, T);\n        }\n        for (int i = 0; i < n; i++) {\n            for (int j = i + 1; j < n; j++) {\n                long long dx = circles[i][0] - circles[j][0];\n                long long dy = circles[i][1] - circles[j][1];\n                long long rr = (long long)circles[i][2] + circles[j][2];\n                if (dx * dx + dy * dy <= rr * rr) uni(i, j);\n            }\n        }\n        return !(find(L) == find(B) || find(R) == find(T));\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

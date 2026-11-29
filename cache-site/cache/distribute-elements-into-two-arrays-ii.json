@@ -1,0 +1,40 @@
+{
+  "slug": "distribute-elements-into-two-arrays-ii",
+  "title": "Distribute Elements Into Two Arrays II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Fenwick Tree with Coordinate Compression",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> sorted: up to n entries → O(n)\n- vector<int> bit1, bit2: each up to n+2 entries → O(n)\n- vector<int> arr1, arr2: together hold all n elements (output construction) → O(n)\n- recursion depth: none\n- not counted: input nums, returned result",
+  "approach": "For each element after the first two, we must compare greaterCount(arr1, x) vs greaterCount(arr2, x), where greaterCount is the number of elements strictly greater than x. With n up to 10^5, a linear scan per element gives O(n²) which is too slow. We use two Fenwick trees (BITs) over coordinate-compressed values: greaterCount(arr, x) = size(arr) − prefix_sum(rank(x)), where prefix_sum counts elements ≤ x. Each insertion and query is O(log n), giving O(n log n) total.",
+  "hints": [
+    "Each of the n−2 placement decisions needs the count of elements exceeding a threshold in a growing collection. With n up to 10^5, what cost per query keeps the total under 10^8 operations?",
+    "Use a Fenwick tree (BIT) with coordinate compression, one per array. For nums=[2,1,3,3], after arr1=[2], arr2=[1], querying greaterCount(3) in each gives 0 and 0, so 3 goes to arr1.",
+    "```\ncompress all values to ranks [0, m)\ninit two BITs\nput nums[0] in arr1, nums[1] in arr2\nfor i = 2 to n-1:\n    r = rank(nums[i])\n    c1 = len(arr1) - prefix_sum(bit1, r)\n    c2 = len(arr2) - prefix_sum(bit2, r)\n    if c1 > c2: append to arr1, update bit1\n    elif c1 < c2: append to arr2, update bit2\n    elif len(arr1) <= len(arr2): append to arr1, update bit1\n    else: append to arr2, update bit2\nreturn arr1 concatenated with arr2\n```",
+    "**Duplicates with strict comparison** - The 4th element equals one already in arr1, so strict-vs-non-strict greaterCount diverges.\n`Input: nums = [2,1,3,3]` → `Expected: [2,3,1,3]`\n⚠️ Bug: computing greaterCount as count of elements ≥ val instead of > val → returns [2,3,3,1]\n\n**Tie-breaking with unequal sizes** - greaterCount ties but array sizes differ, so the smaller array wins.\n`Input: nums = [3,3,1,2]` → `Expected: [3,1,3,2]`\n⚠️ Bug: using `>=` instead of `<` when comparing array sizes on a greaterCount tie → returns [3,1,2,3]\n\n**All elements equal** - Every greaterCount is 0, so every decision is a size tie-break.\n`Input: nums = [3,3,3,3]` → `Expected: [3,3,3,3]`\n⚠️ Bug: appending to arr1 unconditionally on any tie (ignoring size) → returns [3,3,3,3] with arr1=[3,3,3], arr2=[3] - still correct here, but breaks on the previous case\n\n**Minimum input** - Only one decision is made after the forced first two.\n`Input: nums = [1,2,3]` → `Expected: [1,3,2]`\n⚠️ Bug: starting the loop at i=1 instead of i=2 → overwrites arr2's first element, returns [1,2,3]"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums arrives as a stream of unknown length and you must output each element's destination immediately?",
+      "a": "Coordinate compression needs all values upfront, so replace the BIT with an online order-statistics tree (e.g., a balanced BST with subtree sizes). Each insertion and rank query is O(log n) online, total O(n log n), space O(n)."
+    },
+    {
+      "q": "What if there are k arrays instead of 2, and each element goes to the array with the highest greaterCount (ties broken by smallest size)?",
+      "a": "Maintain k BITs (or one BIT per array). For each element, compute greaterCount for all k arrays in O(k log n) and pick the best. Time becomes O(nk log n), space O(kn)."
+    },
+    {
+      "q": "What if greaterCount is replaced by \"count of elements within distance d of val\" (i.e., in [val−d, val+d])?",
+      "a": "The query becomes a range sum over [rank(val−d), rank(val+d)] instead of (val, ∞). The same BIT handles it: prefix_sum(rank(val+d)) − prefix_sum(rank(val−d) − 1). Time stays O(n log n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> resultArray(vector<int>& nums) {\n        int n = nums.size();\n        vector<int> sorted = nums;\n        sort(sorted.begin(), sorted.end());\n        sorted.erase(unique(sorted.begin(), sorted.end()), sorted.end());\n        int m = (int)sorted.size();\n\n        auto compress = [&](int v) -> int {\n            return (int)(lower_bound(sorted.begin(), sorted.end(), v) - sorted.begin());\n        };\n\n        vector<int> bit1(m + 2, 0), bit2(m + 2, 0);\n\n        auto update = [&](vector<int>& bit, int i) {\n            for (++i; i < (int)bit.size(); i += i & (-i))\n                bit[i] += 1;\n        };\n\n        auto query = [&](const vector<int>& bit, int i) -> int {\n            int s = 0;\n            for (++i; i > 0; i -= i & (-i))\n                s += bit[i];\n            return s;\n        };\n\n        vector<int> arr1, arr2;\n        arr1.push_back(nums[0]);\n        update(bit1, compress(nums[0]));\n        arr2.push_back(nums[1]);\n        update(bit2, compress(nums[1]));\n\n        for (int i = 2; i < n; i++) {\n            int idx = compress(nums[i]);\n            int c1 = (int)arr1.size() - query(bit1, idx);\n            int c2 = (int)arr2.size() - query(bit2, idx);\n            if (c1 > c2) {\n                arr1.push_back(nums[i]);\n                update(bit1, idx);\n            } else if (c1 < c2) {\n                arr2.push_back(nums[i]);\n                update(bit2, idx);\n            } else if (arr1.size() <= arr2.size()) {\n                arr1.push_back(nums[i]);\n                update(bit1, idx);\n            } else {\n                arr2.push_back(nums[i]);\n                update(bit2, idx);\n            }\n        }\n\n        vector<int> result = arr1;\n        result.insert(result.end(), arr2.begin(), arr2.end());\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

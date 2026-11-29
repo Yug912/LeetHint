@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-points-inside-the-square",
+  "title": "Maximum Points Inside the Square",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Per-key two-smallest tracking (bucket counting)",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- fixed arrays min1[26], min2[26] of long long: constant 26 entries → O(1)\n- no other containers, no recursion\n- not counted: input points/s",
+  "approach": "A point (x,y) fits in a square of half-side r iff max(|x|,|y|) ≤ r, so each point has one key distance d. For each tag, only its two smallest distances matter: the square's half-side must stay strictly below the smallest \"second occurrence\" distance over all tags. Count points whose d is below that threshold.",
+  "hints": [
+    "Each point's membership in a square centered at the origin depends only on one number derived from its coordinates - what determines whether two points with the same tag can ever coexist in one square? With n up to 10^5, what does that suggest about how many distances per tag you actually need to look at?",
+    "Keep, for each of the 26 tags, the two smallest values of d = max(|x|,|y|) in fixed arrays. Example 1 gives tag 'a' distances 2 and 3, so the limiting second distance is 3 and only points with d < 3 (the two d=2 points) count → 2.",
+    "```\nfor each point i:\n    d = max(abs(x), abs(y))\n    update min1[tag], min2[tag] with d\nlimit = min over all tags of min2[tag]  (infinity if tag seen once)\nanswer = count of points with d < limit\n```",
+    "**Single point** - n = 1 must return 1, but a buggy \"min second distance = 0 when no tag repeats\" returns 0.\n`Input: points = [[5,5]], s = \"z\"` → `Expected: 1`\n⚠️ Bug: initialising the global limit to 0 instead of infinity when every tag appears once → returns 0.\n\n**All same tag** - every point shares one tag, so only the single closest point fits.\n`Input: points = [[1,1],[2,2],[3,3]], s = \"aaa\"` → `Expected: 1`\n⚠️ Bug: counting points with d ≤ limit instead of d < limit → returns 2.\n\n**Tie at the limit** - a second occurrence sits exactly at the limiting distance and must be excluded.\n`Input: points = [[1,1],[-2,-2],[-2,2]], s = \"abb\"` → `Expected: 1`\n⚠️ Bug: using d ≤ limit with limit = 2 → returns 3.\n\n**Negative coordinates** - distance uses abs of both coordinates, not just x.\n`Input: points = [[-4,4],[-3,1]], s = \"ab\"` → `Expected: 2`\n⚠️ Bug: using max(x,y) without abs → d = 4 and 1, still 2 here, but on [[-4,-4],[3,1]] it gives d = -4 and 3, wrongly counting both when the true answer for s=\"aa\" is 1.\n\n**Boundary values** - coordinates up to 10^9; d = max(|x|,|y|) ≤ 10^9 fits in int, but sentinel infinity must exceed 10^9.\n`Input: points = [[1000000000,1000000000]], s = \"q\"` → `Expected: 1`\n⚠️ Bug: sentinel of 10^9 makes d < limit false → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the square could be centered anywhere, not just the origin?",
+      "a": "That becomes a much harder geometric problem - for axis-parallel squares you could binary search the side length and slide a window over events, but duplicate tags make it non-trivial. A clean O(n log n) sweep is a reasonable interview target."
+    },
+    {
+      "q": "What if tags could be any of 10^6 distinct strings instead of 26 letters?",
+      "a": "Replace the fixed 26-slot arrays with a hash map from tag to a pair of its two smallest distances. Time stays O(n) expected, space becomes O(k) for k distinct tags."
+    },
+    {
+      "q": "Can you solve it without sorting and in a single pass with O(1) memory (streaming)?",
+      "a": "Yes - the solution above already is single-pass O(1) space: it only ever keeps two smallest distances per tag and one running count threshold. You would do a second cheap pass (or store nothing extra) to count points below the final limit; a truly one-pass variant stores the per-tag minimums and recomputes the count from the input stream in a second read."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxPointsInsideSquare(vector<vector<int>>& points, string s) {\n        const long long INF = 4e18;\n        long long min1[26], min2[26];\n        for (int i = 0; i < 26; ++i) { min1[i] = INF; min2[i] = INF; }\n        int n = points.size();\n        for (int i = 0; i < n; ++i) {\n            long long d = max(abs((long long)points[i][0]), abs((long long)points[i][1]));\n            int c = s[i] - 'a';\n            if (d < min1[c]) { min2[c] = min1[c]; min1[c] = d; }\n            else if (d < min2[c]) { min2[c] = d; }\n        }\n        long long limit = INF;\n        for (int i = 0; i < 26; ++i) limit = min(limit, min2[i]);\n        int ans = 0;\n        for (int i = 0; i < n; ++i) {\n            long long d = max(abs((long long)points[i][0]), abs((long long)points[i][1]));\n            if (d < limit) ++ans;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-balanced-shipments",
+  "title": "Maximum Balanced Shipments",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Monotonic Stack + DP",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- stack of indices (monotonic): up to n entries → O(n)\n- dp array: n ints → O(n)\n- best array: n ints → O(n)\n- not counted: input vector weight",
+  "approach": "For each end index i, a balanced shipment ending at i exists iff some earlier parcel in the window is strictly heavier; the best choice is the nearest previous index j with weight[j] > weight[i], since extending the window left only keeps that maximum. Let dp[i] = best[j] + 1 (best[j] = max shipments in prefix ending at or before j), and best[i] = max(best[i-1], dp[i]). A monotonic decreasing stack finds j in O(1) amortized, giving O(n) total.",
+  "hints": [
+    "When a shipment ends at parcel i, which earlier parcel's weight decides whether it can be balanced - and does adding even more parcels to the left of the window ever change that decision?\nn ≤ 10^5 rules out checking every possible window for every end index.",
+    "Use a monotonic decreasing stack of indices to find, for each i, the nearest j with weight[j] > weight[i]. In [2,5,1,4,3], for i=2 (weight 1) that j is index 1 (weight 5), so a shipment ending at 2 is balanced.",
+    "for i in 0..n-1:\n    while stack not empty and weight[stack.top] <= weight[i]: pop\n    if stack empty: dp[i] = 0\n    else: dp[i] = best[stack.top] + 1\n    best[i] = max(best[i-1], dp[i])\n    push i\nreturn best[n-1]",
+    "**All equal values** - strict inequality means no shipment can ever form.\n`Input: weight = [4,4]` → `Expected: 0`\n⚠️ Bug: popping while weight[top] < weight[i] (using < instead of <=) leaves index 0 on the stack for i=1, treating [4,4] as balanced → returns 1.\n\n**Strictly increasing array** - every element has no heavier predecessor, so nothing is balanced.\n`Input: weight = [1,2,3,4]` → `Expected: 0`\n⚠️ Bug: comparing weight[j] >= weight[i] instead of > makes dp[1]=1 → returns 3.\n\n**Single decreasing pair** - smallest useful case, one shipment of length 2.\n`Input: weight = [5,3]` → `Expected: 1`\n⚠️ Bug: requiring shipment length ≥ 3 or forgetting length-2 windows → returns 0.\n\n**Reuse of prefix best across gaps** - a later shipment can start right after an earlier one's end.\n`Input: weight = [2,5,1,4,3]` → `Expected: 2`\n⚠️ Bug: using dp[j] instead of best[j] (prefix max) at j=1 gives dp[4]=dp[3]+1=1 → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if shipments must cover every parcel (a full partition into balanced shipments)?",
+      "a": "Change dp to require each parcel belongs to a shipment: dp[i] = best[j]+1 only when a valid j exists, else dp[i] = -infinity; unshippable prefixes make the answer unreachable. Still O(n) time and O(n) space with the same stack."
+    },
+    {
+      "q": "Can this be done with O(1) extra space?",
+      "a": "Yes - a greedy works: scan left to right, keep the running maximum; whenever the current element is strictly less than that maximum, close a shipment there and reset max. This is O(n) time, O(1) space, and matches the DP because ending each shipment as early as possible is never worse."
+    },
+    {
+      "q": "What if we must return the minimum total number of parcels shipped while still forming the maximum count of shipments?",
+      "a": "Keep the same dp for the count, then do a second pass preferring the shortest shipment (nearest j) among those preserving the optimal count - the nearest-greater j already does this. Time stays O(n), space O(n) for the dp/best arrays."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxBalancedShipments(vector<int>& weight) {\n        int n = weight.size();\n        vector<int> st;          // indices, weights strictly decreasing\n        st.reserve(n);\n        vector<int> dp(n, 0), best(n, 0);\n        for (int i = 0; i < n; ++i) {\n            while (!st.empty() && weight[st.back()] <= weight[i]) st.pop_back();\n            if (st.empty()) dp[i] = 0;\n            else dp[i] = best[st.back()] + 1;\n            best[i] = i > 0 ? max(best[i - 1], dp[i]) : dp[i];\n            st.push_back(i);\n        }\n        return best[n - 1];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

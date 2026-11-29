@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-valid-move-combinations-on-chessboard",
+  "title": "Number of Valid Move Combinations On Chessboard",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Backtracking + Per-Second Collision Simulation",
+  "tc": "O(29^n · n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- mv[4] move lists: ≤ 4 × 28 entries → O(n)\n- arrays R, C, DR, DC, SL: 4 ints each → O(n)\n- recursion depth: n ≤ 4 → O(n)\n- not counted: input pieces/positions",
+  "approach": "Each piece's move is fully described by (direction, distance), plus the option of staying put - a queen has at most 28 such moves, so with n ≤ 4 there are at most 28⁴ ≈ 6×10⁵ move combinations. I backtrack over pieces, assigning each a move and checking it against the already-assigned pieces by simulating positions second-by-second: a piece with direction (dr,dc) and length s is at (r+dr·min(t,s), c+dc·min(t,s)) at second t. Checking all t ∈ [0,7] catches every collision (after t=7 everyone is stationary), while swaps are naturally allowed because crossing pieces never share a square at an integer second.",
+  "hints": [
+    "A piece may choose the square it already stands on as its destination. With n ≤ 4 on an 8×8 board, how many destination choices can a single piece have - and is it feasible to try every combination of choices across all pieces?",
+    "Use backtracking over each piece's move list, where a move is (direction, distance) plus \"stay\", and validate incrementally by simulation: a piece moving (dr,dc) for s steps sits at (r+dr·min(t,s), c+dc·min(t,s)) at second t. For example, the queen at (1,1) in Example 2 has exactly 22 such moves, matching the expected output.",
+    "precompute for each piece its list of moves (dr, dc, steps), including (0,0,0)\ndfs(i):\n    if i == n: answer++\n    for each move (dr, dc, s) of piece i:\n        valid = true\n        for t in 0..7:\n            myPos = start_i + (dr,dc) * min(t, s)\n            for each earlier piece j:\n                if myPos == start_j + dir_j * min(t, steps_j): valid = false\n        if valid: record move, dfs(i+1)",
+    "**Single piece must include staying put** - a lone queen at (1,1) has 21 reachable squares plus its own.\n`Input: pieces = [\"queen\"], positions = [[1,1]]` → `Expected: 22`\n⚠️ Bug: generating only direction×distance moves without the (0,0,0) move → returns 21\n\n**Swap / pass-through is legal** - two adjacent rooks may exchange squares in one second since they never share a square at an integer second.\n`Input: pieces = [\"rook\",\"rook\"], positions = [[1,1],[1,2]]` → `Expected: 196`\n⚠️ Bug: rejecting any move pair whose paths cross (forbidding the swap) → returns 189\n\n**Paths must be checked, not just destinations** - a bishop may arrive on a square another bishop occupied earlier or occupies mid-route.\n`Input: pieces = [\"bishop\",\"bishop\"], positions = [[1,1],[1,2]]` → `Expected: 58`\n⚠️ Bug: comparing only final destination squares → returns 64\n\n**Rook must not get diagonal directions** - direction set depends on piece type.\n`Input: pieces = [\"rook\"], positions = [[1,1]]` → `Expected: 15`\n⚠️ Bug: giving the rook all 8 directions like a queen → returns 22"
+  ],
+  "followUps": [
+    {
+      "q": "What if the board were N×N with N up to 10^5 and only n = 1 piece?",
+      "a": "The per-piece move count becomes O(N) per direction, so enumerate destinations directly in O(N) per direction, O(N) total per piece - no simulation needed since a single piece is always valid. Time O(N), space O(1)."
+    },
+    {
+      "q": "What if n could be up to 20?",
+      "a": "Enumerating all combinations (up to 28^20) is impossible; instead split pieces into two halves, enumerate valid configurations of each half independently, and join halves on a compatible shared timeline of occupied squares, counting matches. This is meet-in-the-middle at roughly O(28^(n/2)) states with hashing of per-second occupancy."
+    },
+    {
+      "q": "What if pieces move simultaneously but you must also count combinations where a piece may make multiple sequential moves?",
+      "a": "The per-piece move list expands to all reachable squares via BFS over the piece's graph (still O(64) destinations), but each destination now has many routes; you must simulate full routes second-by-second, so validation cost grows with path length - backtracking with per-second occupancy grids still works, at O(dest^n · n · T) with T the maximum route length."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n, ans = 0;\n    vector<array<int,3>> mv[4];\n    int R[4], C[4], DR[4], DC[4], SL[4];\n    vector<vector<int>>* posPtr;\n\n    void dfs(int i) {\n        if (i == n) { ans++; return; }\n        int r = (*posPtr)[i][0], c = (*posPtr)[i][1];\n        for (auto& m : mv[i]) {\n            int dr = m[0], dc = m[1], s = m[2];\n            bool ok = true;\n            for (int t = 0; t <= 7 && ok; t++) {\n                int a = min(t, s);\n                int cr = r + dr * a, cc = c + dc * a;\n                for (int j = 0; j < i && ok; j++) {\n                    int b = min(t, SL[j]);\n                    if (cr == R[j] + DR[j] * b && cc == C[j] + DC[j] * b) ok = false;\n                }\n            }\n            if (!ok) continue;\n            R[i] = r; C[i] = c; DR[i] = dr; DC[i] = dc; SL[i] = s;\n            dfs(i + 1);\n        }\n    }\n\npublic:\n    int countCombinations(vector<string>& pieces, vector<vector<int>>& positions) {\n        n = pieces.size();\n        posPtr = &positions;\n        ans = 0;\n        int dirs[8][2] = {{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}};\n        for (int i = 0; i < n; i++) {\n            mv[i].clear();\n            mv[i].push_back({0, 0, 0});\n            int start = 0, k = 4;\n            if (pieces[i] == \"queen\") k = 8;\n            else if (pieces[i] == \"bishop\") start = 4;\n            for (int d = start; d < start + k; d++)\n                for (int s = 1; s <= 7; s++) {\n                    int nr = positions[i][0] + dirs[d][0] * s;\n                    int nc = positions[i][1] + dirs[d][1] * s;\n                    if (nr < 1 || nr > 8 || nc < 1 || nc > 8) break;\n                    mv[i].push_back({dirs[d][0], dirs[d][1], s});\n                }\n        }\n        dfs(0);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

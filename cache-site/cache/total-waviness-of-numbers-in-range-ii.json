@@ -1,0 +1,40 @@
+{
+  "slug": "total-waviness-of-numbers-in-range-ii",
+  "title": "Total Waviness of Numbers in Range II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Digit DP (count + weighted sum)",
+  "tc": "O(D · 2 · 3 · 10 · 10 · 10)",
+  "sc": "O(D · 2 · 3 · 10 · 10)",
+  "spaceBreakdown": "- memoC/memoS/vis arrays: 17×2×3×10×10 long longs/bools each → fixed ~10^4 entries, O(1)\n- recursion depth: at most 17 (number of digits) → O(D) = O(1)\n- digit vector of N: ≤ 16 ints → O(1)\n- not counted: input integers, returned value",
+  "approach": "Sum waviness over [1..N] with digit DP and answer f(num2) − f(num1−1). While placing digit d at a position, the previous digit becomes an interior digit: it is a peak if last > d && last > prev, a valley if last < d && last < prev - so each state returns a (count, sum) pair and sum is accumulated as add×count. A `len` flag (0/1/2+ real digits) suppresses checks while leading zeros are still being placed, so numbers with fewer than 3 real digits contribute 0. States (pos, tight, len, last, prev) number only ~10^4, all memoized for the non-tight branch.",
+  "hints": [
+    "For a fixed middle position, which numbers in [num1, num2] make that digit a peak or valley - and can you count them digit by digit instead of number by number, given num2 can be 10^15?\n(The first and last digits can never be peaks or valleys, per the statement.)",
+    "Digit DP over the digits of N, where each memoized state returns a pair (how many numbers, total waviness of those numbers). E.g. for 120, when the final 0 is placed after digits 1,2, the digit 2 satisfies 2>0 and 2>1, adding 1×(count of completions) to the sum.",
+    "f(N):\n  extract digits of N\n  dfs(pos, tight, len, last, prev):\n    if pos == end: return (1, 0)\n    for d in 0..limit:\n      add = (len==2) ? isPeakOrValley(last, prev, d) : 0\n      update len (cap at 2, skip leading zeros), shift last/prev\n      (c, s) = dfs(pos+1, tight&&d==limit, ...)\n      totalC += c ; totalS += s + add*c\n    return (totalC, totalS)\nanswer = f(num2) - f(num1 - 1)",
+    "**Small range boundary** - num1 = 1 makes f(num1−1) = f(0), which must be 0, not a DP call on an empty digit list.\n`Input: num1 = 1, num2 = 100` → `Expected: 0`\n⚠️ Bug: calling the DP with N = 0 and reading digits of 0 as a real digit → may count a bogus interior digit → returns 1 instead of 0.\n\n**Fewer than 3 digits with leading zeros** - 20 is two digits, but a naive DP sees digits 0,2,0 and flags the 2 as a peak.\n`Input: num1 = 20, num2 = 20` → `Expected: 0`\n⚠️ Bug: skipping the \"real digit count\" tracker and comparing against leading zeros → returns 1 instead of 0.\n\n**Valley with zero middle** - 101 has a valley at 0; 100 does not (0 is not strictly less than the trailing 0).\n`Input: num1 = 100, num2 = 101` → `Expected: 1`\n⚠️ Bug: using ≤ instead of < in the valley test → counts 100 too → returns 2.\n\n**Overflow of the sum** - up to 10^15 numbers each contributing up to ~14 peaks: 16 × 10^15 ≈ 1.6×10^16 exceeds 2^31−1.\n`Input: num1 = 1, num2 = 1000000000000000` → `Expected: a value far above 2^31−1`\n⚠️ Bug: storing counts or sums in int → wraps around → returns a wrong small value.\n\n**Equal neighbors** - 111 has no peak/valley (strict comparisons both fail).\n`Input: num1 = 111, num2 = 111` → `Expected: 0`\n⚠️ Bug: using ≥/≤ in the peak test → returns 1 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "Return the number with the maximum waviness in the range (any tie-breaker)?",
+      "a": "Keep the same digit DP but also track, per state, the max achievable waviness and the lexicographically smallest number achieving it, reconstructing the answer digit by digit. Time stays O(D · 6000), space O(1)."
+    },
+    {
+      "q": "num2 up to 10^18 (fits in unsigned/long long)?",
+      "a": "Nothing changes structurally - just enlarge the position dimension to 19 digits; time and space remain O(D · 6000) with D = 19. Sums stay below ~1.9×10^19, so use unsigned long long or __int128 for safety."
+    },
+    {
+      "q": "Answer Q queries (up to 10^5) of the form (l, r) offline?",
+      "a": "Precompute f(N) is per-query anyway since the digit DP is O(6000) per call - just run f(r) − f(l−1) per query, total O(Q · 6000) time and O(1) extra space; no persistent structure needed because the DP depends on N's digits."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long memoC[17][2][3][10][10];\n    long long memoS[17][2][3][10][10];\n    bool vis[17][2][3][10][10];\n    int dig[17];\n    int n;\n\n    pair<long long,long long> dfs(int pos, int tight, int len, int last, int prev) {\n        if (pos == n) return {1LL, 0LL};\n        if (!tight && vis[pos][0][len][last][prev])\n            return {memoC[pos][0][len][last][prev], memoS[pos][0][len][last][prev]};\n        int lim = tight ? dig[pos] : 9;\n        long long c = 0, s = 0;\n        for (int d = 0; d <= lim; d++) {\n            long long add = 0;\n            if (len == 2) {\n                if (last > d && last > prev) add = 1;\n                else if (last < d && last < prev) add = 1;\n            }\n            int nlen, nl, np;\n            if (len == 0) {\n                if (d == 0) { nlen = 0; nl = 0; np = 0; }\n                else        { nlen = 1; nl = d; np = 0; }\n            } else {\n                nlen = 2; np = last; nl = d;\n            }\n            pair<long long,long long> r = dfs(pos + 1, tight && (d == lim), nlen, nl, np);\n            c += r.first;\n            s += r.second + add * r.first;\n        }\n        if (!tight) {\n            vis[pos][0][len][last][prev] = true;\n            memoC[pos][0][len][last][prev] = c;\n            memoS[pos][0][len][last][prev] = s;\n        }\n        return {c, s};\n    }\n\n    long long f(long long x) {\n        if (x < 100) return 0;\n        n = 0;\n        long long t = x;\n        int buf[17], m = 0;\n        while (t > 0) { buf[m++] = (int)(t % 10); t /= 10; }\n        for (int i = 0; i < m; i++) dig[i] = buf[m - 1 - i];\n        n = m;\n        memset(vis, 0, sizeof(vis));\n        return dfs(0, 1, 0, 0, 0).second;\n    }\n\npublic:\n    long long totalWaviness(long long num1, long long num2) {\n        return f(num2) - f(num1 - 1);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

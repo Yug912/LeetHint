@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-points-tourist-can-earn",
+  "title": "Maximum Points Tourist Can Earn",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Dynamic Programming",
+  "tc": "O(n² · k)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> dp: size n → O(n)\n- vector<int> ndp: size n → O(n)\n- not counted: input stayScore, travelScore",
+  "approach": "Use forward DP where `dp[j]` = best score achievable ending day `i` in city `j`, starting with `dp[j]=0` for all `j` (any starting city allowed). Each day, from city `j` you either stay (add `stayScore[i][j]` to `dp[j]`) or move to every other `dest` (add `travelScore[j][dest]` to `dp[dest]`), taking component-wise maxima into a fresh `ndp`. After `k` days, the answer is the maximum over all ending cities. Correctness: every valid journey corresponds to a sequence of these transitions, and the max-combination property ensures no better journey is missed.",
+  "hints": [
+    "The tourist makes k sequential decisions, and on each day the only thing that matters for future choices is which city they are currently in. What does that say about how many distinct \"states\" you need to track per day, given n ≤ 200 and k ≤ 200?",
+    "Use dynamic programming with `dp[j]` = best score ending the current day in city `j`. On Example 1 (k=1): from city 1, staying gives `stayScore[0][1]=3`, beating the move `travelScore[1][0]=1`, so `dp[1]=3` and the answer is 3.",
+    "```\ndp[j] = 0 for all j\nfor each day i in 0..k-1:\n    ndp[j] = 0 for all j\n    for each city j:\n        ndp[j] = max(ndp[j], dp[j] + stayScore[i][j])\n        for each dest != j:\n            ndp[dest] = max(ndp[dest], dp[j] + travelScore[j][dest])\n    dp = ndp\nreturn max(dp)\n```",
+    "**Single city** - n=1, the tourist can only stay each day.\n`Input: n=1, k=2, stayScore=[[5],[7]], travelScore=[[0]]` → `Expected: 12`\n⚠️ Bug: a move-only loop `for dest in 0..n-1` with no stay branch, relying on `travelScore[0][0]=0` → returns 0\n\n**Forced start** - the tourist may start in any city, not just city 0.\n`Input: n=2, k=1, stayScore=[[2,3]], travelScore=[[0,2],[1,0]]` → `Expected: 3`\n⚠️ Bug: initializing `dp[0]=0` and `dp[j>0]=INT_MIN` to force a city-0 start → returns 2\n\n**Best at last index** - the optimal ending city is the highest index, so the final scan must cover all cities.\n`Input: n=3, k=1, stayScore=[[1,1,9]], travelScore=[[0,0,0],[0,0,0],[0,0,0]]` → `Expected: 9`\n⚠️ Bug: returning `dp[0]` instead of `max(dp)` → returns 1\n\n**All-zero travel** - every `travelScore` entry is 0, so staying always wins when `stayScore ≥ 1`.\n`Input: n=2, k=2, stayScore=[[5,3],[4,2]], travelScore=[[0,0],[0,0]]` → `Expected: 9`\n⚠️ Bug: code that prefers moving by checking the move branch first and overwriting without `max` → returns 0"
+  ],
+  "followUps": [
+    {
+      "q": "What if `travelScore[curr][dest]` depends on the day `i` (i.e., a 3D array `travelScore[i][curr][dest]`)?",
+      "a": "The recurrence is unchanged; just index `travelScore[i][j][dest]` inside the day loop. Time stays O(n²·k), space O(n)."
+    },
+    {
+      "q": "What if k can be up to 10^9 but the score pattern repeats every `p` days?",
+      "a": "Run the DP for `p` days to obtain the transition matrix `M` (n×n) mapping `dp` to the next `dp`, then raise `M` to the power `k/p` via fast matrix exponentiation on the (max,+) semiring. Time O(n³·log k), space O(n²)."
+    },
+    {
+      "q": "What if you must also reconstruct and return an actual journey (sequence of cities) achieving the maximum?",
+      "a": "Store a parent pointer `par[i][dest]` recording which `curr` achieved the max for each transition, then backtrack from the best ending city at day `k`. Time and space both become O(n·k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxScore(int n, int k, vector<vector<int>>& stayScore, vector<vector<int>>& travelScore) {\n        vector<int> dp(n, 0);\n        for (int i = 0; i < k; i++) {\n            vector<int> ndp(n, 0);\n            for (int j = 0; j < n; j++) {\n                // Stay in city j on day i.\n                if (dp[j] + stayScore[i][j] > ndp[j]) {\n                    ndp[j] = dp[j] + stayScore[i][j];\n                }\n                // Move from city j to every other city dest.\n                for (int dest = 0; dest < n; dest++) {\n                    if (dest == j) continue;\n                    int cand = dp[j] + travelScore[j][dest];\n                    if (cand > ndp[dest]) {\n                        ndp[dest] = cand;\n                    }\n                }\n            }\n            dp = move(ndp);\n        }\n        int best = 0;\n        for (int j = 0; j < n; j++) {\n            if (dp[j] > best) best = dp[j];\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

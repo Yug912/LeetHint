@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-darts-inside-of-a-circular-dartboard",
+  "title": "Maximum Number of Darts Inside of a Circular Dartboard",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Angular Sweep",
+  "tc": "O(n² log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- event vector per anchor: up to 2(n−1) pairs of (double,int) → O(n), reused/cleared each iteration\n- sort(): O(log n) stack on that vector\n- not counted: input darts",
+  "approach": "Any optimal circle can be shifted so it passes through at least one dart; fix that dart as an anchor. For each anchor i, every valid center lies on a circle of radius r around dart i; each other dart j with dist(i,j) ≤ 2r restricts the center to an angular arc [A−B, A+B] on that circle (A = direction to j, B = acos(d/2r)). Sweep these arcs sorted by angle to find the direction with maximum coverage; answer = max overlap + 1 (the anchor itself).",
+  "hints": [
+    "If a best circle exists, what can you always slide it to touch - and once that point is fixed, what does the set of all legal centers look like geometrically?\nWith n ≤ 100, checking every pair of darts is cheap, but each pair still needs a way to count coverage.",
+    "Angular sweep: for anchor dart i, each nearby dart j gives an arc of center angles; sort arc start/end events and count max simultaneous coverage. E.g. in Example 1 with anchor (−2,0) and r=2, dart (2,0) at distance 4 = 2r gives the single angle A=0, B=0 - one degenerate arc, and the sweep peak plus the anchor gives 4.",
+    "ans = 1\nfor each anchor i:\n    events = []\n    for each j ≠ i with dist(i,j) ≤ 2r:\n        A = atan2(dy, dx); B = acos(dist / (2r))\n        add event (A−B, start) and (A+B, end), unwrapping past ±π\n    sort events (starts before ends on ties)\n    sweep: running = 0; on start running++ and ans = max(ans, running+1); on end running−−\nreturn ans",
+    "**Single dart** - n = 1 has no pairs, so the loop never runs.\n`Input: darts = [[5,5]], r = 3` → `Expected: 1`\n⚠️ Bug: initialising the answer to 0 instead of 1 → returns 0.\n\n**Distance exactly 2r** - the two centers coincide at one angle, a zero-length arc.\n`Input: darts = [[0,0],[4,0]], r = 2` → `Expected: 2`\n⚠️ Bug: sorting ends before starts on equal angles removes the arc before counting → returns 1.\n\n**Arc wrapping past ±π** - A−B < −π or A+B > π must be shifted by 2π, not clamped.\n`Input: darts = [[-1,0],[1,0],[0,1],[0,-1]], r = 1` → `Expected: 4`\n⚠️ Bug: skipping the wrap and comparing s ≤ e on raw angles drops the arc → returns 3.\n\n**Far dart skipped** - darts farther than 2r from the anchor contribute no arc and must not crash acos.\n`Input: darts = [[0,0],[100,0]], r = 2` → `Expected: 1`\n⚠️ Bug: calling acos(d/(2r)) with argument > 1 yields NaN and corrupts the sort → returns 0 or garbage."
+  ],
+  "followUps": [
+    {
+      "q": "What if the dartboard radius r is not fixed and you may choose it?",
+      "a": "Binary search is invalid since coverage isn't monotone in r; instead, for each pair of darts compute the minimal radius circle covering them plus every other dart (smallest enclosing circle style), giving O(n⁴) brute force or O(n³) with careful candidate centers. Space stays O(1) beyond the input."
+    },
+    {
+      "q": "What if darts arrive as a stream and n can be 10⁵?",
+      "a": "The O(n² log n) sweep no longer fits; use the fact that an optimal circle passes through 2 darts, hash candidate centers from pairs with a grid to limit comparisons, or accept a randomized O(n) expected smallest-enclosing-circle-style incremental algorithm. Memory becomes O(n) for the stored points."
+    },
+    {
+      "q": "What if darts must lie strictly inside (boundary doesn't count)?",
+      "a": "Replace the closed arcs with open ones: subtract an epsilon from B so boundary contacts no longer count, and process end events before start events on ties. Complexity is unchanged at O(n² log n) time, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int numPoints(vector<vector<int>>& darts, int r) {\n        int n = darts.size(), ans = 1;\n        for (int i = 0; i < n; i++) {\n            vector<pair<double,int>> ev;\n            for (int j = 0; j < n; j++) {\n                if (i == j) continue;\n                double dx = darts[j][0] - darts[i][0];\n                double dy = darts[j][1] - darts[i][1];\n                double d = sqrt(dx * dx + dy * dy);\n                if (d > 2.0 * r) continue;\n                double A = atan2(dy, dx);\n                double B = acos(d / (2.0 * r));\n                double s = A - B, e = A + B;\n                if (s < -M_PI) s += 2 * M_PI;\n                if (e > M_PI) e -= 2 * M_PI;\n                if (s <= e) {\n                    ev.push_back({s, 0});\n                    ev.push_back({e, 1});\n                } else {\n                    ev.push_back({s, 0});\n                    ev.push_back({e + 2 * M_PI, 1});\n                }\n            }\n            sort(ev.begin(), ev.end());\n            int c = 0;\n            for (auto& p : ev) {\n                if (p.second == 0) { c++; ans = max(ans, c + 1); }\n                else c--;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

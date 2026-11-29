@@ -1,0 +1,40 @@
+{
+  "slug": "split-array-with-minimum-difference",
+  "title": "Split Array With Minimum Difference",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix-Suffix Boundary Scan",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- total, running, best, L, R, lo, hi: scalar variables → O(1)\n- no containers allocated\n- not counted: input vector",
+  "approach": "The property \"prefix nums[0..i] is strictly increasing\" is monotonic: once it fails at some index, it never holds again. So valid left-end indices form a contiguous range [0, L], and similarly valid right-start indices form [R, n−1]. A split after index i is valid iff i ≤ L and i+1 ≥ R, i.e. i ∈ [R−1, L]. We find L and R with two O(1)-space scans, then iterate only the valid split range with a running prefix sum, computing |2·prefixSum − total| and tracking the minimum.",
+  "hints": [
+    "If nums[0..k] is strictly increasing but nums[k+1] ≤ nums[k], can any prefix nums[0..m] with m > k still be strictly increasing? The array length can reach 10^5, so checking every split naively is too slow.",
+    "Find two boundary indices in O(1) extra space: L = last index where nums[0..i] is strictly increasing (scan left to right, stop at first violation), and R = first index where nums[i..n−1] is strictly decreasing (scan right to left). For nums=[1,3,2], L=1 and R=1, so valid splits are i ∈ [R−1, L] = [0,1].",
+    "```\ntotal = sum of all nums\nL = last index with nums[0..i] strictly increasing\nR = first index with nums[i..n-1] strictly decreasing\nlo = max(0, R - 1)\nhi = min(L, n - 2)\nif lo > hi: return -1\nrunning = 0; best = infinity\nfor i = 0 to hi:\n    running += nums[i]\n    if i >= lo:\n        best = min(best, abs(2*running - total))\nreturn best\n```",
+    "**No valid split** - the increasing prefix and decreasing suffix ranges do not overlap.\n`Input: nums = [3,1,2]` → `Expected: -1`\n⚠️ Bug: skipping the `lo > hi` check and returning `best` unchanged → returns 1000000000000000000.\n\n**Duplicates** - equal adjacent values break strict monotonicity.\n`Input: nums = [2,2,1]` → `Expected: 1`\n⚠️ Bug: using `nums[i] >= nums[i-1]` instead of `>` when finding L → treats [2,2] as increasing, allows invalid split at i=1, returns 3.\n\n**Overflow** - total sum reaches 10^5 × 10^5 = 10^10, far past int max (≈2.1×10^9).\n`Input: nums = [100000,99999,...,2,1]` (n=100000) → `Expected: 4999850000`\n⚠️ Bug: declaring `int total` → wraps to 705082704, returns 704882704.\n\n**Already sorted descending** - only split at i=0 is valid.\n`Input: nums = [5,4,3,2,1]` → `Expected: 5`\n⚠️ Bug: initializing `L = 1` instead of `L = 0` → allows invalid split at i=1 (left=[5,4] not increasing), returns 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if exactly one element can be changed to any value to enable or improve a valid split - find the minimum achievable difference?",
+      "a": "For each split point i, check whether nums[0..i] is \"one edit away\" from strictly increasing and nums[i+1..n−1] is \"one edit away\" from strictly decreasing. Track edit-counts with forward and backward scans counting violations of monotonicity. Time O(n), space O(1)."
+    },
+    {
+      "q": "What if nums arrives as a stream and you must report the current minimum difference after each new element?",
+      "a": "L extends easily (grow if the new element continues the increasing run, else freeze). R is harder because appending a new element can break or extend the decreasing suffix from the end; you must re-scan from the current end each query, giving O(n) per query and O(n²) total, or maintain a monotonic run-length structure for O(1) amortized updates."
+    },
+    {
+      "q": "What if left must be non-decreasing (allows equals) and right non-increasing (allows equals)?",
+      "a": "Replace strict comparisons `>` with `>=` when computing L and `>` with `>=` when computing R. The contiguous-range structure is identical, so the rest of the solution is unchanged. Time O(n), space O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long splitArray(vector<int>& nums) {\n        int n = nums.size();\n        long long total = 0;\n        for (int i = 0; i < n; i++) total += nums[i];\n        int L = 0;\n        for (int i = 1; i < n; i++) {\n            if (nums[i] > nums[i - 1]) L = i;\n            else break;\n        }\n        int R = n - 1;\n        for (int i = n - 2; i >= 0; i--) {\n            if (nums[i] > nums[i + 1]) R = i;\n            else break;\n        }\n        int lo = max(0, R - 1);\n        int hi = min(L, n - 2);\n        if (lo > hi) return -1;\n        long long best = (long long)1e18;\n        long long running = 0;\n        for (int i = 0; i <= hi; i++) {\n            running += nums[i];\n            if (i >= lo) {\n                long long diff = 2 * running - total;\n                if (diff < 0) diff = -diff;\n                if (diff < best) best = diff;\n            }\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

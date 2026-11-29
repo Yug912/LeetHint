@@ -1,0 +1,40 @@
+{
+  "slug": "zero-array-transformation-iv",
+  "title": "Zero Array Transformation IV",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "0/1 Knapsack DP",
+  "tc": "O(n * m * max(nums[i]))",
+  "sc": "O(max(nums[i]))",
+  "spaceBreakdown": "- vector<int> dp(target + 1): up to 1001 entries → O(max(nums[i]))\n- recursion depth: none\n- not counted: input nums, input queries, returned int",
+  "approach": "Each index is independent: for index i, we need a subset of queries covering i whose val values sum to exactly nums[i], and we want the minimum query index k such that all needed queries are within the first k. For each index, run a 0/1 knapsack DP where dp[s] = the minimum query index j (0-based) needed to achieve sum s using a subset of queries 0..j that cover i. Process queries in order; since j is always the largest index so far, using query j to reach sum s sets the \"last index\" to j. The answer is max over all indices of (dp[nums[i]] + 1), or -1 if any index is unreachable.",
+  "hints": [
+    "For a single index i, what must be true about the val values of the queries that cover i, relative to nums[i]? Each val_i is at most 10 and each nums[i] is at most 1000.",
+    "Use 0/1 knapsack DP per index. For index 0 in Example 1 (nums[0]=2), queries 0 and 1 both cover it with val=1; dp[2] becomes 1 after query 1, so k=2.",
+    "```\nfor each index i:\n    dp[0] = -1, dp[s>0] = INF\n    for each query j in order:\n        if query j covers index i:\n            for s from nums[i] down to val_j:\n                if dp[s - val_j] != INF:\n                    dp[s] = min(dp[s], j)\n    if dp[nums[i]] == INF: return -1\n    ans = max(ans, dp[nums[i]] + 1)\nreturn ans\n```",
+    "**Off-by-one in answer** - Single element needs exactly one query.\n`Input: nums = [1], queries = [[0,0,1]]` → `Expected: 1`\n⚠️ Bug: returning dp[target] instead of dp[target]+1 → returns 0\n\n**Not checking query coverage** - Query 0 covers only index 0, query 1 covers only index 1.\n`Input: nums = [1, 1], queries = [[0,0,1],[1,1,1]]` → `Expected: 2`\n⚠️ Bug: skipping the l<=i<=r check, applying query 0 to index 1 → returns 1\n\n**Impossible subset sum** - No combination of val values sums to the target.\n`Input: nums = [3], queries = [[0,0,2]]` → `Expected: -1`\n⚠️ Bug: not checking dp[target]==INT_MAX, returning INT_MAX+1 (overflow) → returns -2147483648\n\n**Min instead of max across indices** - Index 0 needs k=1, index 1 needs k=3.\n`Input: nums = [1, 2], queries = [[0,0,1],[1,1,1],[1,1,1]]` → `Expected: 3`\n⚠️ Bug: taking min instead of max across indices → returns 1\n\n**Already zero** - All elements are 0, no queries needed.\n`Input: nums = [0], queries = []` → `Expected: 0`\n⚠️ Bug: returning -1 when queries is empty → returns -1"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10^6 instead of 1000?",
+      "a": "The DP array grows to 10^6 per index, making time O(n * m * 10^6) = O(10^10), too slow. Replace the int DP with a bitset, processing 64 sums per operation, reducing time to O(n * m * 10^6 / 64) ≈ O(1.5 * 10^8), feasible."
+    },
+    {
+      "q": "What if queries can be applied in any order, not just sequentially?",
+      "a": "For each index i, run DP where dp[s] = minimum count of queries (from those covering i) to reach sum s. The answer is max over all i of dp[nums[i]]. Time stays O(n * m * max(nums[i])) but the DP tracks count instead of max index."
+    },
+    {
+      "q": "What if n is up to 10^5 and queries.length up to 10^5?",
+      "a": "Use a sweep-line with difference arrays to collect covering queries per index, then run DP per index. Worst case (all queries cover all indices) is one group with O(m * max(nums[i])) = O(10^8), feasible. Diverse ranges create many small groups, keeping total work bounded."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minZeroArray(vector<int>& nums, vector<vector<int>>& queries) {\n        int n = nums.size();\n        int m = queries.size();\n        int ans = 0;\n        \n        for (int i = 0; i < n; i++) {\n            if (nums[i] == 0) continue;\n            \n            int target = nums[i];\n            vector<int> dp(target + 1, INT_MAX);\n            dp[0] = -1;\n            \n            for (int j = 0; j < m; j++) {\n                int l = queries[j][0], r = queries[j][1], val = queries[j][2];\n                if (l <= i && i <= r) {\n                    for (int s = target; s >= val; s--) {\n                        if (dp[s - val] != INT_MAX) {\n                            dp[s] = min(dp[s], j);\n                        }\n                    }\n                }\n            }\n            \n            if (dp[target] == INT_MAX) return -1;\n            ans = max(ans, dp[target] + 1);\n        }\n        \n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

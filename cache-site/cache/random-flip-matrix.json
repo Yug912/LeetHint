@@ -1,0 +1,52 @@
+{
+  "slug": "random-flip-matrix",
+  "title": "Random Flip Matrix",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Fisher-Yates Virtual Shuffle",
+  "tc": "O(1)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- unordered_map<int,int> swapped: up to min(m*n, 1000) entries → O(k)\n- scalar members rows, cols, total, remaining: O(1)\n- not counted: input parameters, returned vector<int>",
+  "approach": "The matrix can have up to 10^8 cells (m=n=10^4), but at most 1000 flip calls ever happen, so we must not materialize the grid. We treat the matrix as a 1-D array of size `total = m*n` and run a **virtual Fisher-Yates shuffle**: maintain a counter `remaining` and a hash map `swapped`. On each flip, pick a random index `r` in `[0, remaining-1]`; the true index is `swapped[r]` if it exists, else `r`. Then record `swapped[r] = swapped[remaining-1]` (or `remaining-1` if unmapped) and decrement `remaining`. This guarantees every still-free cell is equally likely and uses only one RNG call per flip. `reset` simply restores `remaining = total` and clears the map.",
+  "hints": [
+    "The grid can hold up to 10^8 cells, yet the constraints say at most 1000 calls to flip/reset will ever occur. What does this 10^8-vs-1000 gap tell you about how much state you truly need to remember?",
+    "Use a hash map that implements a virtual Fisher-Yates shuffle. In the 3×1 example, picking r=1 returns index 1 (i.e. [1,0]) and stores `swapped[1] = 2` so that the next time r=1 is drawn it yields index 2 instead.",
+    "```\nflip:\n  r ← random in [0, remaining-1]\n  actual ← map[r] if r in map else r\n  last  ← map[remaining-1] if (remaining-1) in map else remaining-1\n  map[r] ← last\n  remaining ← remaining - 1\n  return [actual / cols, actual % cols]\n\nreset:\n  remaining ← total\n  map.clear()\n```",
+    "**Single cell** - m=1, n=1, only one valid index exists.\n`Input: Solution(1,1), flip()` → `Expected: [0,0]`\n⚠️ Bug: returning `{actual % cols, actual / cols}` (coordinates swapped) → returns `[0, 0]` here but on a 3×1 grid with actual=1 returns `[0, 1]`, an out-of-bounds column.\n\n**Reset must clear the map** - after reset every cell should be reachable again.\n`Input: Solution(3,1), flip()→[1,0], reset(), flip(), flip(), flip()` → `Expected: a permutation of [0,0],[1,0],[2,0]`\n⚠️ Bug: `reset()` sets `remaining = total` but does not call `map.clear()` → stale `map[1]=2` persists, so index 1 is permanently hidden and `[2,0]` is returned twice while `[1,0]` is never returned.\n\n**Chain loss when remaining-1 is already mapped** - the remap must follow the chain, not just copy the raw position.\n`Input: Solution(4,1), flip()→[1,0], flip()→[3,0], flip()→[0,0], flip()` → `Expected: [2,0]`\n⚠️ Bug: writing `map[r] = remaining - 1` instead of `map[r] = (map.count(remaining-1) ? map[remaining-1] : remaining-1)` → on the fourth flip returns `[1,0]`, a duplicate of the first flip.\n\n**All cells exhausted then reset** - remaining hits 0 before reset.\n`Input: Solution(2,1), flip()→[0,0], flip()→[1,0], reset(), flip()` → `Expected: [0,0] or [1,0]`\n⚠️ Bug: decrementing `remaining` before computing `last` from `remaining-1` → reads the wrong slot, corrupting the remap chain and possibly returning an already-flipped cell."
+  ],
+  "followUps": [
+    {
+      "q": "What if m and n can each be up to 10^9, so m*n reaches 10^18?",
+      "a": "Switch `total`, `remaining`, and map keys to `long long`. The hash map still holds at most ~1000 entries, so space stays O(k). Use a 64-bit RNG (e.g. `mt19937_64` with `uniform_int_distribution<long long>`) since `rand()` cannot cover the full range."
+    },
+    {
+      "q": "What if up to 10^6 flip calls can be made (no longer bounded by 1000)?",
+      "a": "The map can grow to 10^6 entries - still feasible in memory (≈ 16 MB). Time per flip remains O(1) average. If flips approach m*n, consider switching to a compact bitset of size m*n once the map would exceed that threshold."
+    },
+    {
+      "q": "Add an `unflip(i, j)` method that sets a specific cell back to 0 without resetting everything.",
+      "a": "Store a reverse map `posToR[actual] = r` alongside the forward map. On unflip, swap the cell back into the `remaining` slot by undoing the Fisher-Yates step: restore `remaining++`, set `map[r]` back to `actual`, and remove the reverse entry. TC O(1) average, SC doubles to O(k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int rows, cols, total, remaining;\n    unordered_map<int, int> swapped;\npublic:\n    Solution(int m, int n) {\n        rows = m;\n        cols = n;\n        total = m * n;\n        remaining = total;\n    }\n\n    vector<int> flip() {\n        int r = rand() % remaining;\n        int actual = swapped.count(r) ? swapped[r] : r;\n        int last = swapped.count(remaining - 1) ? swapped[remaining - 1] : remaining - 1;\n        swapped[r] = last;\n        remaining--;\n        return {actual / cols, actual % cols};\n    }\n\n    void reset() {\n        remaining = total;\n        swapped.clear();\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-28",
+      "checkedAt": "2026-11-28T23:26:44.203Z"
+    }
+  }
+}

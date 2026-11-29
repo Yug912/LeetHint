@@ -1,0 +1,40 @@
+{
+  "slug": "the-score-of-students-solving-math-expression",
+  "title": "The Score of Students Solving Math Expression",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP on Intervals",
+  "tc": "O(m³ · S²)",
+  "sc": "O(m² · S)",
+  "spaceBreakdown": "- dp table of unordered_sets: m²/2 sets, each holding distinct values ≤ 1000 → O(m² · S)\n- unordered_map<int,int> cnt: up to n distinct answers → O(n)\n- recursion depth: none (iterative DP)\n- not counted: input s, answers",
+  "approach": "Interval DP over operands: for each substring of the expression compute the set of all values obtainable by any parenthesization (capped at 1000, since answers ≤ 1000). The correct answer is computed separately with normal precedence (sum of multiplicative terms). Each student gets 2 points if their answer is in the \"any parenthesization\" set, plus 3 extra if it equals the correct answer (so correct answers get 5, wrong-but-valid get 2, others 0).",
+  "hints": [
+    "The expression has at most 15 operators - what if, for every contiguous block of the expression, you knew every numeric result some grouping of its operators could produce? How would a student's wrong-order answer like ((7+3)·1)·2 = 20 for \"7+3*1*2\" show up in such a collection?",
+    "Interval dynamic programming: dp[i][j] = set of values achievable for operands i..j, built by splitting at each operator. For \"3+5*2\", splitting at '+' merges {3} and {5*2-block values} giving 3+10=13 and 3*10=30, while splitting at '*' gives (3+5)*2=16 - so the set contains 13, 16, 30.",
+    "for len = 1..numOperands:\n  for each block i..j of that length:\n    for each split k at an operator:\n      for a in dp[i][k], b in dp[k+1][j]:\n        insert a+b or a*b (capped at 1000) into dp[i][j]\ncompute correct = evaluate with * before +\nfor each distinct value v in dp[full range]: score += 2 * count[v]\nscore += 3 * count[correct]",
+    "**Correct answer also in wrong-order set** - \"6+0*1\" gives 6 both ways; a student answering 6 must get 5, not 2+2.\n`Input: s = \"6+0*1\", answers = [6,6]` → `Expected: 10`\n⚠️ Bug: giving 2 points for set membership and separately 2 more for correct (total 4) → returns 8.\n\n**Value cap** - intermediate parenthesizations can exceed 1000 while answers ≤ 1000; storing unbounded values bloats sets.\n`Input: s = \"9*9*9*9\", answers = [6561,1000]` → `Expected: 7` (correct 6561 → 5; 6561 also in set; 1000 gets 2)\n⚠️ Bug: capping with truncation instead of discarding values > 1000 → a wrong value like 999+999*... may collide and return 9.\n\n**Single-term product chains** - all-'*' expressions: every parenthesization gives the same product, so wrong-order set equals {correct}.\n`Input: s = \"2*3*4\", answers = [24,10]` → `Expected: 5`\n⚠️ Bug: forgetting that 10 is not achievable → returning 7.\n\n**Zeros in operands** - \"1+0*2\" has correct 1 but (1+0)*2 = 2 is achievable.\n`Input: s = \"1+0*2\", answers = [1,2,3]` → `Expected: 7`\n⚠️ Bug: skipping dp splits that produce 0 → misses 2, returns 5."
+  ],
+  "followUps": [
+    {
+      "q": "What if answers could be up to 10^9 instead of 1000?",
+      "a": "Drop the 1000 cap and store full values; sets stay small in practice since products of ≤16 single digits are bounded, but sums can branch more. Time becomes O(m³·S²) with larger S, space O(m²·S)."
+    },
+    {
+      "q": "What if the expression also contained '-' and '/' with integer division?",
+      "a": "The same interval DP works, but division needs care: only combine b≠0 pairs and note integer division is not associative, so the \"any order\" set must come from the DP itself (it already does). Correct answer still needs true precedence evaluation; complexity unchanged in form."
+    },
+    {
+      "q": "What if n = 10^7 answers (streaming, memory-limited)?",
+      "a": "Precompute the small set of valid values (≤ a few hundred ints), then stream answers with O(1) extra memory using a hash set lookup per answer. Time O(n + m³·S²), space O(m²·S) with no answer-count map."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int scoreOfStudents(string s, vector<int>& answers) {\n        int m = s.size();\n        int nOps = (m + 1) / 2;\n        vector<vector<unordered_set<int>>> dp(nOps, vector<unordered_set<int>>(nOps));\n        for (int i = 0; i < nOps; i++) dp[i][i].insert(s[2*i] - '0');\n        for (int len = 2; len <= nOps; len++) {\n            for (int i = 0; i + len - 1 < nOps; i++) {\n                int j = i + len - 1;\n                for (int k = i; k < j; k++) {\n                    char op = s[2*k + 1];\n                    for (int a : dp[i][k]) {\n                        if (a > 1000) continue;\n                        for (int b : dp[k+1][j]) {\n                            if (b > 1000) continue;\n                            long long v = (op == '+') ? (long long)a + b : (long long)a * b;\n                            if (v <= 1000) dp[i][j].insert((int)v);\n                        }\n                    }\n                }\n            }\n        }\n        long long correct = 0, term = s[0] - '0';\n        for (int i = 1; i < m; i += 2) {\n            char op = s[i];\n            long long d = s[i+1] - '0';\n            if (op == '+') { correct += term; term = d; }\n            else term *= d;\n        }\n        correct += term;\n        unordered_map<int,int> cnt;\n        for (int a : answers) cnt[a]++;\n        int ans = 0;\n        for (int v : dp[0][nOps-1]) {\n            auto it = cnt.find(v);\n            if (it != cnt.end()) ans += 2 * it->second;\n        }\n        auto it = cnt.find((int)correct);\n        if (it != cnt.end()) ans += 3 * it->second;\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

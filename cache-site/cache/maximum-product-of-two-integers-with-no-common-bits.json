@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-product-of-two-integers-with-no-common-bits",
+  "title": "Maximum Product of Two Integers With No Common Bits",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "SOS DP (Subset-Max over Bitmasks)",
+  "tc": "O(n + 2^B · B)",
+  "sc": "O(2^B)",
+  "spaceBreakdown": "- vector<int> dp of size 1<<20 = 1,048,576 ints → O(2^20)\n- no recursion, no other containers\n- not counted: input vector",
+  "approach": "Each number ≤ 10^6 fits in 20 bits, so build dp over all 2^20 masks where dp[m] = largest array value whose bit-mask is a submask of m, computed with a SOS (sum-over-subsets) propagation: for each bit, dp[m] = max(dp[m], dp[m without that bit]). Then for each x, the best disjoint partner is dp[FULL ^ x]; answer is max of x * that. Correctness: submask of the complement means zero common bits, and SOS guarantees the maximum such value is found.",
+  "hints": [
+    "With n up to 10^5, checking all pairs is ~10^10 operations - what property of a pair of numbers could you summarize per possible bit-pattern so each number finds its partner in O(1)?\nSince nums[i] ≤ 10^6, every value fits inside 20 bits, so there are at most 2^20 distinct masks.",
+    "Use SOS (subset-sum-style) DP over all 2^20 masks so dp[m] holds the largest value whose set bits are contained in m. Example: after propagation, dp[0b01100] = 4 for nums = [1..7], so the number 3 (0b011) instantly finds partner 4 → 12.",
+    "```\nFULL = (1 << 20) - 1\ndp[mask] = max value equal to mask (0 if none)\nfor each bit b:\n    for each mask m with bit b set:\n        dp[m] = max(dp[m], dp[m without bit b])\nans = 0\nfor each x in nums:\n    ans = max(ans, x * dp[FULL XOR x])\nreturn ans\n```",
+    "**No valid pair** - every pair shares a bit, so all lookups return 0.\n`Input: [5,6,4]` → `Expected: 0`\n⚠️ Bug: returning -1 or skipping when dp[complement] is 0 instead of returning 0 → returns -1.\n\n**Overflow** - 10^6 × 10^6 = 10^12 exceeds 2^31 - 1 (≈2.1×10^9).\n`Input: [1000000, 1]` → `Expected: 1000000`\n⚠️ Bug: computing the product in int → returns 1000000 here but wraps negative for e.g. [1048575, 999983]-style large disjoint pairs; must use long long.\n\n**Duplicate values** - the same value can pair with itself if a second copy exists.\n`Input: [1,1]` → `Expected: 1`\n⚠️ Bug: excluding the current element by value instead of by index → returns 0.\n\n**Single-bit powers of two** - all disjoint, answer is product of the two largest.\n`Input: [64,8,32]` → `Expected: 2048`\n⚠️ Bug: pairing the maximum with the second maximum without checking disjointness works here, but on [7,1] such a greedy returns 7 instead of 0.\n\n**All elements equal** - nums[i] ≥ 1 means the mask is never empty, so equal values always share bits.\n`Input: [3,3,3]` → `Expected: 0`\n⚠️ Bug: assuming duplicates always form a valid pair → returns 9."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] could be up to 10^9 (30 bits)?",
+      "a": "The dp table grows to 2^30 entries, which is too much memory; instead keep only the top few values per mask in a hash map of present masks and meet-in-the-middle over half-masks, or enumerate submasks of the complement for each distinct mask (3^20 worst case but fast in practice with few distinct masks). Time becomes O(n + 3^B) with O(distinct masks) space."
+    },
+    {
+      "q": "What if you need the pair of indices, not just the product?",
+      "a": "Store alongside dp[mask] the index achieving the maximum (and a second-best index with a different position) during the SOS propagation, then reconstruct the partner index from dp[FULL ^ x]. Time and space stay O(n + 2^B · B) with a constant-factor increase in memory."
+    },
+    {
+      "q": "What if the array arrives as a stream and you cannot store 2^20 entries?",
+      "a": "Keep a running answer and a hash map from mask → best value seen so far; for each new x, enumerate submasks of FULL ^ x (at most 2^popcount ≤ 2^20, typically far fewer) and query the map. Time is O(n · 2^popcount) worst case with O(n) space for distinct masks."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxProduct(vector<int>& nums) {\n        const int B = 20, FULL = (1 << B) - 1;\n        vector<int> dp(1 << B, 0);\n        for (int x : nums) dp[x] = max(dp[x], x);\n        for (int b = 0; b < B; b++)\n            for (int m = 0; m <= FULL; m++)\n                if ((m >> b) & 1)\n                    dp[m] = max(dp[m], dp[m ^ (1 << b)]);\n        long long ans = 0;\n        for (int x : nums) {\n            int cm = FULL ^ x;\n            ans = max(ans, (long long)x * dp[cm]);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

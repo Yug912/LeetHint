@@ -1,0 +1,40 @@
+{
+  "slug": "longest-common-prefix-of-k-strings-after-removal",
+  "title": "Longest Common Prefix of K Strings After Removal",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Trie + Per-Depth Max Counting",
+  "tc": "O(S)",
+  "sc": "O(S)",
+  "spaceBreakdown": "- trie arrays ch/dep/cnt: S+1 nodes → O(S)\n- per-depth arrays mx, cm, an, blocked: maxDep+1 ≤ S entries each → O(S)\n- candidate list cand: ≤ maxDep entries → O(S)\n- temporary marked list per word: ≤ word length → O(S) overall\n- not counted: input words, returned vector",
+  "approach": "Build a trie where each node stores the number of words passing through it. For each depth d, precompute the maximum pass-count mx[d], how many nodes attain it (cm[d]), and the unique attaining node (an[d]) if cm[d]==1. Removing word i decrements counts only along its path, so depth d becomes unavailable for word i exactly when mx[d]==k... more precisely when the unique max node lies on word i's path (if mx[d]≥k+1 or cm[d]≥2, some node still has ≥k after any single removal). For each word, mark such \"blocked\" depths on its path, then scan the candidate depths (those with mx[d]≥k) in descending order, skipping blocked ones - the number of skips is bounded by the path length, giving O(S) total.",
+  "hints": [
+    "When one word is removed, which nodes of a shared-prefix structure actually change, and how far can the best prefix length drop because of that single word? Note the total length of all words is at most 10^5, so per-removal work must stay proportional to the removed word's own length.",
+    "Use a trie with a pass-count per node; precompute, per depth, the maximum count, its multiplicity, and the unique argmax node. E.g. in [\"jump\",\"run\",\"run\",\"jump\",\"run\"], depth 1's unique max is 'r' (count 3), so removing a \"run\" blocks depth 1 but removing a \"jump\" does not.",
+    "build trie, cnt per node\nfor each depth d: mx[d]=max cnt, cm[d]=how many attain it, an[d]=the node if cm[d]==1\ncand = depths with mx[d] >= k, sorted descending\nfor each word i:\n    walk its path; mark blocked[d] where cm[d]==1 and an[d] is on the path\n    answer[i] = first d in cand not blocked (0 if none)\n    unmark blocked depths",
+    "Smallest input - n=1, k=1: removing the only word leaves 0 strings.\n`Input: words = [\"a\"], k = 1` → `Expected: [0]`\n⚠️ Bug: forgetting that the unique max node at depth 1 lies on the removed word's path → returns [1].\n\nDuplicates sharing the full word - two identical words reach the same leaf, so the leaf's count is 2, not 1.\n`Input: words = [\"aa\",\"aa\"], k = 2` → `Expected: [0,0]`\n⚠️ Bug: counting only distinct leaf insertions (cnt=1) → returns [2,2] instead of [0,0].\n\nn == k with a shared prefix - every removal leaves k-1 strings, so all answers are 0 even though mx[d]==k exists.\n`Input: words = [\"ab\",\"ac\"], k = 2` → `Expected: [0,0]`\n⚠️ Bug: answering mx[d] when cm[d]≥2 without checking that two count-k nodes need 2k words → returns [1,1].\n\nBoundary word blocking only the top depth - the removed word blocks the deepest candidate but a shallower one survives.\n`Input: words = [\"jump\",\"run\",\"run\",\"jump\",\"run\"], k = 2` → `Expected: [3,4,4,3,4]`\n⚠️ Bug: returning 0 when the top candidate is blocked instead of continuing the scan downward → returns [0,0,0,0,0]."
+  ],
+  "followUps": [
+    {
+      "q": "What if we must answer queries removing an arbitrary subset of t words (not just one)?",
+      "a": "A single removal only decrements one node per depth, so the per-depth max/multiplicity trick no longer suffices; instead keep, per depth, the top counts in a structure supporting deletions, or answer offline with a DFS over the trie maintaining a multiset of counts per depth. This costs roughly O(S log S) time."
+    },
+    {
+      "q": "What if only the answer for removing one specific index q is needed, with O(S) preprocessing but O(L_q) query time?",
+      "a": "Exactly the same precomputation works: walk only word q's path, mark blocked depths, and scan the candidate list - no need to loop over all words. Time O(S) preprocessing, O(L_q) query, O(S) space."
+    },
+    {
+      "q": "What if the words arrive as a stream and memory is limited to O(k · maxLen) instead of O(S)?",
+      "a": "Keep only counts per (depth, prefix) for prefixes that could still reach k words - e.g. a bounded trie pruned when a branch's count drops below feasibility, or hash counts of prefixes capped at the current best depth. Answers become approximate only if you also cap stored depth by the current best answer, giving O(k · D) memory for effective depth D."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> longestCommonPrefix(vector<string>& words, int k) {\n        int total = 1;\n        for (auto& w : words) total += (int)w.size();\n        vector<array<int,26>> ch(total);\n        vector<int> cnt(total, 0), dep(total, 0);\n        int sz = 1;\n        for (auto& w : words) {\n            int cur = 0;\n            for (char c : w) {\n                int &nxt = ch[cur][c - 'a'];\n                if (!nxt) { nxt = sz; dep[sz] = dep[cur] + 1; sz++; }\n                cur = nxt;\n                cnt[cur]++;\n            }\n        }\n        int maxDep = 0;\n        for (int i = 1; i < sz; i++) maxDep = max(maxDep, dep[i]);\n        vector<int> mx(maxDep + 1, 0), cm(maxDep + 1, 0), an(maxDep + 1, -1);\n        for (int i = 1; i < sz; i++) {\n            int d = dep[i];\n            if (cnt[i] > mx[d]) { mx[d] = cnt[i]; cm[d] = 1; an[d] = i; }\n            else if (cnt[i] == mx[d]) cm[d]++;\n        }\n        vector<int> cand;\n        for (int d = maxDep; d >= 1; d--)\n            if (mx[d] >= k) cand.push_back(d);\n        vector<char> blocked(maxDep + 1, 0);\n        vector<int> res(words.size());\n        for (int i = 0; i < (int)words.size(); i++) {\n            int cur = 0;\n            vector<int> marked;\n            for (char c : words[i]) {\n                cur = ch[cur][c - 'a'];\n                int d = dep[cur];\n                if (cm[d] == 1 && an[d] == cur) { blocked[d] = 1; marked.push_back(d); }\n            }\n            int ans = 0;\n            for (int d : cand) {\n                if (!blocked[d]) { ans = d; break; }\n            }\n            res[i] = ans;\n            for (int d : marked) blocked[d] = 0;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

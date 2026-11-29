@@ -1,0 +1,40 @@
+{
+  "slug": "total-score-of-dungeon-runs",
+  "title": "Total Score of Dungeon Runs",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Sum + Binary Search",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pref: n+1 entries → O(n)\n- recursion depth: none\n- not counted: input vectors, returned scalar",
+  "approach": "For a starting room j, after entering rooms j..i, health equals hp − (pref[i] − pref[j−1]) where pref is the prefix sum of damage. Room i awards a point iff hp − (pref[i] − pref[j−1]) ≥ requirement[i], i.e. pref[j−1] ≥ requirement[i] − hp + pref[i]. So the total score equals, for each room i, the count of starting indices j ∈ [1, i] whose pref[j−1] meets that threshold. Since damage is positive, pref is strictly increasing, so for each i we binary-search (lower_bound) the threshold among pref[0..i−1] and add i − idx to the answer.",
+  "hints": [
+    "For a fixed room i where you want to earn a point, what single quantity about a starting room j (j ≤ i) decides whether your health upon reaching i is still at least requirement[i]? The constraint n ≤ 10^5 rules out checking every (j, i) pair directly.",
+    "Use prefix sums of damage plus binary search. With hp=11, damage=[3,6,7], pref=[0,3,9,16]; for room 3 the threshold is requirement[3]−hp+pref[3] = 5−11+16 = 10, and no pref[k] for k<3 reaches 10, so room 3 contributes 0.",
+    "```\npref[0] = 0\nfor i in 1..n:\n    pref[i] = pref[i-1] + damage[i-1]\ntotal = 0\nfor i in 1..n:\n    threshold = requirement[i-1] - hp + pref[i]\n    idx = lower_bound(pref[0..i-1], threshold)\n    total += i - idx\nreturn total\n```",
+    "**Single room, no point** - n=1, hp too small after damage.\n`hp=5, damage=[3], requirement=[4]` → `Expected: 0`\n⚠️ Bug: using `int` for `total` → returns 0 here but overflows on n=10^5 inputs where the answer reaches ~5·10^9.\n\n**First room kills you** - damage exceeds hp immediately.\n`hp=2, damage=[10000,1], requirement=[1,1]` → `Expected: 1`\n⚠️ Bug: searching `pref[0..i]` instead of `pref[0..i-1]` lets `pref[i]` count itself → returns 2.\n\n**All pairs score** - huge hp, every (j,i) earns a point, answer = n(n+1)/2.\n`hp=1000000000, damage=[1,1,1], requirement=[1,1,1]` → `Expected: 6`\n⚠️ Bug: computing `total` as `int` → for n=10^5 returns a wrapped-around negative value.\n\n**Threshold exactly equals a prefix value** - boundary of the ≥ comparison.\n`hp=11, damage=[3,6,7], requirement=[4,2,5]` → `Expected: 3`\n⚠️ Bug: using `upper_bound` instead of `lower_bound` excludes pref[k] == threshold → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "If some rooms heal you (damage[i] can be 0 or negative), how does the approach change?",
+      "a": "Prefix sums are no longer monotonic, so binary search on a sorted prefix array fails. Replace it with a Fenwick tree over coordinate-compressed prefix values to count how many pref[k] (k < i) are below the threshold, still O(n log n) time and O(n) space."
+    },
+    {
+      "q": "If you must answer many queries, each with a different hp on the same dungeon, can you avoid recomputing from scratch?",
+      "a": "For each room i, the count of valid starting rooms is a step function of hp with at most i breakpoints (at hp = requirement[i] + pref[i] − pref[k]). Precompute and sort these breakpoints per i; each query then binary-searches each i's list, giving O(n log n) preprocessing and O(n log n) per query."
+    },
+    {
+      "q": "If n ≤ 10^7 and only O(1) extra memory is allowed, can you still solve it?",
+      "a": "Not with this method - binary search needs random access to all previous prefix sums, requiring O(n) memory. The thresholds are not monotonic in i, so a two-pointer sweep cannot replace the search; you would need an external-memory or streaming order-statistics structure."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long totalScore(int hp, vector<int>& damage, vector<int>& requirement) {\n        int n = damage.size();\n        vector<long long> pref(n + 1, 0);\n        for (int i = 0; i < n; i++) {\n            pref[i + 1] = pref[i] + damage[i];\n        }\n        long long total = 0;\n        for (int i = 1; i <= n; i++) {\n            long long threshold = (long long)requirement[i - 1] - (long long)hp + pref[i];\n            int idx = lower_bound(pref.begin(), pref.begin() + i, threshold) - pref.begin();\n            total += (long long)(i - idx);\n        }\n        return total;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

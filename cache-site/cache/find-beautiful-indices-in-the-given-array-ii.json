@@ -1,0 +1,40 @@
+{
+  "slug": "find-beautiful-indices-in-the-given-array-ii",
+  "title": "Find Beautiful Indices in the Given Array II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "KMP + Two Pointers",
+  "tc": "O(n + |a| + |b|)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> lps for pattern a: up to min(|a|, n) entries → O(n)\n- vector<int> lps for pattern b: up to min(|b|, n) entries → O(n)\n- vector<int> A (a-occurrences): up to n entries → O(n)\n- vector<int> B (b-occurrences): up to n entries → O(n)\n- recursion: none\n- not counted: input strings, returned vector",
+  "approach": "Find all starting positions of `a` and `b` in `s` using KMP string matching - both lists are naturally sorted. Then scan the a-positions with a two-pointer technique: maintain a pointer into the b-list that always points at the first b-position ≥ i−k. If that b-position is also ≤ i+k, index i is beautiful. This avoids checking every (i, j) pair and runs in linear time relative to the input size.",
+  "hints": [
+    "If you collected every starting position where pattern `a` occurs in `s`, and separately every position where `b` occurs, what property do both lists share that could let you check proximity without comparing every pair?",
+    "Use KMP to find all occurrences of `a` and `b` in `s` - both lists come out sorted. Then walk through a-positions with a pointer into b-positions, advancing it to the first b ≥ i−k and checking if that b ≤ i+k. In Example 1, for a-position 16 with k=15, the first b ≥ 1 is 4, and 4 ≤ 31, so 16 is beautiful.",
+    "```\nA = all occurrences of a in s   # via KMP\nB = all occurrences of b in s   # via KMP\np = 0\nresult = []\nfor i in A:\n    while p < len(B) and B[p] < i - k:\n        p += 1\n    if p < len(B) and B[p] <= i + k:\n        result.append(i)\nreturn result\n```",
+    "**Empty B list** - `b` never occurs in `s`.\n`Input: s = \"aaaa\", a = \"a\", b = \"b\", k = 4` → `Expected: []`\n⚠️ Bug: accessing `B[p]` without checking `p < B.size()` → undefined behavior / crash.\n\n**k = 0, identical patterns** - requires exact position overlap.\n`Input: s = \"aaa\", a = \"a\", b = \"a\", k = 0` → `Expected: [0,1,2]`\n⚠️ Bug: checking `B[p] < i + k` instead of `B[p] <= i + k` → returns `[]`.\n\n**Pattern longer than s** - no occurrences exist.\n`Input: s = \"ab\", a = \"abc\", b = \"a\", k = 5` → `Expected: []`\n⚠️ Bug: KMP without guarding `m > n` before computing LPS → reads past string end.\n\n**b-position far before a, out of range** - must skip stale b-positions.\n`Input: s = \"bxxxxa\", a = \"a\", b = \"b\", k = 2` → `Expected: []`\n⚠️ Bug: omitting the while-loop that advances `p` past `B[p] < i−k` → checks `B[0]=0 ≤ 5+2=7`, includes 5, returns `[5]`."
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be 0 and you need indices where a and b start at the exact same position?",
+      "a": "The same approach works unchanged - when k=0, the two-pointer check requires B[p] == i, so only positions where both patterns start at the same index qualify. Time and space complexity remain O(n + |a| + |b|)."
+    },
+    {
+      "q": "What if there are q patterns b₁, b₂, …, b_q and an index is beautiful if any of them occurs within distance k?",
+      "a": "Run KMP for each pattern, collect all b-occurrences into one list, sort it, then apply the same two-pointer scan against the a-occurrences. Time becomes O(q·n + n log n) for the merge, space O(q·n) for storing all occurrences."
+    },
+    {
+      "q": "What if s arrives as a stream (too large to store) and you must report beautiful indices online?",
+      "a": "Run KMP for a and b simultaneously as characters arrive, maintaining a deque of recent b-match positions within the last k characters. When an a-match completes at position i, check the deque for any b-match in [i−k, i+k]. Time O(n), space O(k + |a| + |b|) for the sliding window and KMP state."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> beautifulIndices(string s, string a, string b, int k) {\n        vector<int> A = kmpSearch(s, a);\n        vector<int> B = kmpSearch(s, b);\n        vector<int> result;\n        int p = 0;\n        int nb = (int)B.size();\n        for (int idx : A) {\n            while (p < nb && B[p] < idx - k) p++;\n            if (p < nb && B[p] <= idx + k) {\n                result.push_back(idx);\n            }\n        }\n        return result;\n    }\nprivate:\n    vector<int> computeLPS(const string& pat) {\n        int m = (int)pat.length();\n        vector<int> lps(m, 0);\n        int len = 0;\n        int i = 1;\n        while (i < m) {\n            if (pat[i] == pat[len]) {\n                len++;\n                lps[i] = len;\n                i++;\n            } else {\n                if (len != 0) {\n                    len = lps[len - 1];\n                } else {\n                    lps[i] = 0;\n                    i++;\n                }\n            }\n        }\n        return lps;\n    }\n\n    vector<int> kmpSearch(const string& text, const string& pat) {\n        int n = (int)text.length();\n        int m = (int)pat.length();\n        if (m == 0 || m > n) return {};\n        vector<int> lps = computeLPS(pat);\n        vector<int> result;\n        int i = 0, j = 0;\n        while (i < n) {\n            if (text[i] == pat[j]) {\n                i++;\n                j++;\n                if (j == m) {\n                    result.push_back(i - j);\n                    j = lps[j - 1];\n                }\n            } else {\n                if (j != 0) {\n                    j = lps[j - 1];\n                } else {\n                    i++;\n                }\n            }\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

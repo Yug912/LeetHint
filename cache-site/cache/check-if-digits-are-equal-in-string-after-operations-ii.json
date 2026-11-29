@@ -1,0 +1,40 @@
+{
+  "slug": "check-if-digits-are-equal-in-string-after-operations-ii",
+  "title": "Check If Digits Are Equal in String After Operations II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Lucas' Theorem + CRT (Binomial Coefficients mod 10)",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- a few scalar accumulators (e2, e5, u5, d1, d2, loop temporaries): O(1)\n- fixed inv5[5] lookup table: O(1)\n- recursion: none\n- not counted: input string s",
+  "approach": "Each final digit is a fixed linear combination of the original digits: after n−2 merges, digit j equals Σ C(n−2, i)·s[i+j] mod 10 (Pascal's triangle rule), since reduction mod 10 commutes with the linear merges. So we only need C(n−2, i) mod 10 for all i, computed via CRT from C mod 2 (zero iff the factor-2 exponent is positive) and C mod 5 (Lucas-style: track the exponent of 5 and the unit part mod 5). Moving from C(n−2, i) to C(n−2, i+1) multiplies by (n−1−i) and divides by (i+1); stripping p-factors from both keeps every unit invertible, and the amortized cost of the factor-stripping loops over all i is O(n).",
+  "hints": [
+    "After all the merges, each of the two surviving digits is built from the original digits - with which multiplicity does each original digit contribute, and does that multiplicity pattern depend only on the string's length?\nn can be up to 10^5, so actually simulating the ~10^5 merge rounds is worth questioning.",
+    "The multiplicities are binomial coefficients C(n−2, i); get each mod 10 by combining its value mod 2 and mod 5 (Lucas/CRT). For \"34789\" (n=5) the weights are 1,3,3,1: first digit = 3+12+21+8 = 44 → 4, second = 4+21+24+9 = 58 → 8, so \"48\" → false.",
+    "N = n - 2\nmaintain C = C(N, i) mod 10 incrementally as (exp2, exp5, unit mod 5)\nfor i from 0 to N:\n    if i > 0: multiply by (N-i+1), divide by i - updating exp2, exp5, unit (strip p-factors, invert unit mod 5)\n    rebuild C mod 10 from (mod 2 = exp2==0, mod 5 = exp5>0 ? 0 : unit) via CRT\n    add C * s[i] to d1 and C * s[i+1] to d2 (mod 10)\nreturn d1 == d2",
+    "Smallest input (n = 3) - only one merge happens, weights are 1,1.\n`Input: s = \"390\"` → `Expected: false`\n⚠️ Bug: assuming the answer is true when the first two digits match before merging → returns true.\n\nParity of the coefficient - C(4,2)=6 is 1 mod 5 but 0 mod 2.\n`Input: s = \"000100\"` → `Expected: false`\n⚠️ Bug: rebuilding C mod 10 as just the mod-5 value (skipping the mod-2/CRT parity fix) uses weight 1 instead of 6 → returns true.\n\nAll digits equal - every coefficient sum collapses mod 10.\n`Input: s = \"7777\"` → `Expected: true`\n⚠️ Bug: forgetting to reduce intermediate digit sums mod 10 at each addition is harmless here, but reducing the *weights* before multiplying by 10-shifted digits without mod → can return false.\n\nBoundary weights - the first and last coefficients are always 1; only the middle ones carry factors of 2 and 5.\n`Input: s = \"34789\"` → `Expected: false`\n⚠️ Bug: dividing by (i+1) mod 5 without stripping its factor of 5 first (no inverse exists) → garbage weights → wrong answer.\n\nOverflow - r·digit ≤ 9·9 and sums stay < 10 if reduced each step, but accumulating all n terms without reducing exceeds int limits.\n`Input: s = 10^5 nines` → `Expected: true`\n⚠️ Bug: summing r·digit over 10^5 terms in an int without per-step mod → overflow → wrong answer."
+  ],
+  "followUps": [
+    {
+      "q": "What if the string length can be up to 10^18 (given as its digit count and digits on demand)?",
+      "a": "You cannot iterate over all i; instead compute only the two final digits using Lucas' theorem directly for each needed coefficient in O(log n) per coefficient, or exploit that C(n−2, i) mod 2 and mod 5 have fractal (Sierpinski/self-similar) structure to sum in O(polylog n). Time drops from O(n) to O(log^2 n) with O(1) space."
+    },
+    {
+      "q": "What if the operation used mod 9 instead of mod 10?",
+      "a": "Mod 9 the ring is still not a field but 9 = 3², so track the exponent of 3 and the unit mod 3 (units mod 3 are ±1, so the unit part is just a sign); the same incremental stripping works in O(n) time, O(1) space, with CRT over mod 3 and the exponent parity."
+    },
+    {
+      "q": "Can you return the actual final two digits, not just whether they are equal?",
+      "a": "Yes - the same pass already computes d1 and d2 mod 10 exactly, so return them instead of the boolean; complexity stays O(n) time, O(1) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool hasSameDigits(string s) {\n        int n = s.size();\n        int N = n - 2;\n        long long e2 = 0, e5 = 0;   // exponents of 2 and 5 in C(N, i)\n        int u5 = 1;                 // unit part of C(N, i) mod 5\n        long long d1 = 0, d2 = 0;\n        int inv5[5] = {0, 1, 3, 2, 4}; // inverses mod 5 of 1..4\n        for (int i = 0; i <= N; i++) {\n            if (i > 0) {\n                int a = N - i + 1;  // multiply by C-ratio numerator\n                int b = i;          // divide by C-ratio denominator\n                int x = a;\n                while (x % 2 == 0) { x /= 2; e2++; }\n                x = b;\n                while (x % 2 == 0) { x /= 2; e2--; }\n                x = a;\n                while (x % 5 == 0) { x /= 5; e5++; }\n                u5 = u5 * x % 5;\n                x = b;\n                while (x % 5 == 0) { x /= 5; e5--; }\n                u5 = u5 * inv5[x % 5] % 5;\n            }\n            int m2 = (e2 == 0) ? 1 : 0;          // C mod 2\n            int m5 = (e5 > 0) ? 0 : u5;          // C mod 5\n            int r = (m5 % 2 == m2) ? m5 : m5 + 5; // CRT -> C mod 10\n            d1 = (d1 + r * (s[i] - '0')) % 10;\n            d2 = (d2 + r * (s[i + 1] - '0')) % 10;\n        }\n        return d1 == d2;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

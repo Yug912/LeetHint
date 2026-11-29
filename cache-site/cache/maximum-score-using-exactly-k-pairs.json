@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-score-using-exactly-k-pairs",
+  "title": "Maximum Score Using Exactly K Pairs",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP with Rolling Layers (2D knapsack-style)",
+  "tc": "O(k·n·m)",
+  "sc": "O(n·m)",
+  "spaceBreakdown": "- two 2D vectors prev/cur of long long, each n×m → O(n·m)\n- no recursion, no other containers\n- not counted: input arrays, returned value",
+  "approach": "Define dp(i,j,t) = max total score choosing t pairs with all i'≤i, j'≤j. Transition: dp(i,j,t)=max(dp(i-1,j,t), dp(i,j-1,t), dp(i-1,j-1,t-1)+nums1[i]*nums2[j]) - either skip i, skip j, or pair them together. Since layer t only depends on layer t-1, keep two n×m tables and iterate t=1..k; the answer is dp(n-1,m-1,k). Correctness follows from the standard subsequence-pair DP argument: any optimal set either doesn't use index i, doesn't use index j, or uses the pair (i,j) last.",
+  "hints": [
+    "The pairs must use strictly increasing indices in both arrays - if you decide the last pair is (i, j), what is the best way to have chosen the remaining pairs before it? With n, m ≤ 100 and k ≤ min(n, m), a table over (i, j, t) is affordable.",
+    "Use a DP table dp[i][j][t] = best score with t pairs inside prefixes nums1[0..i], nums2[0..j]. In Example 1, dp[2][1][2] = dp[1][0][1] + 2·5 = 12 + 10 = 22. Only the previous t-layer is needed, so keep two n×m tables.",
+    "prev[i][j] = 0 for all i, j   (t = 0 layer)\nfor t = 1 .. k:\n    for i = 0 .. n-1:\n        for j = 0 .. m-1:\n            best = NEG\n            best = max(best, cur[i-1][j])          # skip i\n            best = max(best, cur[i][j-1])          # skip j\n            if t == 1: best = max(best, a[i]*b[j]) # pair (i,j) from empty prefix\n            else if i>0 and j>0 and prev[i-1][j-1] != NEG:\n                best = max(best, prev[i-1][j-1] + a[i]*b[j])\n            cur[i][j] = best\n    swap(prev, cur)\nreturn prev[n-1][m-1]",
+    "**Overflow** - products reach 10^6 × 10^6 = 10^12 and sums reach 100 × 10^12 = 10^14, far past 2^31−1.\n`Input: nums1 = [1000000], nums2 = [1000000], k = 1` → `Expected: 1000000000000`\n⚠️ Bug: computing nums1[i]*nums2[j] in int → returns a wrapped/garbage value instead of 1000000000000\n\n**Boundary pair at i=0 or j=0** - the pair (0, j) has no \"previous\" cell, so the t==1 base case must add the product directly.\n`Input: nums1 = [-2,0,5], nums2 = [-3,4,-1,2], k = 1` → `Expected: 20`\n⚠️ Bug: only reading prev[i-1][j-1] and skipping the i==0/j==0 row/column → returns -6 (best of column 0 / row 0 products) instead of 20\n\n**All negatives, forced k** - with all-negative values the best k pairs may still be forced, and pairing sorted-to-sorted is not obviously best.\n`Input: nums1 = [-3,-2], nums2 = [1,2], k = 2` → `Expected: -7`\n⚠️ Bug: a greedy that pairs to maximize each single product picks (-2,1) and (-3,2) = -8 instead of -7\n\n**Unreachable states** - for t > i or t > j no valid selection exists; sentinel states must not be added to.\n`Input: nums1 = [1,2], nums2 = [3,4], k = 2` → `Expected: 11`\n⚠️ Bug: initialising the t-layer to 0 instead of -infinity lets fake \"empty\" states compete → returns 8 (2·4) instead of 11"
+  ],
+  "followUps": [
+    {
+      "q": "What if the indices only need to be non-decreasing (pairs may reuse an index)?",
+      "a": "Change the \"pair them\" transition to come from dp(i, j, t-1) instead of dp(i-1, j-1, t-1), since (i, j) may follow a pair sharing an index. Same O(k·n·m) time and O(n·m) space."
+    },
+    {
+      "q": "What if k can be any value from 1 to min(n, m) and we must output the best over all k?",
+      "a": "Run the same DP once and take the max of dp(n-1, m-1, t) over all t - the two-layer tables already hold every layer as it is computed, so time stays O(k·n·m) and space O(n·m)."
+    },
+    {
+      "q": "What if n, m ≤ 10^5 and k ≤ 100 - can the O(k·n·m) DP still work?",
+      "a": "No, 100 × 10^10 states is far too many; you would need a different structure, e.g. a greedy/exchange-argument or matrix-optimization approach, and the answer changes accordingly. This is why the O(k·n·m) DP fits exactly the given 100×100 limits."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxScore(vector<int>& nums1, vector<int>& nums2, int k) {\n        int n = nums1.size(), m = nums2.size();\n        const long long NEG = LLONG_MIN / 4;\n        vector<vector<long long>> prev(n, vector<long long>(m, 0));\n        vector<vector<long long>> cur(n, vector<long long>(m, NEG));\n        for (int t = 1; t <= k; ++t) {\n            for (int i = 0; i < n; ++i) {\n                for (int j = 0; j < m; ++j) {\n                    long long best = NEG;\n                    if (i > 0) best = max(best, cur[i - 1][j]);\n                    if (j > 0) best = max(best, cur[i][j - 1]);\n                    long long prod = (long long)nums1[i] * nums2[j];\n                    if (t == 1) {\n                        best = max(best, prod);\n                    } else if (i > 0 && j > 0 && prev[i - 1][j - 1] != NEG) {\n                        best = max(best, prev[i - 1][j - 1] + prod);\n                    }\n                    cur[i][j] = best;\n                }\n            }\n            swap(prev, cur);\n        }\n        return prev[n - 1][m - 1];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

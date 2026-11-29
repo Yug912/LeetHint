@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-subsequences-after-one-inserting",
+  "title": "Maximum Number of Subsequences After One Inserting",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Counting / Single-Pass Greedy",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- scalar counters cntL, cntLC, base, best gains: O(1)\n- no containers allocated\n- recursion depth: none\n- not counted: input string s",
+  "approach": "Count the existing \"LCT\" subsequences in one pass (running counts of L's and LC pairs, adding to the answer at each T). Inserting an 'L' contributes at most the total number of \"CT\" pairs (place it at the front), inserting a 'T' contributes at most the total number of \"LC\" pairs (place it at the end), and inserting a 'C' at some split contributes (#L before) × (#T after) - take the best of these three gains and add to the base count. This is optimal because one inserted letter can only participate in triples as one of the three characters, and its best contribution is exactly the maximum above.",
+  "hints": [
+    "When you insert one new letter, it can only play the role of L, C, or T in a triple - for each of those three roles, what quantity of the *original* string decides how many new triples appear, and where should the letter go to maximize it?\nn can be 10^5, so counting all triples explicitly is hopeless.",
+    "Use running prefix counters in one left-to-right pass: cntL, cntLC, and add cntLC to the answer each time a 'T' appears. For \"LCCT\": after reading chars, cntLC reaches 2 and the single 'T' adds 2, so the base count is 2.",
+    "for each char c in s:\n    if c == 'T': base += cntLC ; cntT += 1\n    if c == 'C': cntLC += cntL ; cntC += 1\n    if c == 'L': cntL += 1\nalso track bestC = max over positions of (L's so far) * (T's remaining)\nanswer = base + max(totalCT_pairs, totalLC_pairs, bestC)",
+    "**Single character** - no triple can ever exist even after one insert.\n`Input: \"L\"` → `Expected: 0`\n⚠️ Bug: returning base without checking gains still gives 0 here, but a version that assumes at least one gain exists returns 1.\n\n**Insert L helps only via CT pairs** - the string has a C-T pair but no L at all.\n`Input: \"CT\"` → `Expected: 1`\n⚠️ Bug: forgetting the \"insert L\" case (only trying C and T inserts) → returns 0.\n\n**Insert T helps only via LC pairs** - plenty of L's and C's but no T anywhere.\n`Input: \"LCC\"` → `Expected: 2`\n⚠️ Bug: forgetting the \"insert T at the end\" case → returns 0.\n\n**Overflow past 32 bits** - with n = 10^5 as \"LC\" repeated 50000 times, inserting T yields 50000 × 50000 = 2.5×10^9 triples.\n`Input: \"LCLC...LC\" (10^5 chars)` → `Expected: 2500000000`\n⚠️ Bug: using int for the answer/counters → returns 2500000000 mod 2^32 = −1794967296.\n\n**Best C insert is mid-string, not at an end** - L's and T's must be split optimally.\n`Input: \"LLTT\"` → `Expected: 5` (base 4, insert C between the L's and T's for 2×1=1 more)\n⚠️ Bug: only evaluating C insertion at the very start or end (gain 0) → returns 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if you may insert up to k letters instead of one?",
+      "a": "A greedy/DP over positions with k inserts becomes much harder; a natural DP is dp[i][j] = best count using first i chars with j inserts, tracking counts of L and LC, giving O(nk) time and O(k) space with rolling arrays. For large k the answer approaches counting all triples in a best-augmented string, requiring different structure."
+    },
+    {
+      "q": "What if the target pattern is a longer string P (e.g., \"AB C...\" of length m) instead of \"LCT\"?",
+      "a": "Generalize the counters: keep prefix counts of every proper prefix of P matched so far, and suffix counts of every proper suffix; base = Σ over full matches, and inserting character P[j] at a split gains (matches of P[0..j-1] before) × (matches of P[j+1..m-1] after). Time O(n·m) naively or O(n·m) with care, space O(m)."
+    },
+    {
+      "q": "Can you solve it with O(1) extra space while streaming (no random access to s)?",
+      "a": "Yes - the given solution already is a single left-to-right pass with a few counters; the only subtlety is the \"insert C\" gain, which needs (#L so far) × (#T remaining), so keep a suffix count of T's by pre-scanning once (two passes total, still O(1) space)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long numOfSubsequences(string s) {\n        long long n = s.size();\n        long long cntT = 0, cntCT = 0;\n        for (int i = n - 1; i >= 0; --i) {\n            if (s[i] == 'T') cntT++;\n            else if (s[i] == 'C') cntCT += cntT;\n        }\n        long long cntL = 0, cntLC = 0, base = 0, bestC = 0;\n        for (int i = 0; i < n; ++i) {\n            if (s[i] == 'L') cntL++;\n            else if (s[i] == 'C') { cntLC += cntL; bestC = max(bestC, cntL * cntT); }\n            else if (s[i] == 'T') { base += cntLC; cntT--; }\n        }\n        long long gain = max(cntLC, cntCT);\n        gain = max(gain, bestC);\n        return base + gain;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

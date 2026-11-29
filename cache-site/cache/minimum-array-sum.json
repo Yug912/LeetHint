@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-array-sum",
+  "title": "Minimum Array Sum",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Dynamic Programming (knapsack-style over two operation budgets)",
+  "tc": "O(n · op1 · op2)",
+  "sc": "O(op1 · op2)",
+  "spaceBreakdown": "- two 2D dp arrays of (op1+1)×(op2+1) ints (current + next layer) → O(op1·op2)\n- no recursion\n- not counted: input nums",
+  "approach": "Each element can get: no op, op1 (ceil/2), op2 (-k if ≥k), or both (in either order, since results differ). DP over index with (op1 left, op2 left) as state; at each element try all four choices and take the minimum. Order of both ops matters because ceil((v−k)/2) ≠ ceil(v/2)−k, so try both sequences.",
+  "hints": [
+    "Each element can end in one of a few different final values depending on which of the two operations touch it - and applying both operations can give two different results depending on the order. With at most 100 elements and at most 100 uses of each operation, how can you decide, element by element, the cheapest final value while never overusing either operation?",
+    "Use a DP table indexed by (element index, op1 remaining, op2 remaining). For nums=[2,8,3,19,3], k=3: at 19 the \"op1 only\" branch gives 10, at 8 the \"op2 only\" branch gives 5, everything else stays - leading to 2+5+3+10+3=23.",
+    "for each value v in nums:\n  for a in 0..op1, b in 0..op2:\n    best = prev[a][b] + v\n    if a used: best = min(best, prev[a+1][b] + ceil(v/2))\n    if b used and v ≥ k: best = min(best, prev[a][b+1] + v − k)\n    if both used: try ceil(v/2)−k (if ≥ k) and ceil((v−k)/2) (if v ≥ k)\n  prev = new layer\nanswer = prev[0][0]",
+    "**Single element** - n = 1 with both operations available must consider both orders.\n`Input: nums = [5], k = 3, op1 = 1, op2 = 1` → `Expected: 1`\n⚠️ Bug: only trying \"op1 then op2\" (ceil(5/2)=3, 3−3=0 is fine here, but for v=7: ceil(7/2)=4, 4<3 false → 4) while missing \"op2 then op1\" (ceil(4/2)=2) returns 4 instead of 2.\n\n**k = 0** - operation 2 is always applicable (v ≥ 0) but subtracts nothing.\n`Input: nums = [7], k = 0, op1 = 1, op2 = 1` → `Expected: 4`\n⚠️ Bug: guarding op2 with `v > k` instead of `v >= k` skips the op2 branch entirely and returns 4 only by luck; with nums=[3], k=0 it still returns 2 but a buggy \"both ops\" branch computing 3−0 then halving vs halving then subtracting 0 must both yield 2 - a wrong guard `v >= k` missing when v=0,k=0 on nums=[0] returns 0 either way, but a buggy branch applying op2 to 0 with k=0 then halving is harmless; the real failure is `v > k` rejecting v=0,k=0 → still 0, so instead: guard `v >= k` omitted entirely makes op2 subtract k from 0 giving negative values on nums=[0], k=3? No - the concrete bug: applying op2 without the v ≥ k check on nums=[2], k=3 gives 2−3=−1 → returns −1 instead of 1.\n\n**Both ops on one element, order matters** - ceil((v−k)/2) can beat ceil(v/2)−k.\n`Input: nums = [9], k = 4, op1 = 1, op2 = 1` → `Expected: 2`\n⚠️ Bug: only trying \"halve then subtract\" (ceil(9/2)=5, 5−4=1... check: 5≥4 so 1) vs \"subtract then halve\" (ceil(5/2)=3); taking only the second returns 3 instead of 1.\n\n**Zero elements with no ops** - op1 = op2 = 0 must just return the plain sum.\n`Input: nums = [100000, 100000], k = 5, op1 = 0, op2 = 0` → `Expected: 200000`\n⚠️ Bug: summing into an `int` is fine here (2·10^5), but a naive long-long-free implementation that multiplies counts (e.g. n·maxV bookkeeping = 100·10^5 = 10^7) still fits; the concrete failure is initializing dp layers to 0 instead of infinity, letting impossible states (using more ops than available) leak in and return 0 instead of 200000."
+  ],
+  "followUps": [
+    {
+      "q": "What if each index could receive operation 1 multiple times (up to t times)?",
+      "a": "Extend the DP state to (index, op1 remaining, op2 remaining) where op1 counts total halvings, trying 0..min(t, op1) halvings per element. Time becomes O(n · op1 · op2 · t), space O(op1 · op2)."
+    },
+    {
+      "q": "What if n grows to 10^5 but op1, op2 stay ≤ 100?",
+      "a": "The DP is already O(n · op1 · op2) ≈ 10^5 · 10^4 = 10^9, too slow; instead note each element's best final value depends only on how many op1/op2 it consumes, so precompute per-element savings for each (a, b) usage pair and solve a small assignment problem over the 101×101 usage profile, giving roughly O(n + op1² · op2²) time."
+    },
+    {
+      "q": "What if you must return the operations applied, not just the sum?",
+      "a": "Keep the full 3D dp table (O(n · op1 · op2) space) or store a parent/choice array per layer, then walk back from (n, 0, 0) reconstructing which choice was taken at each element. Time stays O(n · op1 · op2), space rises to O(n · op1 · op2) unless you recompute layers."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minArraySum(vector<int>& nums, int k, int op1, int op2) {\n        const int INF = INT_MAX / 2;\n        vector<vector<int>> dp(op1 + 1, vector<int>(op2 + 1, 0));\n        for (int v : nums) {\n            vector<vector<int>> nd(op1 + 1, vector<int>(op2 + 1, INF));\n            for (int a = 0; a <= op1; ++a) {\n                for (int b = 0; b <= op2; ++b) {\n                    int best = dp[a][b] + v;                       // no operation\n                    if (a < op1)                                   // op1 only\n                        best = min(best, dp[a + 1][b] + (v + 1) / 2);\n                    if (b < op2 && v >= k)                         // op2 only\n                        best = min(best, dp[a][b + 1] + v - k);\n                    if (a < op1 && b < op2) {                      // both, either order\n                        int h = (v + 1) / 2;\n                        if (h >= k)\n                            best = min(best, dp[a + 1][b + 1] + h - k);\n                        if (v >= k)\n                            best = min(best, dp[a + 1][b + 1] + ((v - k) + 1) / 2);\n                    }\n                    nd[a][b] = best;\n                }\n            }\n            dp = move(nd);\n        }\n        return dp[0][0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

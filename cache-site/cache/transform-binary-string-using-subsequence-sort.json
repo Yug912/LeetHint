@@ -1,0 +1,40 @@
+{
+  "slug": "transform-binary-string-using-subsequence-sort",
+  "title": "Transform Binary String Using Subsequence Sort",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy Prefix Feasibility Check",
+  "tc": "O(n·m)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- only scalar counters (c, f, q, need, spare, sOnes, tOnes, qSeen, fixed): O(1)\n- recursion depth: none\n- not counted: input s/strs, returned vector<bool>",
+  "approach": "Sorting a subsequence of a binary string only moves '0's left and '1's right, so t is reachable from s iff t has the same number of '1's as s and every prefix of t has at most as many '1's as the corresponding prefix of s. For each strs[i], with c = ones(s), f = fixed ones, q = '?''s, we need f ≤ c ≤ f+q; assigning the c−f required '1's to the rightmost '?'s simultaneously minimizes the one-count of every prefix, so it suffices to check that best case. One pass per string, maintaining s's running prefix-one count on the fly, gives O(n·m) time and O(1) extra space.",
+  "hints": [
+    "When one sorting operation is applied to a chosen subsequence of a binary string, what happens to each '0' and each '1' - can a '1' ever end up further left, or can the total number of '1's change?\nWith n ≤ 2000 and up to 2000 query strings, an per-string linear scan is affordable but per-string exponential or quadratic-pair work is not.",
+    "Use a per-prefix one-count comparison plus a greedy assignment: give the required '1's to the rightmost '?'s. Example: s=\"101\" (c=2), t=\"0?1\" → f=1, q=1, need=1, so '?'='1', t=\"011\"; prefix one-counts 0,1,2 vs s's 1,1,2 → true.",
+    "count c = ones in s\nfor each t:\n    f = fixed ones, q = '?'s\n    if f > c or c - f > q: answer false\n    need = c - f, spare = q - need\n    scan t left to right, updating s's prefix-one count, fixed ones, '?'s seen\n    tPrefixOnes = fixedOnes + max(0, qSeen - spare)\n    if tPrefixOnes > sPrefixOnes: answer false\n    answer true",
+    "**Count shortfall** - target has too few fixed ones and '?'s to reach c.\n`Input: s = \"10\", strs = [\"00\"]` → `Expected: [false]`\n⚠️ Bug: skipping the c ≤ f+q check and relying only on the prefix comparison → prefix counts 0,0 never exceed s's 1,1 → returns `[true]`.\n\n**Smallest input** - n = 1 with a wildcard.\n`Input: s = \"1\", strs = [\"?\"]` → `Expected: [true]`\n⚠️ Bug: forcing every '?' to '0' first (left-greedy) instead of rightmost assignment → t=\"0\" has 0 ones ≠ c=1 → returns `[false]`.\n\n**Leftmost '?' assignment** - spare '?'s exist, so placement matters.\n`Input: s = \"1010\", strs = [\"???0\"]` → `Expected: [true]`\n⚠️ Bug: assigning the needed '1's to the leftmost '?'s gives \"1100\", whose prefix of length 2 has 2 ones > s's 1 → returns `[false]`.\n\n**Too many fixed ones** - target already exceeds s's one-count before any '?' choice.\n`Input: s = \"1100\", strs = [\"11?1\"]` → `Expected: [false]`\n⚠️ Bug: checking only c > f+q (the other side) and forgetting f > c → falls into the prefix loop and may return `[true]`."
+  ],
+  "followUps": [
+    {
+      "q": "What if '?'s also had a cost and you wanted the lexicographically smallest reachable filled string?",
+      "a": "Keep the same feasibility frame, but among all valid right-to-left placements choose '0' for the leftmost '?'s that can still be '0' while keeping every prefix feasible - check greedily position by position. Still O(n) per string, O(1) extra space."
+    },
+    {
+      "q": "What if the operation could also sort in non-increasing order (moving '1's left)?",
+      "a": "Then any string with the same number of '1's becomes reachable, since both directions of movement are allowed; the check reduces to comparing total one-counts only. O(n) per string, O(1) space."
+    },
+    {
+      "q": "What if strs is given as a stream too large to store, with n up to 10^7?",
+      "a": "The per-string check is already streaming: precompute c once, then scan each string once with O(1) counters and emit the answer before reading the next string. Total O(total length) time, O(1) memory beyond the current string."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<bool> transformStr(string s, vector<string>& strs) {\n        int n = s.size();\n        int c = 0;\n        for (char ch : s) c += (ch == '1');\n        vector<bool> ans;\n        ans.reserve(strs.size());\n        for (auto& t : strs) {\n            int f = 0, q = 0;\n            for (char ch : t) {\n                if (ch == '1') f++;\n                else if (ch == '?') q++;\n            }\n            if (f > c || c - f > q) { ans.push_back(false); continue; }\n            int need = c - f;\n            int spare = q - need;\n            bool ok = true;\n            int sOnes = 0, fixedOnes = 0, qSeen = 0;\n            for (int i = 0; i < n && ok; i++) {\n                sOnes += (s[i] == '1');\n                if (t[i] == '1') fixedOnes++;\n                else if (t[i] == '?') qSeen++;\n                int add = qSeen - spare;\n                if (add < 0) add = 0;\n                if (fixedOnes + add > sOnes) ok = false;\n            }\n            ans.push_back(ok);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "properties-graph",
+  "title": "Properties Graph",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Union-Find",
+  "tc": "O(n² + n·m)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<bitset<101>> sets: n bitsets, each ~16 bytes → O(n)\n- int parent[105]: fixed-size array → O(1)\n- recursion depth: none (iterative find with path compression)\n- not counted: input properties, returned int",
+  "approach": "Build a graph where each array is a node, and an edge exists between two nodes if their distinct-value intersection has size ≥ k. Since all values are 1-100, represent each array's distinct values as a bitset<101>, making intersection a single bitwise AND plus popcount. Use Union-Find to connect all qualifying pairs and count the number of distinct roots as the answer.",
+  "hints": [
+    "With n ≤ 100 arrays, how many pairs must you compare to determine every edge in the graph?",
+    "Use a Disjoint Set Union (DSU). Represent each array's distinct values as a bitset (values are 1-100). For Example 1: properties[0]={1,2} and properties[1]={1} share 1 element ≥ k=1, so union(0,1).",
+    "```\nbuild bitset of distinct values for each array\ninitialize DSU with n elements\nfor i in 0..n-1:\n    for j in i+1..n-1:\n        if (bitset[i] & bitset[j]).count() >= k:\n            union(i, j)\nreturn number of distinct roots in DSU\n```",
+    "**Single node** - n = 1, no pairs to compare\n`Input: properties = [[1,2,3]], k = 1` → `Expected: 1`\n⚠️ Bug: initializing component count to 0 instead of counting roots → returns 0\n\n**Duplicate values** - arrays contain repeated elements, intersection must count distinct values only\n`Input: properties = [[1,1,1],[1,1,1]], k = 2` → `Expected: 2`\n⚠️ Bug: using sum of min frequencies instead of distinct count → intersection = 3 >= 2 → returns 1\n\n**Threshold boundary** - intersection exactly equals k\n`Input: properties = [[1,2],[1,2],[1,2]], k = 2` → `Expected: 1`\n⚠️ Bug: using `>` instead of `>=` in the threshold check → 2 > 2 is false → returns 3\n\n**Maximum k with partial overlap** - k = m but arrays share fewer distinct values\n`Input: properties = [[1,2,3],[1,2,3],[1,2,4]], k = 3` → `Expected: 2`\n⚠️ Bug: comparing array lengths instead of distinct intersection size → all length 3 >= 3 → returns 1"
+  ],
+  "followUps": [
+    {
+      "q": "If n grows to 10^5 but values are still 1-100, how would you avoid O(n²) comparisons?",
+      "a": "Since values are bounded by 100, each array's distinct set is a subset of {1,…,100}. Group arrays by their bitset key in a hash map. Only compare arrays that share at least one value (inverted index per value), reducing comparisons dramatically. DSU still tracks components. New TC: O(n·m + P) where P is the number of pairs sharing a value."
+    },
+    {
+      "q": "If properties can be dynamically added and you must report component count after each insertion, how would you modify the solution?",
+      "a": "Keep the DSU and bitsets persistent. For each new array, compute its intersection with all existing arrays and union as needed. Each insertion costs O(n) for intersection checks plus O(n·α(n)) for unions. Total for n insertions: O(n²)."
+    },
+    {
+      "q": "If the value range expands to 10^9, how does the approach change?",
+      "a": "Replace bitset<101> with unordered_set<int> for each array. Intersection computation becomes O(m) per pair instead of O(1). Total time becomes O(n²·m) which is still feasible for n, m ≤ 100 but would need reconsideration for larger inputs."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int parent[105];\npublic:\n    int find(int x) {\n        while (parent[x] != x) {\n            parent[x] = parent[parent[x]];\n            x = parent[x];\n        }\n        return x;\n    }\n\n    int numberOfComponents(vector<vector<int>>& properties, int k) {\n        int n = properties.size();\n        vector<bitset<101>> sets(n);\n        for (int i = 0; i < n; i++) {\n            for (int x : properties[i]) {\n                sets[i][x] = 1;\n            }\n        }\n\n        for (int i = 0; i < n; i++) parent[i] = i;\n\n        for (int i = 0; i < n; i++) {\n            for (int j = i + 1; j < n; j++) {\n                int common = (sets[i] & sets[j]).count();\n                if (common >= k) {\n                    int pi = find(i), pj = find(j);\n                    if (pi != pj) parent[pi] = pj;\n                }\n            }\n        }\n\n        int components = 0;\n        for (int i = 0; i < n; i++) {\n            if (find(i) == i) components++;\n        }\n\n        return components;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

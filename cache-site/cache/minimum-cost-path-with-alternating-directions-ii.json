@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-path-with-alternating-directions-ii",
+  "title": "Minimum Cost Path with Alternating Directions II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Grid Dynamic Programming (rolling row)",
+  "tc": "O(m·n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> dp rolling row: n entries → O(n)\n- recursion depth: none\n- not counted: input waitCost, returned value",
+  "approach": "Every move is right/down and every move is followed by a wait (except at the start and the goal), so the cost of a path is fully determined by the cells visited: entry cost (i+1)(j+1) plus waitCost at every intermediate cell. This gives a simple grid DP: dp[i][j] = min(dp[i-1][j], dp[i][j-1]) + (i+1)(j+1) + waitCost[i][j], with dp[0][0] = 1 and no wait added at the final cell (subtract it at the end). A rolling 1D array keeps memory at O(n).",
+  "hints": [
+    "Since you must alternate move-then-wait, what does the total cost of a path depend on besides the entry fees - and can you ever benefit from a \"worse\" intermediate cell? With m·n ≤ 10^5, visiting cells in a systematic order that resolves each cell after its two possible predecessors is affordable.",
+    "Use a DP table over the grid processed row by row. Example 2: dp[1][0] = 1 + 2 + wait 2 = 5, dp[0][1] = 1 + 2 + wait 5 = 8, so dp[1][1] = min(5, 8) + 4 + 4 = 13, then drop the final wait → 9.",
+    "dp[0][0] = 1\nfor each cell (i, j) in row-major order, skipping (0,0):\n    best = min(dp from cell above, dp from cell left)\n    dp[j] = best + (i+1)*(j+1) + waitCost[i][j]\nreturn dp[last] - waitCost[m-1][n-1]",
+    "**Single row (m = 1)** - the only moves are right, no \"above\" cell exists.\n`Input: m = 1, n = 2, waitCost = [[1,2]]` → `Expected: 3`\n⚠️ Bug: reading dp[i-1][j] unguarded at i = 0 → out-of-bounds/garbage instead of 3.\n\n**Overflow** - entry cost (i+1)(j+1) reaches 10^5 × 10^5 = 10^10, far past 2^31 − 1.\n`Input: m = 1, n = 100000, waitCost = 1×100000 zeros` → `Expected: sum of (j+1) = 5000050000`\n⚠️ Bug: storing dp in int → wraps around, returns a wrong negative value.\n\n**Final cell pays no wait** - the path ends the moment you enter (m−1, n−1).\n`Input: m = 2, n = 2, waitCost = [[3,5],[2,4]]` → `Expected: 9`\n⚠️ Bug: adding waitCost[1][1] = 4 at the goal and not subtracting it → returns 13.\n\n**First cell pays no wait** - move 1 is the entrance, not a wait.\n`Input: m = 2, n = 1, waitCost = [[7],[9]]` → `Expected: 4`\n⚠️ Bug: adding waitCost[0][0] = 7 at the start → returns 11."
+  ],
+  "followUps": [
+    {
+      "q": "What if waits were optional (you may skip a wait at any cell)?",
+      "a": "Keep two DP states per cell - arrived-and-waited vs arrived-and-moved-immediately - and take the min over skipping or paying the wait. Time stays O(m·n), space O(n) with two rolling rows."
+    },
+    {
+      "q": "What if moves could also go left or up?",
+      "a": "Right/down-only DP breaks because of cycles; model it as Dijkstra on m·n nodes with parity-dependent edge weights (move edges on odd steps, wait self-loops on even steps). Time O(m·n log(m·n)), space O(m·n)."
+    },
+    {
+      "q": "Memory limit: O(1) extra beyond the input?",
+      "a": "Overwrite waitCost itself as the DP table, updating each cell in place row by row (each cell only needs its already-updated top and left neighbors). Time stays O(m·n), extra space O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minCost(int m, int n, vector<vector<int>>& waitCost) {\n        vector<long long> dp(n, 0);\n        dp[0] = 1; // entrance cost of (0,0), no wait\n        for (int j = 1; j < n; ++j)\n            dp[j] = dp[j - 1] + 1LL * (j + 1) + waitCost[0][j];\n        for (int i = 1; i < m; ++i) {\n            dp[0] = dp[0] + 1LL * (i + 1) + waitCost[i][0];\n            for (int j = 1; j < n; ++j) {\n                long long best = min(dp[j], dp[j - 1]);\n                dp[j] = best + 1LL * (i + 1) * (j + 1) + waitCost[i][j];\n            }\n        }\n        return dp[n - 1] - waitCost[m - 1][n - 1];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

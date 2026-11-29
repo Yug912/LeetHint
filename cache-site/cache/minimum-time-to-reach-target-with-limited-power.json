@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-time-to-reach-target-with-limited-power",
+  "title": "Minimum Time to Reach Target With Limited Power",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Dijkstra on Expanded State Space (node, remaining power)",
+  "tc": "O(E · P · log(V · P))",
+  "sc": "O(V · P)",
+  "spaceBreakdown": "- dist table: n × (power+1) long longs → O(n·P)\n- adjacency list: O(E)\n- priority queue: up to O(E·P) entries → O(E·P)\n- not counted: input edges/cost, returned 2-element vector",
+  "approach": "Power only decreases (each hop costs ≥ 1), so a path uses at most `power ≤ 1000` edges, meaning the remaining power along any useful path lies in [0, power]. Run Dijkstra over states (node, remainingPower): from (u, p) with p ≥ cost[u], each edge leads to (v, p − cost[u]) with added time t. After Dijkstra, among all states (target, p) with minimal time, pick the largest p.",
+  "hints": [
+    "Since every hop consumes at least 1 power, how many edges can any valid path possibly use when power ≤ 1000 - and what does that tell you about the possible \"remaining power\" values you'd ever need to distinguish at a node?",
+    "Run Dijkstra where a state is (node, remainingPower) instead of just node. In Example 1, state (0, 4) expands to (2, 2) with time 1 (cost[0]=2), then (3, 1) with time 2, then (4, 0) with time 3.",
+    "```\ndist[node][p] = infinity; dist[source][power] = 0\npush (0, source, power) into min-heap by time\nwhile heap not empty:\n    pop (d, u, p); skip if d > dist[u][p]\n    if p >= cost[u]:\n        for each edge (u, v, t):\n            relax dist[v][p - cost[u]] with d + t\nanswer = min time over dist[target][p]; among those, largest p\n```",
+    "**Source equals target** - no edge is traversed, so full power remains.\n`Input: n = 3, edges = [[0,1,2],[1,2,2],[2,0,2]], power = 3, cost = [1,1,1], source = 1, target = 1` → `Expected: [0,3]`\n⚠️ Bug: forcing at least one hop or returning remaining power 0 → returns [2,2] or [0,0].\n\n**Unreachable target** - edges exist but no path connects source to target.\n`Input: n = 4, edges = [[0,1,3],[2,3,4]], power = 3, cost = [1,1,1,1], source = 0, target = 3` → `Expected: [-1,-1]`\n⚠️ Bug: initialising the answer's power slot to 0 instead of −1 when no state is finite → returns [-1,0].\n\n**Tie on minimum time** - two states at target reach the same minimal time with different remaining power.\n`Input: n = 3, edges = [[0,1,1],[0,2,1],[1,2,1]], power = 4, cost = [1,1,1], source = 0, target = 2` → `Expected: [1,3]`\n⚠️ Bug: breaking ties by taking the first state found instead of the largest power → returns [1,2].\n\n**Time overflow** - t_i up to 10^9 and a path can accumulate many edge times.\n`Input: n = 2, edges = [[0,1,1000000000]], power = 1, cost = [1], source = 0, target = 1` → `Expected: [1000000000,0]`\n⚠️ Bug: storing distances in `int` → 10^9 fits alone but chained relaxations with INF sentinels overflow → wrong output.\n\n**Power exactly exhausted mid-path** - a node with cost equal to remaining power is still enterable but a neighbour costing more is not.\n`Input: n = 3, edges = [[0,1,1],[1,2,1]], power = 2, cost = [1,2,1], source = 0, target = 2` → `Expected: [-1,-1]`\n⚠️ Bug: checking p > cost[u] instead of p >= cost[u] blocks the hop from node 0 → returns [-1,-1] here but also breaks valid cases like Example 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if power could be up to 10^9 instead of 1000?",
+      "a": "The (node, power) state space explodes, so instead run Dijkstra on nodes with a lexicographic objective (time, then −power consumed); since only O(distinct reachable power levels) matter and each hop costs ≥ 1, you can also note only the Pareto-optimal (time, power) pairs per node are needed, giving roughly O(E log V) with a small per-node frontier."
+    },
+    {
+      "q": "What if we wanted the minimum power consumption among all minimum-time paths, but power regenerates by r units at each node?",
+      "a": "Regeneration breaks the monotone decrease, so cap the state's power at min(power, power_max) and keep the (node, power) Dijkstra - the state space stays bounded by n × power_max and the same relaxation applies with p' = min(p − cost[u] + r, power_max)."
+    },
+    {
+      "q": "What if we must stream edges (they arrive one by one) and answer many source/target queries?",
+      "a": "Precompute all-pairs minimum times with repeated Dijkstra per source in O(V·E log V); power-dependent answers still need the state expansion per query, so for many queries precompute dist[source][target][p] layers only for reachable power levels, trading O(V·E·P) preprocessing for O(1) queries."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<long long> minTimeMaxPower(int n, vector<vector<int>>& edges, int power, vector<int>& cost, int source, int target) {\n        const long long INF = LLONG_MAX / 4;\n        int P = power;\n        vector<vector<long long>> dist(n, vector<long long>(P + 1, INF));\n        vector<vector<pair<int,int>>> adj(n);\n        for (auto& e : edges) adj[e[0]].push_back({e[1], e[2]});\n        using T = tuple<long long,int,int>; // time, node, remaining power\n        priority_queue<T, vector<T>, greater<T>> pq;\n        dist[source][P] = 0;\n        pq.push({0, source, P});\n        while (!pq.empty()) {\n            auto [d, u, p] = pq.top(); pq.pop();\n            if (d > dist[u][p]) continue;\n            if (p >= cost[u]) {\n                int np = p - cost[u];\n                for (auto& pr : adj[u]) {\n                    int v = pr.first, w = pr.second;\n                    if (d + w < dist[v][np]) {\n                        dist[v][np] = d + w;\n                        pq.push({d + w, v, np});\n                    }\n                }\n            }\n        }\n        long long mn = INF;\n        for (int p = 0; p <= P; p++)\n            if (dist[target][p] < mn) mn = dist[target][p];\n        if (mn >= INF) return {-1, -1};\n        int bp = -1;\n        for (int p = 0; p <= P; p++)\n            if (dist[target][p] == mn) bp = p;\n        return {mn, (long long)bp};\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

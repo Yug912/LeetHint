@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-initial-strength-to-defeat-all-monsters",
+  "title": "Minimum Initial Strength to Defeat All Monsters",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Difference Array + Prefix Sum",
+  "tc": "O(n + m)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> diff: size n+1 → O(n)\n- recursion depth: none\n- not counted: input arrays, returned value",
+  "approach": "The key insight is that before fighting monster i, your current strength is always `max(0, initialStrength - prefixSum[i])` where `prefixSum[i]` is the sum of monsters[0..i-1]. This holds because you always defeat all monsters in order and strength is clamped at 0 after each fight. For each monster i: if `bonus[i] >= monsters[i]`, the monster can always be defeated (strength ≥ 0, so strength + bonus ≥ bonus ≥ monsters). If `bonus[i] < monsters[i]`, you need `initialStrength >= prefixSum[i] + monsters[i] - bonus[i]`. We use a difference array to compute all bonuses in O(n + m), then take the maximum constraint over all monsters.",
+  "hints": [
+    "If you start with strength S and fight monsters left to right, what single quantity determines your strength right before fighting monster i?",
+    "Use a difference array to compute each monster's total bonus in O(n + m). For monster i, if bonus[i] < monsters[i], the initial strength must be at least (sum of monsters before i) + monsters[i] - bonus[i]. Example: monsters = [5,10,15], boosts = [[1,1,10]] → at i=2, bonus=0 < 15, so need ≥ 15 + 15 = 30.",
+    "```\nbuild difference array from boosts\nbonus = 0, prefixSum = 0, ans = 0\nfor i in 0..n-1:\n    bonus += diff[i]\n    if bonus < monsters[i]:\n        ans = max(ans, prefixSum + monsters[i] - bonus)\n    prefixSum += monsters[i]\nreturn ans\n```",
+    "**Overflow** - prefixSum can reach 5×10^4 × 10^9 = 5×10^13.\n`Input: monsters = [1000000000,1000000000,1000000000], boosts = []` → `Expected: 3000000000`\n⚠️ Bug: using int for prefixSum → 2000000000 + 1000000000 overflows to -1294967296 → returns -1294967296\n\n**Bonus exceeds monster** - when bonus ≥ monsters[i], no constraint is needed.\n`Input: monsters = [5,10,15], boosts = [[1,2,10],[1,2,5]]` → `Expected: 5`\n⚠️ Bug: computing prefixSum + max(0, monsters[i] - bonus[i]) for all i → at i=2 computes 15 + 0 = 15 → returns 15\n\n**All monsters fully boosted** - answer is 0.\n`Input: monsters = [5,10], boosts = [[0,1,100]]` → `Expected: 0`\n⚠️ Bug: initializing ans to monsters[0] → returns 5\n\n**Boost range boundary** - diff[r+1] must be decremented, not diff[r].\n`Input: monsters = [5,10], boosts = [[0,1,3]]` → `Expected: 12`\n⚠️ Bug: using diff[r] -= v instead of diff[r+1] -= v → bonus[1] = 0, computes 5 + 10 - 0 = 15 → returns 15"
+  ],
+  "followUps": [
+    {
+      "q": "What if boosts could have negative values (debuffs)?",
+      "a": "The difference array approach works unchanged. Negative boosts reduce bonus[i], potentially increasing the required initial strength. Use long long throughout since intermediate values can be more extreme. TC: O(n + m), SC: O(n)."
+    },
+    {
+      "q": "What if monster strengths and boost values were up to 10^18?",
+      "a": "Use __int128 for prefixSum, bonus, and ans to avoid overflow. The algorithm is identical; only the data types change. TC: O(n + m), SC: O(n)."
+    },
+    {
+      "q": "What if boosts could be added or removed dynamically between fights?",
+      "a": "Replace the difference array with a Fenwick tree supporting range add and point query. Each boost insertion/removal is O(log n), and each monster's bonus query is O(log n). TC: O((n + m) log n), SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minInitialStrength(vector<int>& monsters, vector<vector<int>>& boosts) {\n        int n = monsters.size();\n        vector<long long> diff(n + 1, 0);\n        \n        for (auto& b : boosts) {\n            int l = b[0], r = b[1];\n            long long v = b[2];\n            diff[l] += v;\n            diff[r + 1] -= v;\n        }\n        \n        long long prefixSum = 0;\n        long long ans = 0;\n        long long bonus = 0;\n        \n        for (int i = 0; i < n; i++) {\n            bonus += diff[i];\n            if (bonus < monsters[i]) {\n                ans = max(ans, prefixSum + monsters[i] - bonus);\n            }\n            prefixSum += monsters[i];\n        }\n        \n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

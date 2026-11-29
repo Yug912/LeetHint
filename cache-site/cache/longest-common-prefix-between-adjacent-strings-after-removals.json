@@ -1,0 +1,40 @@
+{
+  "slug": "longest-common-prefix-between-adjacent-strings-after-removals",
+  "title": "Longest Common Prefix Between Adjacent Strings After Removals",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Top-K Tracking",
+  "tc": "O(S)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- topVal[3], topIdx[3]: fixed-size arrays → O(1)\n- answer vector: O(n) but not counted (returned output)\n- not counted: input words, returned vector",
+  "approach": "Removing index i only destroys two adjacent pairs - (i−1, i) and (i, i+1) - and creates one new \"bridge\" pair (i−1, i+1). Every other pair's LCP is unchanged, so the answer for i is max(best surviving original LCP, bridge LCP). We track the top-3 LCP values with their pair indices in one pass; since at most 2 pair indices are excluded per removal, at least one of the top-3 always survives. For each i we take the max of the best non-excluded top value and the bridge LCP of words[i−1] and words[i+1].",
+  "hints": [
+    "When you remove words[i] from the array, exactly which adjacent pairs disappear and which new pair appears in their place? The sum of all word lengths is at most 10^5.",
+    "Track the three largest adjacent-pair LCP values with their pair indices in one pass. For [\"jump\",\"run\",\"run\",\"jump\",\"run\"], the LCPs are [0,3,0,0]; top-3 = (3,idx 1), (0,idx 0), (0,idx 2). For each i, answer = max(best top-3 value whose pair index ≠ i−1 and ≠ i, bridge LCP of words[i−1] & words[i+1]).",
+    "```\ntop3 = three largest (lcp_value, pair_index)  # pair_index = left index\nfor each i:\n    best = first top3 entry whose pair_index is not i-1 and not i\n    if 0 < i < n-1:\n        best = max(best, lcp(words[i-1], words[i+1]))\n    answer[i] = best\n```",
+    "**Single element** - n = 1, no adjacent pairs exist at all.\n`Input: words = [\"hello\"]` → `Expected: [0]`\n⚠️ Bug: not guarding n == 1 before the pair loop, accessing words[1] → undefined behavior\n\n**Two elements** - removing either leaves one word, so no pairs remain.\n`Input: words = [\"abc\",\"abc\"]` → `Expected: [0,0]`\n⚠️ Bug: returning the original pair LCP as the answer → returns [3,3]\n\n**Bridge exceeds all pairs** - removing the middle element joins two identical non-adjacent words.\n`Input: words = [\"abc\",\"xyz\",\"abc\"]` → `Expected: [0,3,0]`\n⚠️ Bug: skipping the bridge LCP computation → returns [0,0,0]\n\n**All identical words** - every pair has the same max LCP; need top-3, not top-1.\n`Input: words = [\"aa\",\"aa\",\"aa\",\"aa\"]` → `Expected: [2,2,2,2]`\n⚠️ Bug: tracking only the single largest LCP → at i=0 the only stored pair (index 0) is excluded, returns [0,2,2,2]"
+  ],
+  "followUps": [
+    {
+      "q": "What if you must answer many \"remove index i\" queries on the same array without rebuilding?",
+      "a": "Precompute the top-3 LCP values once in O(S). Each query then costs O(L) where L is the max word length, for the single bridge LCP computation. Total: O(S) preprocessing, O(L) per query, O(1) space."
+    },
+    {
+      "q": "What if elements can be replaced (not just removed) between queries?",
+      "a": "Maintain a sorted multiset of all adjacent LCP values. When words[i] changes, recompute at most two adjacent LCPs, remove the old values from the multiset, and insert the new ones - O(log n) per update. Each query still needs the top-3 from the multiset and one bridge LCP. TC: O(S) preprocessing, O(L + log n) per update, O(L) per query, O(n) space."
+    },
+    {
+      "q": "What if the array is circular (words[n−1] and words[0] are also adjacent)?",
+      "a": "Add one more pair (n−1, 0) to the LCP computation. Removing index i still destroys at most 2 pairs and creates 1 bridge, so top-3 remains sufficient. The only change is handling wraparound indices for the bridge when i is 0 or n−1. TC: O(S), SC: O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> longestCommonPrefix(vector<string>& words) {\n        int n = words.size();\n        if (n == 1) return {0};\n        \n        auto lcp = [](const string& a, const string& b) -> int {\n            int len = (int)min(a.size(), b.size());\n            int i = 0;\n            while (i < len && a[i] == b[i]) i++;\n            return i;\n        };\n        \n        int topVal[3] = {-1, -1, -1};\n        int topIdx[3] = {-1, -1, -1};\n        \n        for (int j = 0; j < n - 1; j++) {\n            int v = lcp(words[j], words[j + 1]);\n            for (int k = 0; k < 3; k++) {\n                if (v > topVal[k]) {\n                    for (int m = 2; m > k; m--) {\n                        topVal[m] = topVal[m - 1];\n                        topIdx[m] = topIdx[m - 1];\n                    }\n                    topVal[k] = v;\n                    topIdx[k] = j;\n                    break;\n                }\n            }\n        }\n        \n        vector<int> answer(n);\n        for (int i = 0; i < n; i++) {\n            int best = 0;\n            for (int k = 0; k < 3; k++) {\n                if (topIdx[k] != -1 && topIdx[k] != i - 1 && topIdx[k] != i) {\n                    best = topVal[k];\n                    break;\n                }\n            }\n            if (i > 0 && i < n - 1) {\n                best = max(best, lcp(words[i - 1], words[i + 1]));\n            }\n            answer[i] = best;\n        }\n        \n        return answer;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

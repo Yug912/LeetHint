@@ -1,0 +1,36 @@
+{
+  "slug": "palindrome-rearrangement-queries",
+  "title": "Palindrome Rearrangement Queries",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Sum + Interval Partitioning",
+  "tc": "O((n + q) · 26)",
+  "sc": "O(n · 26)",
+  "spaceBreakdown": "- vector<array<int,26>> pre: (n+1) entries × 26 ints → O(26·n)\n- vector<int> mism: half+1 ints → O(n)\n- vector<bool> ans: q entries → O(q) (returned output, not counted)\n- recursion depth: none",
+  "approach": "Map the right-half query interval [c,d] into left-half coordinates as R=[n-1-d, n-1-c], alongside the left interval L=[a,b]. For each position i in [0,n/2), four cases arise: both fixed (must already match s[i]==s[n-1-i]), left-only free (must \"spend\" s[n-1-i] from the left multiset), right-only free (must \"spend\" s[i] from the right multiset), or both free (remaining multisets must be equal). Using prefix sums over character counts and a mismatch prefix sum, each query is answered in O(26·5) by splitting [0,n/2) into at most 5 segments at the interval boundaries.",
+  "hints": [
+    "Each left index i is glued to index n-1-i. For a query, split all n/2 pairs by which of the two positions falls inside a rearrangeable range - into \"both fixed\", \"only left free\", \"only right free\", \"both free\". What must be true, multiset-wise and character-wise, inside each of those four groups for the whole string to become a palindrome?",
+    "Use prefix count arrays: one for the left half's letters, one for the right half's letters read in mirror order, plus a prefix count of positions where s[i] != s[n-1-i]. For s=\"abcabc\", query [1,1,3,5]: the right multiset {a,b,c} minus the characters demanded by fixed left positions {a,c} must equal the left multiset {b}.",
+    "build cl[i] = letter counts of s[0..i-1]\nbuild cr[i] = letter counts of s[n-1], s[n-2], ..., (first i mirrored chars)\nbuild mis[i] = number of j < i with s[j] != s[n-1-j]\nfor each query (a,b,c,d):\n    e = n-1-d, f = n-1-c   # mirror of [c,d] in left-half coordinates\n    if any of [0,min(a,e)-1], [max(b,f)+1,h-1], gap-between-ranges has a mismatch: answer false\n    A = letter counts of s[a..b];  B = letter counts of mirrored s[c..d]\n    subtract from A the chars s[n-1-i] for i in [a,b] outside the intersection\n    subtract from B the chars s[i]     for i in [e,f] outside the intersection\n    answer true iff A == B and no entry went negative",
+    "**Single-character halves** - n = 2 gives one pair; both ranges are the pair itself.\n`Input: s = \"ab\", queries = [[0,0,1,1]]` → `Expected: [false]`\n⚠️ Bug: forgetting the \"no entry negative\" check and only comparing multisets after blind subtraction can accept cancelled negatives → returns `[true]`.\n\n**Adjacent disjoint ranges** - [a,b] and its mirror [e,f] disjoint but touching, e.g. [0,1] and [2,3] in the left half; the gap segment is empty and each range's \"outside intersection\" part is the whole range, subtracted exactly once.\n`Input: s = \"abba\", queries = [[0,0,2,3]]` → `Expected: [true]`\n⚠️ Bug: subtracting the outside-intersection part from both sub-segments without the disjoint-case guards double-subtracts → returns `[false]`.\n\n**Fully nested ranges** - one rearrange range's mirror strictly contains the other, so one side has an empty outside-intersection part.\n`Input: s = \"abcabc\", queries = [[0,2,5,5]]` → `Expected: [true]`\n⚠️ Bug: assuming the intersection is always a proper sub-piece of both ranges and subtracting an empty range as if full → returns `[false]`.\n\n**Mismatch outside both ranges** - the fixed-fixed middle segment alone decides the answer regardless of multisets.\n`Input: s = \"abbcdecbba\", queries = [[0,2,7,9]]` → `Expected: [false]`\n⚠️ Bug: only comparing the two range multisets and skipping the mismatch prefix check on the uncovered gap → returns `[true]`."
+  ],
+  "followUps": [
+    {
+      "q": "What if each query also allowed rearranging one extra arbitrary substring of length k?",
+      "a": "Model the extra substring as one more \"free\" multiset that can donate characters to any mixed region; extend the per-query multiset subtraction to three ranges. Time becomes O(26·(n + q·k)) with the same prefix-count idea, space unchanged at O(26·n)."
+    },
+    {
+      "q": "What if s could have odd length?",
+      "a": "The middle character is always"
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<bool> canMakePalindromeQueries(string s, vector<vector<int>>& queries) {\n        int n = s.size();\n        int half = n / 2;\n        \n        vector<array<int,26>> pre(n+1);\n        pre[0].fill(0);\n        for (int i = 0; i < n; i++) {\n            pre[i+1] = pre[i];\n            pre[i+1][s[i]-'a']++;\n        }\n        \n        vector<int> mism(half+1, 0);\n        for (int i = 0; i < half; i++) {\n            mism[i+1] = mism[i] + (s[i] != s[n-1-i] ? 1 : 0);\n        }\n        \n        auto getCount = [&](int l, int r) -> array<int,26> {\n            array<int,26> res;\n            for (int c = 0; c < 26; c++) res[c] = pre[r+1][c] - pre[l][c];\n            return res;\n        };\n        \n        vector<bool> ans;\n        ans.reserve(queries.size());\n        \n        for (auto& q : queries) {\n            int a = q[0], b = q[1], c = q[2], d = q[3];\n            int a2 = n - 1 - d;\n            int b2 = n - 1 - c;\n            \n            array<int,26> leftMult = getCount(a, b);\n            array<int,26> rightMult = getCount(c, d);\n            \n            int pts[6] = {0, half, a, b+1, a2, b2+1};\n            sort(pts, pts+6);\n            \n            bool ok = true;\n            \n            for (int idx = 0; idx < 5 && ok; idx++) {\n                int l = pts[idx], r = pts[idx+1] - 1;\n                if (l > r) continue;\n                \n                bool inL = (l >= a && l <= b);\n                bool inR = (l >= a2 && l <= b2);\n                \n                if (!inL && !inR) {\n                    if (mism[r+1] - mism[l] > 0) ok = false;\n                } else if (inL && !inR) {\n                    int rl = n-1-r, rr = n-1-l;\n                    array<int,26> sub = getCount(rl, rr);\n                    for (int k = 0; k < 26; k++) {\n                        if (sub[k] > leftMult[k]) { ok = false; break; }\n                        leftMult[k] -= sub[k];\n                    }\n                } else if (!inL && inR) {\n                    array<int,26> sub = getCount(l, r);\n                    for (int k = 0; k < 26; k++) {\n                        if (sub[k] > rightMult[k]) { ok = false; break; }\n                        rightMult[k] -= sub[k];\n                    }\n                }\n            }\n            \n            if (ok) {\n                for (int k = 0; k < 26; k++) {\n                    if (leftMult[k] != rightMult[k]) { ok = false; break; }\n                }\n            }\n            \n            ans.push_back(ok);\n        }\n        \n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

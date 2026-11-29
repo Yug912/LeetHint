@@ -1,0 +1,40 @@
+{
+  "slug": "divisible-game",
+  "title": "Divisible Game",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Kadane's Algorithm over Divisor Enumeration",
+  "tc": "O(n·sqrt(V) + D·n)",
+  "sc": "O(D)",
+  "spaceBreakdown": "- unordered_set<int> of candidate k values: up to D ≈ 2.4·10^5 entries → O(D)\n- Kadane loop variables: O(1)\n- not counted: input nums, returned int",
+  "approach": "For a fixed k, map each element to +nums[i] if divisible by k else −nums[i]; the best range [l,r] is then the maximum (non-empty) subarray sum, found by Kadane's algorithm. Only k > 1 that divide at least one element can ever beat k = 2 (adding an unused k never helps), so enumerate all divisors > 1 of all elements plus k = 2. Track the best difference, breaking ties by smaller k, and return (diff · k) mod 1e9+7 with 64-bit arithmetic since diff·k can reach ~10^15.",
+  "hints": [
+    "Alice picks a range and a k > 1; elements divisible by k help her, the rest hurt her. With values up to 10^6 and n up to 1000, which values of k are even worth testing - must she try every integer up to 10^6, or does the content of the array itself restrict the useful candidates?",
+    "For each candidate k, flip non-divisible elements to their negatives and run Kadane's maximum subarray sum (non-empty). E.g. nums = [2,1,2], k = 2 → [2, −1, 2], best sum = 2 + (−1) + 2 = 3.",
+    "collect all divisors > 1 of every nums[i] into a set\nadd 2 to the set\nbest = −infinity, bestK = none\nfor each k in set:\n    run Kadane on array where x → +x if k divides x else −x (non-empty subarray)\n    if sum > best, or sum == best and k < bestK: update best, bestK\nreturn (best * bestK) mod 1e9+7, adjusted to be non-negative",
+    "**Single element, no divisor > 1** - nums = [1] has no divisor above 1, so k = 2 must still be tested.\n`Input: [1]` → `Expected: 1000000005`\n⚠️ Bug: skipping k = 2 when no element has a divisor > 1 leaves the candidate list empty → returns garbage/0 instead of 1000000005.\n\n**Tie goes to smallest k** - [6] achieves difference 6 with k = 2, 3, and 6.\n`Input: [6]` → `Expected: 12`\n⚠️ Bug: breaking ties by keeping the last (largest) k → returns 36.\n\n**Overflow in the product** - n = 1000 copies of 10^6 with k = 2 gives diff = 10^9, and 10^9 × 2 = 2·10^9 exceeds 2^31 − 1 (2147483647).\n`Input: [1000000 repeated 1000 times]` → `Expected: 999999993`\n⚠️ Bug: computing best * bestK in int → wraps around → returns wrong value instead of 999999993.\n\n**Negative difference** - when every element hurts Alice, the best difference is negative and must be normalized modulo 1e9+7.\n`Input: [1,1]` → `Expected: 1000000004`\n⚠️ Bug: returning (−2) directly as int without adding MOD → returns −2 instead of 1000000004.\n\n**Non-empty range required** - l ≤ r means at least one element is always taken; Kadane initialized with an empty-sum 0 would report 0 for all-negative arrays.\n`Input: [1]` → `Expected: 1000000005`\n⚠️ Bug: initializing current sum to 0 instead of the first element → returns 0 (then 0) instead of 1000000005."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 and nums[i] up to 10^9?",
+      "a": "Divisor enumeration per element is still O(√x) ≈ 3·10^4, and the distinct-divisor count stays manageable; Kadane per candidate becomes the bottleneck, so precompute prefix sums and, for each k, the maximum subarray is still O(n) - total O(D·n) with D typically far smaller since random large values share few divisors. Space stays O(D)."
+    },
+    {
+      "q": "What if Alice must use the whole array (l = 0, r = n − 1)?",
+      "a": "Kadane disappears; for each candidate k the difference is just (sum of divisible elements) − (sum of the rest), computable in O(n) the same way, or O(1) per k after grouping elements by their divisor sets. Total O(D·n) precompute or better, O(1) extra space beyond the candidate set."
+    },
+    {
+      "q": "What if the array is given as a stream and n is too large to store?",
+      "a": "You cannot run Kadane per k without the array, but for a fixed k the running Kadane state is O(1); the difficulty is enumerating candidates - factor each streamed value on the fly, keep the set of seen candidate k values (bounded by divisor structure), and maintain a per-candidate Kadane state lazily, giving O(D) memory and O(D) time per element."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int divisibleGame(vector<int>& nums) {\n        const long long MOD = 1000000007LL;\n        int n = nums.size();\n        unordered_set<int> candSet;\n        for (int x : nums) {\n            for (int d = 1; (long long)d * d <= x; d++) {\n                if (x % d == 0) {\n                    if (d > 1) candSet.insert(d);\n                    int e = x / d;\n                    if (e > 1) candSet.insert(e);\n                }\n            }\n        }\n        candSet.insert(2);\n        long long best = LLONG_MIN;\n        int bestK = 2;\n        for (int k : candSet) {\n            long long cur = LLONG_MIN, bestHere = LLONG_MIN;\n            for (int i = 0; i < n; i++) {\n                long long v = (nums[i] % k == 0) ? (long long)nums[i] : -(long long)nums[i];\n                cur = (cur == LLONG_MIN) ? v : max(cur + v, v);\n                bestHere = max(bestHere, cur);\n            }\n            if (bestHere > best || (bestHere == best && k < bestK)) {\n                best = bestHere;\n                bestK = k;\n            }\n        }\n        long long ans = ((best % MOD) * (long long)bestK) % MOD;\n        if (ans < 0) ans += MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

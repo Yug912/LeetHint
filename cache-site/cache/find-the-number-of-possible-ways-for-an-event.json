@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-number-of-possible-ways-for-an-event",
+  "title": "Find the Number of Possible Ways for an Event",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Inclusion-Exclusion over Fixed Partitions",
+  "tc": "O(min(n,x)^2 + max(n,x) + min(n,x)·log(n))",
+  "sc": "O(max(n,x))",
+  "spaceBreakdown": "- vector<long long> fact, invfact: each size max(n,x)+1 → O(max(n,x))\n- vector<long long> ypow: size min(n,x)+1 → O(min(n,x))\n- vector<long long> jn: size min(n,x)+1 → O(min(n,x))\n- recursion depth: none (modpow is iterative)\n- not counted: input parameters, return value",
+  "approach": "Fix the number k of non-empty stages (1 ≤ k ≤ min(n,x)). For each k: choose which k of x stages are active via C(x,k), assign n performers surjectively to k stages using inclusion-exclusion (sum of (-1)^i · C(k,i) · (k-i)^n), and assign y^k score combinations to the k bands. Precomputing factorials, inverse factorials, and powers of y and (k-i) makes each k-term O(k), giving O(min(n,x)^2) total. Summing all k-terms modulo 10^9+7 yields the answer.",
+  "hints": [
+    "If you knew exactly how many stages ended up with at least one performer, what would you still need to count for that fixed number to get all distinct events?",
+    "Fix k non-empty stages, then use inclusion-exclusion to count surjective performer-to-stage assignments. For n=3, x=3, y=4, k=2: C(3,2)·(2³−2·1³)·4² = 3·6·16 = 288.",
+    "```\nans = 0\nfor k = 1 to min(n, x):\n    choose = C(x, k)\n    surj = sum_{i=0}^{k} (-1)^i * C(k, i) * (k - i)^n\n    scores = y^k\n    ans += choose * surj * scores\nreturn ans mod (10^9 + 7)\n```",
+    "**Smallest input** - n=1, x=1, y=1: one performer, one stage, one score.\n`Input: n=1, x=1, y=1` → `Expected: 1`\n⚠️ Bug: computing 0^1 = 1 (instead of 0) in inclusion-exclusion → surj(1,1) = 1−1 = 0 → returns 0.\n\n**Zero base in power** - 0^n appears in inclusion-exclusion when i=k; must be 0 for n≥1.\n`Input: n=1, x=2, y=3` → `Expected: 6`\n⚠️ Bug: modpow(0, n) returning 1 for n≥1 → k=1 surj=0, k=2 surj=1, ans = 0+1·9·1 = 9 instead of 6.\n\n**More stages than performers** - x > n, so k cannot exceed n.\n`Input: n=2, x=5, y=2` → `Expected: 90`\n⚠️ Bug: looping k up to x instead of min(n,x) → k=3,4,5 terms should be 0 but a buggy surjection formula may produce nonzero garbage.\n\n**Off-by-one at boundary** - when n=x, the maximum k equals both; missing it drops the largest term.\n`Input: n=3, x=3, y=4` → `Expected: 684`\n⚠️ Bug: using k < min(n,x) instead of k <= min(n,x) → misses k=3 term (384) → returns 300."
+  ],
+  "followUps": [
+    {
+      "q": "What if y can be up to 10^9 instead of 1000?",
+      "a": "Nothing changes structurally - y only appears as y^k mod p, computed incrementally. Each multiplication is still O(1) mod p. TC and SC remain the same."
+    },
+    {
+      "q": "What if stages are indistinguishable (only the partition of performers matters, not which stage)?",
+      "a": "Remove the C(x,k) factor entirely. The answer becomes sum_{k=1}^{min(n,x)} S(n,k) · y^k where S(n,k) is the Stirling number of the second kind, computed via the same inclusion-exclusion formula divided by k!. TC unchanged, SC unchanged."
+    },
+    {
+      "q": "What if n can be up to 10^5 but x, y ≤ 1000?",
+      "a": "Compute S(n,k) = (1/k!)·sum_{i=0}^{k} (-1)^i·C(k,i)·(k-i)^n for each k using fast exponentiation per term. Total TC becomes O(x^2 · log n), SC becomes O(x) since we only store factorials up to x."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int numberOfWays(int n, int x, int y) {\n        const long long MOD = 1000000007;\n        int m = min(n, x);\n        int N = max(n, x);\n        vector<long long> fact(N + 1), invfact(N + 1);\n        fact[0] = 1;\n        for (int i = 1; i <= N; i++) fact[i] = fact[i - 1] * i % MOD;\n        invfact[N] = modpow(fact[N], MOD - 2, MOD);\n        for (int i = N - 1; i >= 0; i--) invfact[i] = invfact[i + 1] * (i + 1) % MOD;\n\n        vector<long long> ypow(m + 1);\n        ypow[0] = 1;\n        for (int i = 1; i <= m; i++) ypow[i] = ypow[i - 1] * y % MOD;\n\n        vector<long long> jn(m + 1);\n        for (int j = 0; j <= m; j++) jn[j] = modpow(j, n, MOD);\n\n        long long ans = 0;\n        for (int k = 1; k <= m; k++) {\n            long long cxk = fact[x] * invfact[k] % MOD * invfact[x - k] % MOD;\n            long long surj = 0;\n            for (int i = 0; i <= k; i++) {\n                long long cki = fact[k] * invfact[i] % MOD * invfact[k - i] % MOD;\n                long long term = cki * jn[k - i] % MOD;\n                if (i & 1) surj = (surj - term + MOD) % MOD;\n                else surj = (surj + term) % MOD;\n            }\n            ans = (ans + cxk * ypow[k] % MOD * surj) % MOD;\n        }\n        return (int)ans;\n    }\nprivate:\n    long long modpow(long long b, long long e, long long MOD) {\n        long long r = 1;\n        b %= MOD;\n        while (e > 0) {\n            if (e & 1) r = r * b % MOD;\n            b = b * b % MOD;\n            e >>= 1;\n        }\n        return r;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

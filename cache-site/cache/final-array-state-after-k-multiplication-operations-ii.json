@@ -1,0 +1,40 @@
+{
+  "slug": "final-array-state-after-k-multiplication-operations-ii",
+  "title": "Final Array State After K Multiplication Operations II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Heap Simulation + Cyclic Round Distribution",
+  "tc": "O(n log n · log(max))",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> a: n entries → O(n)\n- priority_queue of (value,index): up to n entries → O(n)\n- vector<int> idx + ans: n entries each → O(n)\n- sort(): O(log n) stack\n- not counted: input nums, returned vector",
+  "approach": "Simulate with a min-heap only while min*multiplier ≤ max (at most ~n·log₂(max) steps since values ≤ 10⁹). Once min*multiplier > max, each operation simply promotes the current smallest past everyone, so the remaining k operations cycle through the elements in sorted (value, index) order: every element gets ⌊k/n⌋ multiplications and the r = k mod n smallest (ties by index) get one more. Apply each element's total multiplier exponent via fast modular exponentiation.",
+  "hints": [
+    "k can be 10⁹ but n is only 10⁴ - at some point multiplying the smallest value makes it larger than every other value. After that moment, what does one single operation do to the relative ordering of the array's elements?",
+    "Use a min-heap to simulate operations while min*multiplier ≤ max. In example 1, after 4 ops the array is [4,4,6,5,6] and 4*2 > 6, so the 1 remaining operation goes to the smallest element (a 4) - no more heap pops needed; distribute the leftover k in full passes over a sorted order.",
+    "if multiplier == 1: return nums\npush (value, index) of every element into a min-heap\nwhile k > 0 and top.value * multiplier <= max:\n    pop, multiply that element, push back, k--\nsort indices by (value, index)\nq = k / n, r = k mod n\nfor each sorted rank j with index i:\n    exponent = q + (1 if j < r else 0)\n    answer[i] = value * multiplier^exponent mod 1e9+7",
+    "**Ties by index** - equal minimums must be broken by earliest position.\n`Input: nums = [2,1,2], k = 3, multiplier = 2` → `Expected: [4,4,2]`\n⚠️ Bug: breaking ties by a different index order (e.g. picking the last 2 first) → returns [2,4,4]\n\n**Overflow of intermediate products** - 10⁵ × 10⁶ = 10¹¹ exceeds 2³¹−1 (≈2.1×10⁹).\n`Input: nums = [100000,2000], k = 2, multiplier = 1000000` → `Expected: [999999307,999999993]`\n⚠️ Bug: storing values in int during simulation → 100000*1000000 wraps → returns garbage like [1410065408,999999993]\n\n**multiplier = 1 with huge k** - the array never changes, but k = 10⁹.\n`Input: nums = [5,3], k = 1000000000, multiplier = 1` → `Expected: [5,3]`\n⚠️ Bug: looping all k operations one by one without a shortcut → time-limit exceeded (values never exceed max, loop never breaks)\n\n**k exhausted during simulation** - the stop condition must be checked before every operation.\n`Input: nums = [4,1,6], k = 1, multiplier = 2` → `Expected: [4,2,6]`\n⚠️ Bug: skipping the min*multiplier ≤ max guard and always multiplying the min → returns [4,4,6]"
+  ],
+  "followUps": [
+    {
+      "q": "What if k could be up to 10¹⁸?",
+      "a": "The algorithm already avoids per-operation work: only the simulation phase is bounded by n·log(max) steps, and the remaining k is handled with one division and modular exponentiation, so nothing changes - still O(n log n · log(max)) time. Only the exponent type must be 64-bit."
+    },
+    {
+      "q": "What if the multiplier could be 0 or negative?",
+      "a": "With multiplier 0 every element touched becomes 0, so after the first operation the answer is all zeros for k ≥ 1; negatives break the \"multiplied minimum exceeds the max\" monotone argument, so you would need full heap simulation of all min(k, feasible) operations or a different cycle analysis."
+    },
+    {
+      "q": "What if nums is given as a stream too large for memory (n up to 10⁸)?",
+      "a": "You cannot keep a heap of all elements; instead find min and max in one streaming pass, compute the per-element exponent from the value's rank bucket analytically, and do a second pass emitting each answer in O(1) extra space, O(n) time per pass."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    static const long long MOD = 1000000007;\n    long long mpow(long long b, long long e) {\n        long long r = 1; b %= MOD;\n        while (e) { if (e & 1) r = r * b % MOD; b = b * b % MOD; e >>= 1; }\n        return r;\n    }\npublic:\n    vector<int> getFinalState(vector<int>& nums, int k, int multiplier) {\n        int n = nums.size();\n        if (multiplier == 1) return nums;\n        vector<long long> a(nums.begin(), nums.end());\n        long long mx = *max_element(a.begin(), a.end());\n        priority_queue<pair<long long,int>, vector<pair<long long,int>>, greater<pair<long long,int>>> pq;\n        for (int i = 0; i < n; i++) pq.push({a[i], i});\n        while (k > 0) {\n            auto [v, i] = pq.top();\n            if (v * multiplier > mx) break;\n            pq.pop();\n            a[i] = v * multiplier;\n            pq.push({a[i], i});\n            k--;\n        }\n        vector<int> idx(n);\n        iota(idx.begin(), idx.end(), 0);\n        sort(idx.begin(), idx.end(), [&](int x, int y) {\n            return a[x] < a[y] || (a[x] == a[y] && x < y);\n        });\n        long long q = k / n, r = k % n;\n        vector<int> ans(n);\n        for (int j = 0; j < n; j++) {\n            int i = idx[j];\n            long long e = q + (j < r ? 1 : 0);\n            ans[i] = (a[i] % MOD) * mpow(multiplier, e) % MOD;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

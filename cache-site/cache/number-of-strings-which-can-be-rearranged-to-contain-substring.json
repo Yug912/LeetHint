@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-strings-which-can-be-rearranged-to-contain-substring",
+  "title": "Number of Strings Which Can Be Rearranged to Contain Substring",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Inclusion-Exclusion + Fast Power",
+  "tc": "O(log n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- iterative fast-power: no arrays, O(1)\n- a few long long temporaries: O(1)\n- recursion depth: none (power loop is iterative)\n- not counted: input n",
+  "approach": "A string is good iff it has ≥1 'l', ≥1 't', ≥2 'e'. Count all 26^n strings and subtract, via inclusion-exclusion over the three \"bad\" events (no l, no t, fewer than two e's), giving the closed form 26^n − 3·25^n − n·25^(n−1) + 3·24^n + 2n·24^(n−1) − 23^n − n·23^(n−1), all mod 1e9+7. Each term is a modular power computed by fast exponentiation. Verified by hand: n=4 gives 12, n=1 gives 0.",
+  "hints": [
+    "A good string needs at least one 'l', one 't', and two 'e' - what if you count all strings and subtract the ones missing each requirement, then add back strings missing two at once?\nWith n up to 10^5, even enumerating per-letter counts is too slow; the answer for n=4 is 12.",
+    "Use inclusion-exclusion with modular fast exponentiation. For n=4: 26^4 − 3·25^4 − 4·25^3 + 3·24^4 + 8·24^3 − 23^4 − 4·23^3 = 456976 − 1171875 − 62500 + 995328 + 110592 − 279841 − 48668 = 12.",
+    "ans = pow(26,n)\nans -= 3*pow(25,n) + n*pow(25,n-1)        # no l, no t, or <2 e (single events)\nans += 3*pow(24,n) + 2*n*pow(24,n-1)      # pairs of bad events\nans -= pow(23,n) + n*pow(23,n-1)          # all three bad events\nreturn ans mod 1e9+7 (normalize negatives)",
+    "Smallest input\nn = 1 can never contain two e's, so the answer is 0.\n`Input: 1` → `Expected: 0`\n⚠️ Bug: forgetting the n·25^(n−1) term (strings with exactly one e) → returns 26 − 75 + 72 − 23 = 0 by luck here, but on n=2 returns 26² − 3·25² + 3·24² − 23² − 2·23 = 51 instead of the correct 26.\n\nOverflow\nRaw values like 26^10 ≈ 3.1·10^14 exceed 2^31 − 1.\n`Input: 10` → `Expected: 83943898`\n⚠️ Bug: computing powers in `int` or subtracting without taking mod at each step → returns garbage / negative values instead of 83943898.\n\nNegative intermediate result\nThe inclusion-exclusion sum goes negative before later terms are added (e.g. after subtracting 3·25^n it is negative for n=4).\n`Input: 4` → `Expected: 12`\n⚠️ Bug: returning a negative intermediate mod value without normalizing (`ans % MOD` in C++ stays negative) → returns a negative number instead of 12.\n\nn−1 exponent\nThe \"exactly one e\" terms use exponent n−1, which is 0 when n=1.\n`Input: 1` → `Expected: 0`\n⚠️ Bug: a power function that mishandles exponent 0 (returns 0 instead of 1) → wrong counts for every n."
+  ],
+  "followUps": [
+    {
+      "q": "How would you solve it if n could be up to 10^18?",
+      "a": "The same closed form works - only the modular exponentiation changes, taking O(log n) multiplications even for huge n. Time stays O(log n), space O(1)."
+    },
+    {
+      "q": "What if the required substring were a general pattern like \"banana\" instead of \"leet\"?",
+      "a": "Inclusion-exclusion over letter-count conditions no longer applies directly; instead use DP over states tracking how many required letters of each type are still missing (here a state (has l?, has t?, count of e capped at 2) with 2·2·3 = 12 states). Time O(12·n), space O(12) with rolling states."
+    },
+    {
+      "q": "Can you compute answers for all n from 1 to 10^5 in one pass?",
+      "a": "Yes - precompute powers of 26, 25, 24, 23 incrementally (multiply by the base each step) and evaluate the closed form per n. Time O(n), space O(n) if stored or O(1) if answered streaming."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    static const long long MOD = 1000000007LL;\n    long long pw(long long b, long long e) {\n        long long r = 1;\n        b %= MOD;\n        while (e > 0) {\n            if (e & 1) r = r * b % MOD;\n            b = b * b % MOD;\n            e >>= 1;\n        }\n        return r;\n    }\npublic:\n    int stringCount(int n) {\n        long long N = n;\n        long long ans = pw(26, N);\n        ans = (ans - 3 * pw(25, N) % MOD + MOD) % MOD;\n        ans = (ans - N % MOD * pw(25, N - 1) % MOD + MOD) % MOD;\n        ans = (ans + 3 * pw(24, N)) % MOD;\n        ans = (ans + 2 * N % MOD * pw(24, N - 1)) % MOD;\n        ans = (ans - pw(23, N) + MOD) % MOD;\n        ans = (ans - N % MOD * pw(23, N - 1) % MOD + MOD) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

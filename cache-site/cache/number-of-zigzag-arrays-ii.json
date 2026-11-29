@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-zigzag-arrays-ii",
+  "title": "Number of ZigZag Arrays II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Matrix Exponentiation on Linear DP",
+  "tc": "O(m³ log n)",
+  "sc": "O(m²)",
+  "spaceBreakdown": "- transition matrix T and temporaries in matMul/matPow: three 2m×2m long long matrices (2m ≤ 150) → O(m²)\n- initial/result vectors: O(m)\n- recursion depth: none (iterative exponentiation)\n- not counted: input integers, returned int",
+  "approach": "The DP state is (last value, direction of last step): dp_up[x] and dp_down[x] for each of m = r−l+1 values. One step is a linear map on this 2m-vector (prefix/suffix sums), so the whole count for length n is a fixed 2m×2m transition matrix applied n−1 times. Compute T^(n−1) by fast exponentiation, apply to the all-ones initial vector, and sum all entries. With m ≤ 75 this is O(m³ log n) ≈ 10⁷ operations, easily fast enough for n up to 10⁹.",
+  "hints": [
+    "n can be up to 10⁹, yet values live in a window of at most 75 numbers. If you know the count of valid arrays of every \"ending shape\" for length k, what single rule produces the counts for length k+1 - and how could you apply one fixed rule a billion times without a billion steps?",
+    "Use matrix exponentiation on a 2m×2m transition matrix (m = r−l+1). For n=3, l=4, r=5: the initial vector [1,1,1,1] after two applications of T becomes [0,1,1,0], whose sum is the answer 2.",
+    "m = r−l+1, size s = 2m\nbuild T: T[down][y][up][x] = 1 if y > x; T[up][y][down][x] = 1 if y < x\nv = vector of s ones\nP = T^(n−1) via binary exponentiation (mod 1e9+7)\nw = P × v\nreturn sum of all entries of w mod 1e9+7",
+    "**Smallest n** - n = 3 is the minimum, requiring exactly one direction change.\n`Input: n = 3, l = 4, r = 5` → `Expected: 2`\n⚠️ Bug: exponentiating T^(n−2) instead of T^(n−1) → returns 4 (counts length-2 endings twice).\n\n**Largest matrix** - r−l = 74 gives a 150×150 matrix; naive triple loop is ~3.4M multiplies per squaring.\n`Input: n = 1000000000, l = 1, r = 75` → `Expected: (computed mod 1e9+7, a huge number)`\n⚠️ Bug: using int for matrix entries - products up to 150×(10⁹)² ≈ 1.5×10²⁰ overflow 64 bits is fine but 32-bit int overflows after the first squaring → wrong answer.\n\n**Two-value range** - m = 2 forces strict alternation, so the answer is exactly 2 for every n ≥ 3.\n`Input: n = 4, l = 1, r = 2` → `Expected: 2`\n⚠️ Bug: allowing y == x in transitions (non-strict comparison) → returns 4 (adds 1211-style... actually 1211, 2122 patterns) → wrong count.\n\n**Small range, moderate n** - verify against brute force enumeration.\n`Input: n = 4, l = 1, r = 3` → `Expected: 15`\n⚠️ Bug: swapping the up/down blocks when building T (y < x from up instead of down) → returns 10 (the n=3 answer shifted), a wrong count."
+  ],
+  "followUps": [
+    {
+      "q": "What if values could be up to 10⁵ (m up to 10⁵)?",
+      "a": "A 2m×2m matrix is infeasible; instead iterate the DP directly, turning each step into prefix/suffix sums over the value axis, giving O(m·n) time and O(m) space. For huge n with huge m, look for periodicity of the DP vector modulo p (the map is linear over a finite ring, so states eventually cycle)."
+    },
+    {
+      "q": "What if you must count arrays with exactly k direction changes?",
+      "a": "Add the number of direction changes as a third DP dimension (value, last direction, changes so far), giving a 2m(k+1)-dimensional linear map; matrix exponentiation costs O((mk)³ log n). For moderate n, plain DP is O(m²·k·n) with prefix-sum optimization."
+    },
+    {
+      "q": "What if n is given as a stream and you must answer after each prefix length?",
+      "a": "Keep the current 2m state vector and multiply by T once per new element: O(m²) per query, O(m) space, no exponentiation needed. Amortize by returning the running sum after each single-step update."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    using ll = long long;\n    static const ll MOD = 1000000007LL;\n    int sz;\n\n    vector<vector<ll>> mul(const vector<vector<ll>>& A, const vector<vector<ll>>& B) {\n        vector<vector<ll>> C(sz, vector<ll>(sz, 0));\n        for (int i = 0; i < sz; i++) {\n            for (int k = 0; k < sz; k++) {\n                ll a = A[i][k];\n                if (a == 0) continue;\n                const vector<ll>& Brow = B[k];\n                vector<ll>& Crow = C[i];\n                for (int j = 0; j < sz; j++) {\n                    Crow[j] = (Crow[j] + a * Brow[j]) % MOD;\n                }\n            }\n        }\n        return C;\n    }\n\n    vector<vector<ll>> matPow(vector<vector<ll>> M, ll p) {\n        vector<vector<ll>> R(sz, vector<ll>(sz, 0));\n        for (int i = 0; i < sz; i++) R[i][i] = 1;\n        while (p > 0) {\n            if (p & 1) R = mul(R, M);\n            M = mul(M, M);\n            p >>= 1;\n        }\n        return R;\n    }\n\n    int zigZagArrays(int n, int l, int r) {\n        int m = r - l + 1;\n        sz = 2 * m;\n        // indices: 0..m-1 = down-state (last step was down / next compare up),\n        //          m..2m-1 = up-state (last step was up / next compare down)\n        vector<vector<ll>> T(sz, vector<ll>(sz, 0));\n        // from up-state x (index m+x) go to down-state y (index y) for y > x\n        for (int x = 0; x < m; x++)\n            for (int y = x + 1; y < m; y++)\n                T[y][m + x] = 1;\n        // from down-state x (index x) go to up-state y (index m+y) for y < x\n        for (int x = 0; x < m; x++)\n            for (int y = 0; y < x; y++)\n                T[m + y][x] = 1;\n\n        vector<vector<ll>> P = matPow(T, (ll)(n - 1));\n\n        vector<ll> v(sz, 1);\n        ll ans = 0;\n        for (int i = 0; i < sz; i++) {\n            ll s = 0;\n            for (int j = 0; j < sz; j++) s = (s + P[i][j] * v[j]) % MOD;\n            ans = (ans + s) % MOD;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

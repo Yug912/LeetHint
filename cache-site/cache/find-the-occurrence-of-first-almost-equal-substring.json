@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-occurrence-of-first-almost-equal-substring",
+  "title": "Find the Occurrence of First Almost Equal Substring",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Z-Algorithm Prefix/Suffix Matching",
+  "tc": "O(n + m)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- vector<int> z for string pattern#s: length n+m+1 → O(n+m)\n- vector<int> z for reversed pattern#reversed s: length n+m+1 → O(n+m)\n- temporary concatenated strings a, b: length n+m+1 each → O(n+m)\n- recursion depth: none (iterative Z-function)\n- not counted: inputs s, pattern",
+  "approach": "A window of length m is almost equal to pattern iff it matches a prefix of pattern up to some position and the corresponding suffix of pattern after one skipped character. Precompute with the Z-algorithm: z1 gives, for each start i in s, the longest match with a prefix of pattern; z2 (on reversed strings) gives, for each end j in s, the longest match with a suffix of pattern. Window i is valid iff z1[i] + z2[i+m-1] >= m-1 (a full match gives z1[i]=m, also covered); return the first such i.",
+  "hints": [
+    "If a window of s differs from the pattern in exactly one position, what must be true about the characters to the left of that position, and about the characters to the right of it?\nWith n up to 10^5, checking each of the ~10^5 windows character by character is too slow.",
+    "Use the Z-algorithm twice: once on pattern#s (longest pattern-prefix match at each start), once on reversed pattern#reversed s (longest pattern-suffix match at each end). Example: s=\"abcdefg\", pattern=\"bcdffg\" at i=1 gives prefix match \"bcde\"=4 and suffix match \"fg\"=2, and 4+2 ≥ 5.",
+    "build z1 = Z(pattern + '#' + s)\nbuild z2 = Z(reverse(pattern) + '#' + reverse(s))\nfor each start i from 0 to n-m:\n    pre = z1 at position of s[i]\n    suf = z2 at position of reversed s corresponding to end i+m-1\n    if pre >= m-1 or pre + suf >= m-1:\n        return i\nreturn -1",
+    "**Pattern length 1** - every window of length 1 is almost equal (0 or 1 chars, changeable).\n`Input: s = \"dde\", pattern = \"d\"` → `Expected: 0`\n⚠️ Bug: requiring a full exact match (pre >= m) instead of pre >= m-1 → returns -1.\n\n**Full exact match window** - the prefix match equals the whole pattern, leaving no \"gap\" for a suffix.\n`Input: s = \"abc\", pattern = \"abc\"` is invalid (m < n), so use `Input: s = \"xabcy\", pattern = \"abc\"` → `Expected: 1`\n⚠️ Bug: computing suf = z2 at index m+1+(n-1-(i+m-1)) with a full match and requiring pre + suf == m exactly, or indexing past the separator → wrong index or crash; the check must be pre >= m-1 first.\n\n**No valid window** - every window needs at least two changes.\n`Input: s = \"abcd\", pattern = \"dba\"` → `Expected: -1`\n⚠️ Bug: returning the last checked index or 0 instead of -1 when the loop finishes.\n\n**Last window boundary** - the end index i+m-1 equals n-1; the reversed-string index must be n-1-(i+m-1)=0.\n`Input: s = \"zzabc\", pattern = \"abc\"` → `Expected: 2`\n⚠️ Bug: using z2 index m+1+(i+m-1) (forgetting the reversal) reads the wrong position → returns -1."
+  ],
+  "followUps": [
+    {
+      "q": "What if up to k mismatches are allowed instead of 1?",
+      "a": "The two Z arrays no longer suffice; a common approach is per-window binary search jumping over mismatch blocks using prefix/suffix LCP arrays, giving O(n log k) time, or FFT-based matching for small alphabets. Space stays O(n + m)."
+    },
+    {
+      "q": "What if at most k *consecutive* characters of the window may be changed (the stated follow-up)?",
+      "a": "A window is valid iff it splits into a matched prefix, a matched suffix, and a gap of length ≤ k between them; the same two Z arrays work with the condition z1[i] + z2[i+m-1] >= m - k. Still O(n + m) time and space."
+    },
+    {
+      "q": "Can this be done in O(m) extra space if s is streamed?",
+      "a": "The suffix-match array needs future characters, so exact one-pass O(m) space is hard; you can keep a rolling window of the last m characters of s plus the Z values for that window, using O(m) space and O(n + m) time, deferring the answer by up to m characters."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> zfunc(const string& str) {\n        int n = str.size();\n        vector<int> z(n, 0);\n        z[0] = n;\n        int l = 0, r = 0;\n        for (int i = 1; i < n; i++) {\n            if (i < r) z[i] = min(r - i, z[i - l]);\n            while (i + z[i] < n && str[z[i]] == str[i + z[i]]) z[i]++;\n            if (i + z[i] > r) { l = i; r = i + z[i]; }\n        }\n        return z;\n    }\npublic:\n    int minStartingIndex(string s, string pattern) {\n        int m = pattern.size(), n = s.size();\n        string a = pattern + '#' + s;\n        vector<int> z1 = zfunc(a);\n        string rp(pattern.rbegin(), pattern.rend());\n        string rs(s.rbegin(), s.rend());\n        string b = rp + '#' + rs;\n        vector<int> z2 = zfunc(b);\n        for (int i = 0; i + m <= n; i++) {\n            int pre = z1[m + 1 + i];\n            if (pre >= m - 1) return i;\n            int end = i + m - 1;\n            int suf = z2[m + 1 + (n - 1 - end)];\n            if (pre + suf >= m - 1) return i;\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

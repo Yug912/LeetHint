@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-maximum-length-of-a-good-subsequence-i",
+  "title": "Find the Maximum Length of a Good Subsequence I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Map DP with Best/Second-Best Tracking",
+  "tc": "O(n·k)",
+  "sc": "O(n·k)",
+  "spaceBreakdown": "- vector<unordered_map<int,int>> dp of size k+1: at most n distinct values per level → O(n·k)\n- best, bestV, second vectors: 3 arrays of size k+1 → O(k)\n- no recursion, no extra queues/stacks\n- not counted: input nums, returned int",
+  "approach": "Remap values conceptually via a hash map (no sorting). Keep dp[i][v] = longest good subsequence ending in value v using at most i \"changes\" (adjacent unequal pairs), plus per level i the best and second-best dp values over distinct ending values. Processing each number x from k down to 0: dp[i][x] = max(dp[i][x]+1, (best[i-1] if x≠argbest else second[i-1]) + 1), then refresh best/second for level i. The answer is best[k]; correctness follows because any good subsequence is built by extending either the same ending value (no new change) or switching from a different value (one new change), and best/second give the max over all other ending values in O(1).",
+  "hints": [
+    "A subsequence is \"good\" when only its adjacent unequal pairs are limited - so what single quantity, tracked per ending value, would tell you the longest one you can build so far? Note k ≤ 25 while n can be 500, so a per-level sweep over the array is affordable.",
+    "Use a DP table indexed by (change budget, ending value) stored in hash maps, plus the best and second-best values per budget level. On nums=[1,2,1,1,3], k=2: after reading the third element (a 1), dp[2][1] becomes 3 by extending the earlier 1-chain, and best[2]=3 with bestV=1.",
+    "for each x in nums:\n  for i from k down to 0:\n    other = (i==0 ? 0 : (x == argbest[i-1] ? secondbest[i-1] : best[i-1]))\n    dp[i][x] = max(dp[i][x] + 1, other + 1)\n    update best[i], argbest[i], secondbest[i] with dp[i][x]\nreturn best[k]",
+    "**Single element** - n = 1 with k = 0 must return 1.\n`Input: nums = [5], k = 0` → `Expected: 1`\n⚠️ Bug: leaving best[] initialised to 0 and never entering the update when the loop is mis-ordered → returns 0.\n\n**All elements equal** - no changes are ever needed, the whole array is one chain.\n`Input: nums = [7,7,7], k = 0` → `Expected: 3`\n⚠️ Bug: forcing a value switch per element (always taking other+1) → returns 2.\n\n**k = 0 with a repeated value** - only the maximum frequency counts.\n`Input: nums = [1,2,3,4,5,1], k = 0` → `Expected: 2`\n⚠️ Bug: ignoring the budget and always allowing switches → returns 6.\n\n**k large enough for everything** - k = n-1 means every element can differ from its predecessor.\n`Input: nums = [1,2,3], k = 2` → `Expected: 3`\n⚠️ Bug: requiring exactly k changes instead of at most k (rejecting the all-distinct chain) → returns 1.\n\n**Same value as current best at level i-1** - when extending x, the \"other values\" max must skip x's own entry.\n`Input: nums = [1,2,1,1,3], k = 2` → `Expected: 4`\n⚠️ Bug: using best[i-1] even when x equals its argmax (double-counting x's own chain as a \"switch\") → returns 5."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 5·10^3 and k up to 100 (the harder version, problem 3177)?",
+      "a": "The same hash-map DP with best/second-best tracking still works, since it is O(n·k) time and O(n·k) space regardless of n; with n = 5000 and k = 100 that is 5·10^5 states, easily fast enough. No asymptotic change is needed."
+    },
+    {
+      "q": "Can you reduce space if only the final answer is needed?",
+      "a": "You still need dp[i][x] for every level i < k because level i-1 feeds level i, so the full O(n·k) table is required in general. If k were fixed at 0, only one level's map plus its best value would be needed, giving O(n) space."
+    },
+    {
+      "q": "How would you handle a streaming version where nums arrives one element at a time and cannot be stored?",
+      "a": "The algorithm is already online: it processes each element in one left-to-right pass and never revisits earlier elements, so you only keep the k+1 hash maps of dp values (O(k·distinct values) memory) and answer best[k] at any time. Time per arriving element is O(k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maximumLength(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<unordered_map<int,int>> dp(k + 1);\n        vector<int> best(k + 1, 0), bestV(k + 1, -1), second(k + 1, 0);\n        for (int x : nums) {\n            for (int i = k; i >= 0; --i) {\n                int fromOther;\n                if (i == 0) fromOther = 0;\n                else if (x == bestV[i - 1]) fromOther = second[i - 1];\n                else fromOther = best[i - 1];\n                int cur = max(dp[i][x] + 1, fromOther + 1);\n                dp[i][x] = cur;\n                if (cur > best[i]) {\n                    if (x != bestV[i]) { second[i] = best[i]; bestV[i] = x; }\n                    best[i] = cur;\n                } else if (x != bestV[i] && cur > second[i]) {\n                    second[i] = cur;\n                }\n            }\n        }\n        return best[k];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

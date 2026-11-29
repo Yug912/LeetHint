@@ -1,0 +1,40 @@
+{
+  "slug": "peaks-in-array",
+  "title": "Peaks in Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Binary Indexed Tree (Fenwick Tree)",
+  "tc": "O((n + q) log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> bit: size n+1 → O(n)\n- vector<int> p: size n → O(n)\n- vector<int> ans: returned output, not counted\n- recursion depth: none (no recursion)",
+  "approach": "Define p[i]=1 if nums[i] is a peak (strictly greater than both neighbors), else 0. For a type-1 query [l,r], the answer is the sum of p[l+1..r-1] since subarray endpoints can't be peaks. A Fenwick tree (BIT) maintains prefix sums of p. On a type-2 update at index idx, only p[idx-1], p[idx], and p[idx+1] can change - recompute each in O(1) and apply the delta to the BIT in O(log n). Type-1 queries are answered in O(log n) via two prefix-sum queries.",
+  "hints": [
+    "When you change a single element nums[i], at most how many positions in the array can gain or lose their peak status? The array length can be up to 10^5 and there are up to 10^5 queries.",
+    "Use a Fenwick tree (BIT) over a binary array p where p[i]=1 if nums[i] is a peak. For query [1,0,4] on [3,1,4,4,5], sum p[1..3] = 0+0+0 = 0.",
+    "```\nbuild p[i] = 1 if nums[i] > nums[i-1] and nums[i] > nums[i+1], else 0\nbuild BIT over p\nfor each query:\n  if type 1 [l, r]:\n    answer = BIT.range_sum(l+1, r-1)\n  if type 2 [idx, val]:\n    nums[idx] = val\n    for j in {idx-1, idx, idx+1}:\n      recompute p[j], update BIT with delta\n```",
+    "**Peak at query boundary** - A peak sits at position l or r; it must be excluded from the count.\n`Input: nums = [1,3,2,4,1], queries = [[1,1,3]]` → `Expected: [0]`\n⚠️ Bug: querying BIT range [l, r] instead of [l+1, r-1] → returns 2\n\n**Update at array boundary** - Changing nums[0] or nums[n-1] must not access out-of-bounds neighbors.\n`Input: nums = [1,2,3], queries = [[2,0,5],[1,0,2]]` → `Expected: [0]`\n⚠️ Bug: recomputing p[idx-1] without checking idx > 0 → accesses nums[-1], undefined behavior\n\n**All equal values** - No element is strictly greater than both neighbors.\n`Input: nums = [5,5,5,5], queries = [[1,0,3]]` → `Expected: [0]`\n⚠️ Bug: using >= instead of > in peak check → returns 2\n\n**Subarray of length 1** - l equals r, so there are no interior elements.\n`Input: nums = [1,3,2], queries = [[1,1,1]]` → `Expected: [0]`\n⚠️ Bug: not guarding l+1 > r-1 before the range query → returns -1"
+  ],
+  "followUps": [
+    {
+      "q": "What if a peak is defined as an element greater than all elements within distance k (not just immediate neighbors)?",
+      "a": "Each update would affect O(k) positions instead of 3, so recomputation costs O(k) and BIT updates cost O(k log n) per type-2 query. Type-1 queries stay O(log n). Total TC becomes O((n + q·k) log n)."
+    },
+    {
+      "q": "What if queries also ask for the maximum peak value in a range [l, r]?",
+      "a": "Replace the BIT with a segment tree that stores both the sum of p[i] and the maximum nums[i] among positions where p[i]=1. Each node merges sum and max from its children. TC stays O((n + q) log n), SC stays O(n)."
+    },
+    {
+      "q": "What if the array is a stream and you cannot store all of nums in memory?",
+      "a": "Keep a sliding window of the last 3 elements to compute p[i] on the fly, and feed updates into a BIT backed by external storage or a compressed coordinate space. Type-1 queries still work if the BIT fits in memory; if not, process queries offline in sorted order with block-based partial sums."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> countOfPeaks(vector<int>& nums, vector<vector<int>>& queries) {\n        int n = nums.size();\n        vector<int> bit(n + 1, 0);\n        \n        auto update = [&](int i, int delta) {\n            for (i++; i <= n; i += i & (-i))\n                bit[i] += delta;\n        };\n        \n        auto query = [&](int i) -> int {\n            int s = 0;\n            for (i++; i > 0; i -= i & (-i))\n                s += bit[i];\n            return s;\n        };\n        \n        auto rangeQuery = [&](int l, int r) -> int {\n            if (l > r) return 0;\n            return query(r) - (l > 0 ? query(l - 1) : 0);\n        };\n        \n        auto isPeak = [&](int i) -> int {\n            if (i <= 0 || i >= n - 1) return 0;\n            return (nums[i] > nums[i - 1] && nums[i] > nums[i + 1]) ? 1 : 0;\n        };\n        \n        vector<int> p(n, 0);\n        for (int i = 0; i < n; i++) {\n            p[i] = isPeak(i);\n            if (p[i]) update(i, 1);\n        }\n        \n        vector<int> ans;\n        for (auto& q : queries) {\n            if (q[0] == 1) {\n                int l = q[1], r = q[2];\n                ans.push_back(rangeQuery(l + 1, r - 1));\n            } else {\n                int idx = q[1], val = q[2];\n                nums[idx] = val;\n                for (int j = idx - 1; j <= idx + 1; j++) {\n                    if (j >= 0 && j < n) {\n                        int np = isPeak(j);\n                        if (np != p[j]) {\n                            update(j, np - p[j]);\n                            p[j] = np;\n                        }\n                    }\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}
