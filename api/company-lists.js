@@ -1,14 +1,18 @@
 // api/company-lists.js — "What does Amazon ask?": every company's problems,
 // most asked first, from the bundled data/company-problems.json (built by
-// data/build_company_lists.py). Pure functions; the Companies tab
+// data/build_company_data.py from liquidslr/leetcode-company-wise-problems,
+// topped up with the 2022 hxu296 lists). Pure functions; the Companies tab
 // (sidepanel/companies.js) draws them. No AI call, no server: free and instant.
 //
-// File: { source, builtAt, companies: { Amazon: [[slug, title, timesReported, 'E'|'M'|'H'|'', premium 0/1], ...] } }
+// File: { source, builtAt, problems: [[slug, title, 'E'|'M'|'H'|'', premium 0/1], ...],
+//         companies: { Amazon: [[problemIndex, freq 0-100 | null, recency, oldCount], ...] } }
+//   recency: 0 last 30 days · 1 last 3 months · 2 last 6 months · 3 older · 4 only in the 2022 list
+// The older format (rows [slug, title, timesReported, diff, premium]) is still read.
 
 export const DIFFICULTY = { E: 'Easy', M: 'Medium', H: 'Hard' };
 
 // The companies people look for first; the rest follow alphabetically
-const POPULAR = ['Amazon', 'Google', 'Facebook', 'Microsoft', 'Apple', 'Bloomberg', 'Adobe', 'Uber', 'LinkedIn', 'Goldman Sachs', 'Oracle', 'tiktok'];
+const POPULAR = ['Amazon', 'Google', 'Meta', 'Facebook', 'Microsoft', 'Apple', 'Bloomberg', 'Adobe', 'Uber', 'LinkedIn', 'Goldman Sachs', 'Oracle', 'TikTok', 'tiktok'];
 // Shown names for the dataset's spellings (the data keeps the original keys)
 const LABELS = { Facebook: 'Meta (Facebook)', tiktok: 'TikTok' };
 export const companyLabel = name => LABELS[name] || name;
@@ -38,23 +42,41 @@ export function companyOptions(doc) {
     .map(name => ({ name, label: companyLabel(name), count: doc.companies[name].length }));
 }
 
+export const RECENCY = ['last 30 days', 'last 3 months', 'last 6 months', 'older', '2022 list'];
+export const PERIODS = { '': 4, '6m': 2, '3m': 1, '30d': 0 };   // period filter → highest recency kept
+
 // One company's rows as objects, in the file's order (most asked first).
 // rank is the position in the FULL list, so filters don't renumber it.
+// → { rank, slug, title, difficulty, premium, freq (0-100 or null), recency (0-4), times (2022 count) }
 export function companyProblems(doc, company) {
   const rows = isList(doc) && Array.isArray(doc.companies[company]) ? doc.companies[company] : [];
-  return rows
-    .filter(r => Array.isArray(r) && r[0])
-    .map(([slug, title, times, diff, premium], i) => ({
-      rank: i + 1, slug, title: title || slug, times: Number(times) || 0,
-      difficulty: DIFFICULTY[diff] || '', premium: !!premium
-    }));
+  const problems = Array.isArray(doc?.problems) ? doc.problems : null;
+  const out = [];
+  for (const r of rows) {
+    if (!Array.isArray(r)) continue;
+    if (problems) {
+      const [i, freq, recency, oldCount] = r;
+      const p = problems[i];
+      if (!Array.isArray(p) || !p[0]) continue;
+      out.push({ rank: out.length + 1, slug: p[0], title: p[1] || p[0], difficulty: DIFFICULTY[p[2]] || '', premium: !!p[3],
+                 freq: typeof freq === 'number' ? freq : null, recency: Number.isInteger(recency) ? recency : 3, times: Number(oldCount) || 0 });
+    } else {
+      const [slug, title, times, diff, premium] = r;
+      if (!slug) continue;
+      out.push({ rank: out.length + 1, slug, title: title || slug, difficulty: DIFFICULTY[diff] || '', premium: !!premium,
+                 freq: null, recency: 4, times: Number(times) || 0 });
+    }
+  }
+  return out;
 }
 
-// difficulty: '' (all) | 'Easy' | 'Medium' | 'Hard'
+// difficulty: '' (all) | 'Easy' | 'Medium' | 'Hard';  period: '' (all time) | '6m' | '3m' | '30d'
 // solved: Set of solved slugs; hideSolved / hidePremium: booleans
-export function filterProblems(list, { difficulty = '', hideSolved = false, hidePremium = false, solved = new Set() } = {}) {
+export function filterProblems(list, { difficulty = '', period = '', hideSolved = false, hidePremium = false, solved = new Set() } = {}) {
+  const maxRecency = PERIODS[period] ?? 4;
   return list.filter(p =>
     (!difficulty || p.difficulty === difficulty) &&
+    p.recency <= maxRecency &&
     (!hideSolved || !solved.has(p.slug)) &&
     (!hidePremium || !p.premium));
 }

@@ -378,6 +378,8 @@ This project is licensed under the **MIT License** — see the [LICENSE](LICENSE
 - [OpenRouter](https://openrouter.ai/) — for multi-model API access
 - [LeetCode](https://leetcode.com/) — for the amazing problem platform
 - [Chrome for Developers](https://developer.chrome.com/docs/extensions/) — for MV3 documentation
+- [liquidslr/leetcode-company-wise-problems](https://github.com/liquidslr/leetcode-company-wise-problems) — company-wise problem lists with frequency and recency (Companies tab and "Asked by"; rebuilt with `python3 -I data/build_company_data.py`)
+- [hxu296/leetcode-company-wise-problems-2022](https://github.com/hxu296/leetcode-company-wise-problems-2022) (MIT) — the 2022 lists, merged in for companies with few problems
 
 ---
 
