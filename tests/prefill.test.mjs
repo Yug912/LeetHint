@@ -32,3 +32,13 @@ public:
   const bad = 'class Solution { public: int f(vector<int>& a) { return undefinedThing + a.size(); } };';
   assert.match(compileError(bad), /undefinedThing/);
 });
+
+test("a problem's own Node (Quad Tree) is what the solution compiles against — like on LeetCode", { skip: !haveCompiler && 'no C++ compiler' }, async () => {
+  const { providedNode } = await import('../tools/prefill.mjs');
+  const snippet = '/*\n// Definition for a QuadTree node.\nclass Node {\npublic:\n    bool val;\n    bool isLeaf;\n    Node* topLeft;\n    Node* topRight;\n    Node* bottomLeft;\n    Node* bottomRight;\n    Node() { val = false; isLeaf = false; topLeft = topRight = bottomLeft = bottomRight = NULL; }\n    Node(bool _val, bool _isLeaf) { val = _val; isLeaf = _isLeaf; topLeft = topRight = bottomLeft = bottomRight = NULL; }\n};\n*/\n\nclass Solution {\npublic:\n    Node* construct(vector<vector<int>>& grid) {\n        \n    }\n};';
+  assert.match(providedNode(snippet), /^class Node \{[\s\S]*isLeaf[\s\S]*\};$/);
+  const uses = 'class Solution { public: Node* construct(vector<vector<int>>& g) { Node* n = new Node(true, true); n->topLeft = nullptr; return n; } };';
+  assert.equal(compileError(uses, 'qt-ok', snippet), '');                       // uses LeetCode's Node: compiles
+  assert.match(compileError('class Node { public: int x; };\n' + uses, 'qt-redef', snippet), /redefinition of 'Node'/);   // redefining it fails, as on LeetCode
+  assert.equal(compileError('class Solution { public: Node* f(Node* n) { return n->next; } };', 'plain-node'), '');   // other problems: the general Node
+});

@@ -14,6 +14,10 @@
 //    at the current prompt version that origin lacks or has at an older
 //    version, merge index.json and tools/needs-review.txt, commit ONLY those
 //    paths and push to main. Cloudflare Pages redeploys on the push.
+// 3. Gate (accuracy first, tools/trust.mjs): only files that passed every
+//    check go live. A file on origin that did not (no LeetCode examples run,
+//    no optimality review, no strict check) is TAKEN DOWN in the same commit
+//    and kept locally until tools/strict-check.mjs verifies it.
 // The local branch, its commits and uncommitted changes are never used, so a
 // dirty or out-of-date checkout can't cause conflicts or push code by mistake.
 
@@ -23,6 +27,8 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { PROMPT_VERSION } from '../shared/prompts.js';
+import { isTrusted } from './trust.mjs';
+import { clearedAfterReport } from './takedown-reported.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = 'cache-site/cache';
@@ -30,6 +36,19 @@ const args = new Set(process.argv.slice(2));
 const dry = args.has('--dry-run');
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const versionOf = text => { try { return JSON.parse(text).promptVersion || ''; } catch { return ''; } };
+// A file the strict check flagged (data/strict-results.json ok:false) stays off
+// the site even if it passed the normal checks — until a strict pass
+const strictPath = join(ROOT, 'data', 'strict-results.json');
+const strictFailed = new Set(Object.entries(existsSync(strictPath) ? JSON.parse(readFileSync(strictPath, 'utf8')) : {}).filter(([, r]) => r && r.ok === false).map(([s]) => s));
+const slugOf = f => f.slice(CACHE.length + 1, -5);
+// Reported as wrong by a user (data/reported.json on origin, written hourly by
+// the sync-cache Action): off the site until strict-checked AFTER the report
+let reported = null;   // read after the fetch below, on first use
+const reportedAt = slug => {
+  if (!reported) { try { reported = JSON.parse(execFileSync('git', ['show', 'origin/main:data/reported.json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).slugs || {}; } catch { reported = {}; } }
+  return reported[slug];
+};
+const trusted = (text, f) => { try { const j = JSON.parse(text); return isTrusted(j) && (j.verified?.strict?.ok === true || !strictFailed.has(slugOf(f))) && clearedAfterReport(j, reportedAt(slugOf(f))); } catch { return false; } };
 
 git(ROOT, 'fetch', '-q', 'origin', 'main');
 
@@ -48,17 +67,21 @@ for (const f of remoteFiles) {
 console.log(`Pulled in ${pulled} file(s) from origin/main${dry ? ' (dry run)' : ''}.`);
 if (args.has('--pull-only')) process.exit(0);
 
-// ── 2. publish ──
-const remote = new Map(remoteFiles.map(f => [f, null]));
-const toPublish = readdirSync(join(ROOT, CACHE)).filter(n => n.endsWith('.json')).map(n => `${CACHE}/${n}`).filter(f => {
+// ── 2. publish (trusted files only) and take down untrusted ones ──
+const remote = new Set(remoteFiles);
+const untrustedLocal = [];
+const toPublish = readdirSync(join(ROOT, CACHE)).filter(n => /^[a-z0-9-]+\.json$/.test(n)).map(n => `${CACHE}/${n}`).filter(f => {
   const text = readFileSync(join(ROOT, f), 'utf8');
   if (versionOf(text) !== PROMPT_VERSION) return false;
+  if (!trusted(text, f)) { untrustedLocal.push(f); return false; }
   if (!remote.has(f)) return true;
-  const theirs = git(ROOT, 'show', `origin/main:${f}`);
-  return versionOf(theirs) !== PROMPT_VERSION;   // origin has it at the current version → it's live already
+  return git(ROOT, 'show', `origin/main:${f}`) !== text;   // a verified replacement goes live too
 });
-if (!toPublish.length) { console.log('Nothing new to publish.'); process.exit(0); }
-console.log(`${toPublish.length} file(s) to publish${dry ? ' (dry run): ' + toPublish.slice(0, 10).join(', ') + (toPublish.length > 10 ? ' …' : '') : ''}`);
+const toRemove = remoteFiles.filter(f => !trusted(git(ROOT, 'show', `origin/main:${f}`), f) && !toPublish.includes(f));
+console.log(`${untrustedLocal.length} local file(s) wait for the strict check (not published).`);
+if (!toPublish.length && !toRemove.length) { console.log('Nothing new to publish.'); process.exit(0); }
+console.log(`${toPublish.length} file(s) to publish, ${toRemove.length} unverified file(s) to take down${dry ? ' (dry run)' : ''}` +
+            (dry ? ': ' + [...toPublish, ...toRemove.map(f => '-' + f)].slice(0, 10).join(', ') : ''));
 if (dry) process.exit(0);
 
 for (let attempt = 1; ; attempt++) {
@@ -67,12 +90,14 @@ for (let attempt = 1; ; attempt++) {
     git(ROOT, 'fetch', '-q', 'origin', 'main');
     git(ROOT, 'worktree', 'add', '-q', '--detach', dir, 'origin/main');
     for (const f of toPublish) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), readFileSync(join(ROOT, f))); }
+    for (const f of toRemove) rmSync(join(dir, f), { force: true });
     // index.json: origin's entries + ours
     const idxPath = join(dir, 'cache-site/index.json');
     const index = existsSync(idxPath) ? JSON.parse(readFileSync(idxPath, 'utf8')) : { slugs: {} };
     index.promptVersion = PROMPT_VERSION;
     index.slugs ||= {};
     for (const f of toPublish) index.slugs[f.slice(CACHE.length + 1, -5)] = PROMPT_VERSION;
+    for (const f of toRemove) delete index.slugs[f.slice(CACHE.length + 1, -5)];
     writeFileSync(idxPath, JSON.stringify(index, null, 2) + '\n');
     const paths = [...toPublish, 'cache-site/index.json'];
     // needs-review.txt: add our lines that origin doesn't have
@@ -83,10 +108,13 @@ for (let attempt = 1; ; attempt++) {
       const add = readFileSync(review, 'utf8').split('\n').filter(l => l && !have.has(l));
       if (add.length) { writeFileSync(target, [...have].filter(Boolean).concat(add).join('\n') + '\n'); paths.push('tools/needs-review.txt'); }
     }
-    git(dir, 'add', '--', ...paths);
-    git(dir, 'commit', '-q', '-m', `Pre-fill: ${toPublish.length} hint file(s) (${new Date().toISOString().slice(0, 10)})`);
+    git(dir, 'add', '-A', '--', ...paths, ...toRemove);
+    // Another publish (the main run's) already pushed exactly these files
+    if (!git(dir, 'status', '--porcelain').trim()) { console.log('Already live — nothing to commit.'); break; }
+    const what = [toPublish.length && `${toPublish.length} hint file(s)`, toRemove.length && `took down ${toRemove.length} unverified`].filter(Boolean).join(', ');
+    git(dir, 'commit', '-q', '-m', `Pre-fill: ${what} (${new Date().toISOString().slice(0, 10)})`);
     git(dir, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
-    console.log(`Pushed ${toPublish.length} file(s) to main — Pages is redeploying.`);
+    console.log(`Pushed to main: ${what} — Pages is redeploying.`);
     break;
   } catch (e) {
     const msg = String(e.stderr || e.message).trim().split('\n').slice(-2).join(' ');

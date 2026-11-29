@@ -27,9 +27,14 @@
 //   --manual           don't count this run in the per-day rate (set automatically with --only/--until)
 //   --ignore-live      start even if the live Worker isn't on this repo's version yet (local tests)
 //   --max              no token budget, no per-run cap: run until --until or until Groq refuses (5 in a row)
+//   --concurrency <n>  problems at the same time (default 1; with the Adaption proxy, e.g. 4)
+//   --review           optimality review after the checks (needs tools/adaption-proxy.mjs as --worker):
+//                      not optimal → regenerated with the better approach; still not → no file; wrong TC/SC corrected
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, renameSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { buildReviewPrompt, parseReview, sameComplexity, optimalNote, REVIEW_VERSION } from './prefill-review.mjs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -37,11 +42,11 @@ import { htmlToText } from '../shared/html-text.js';
 import '../shared/problem-data.js';
 import { runExamples, describeFailure } from './examples.mjs';
 import { windowStatus, clock, tokensLeft, spendTokens, estimateTokens, companyFrequency, orderProblems, planTasks,
-         emptyState, recordDone, recordFailure, isTransient, perDay, daysLeft, hackathonWarning, hm } from './prefill-lib.mjs';
+         emptyState, recordDone, recordFailure, isTransient, perDay, daysLeft, hackathonWarning, hm, canWaitForReset, backfillLanguages } from './prefill-lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { QUESTION_QUERY, problemFromQuestion } = globalThis.LeetHintProblem;
-const STATE_FILE = join(ROOT, 'data', 'prefill-state.json');
+const STATE_FILE = process.env.PREFILL_STATE ? resolve(process.env.PREFILL_STATE) : join(ROOT, 'data', 'prefill-state.json');   // PREFILL_STATE: a separate state (tests, model comparisons)
 const ORIGIN = 'chrome-extension://prefill';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const readJson = (f, dflt) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return dflt; } };
@@ -49,7 +54,8 @@ const readJson = (f, dflt) => { try { return JSON.parse(readFileSync(f, 'utf8'))
 // ── arguments ──
 function parseArgs(argv) {
   const a = { only: [], force: false, limit: null, out: resolve(ROOT, 'cache-site'), worker: 'http://localhost:8787',
-              pace: null, compile: true, dryRun: false, mode: 'auto', until: null, verify: false, wait: 0, manual: false, ignoreLive: false, max: false };
+              pace: null, compile: true, dryRun: false, mode: 'auto', until: null, verify: false, wait: 0, manual: false, ignoreLive: false, max: false,
+              concurrency: 1, review: false };
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i], next = () => { if (i + 1 >= argv.length) throw new Error(`${f} needs a value`); return argv[++i]; };
     if (f === '--only') { a.only.push(next()); a.force = true; a.manual = true; }
@@ -67,6 +73,8 @@ function parseArgs(argv) {
     else if (f === '--manual') a.manual = true;
     else if (f === '--ignore-live') a.ignoreLive = true;
     else if (f === '--max') a.max = true;
+    else if (f === '--concurrency') a.concurrency = Math.max(1, Math.floor(Number(next())) || 1);
+    else if (f === '--review') a.review = true;
     else if (f === '--help' || f === '-h') { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 33).join('\n')); process.exit(0); }
     else throw new Error(`Unknown flag ${f}`);
   }
@@ -128,7 +136,26 @@ export async function problemData(slug) {
   return problemFromQuestion(q, { slug, htmlToText });
 }
 
+// ── live contests (checked every 10 minutes; unknown problems of a live contest → skip everything) ──
+let contestCache = { at: 0, slugs: new Set(), unknown: false };
+export async function inLiveContest(slug, { now = Date.now(), live = null } = {}) {
+  if (now - contestCache.at > 10 * 60000) {
+    try {
+      const { liveContestSlugs } = live ? { liveContestSlugs: live } : await import('../backend/src/refresh.js');
+      contestCache = { at: now, slugs: (await liveContestSlugs(now)).slugs, unknown: false };
+    } catch (e) {
+      // A contest is live but its problems can't be read: skip every problem new enough to be in it
+      contestCache = { at: now, slugs: new Set(), unknown: /contest is live/.test(e.message) };
+    }
+  }
+  return contestCache.slugs.has(slug) || contestCache.unknown;
+}
+
 // ── the extension's own client, pointed at the local Worker ──
+// The pre-fill's extra instruction for the current problem (the optimality
+// note) — per async call chain, so problems running side by side never mix
+const noteFor = new AsyncLocalStorage();
+
 async function loadClient(workerUrl) {
   const { BACKEND_URL, CACHE_URL } = await import('../api/config.js');
   const realFetch = globalThis.fetch;
@@ -137,19 +164,44 @@ async function loadClient(workerUrl) {
     // Never read our own static files back — this script is what writes them
     if (CACHE_URL && u.startsWith(CACHE_URL)) return Promise.resolve(new Response('', { status: 404 }));
     if (u.startsWith(BACKEND_URL)) {
-      return realFetch(workerUrl + u.slice(BACKEND_URL.length), { ...init, headers: { ...init.headers, Origin: ORIGIN } });
+      const note = noteFor.getStore();
+      return realFetch(workerUrl + u.slice(BACKEND_URL.length),
+        { ...init, headers: { ...init.headers, Origin: ORIGIN, ...(note ? { 'X-Prefill-Note': encodeURIComponent(note) } : {}) } });
     }
     return realFetch(url, init);
   };
-  return import('../api/ai.js');
+  const client = await import('../api/ai.js');
+  // The extension gives up after 2 min without an answer / 6 min in all. Here the
+  // model may think for minutes and the Adaption proxy waits out rate limits, so
+  // this process (only) waits much longer. The extension's own limits don't change.
+  Object.assign(client.TIMEOUTS, { headersMs: 15 * 60000, idleMs: 5 * 60000, totalMs: 30 * 60000 });
+  return client;
+}
+
+// A Node class LeetCode provides for this problem, written in a comment in its
+// starter code (Quad Tree's Node has isLeaf / topLeft…, not our general Node).
+// LeetCode compiles the solution with exactly that class, so we do too.
+export function providedNode(snippet) {
+  for (const m of String(snippet || '').matchAll(/\/\*([\s\S]*?)\*\//g)) {
+    const body = m[1].replace(/^\s*\/\/.*$/gm, '');
+    const i = body.search(/\b(class|struct)\s+Node\s*\{/);
+    if (i < 0) continue;
+    let d = 0, k = body.indexOf('{', i);
+    for (; k < body.length; k++) { if (body[k] === '{') d++; else if (body[k] === '}' && --d === 0) break; }
+    const end = body.indexOf(';', k);
+    if (end > k) return body.slice(i, end + 1);
+  }
+  return '';
 }
 
 // ── compile check (free: your own clang) ──
-export function compileError(code) {
+// snippet: LeetCode's starter code — a Node it provides replaces our general one
+export function compileError(code, name = 'solution', snippet = '') {
   const dir = join(tmpdir(), 'leethint-prefill');
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, 'solution.cpp');
-  writeFileSync(file, `#include "leetcode-prelude.h"\n${code}\n`);
+  const file = join(dir, `${String(name).replace(/[^a-z0-9-]/gi, '')}.cpp`);   // one file per problem: safe side by side
+  const node = providedNode(snippet);
+  writeFileSync(file, node ? `#define LEETHINT_PROBLEM_NODE\n#include "leetcode-prelude.h"\n${node}\n${code}\n` : `#include "leetcode-prelude.h"\n${code}\n`);
   const cxx = process.env.CXX || 'clang++';
   try {
     execFileSync(cxx, ['-std=c++17', '-fsyntax-only', '-I', join(ROOT, 'tools/cpp'), file], { stdio: 'pipe' });
@@ -162,7 +214,7 @@ export function compileError(code) {
 
 // ── one problem: hints + C++ (+ langs) → the static file object ──
 // usage.tokens is increased by the estimated cost of every AI call made
-async function generate(client, problem, { compile, promptVersion, langs, tokens, usage }) {
+async function generate(client, problem, { compile, promptVersion, langs, tokens, usage, review = null, retried = false }) {
   const spend = n => { usage.tokens += n; };
   spend(tokens.hints);
   const result = await client.generateHints(problem, { language: 'cpp' });
@@ -170,12 +222,12 @@ async function generate(client, problem, { compile, promptVersion, langs, tokens
   if (!sol?.code) throw new Error('no code in the reply');
   let compiled = null;
   if (compile) {
-    let err = compileError(sol.code);
+    let err = compileError(sol.code, problem.slug, problem.cppSnippet);
     if (err) {
       log(`  compile error → asking for a fix:\n    ${err.split('\n')[0]}`);
       spend(tokens.fix);
       const fixed = await client.validateSolutionCode(sol.code, problem, `Compile error:\n${err}`);
-      err = compileError(fixed.code);
+      err = compileError(fixed.code, problem.slug, problem.cppSnippet);
       if (err) throw Object.assign(new Error(`still does not compile: ${err.split('\n')[0]}`), { review: true });
       sol = { ...sol, code: fixed.code, tc: fixed.tc || sol.tc, sc: fixed.sc || sol.sc };
       result.sc_breakdown = fixed.scBreakdown || result.sc_breakdown;
@@ -192,7 +244,7 @@ async function generate(client, problem, { compile, promptVersion, langs, tokens
       log(`  examples ${ex.passed}/${ex.total} → asking for a fix:\n    ${why.split('\n')[0]}`);
       spend(tokens.fix);
       const fixed = await client.validateSolutionCode(sol.code, problem, `Wrong Answer on LeetCode's examples:\n${why}`);
-      if (fixed?.code && !compileError(fixed.code)) {
+      if (fixed?.code && !compileError(fixed.code, problem.slug, problem.cppSnippet)) {
         ex = await runExamples(problem.slug, fixed.code, { leetcode });
         if (ex.ok) sol = { ...sol, code: fixed.code, tc: fixed.tc || sol.tc, sc: fixed.sc || sol.sc };
       }
@@ -209,6 +261,23 @@ async function generate(client, problem, { compile, promptVersion, langs, tokens
   if (missing.length) problems.push(`signature: missing ${missing.join(', ')}`);
   if (problems.length) throw Object.assign(new Error(problems.join('; ')), { review: true });
 
+  // Optimality review (--review): only a verified-correct solution gets here
+  let reviewed = false;
+  if (review) {
+    const r = await review(problem, sol);
+    if (!r.optimal) {
+      if (retried) throw Object.assign(new Error(`not optimal even after a retry: ${r.better}`), { review: true });
+      log(`  not optimal (${r.reason}) → again with: ${r.better}`);
+      return noteFor.run(optimalNote(r), () => generate(client, problem, { compile, promptVersion, langs, tokens, usage, review, retried: true }));
+    }
+    // Only when the reviewer says the claim is WRONG (not just written differently)
+    if (!r.claimCorrect && (!sameComplexity(r.tc, sol.tc) || !sameComplexity(r.sc, sol.sc))) {
+      log(`  complexity corrected: TC ${sol.tc} → ${r.tc} · SC ${sol.sc} → ${r.sc} (${r.reason})`);
+      sol = { ...sol, tc: r.tc, sc: r.sc };
+    }
+    reviewed = true;
+  }
+
   const file = {
     slug: problem.slug, title: problem.title, difficulty: problem.difficulty,
     promptVersion, generatedAt: new Date().toISOString().slice(0, 10),
@@ -217,7 +286,7 @@ async function generate(client, problem, { compile, promptVersion, langs, tokens
     hints,
     followUps: result.followUps || [],
     code: { cpp: sol.code },
-    verified: { compiled: compiled === true, ...(examples ? { examples } : {}) }
+    verified: { compiled: compiled === true, ...(examples ? { examples } : {}), ...(reviewed ? { reviewed: REVIEW_VERSION } : {}) }
   };
   await translate(client, problem, file, langs, { tokens, usage });
   return file;
@@ -271,7 +340,11 @@ async function verifyPublished(state, { wait }) {
   const { mapStaticFile } = await import('../api/ai.js');
   const deadline = Date.now() + wait * 1000;
   for (;;) {
-    const pending = Object.entries(state.done).filter(([, d]) => !d.published).map(([s]) => s);
+    // Only files the publish gate lets through can ever be live: one waiting for
+    // the strict check (tools/trust.mjs) would keep this waiting the full time
+    const { isTrusted } = await import('./trust.mjs');
+    const pending = Object.entries(state.done).filter(([, d]) => !d.published).map(([s]) => s)
+      .filter(s => { try { return isTrusted(JSON.parse(readFileSync(fileOf(join(ROOT, 'cache-site'), s), 'utf8'))); } catch { return false; } });
     let ok = 0;
     for (const slug of pending) {
       try {
@@ -318,7 +391,7 @@ async function main() {
     catch (e) { throw new Error(`Local Worker not reachable at ${args.worker} (${e.message}). Start it: cd backend && npx wrangler dev --local --var PROVIDER_ORDER:groq`); }
     if (!h.providers?.length) throw new Error('Local Worker has no AI provider — put the dev GROQ_API_KEY in backend/.dev.vars');
     if (h.version !== want) throw new Error(`Local Worker runs version ${h.version || '(none)'}, this repo is ${want}. Restart wrangler dev.`);
-    if (h.providers.some(p => p !== 'Groq')) log(`⚠ Local Worker also uses ${h.providers.filter(p => p !== 'Groq').join(', ')} — start it with --var PROVIDER_ORDER:groq so Yug's account quota (live users) is never used.`);
+    if (h.providers.some(p => p !== 'Groq' && p !== 'Adaption')) log(`⚠ Local Worker also uses ${h.providers.filter(p => p !== 'Groq' && p !== 'Adaption').join(', ')} — start it with --var PROVIDER_ORDER:groq so Yug's account quota (live users) is never used.`);
     const { BACKEND_URL } = await import('../api/config.js');
     const live = await health(BACKEND_URL).catch(() => ({}));
     if (live.version !== want) {
@@ -328,7 +401,21 @@ async function main() {
     }
     log(`Local Worker ${args.worker}: ${h.providers.join(', ')} · version ${h.version} (live: ${live.version})`);
     client = await loadClient(args.worker);
+    if (args.review && !h.providers.includes('Adaption')) throw new Error('--review needs the Adaption proxy as --worker (node tools/adaption-proxy.mjs)');
   }
+
+  // --review: the optimality check (tools/prefill-review.mjs) through the proxy's /v1/raw
+  const reviewFn = args.review ? async (problem, sol) => {
+    for (let i = 0; i < 3; i++) {
+      const res = await fetch(`${args.worker}/v1/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: buildReviewPrompt(problem, sol), lowEffort: i > 0 }), signal: AbortSignal.timeout(25 * 60000) });   // a retry thinks less, so the JSON fits
+      if (res.status === 429 || res.status >= 500) throw Object.assign(new Error(`review: the AI is busy (${res.status})`), { status: res.status });
+      if (!res.ok) throw new Error(`review failed: HTTP ${res.status}`);
+      const r = parseReview((await res.json()).text);
+      if (r) return r;
+    }
+    throw Object.assign(new Error('review: no usable answer'), { review: true });
+  } : null;
 
   // ── what to do ──
   const lists = readJson(join(ROOT, 'data/priority-lists.json'), {});
@@ -376,29 +463,32 @@ async function main() {
   // ── run ──
   const run = { at: new Date().toISOString(), mode: plan.mode, manual: args.manual, newCached: 0, alreadyCached, failed: 0, tokens: 0, seconds: 0, stopped: '' };
   const usage = { tokens: 0 };
-  let transientInARow = 0, done = 0;
-  for (const [i, task] of plan.tasks.entries()) {
-    if (done >= limit) { run.stopped = `limit of ${limit} problems`; break; }
+  let transientInARow = 0, done = 0, next = 0;
+  // --concurrency n: n problems side by side, taken from one queue in order.
+  // JS runs one thing at a time, so the state/index updates below never mix.
+  async function oneTask(task) {
     let w = windowStatus(new Date(), win);
-    if (!args.only.length && !w.inside) { run.stopped = `end of the window (${win.end})`; break; }
+    if (!args.only.length && !w.inside) { run.stopped ||= `end of the window (${win.end})`; return; }
     // Token budget of this phase; the old day's budget gone → wait for the reset
     const cost = estimateTokens(task, cfg.tokens);
     if (!args.only.length && !args.max && tokensLeft(state, new Date(), w.phase, cfg.tokens) < cost) {
-      if (w.phase === 'before' && w.msToReset < w.msLeft) {
+      if (canWaitForReset(w)) {
         log(`Old day's token budget used — waiting ${Math.ceil(w.msToReset / 60000)} min for the ${cfg.window.quotaReset} reset`);
         await sleep(w.msToReset + 5000);
         w = windowStatus(new Date(), win);
-        if (tokensLeft(state, new Date(), w.phase, cfg.tokens) < cost) { run.stopped = 'token budget'; break; }
-      } else { run.stopped = `token budget (${w.phase} ${cfg.window.quotaReset})`; break; }
+        if (tokensLeft(state, new Date(), w.phase, cfg.tokens) < cost) { run.stopped ||= 'token budget'; return; }
+      } else { run.stopped ||= `token budget (${w.phase} ${cfg.window.quotaReset})`; return; }
     }
 
     const started = Date.now();
     const phase = w.phase;
     const before = usage.tokens;
     try {
+      // Never hints for a problem of a contest that is running right now
+      if (await inLiveContest(task.slug)) { log(`- ${task.slug}: in a live contest — later`); return; }
       const problem = await problemData(task.slug);
       const skip = !problem ? 'premium or unavailable' : !problem.cppSnippet ? 'no C++ starter code' : '';
-      if (skip) { log(`- ${task.slug}: ${skip}, skipped for good`); state.skipped[task.slug] = skip; saveState(state); continue; }
+      if (skip) { log(`- ${task.slug}: ${skip}, skipped for good`); state.skipped[task.slug] = skip; saveState(state); return; }
       log(`→ ${problem.problemNumber}. ${problem.title} (${problem.difficulty}) · ${task.kind}${task.priority ? ' · priority' : ''} · cpp${task.langs.length ? ', ' + task.langs.join(', ') : ''}`);
       let file;
       if (task.kind === 'translate') {
@@ -406,7 +496,7 @@ async function main() {
         if (!file?.code?.cpp) throw Object.assign(new Error('no file to add languages to'), { review: true });
         await translate(client, problem, file, task.langs, { tokens: cfg.tokens, usage });
       } else {
-        file = await generate(client, problem, { compile: args.compile, promptVersion: PROMPT_VERSION, langs: task.langs, tokens: cfg.tokens, usage });
+        file = await generate(client, problem, { compile: args.compile, promptVersion: PROMPT_VERSION, langs: task.langs, tokens: cfg.tokens, usage, review: reviewFn });
       }
       mkdirSync(join(args.out, 'cache'), { recursive: true });
       writeFileSync(fileOf(args.out, task.slug), JSON.stringify(file, null, 2) + '\n');
@@ -417,7 +507,7 @@ async function main() {
       writeFileSync(indexFile, JSON.stringify(index, null, 2) + '\n');
       // Languages asked for count as done even when the problem has no snippet for one
       recordDone(state, task.slug, { promptVersion: file.promptVersion, langs: ['cpp', ...task.langs], at: new Date().toISOString() });
-      log(`  ✓ ${task.slug}.json  ${file.pattern} · TC ${file.tc} · SC ${file.sc} · ${Object.keys(file.code).join(', ')} (${Math.round((Date.now() - started) / 1000)} s, ~${usage.tokens - before} tokens)`);
+      log(`  ✓ ${task.slug}.json  ${file.pattern} · TC ${file.tc} · SC ${file.sc} · ${Object.keys(file.code).join(', ')} (${Math.round((Date.now() - started) / 1000)} s)`);
       run.newCached++; done++;
       transientInARow = 0;
     } catch (e) {
@@ -426,19 +516,38 @@ async function main() {
       run.failed++;
       log(`  ✗ ${task.slug}: ${e.message}${transient ? ' (AI/network busy)' : ` (attempt ${state.failed[task.slug].attempts}/${cfg.maxAttempts})`}`);
       if (e.review) appendFileSync(join(ROOT, 'tools', 'needs-review.txt'), `${task.slug}\t${new Date().toISOString().slice(0, 10)}\t${e.message.replace(/\s+/g, ' ')}\n`);
-      if (transient && ++transientInARow >= cfg.stopAfterErrors) { run.stopped = `${cfg.stopAfterErrors} busy/429/5xx errors in a row`; spendTokens(state, new Date(), phase, usage.tokens - before); saveState(state); break; }
+      if (transient && ++transientInARow >= cfg.stopAfterErrors) {
+        spendTokens(state, new Date(), phase, usage.tokens - before); saveState(state);
+        // Still the old UTC day: its quota is used up, but a fresh one comes at
+        // the reset inside this window → wait for it instead of ending the run
+        const now = windowStatus(new Date(), win);
+        if (!args.only.length && canWaitForReset(now)) {
+          log(`${cfg.stopAfterErrors} busy errors before the reset — the old day's quota is used up; waiting ${Math.ceil(now.msToReset / 60000)} min for the ${cfg.window.quotaReset} reset`);
+          await sleep(now.msToReset + 5000);
+          transientInARow = 0;
+          return;
+        }
+        run.stopped ||= `${cfg.stopAfterErrors} busy/429/5xx errors in a row`; return;
+      }
       if (!transient) transientInARow = 0;
     }
     spendTokens(state, new Date(), phase, usage.tokens - before);
     saveState(state);
+  }
 
-    // Pace between problems, never past the end of the window
-    if (i < plan.tasks.length - 1 && done < limit) {
-      const pace = args.pace != null ? args.pace * 1000 : (cfg.paceSeconds.min + Math.random() * (cfg.paceSeconds.max - cfg.paceSeconds.min)) * 1000;
-      const left = args.only.length ? Infinity : windowStatus(new Date(), win).msLeft;
-      await sleep(Math.min(pace, left));
+  async function lane() {
+    while (!run.stopped && next < plan.tasks.length) {
+      if (done >= limit) { run.stopped ||= `limit of ${limit} problems`; break; }
+      await oneTask(plan.tasks[next++]);
+      // Pace between problems, never past the end of the window
+      if (!run.stopped && next < plan.tasks.length && done < limit) {
+        const pace = args.pace != null ? args.pace * 1000 : (cfg.paceSeconds.min + Math.random() * (cfg.paceSeconds.max - cfg.paceSeconds.min)) * 1000;
+        const left = args.only.length ? Infinity : windowStatus(new Date(), win).msLeft;
+        await sleep(Math.min(pace, left));
+      }
     }
   }
+  await Promise.all(Array.from({ length: Math.min(args.concurrency, Math.max(1, plan.tasks.length)) }, lane));
   if (!run.stopped) run.stopped = 'queue empty';
 
   // ── summary ──
@@ -456,7 +565,7 @@ async function main() {
   log(`  new cached ${run.newCached} · already cached ${alreadyCached} · failed ${run.failed} · done in total ${doneTotal}`);
   log(`  remaining ${after.remaining} (first ${cfg.priority.count}: ${after.priorityRemaining} left) · ~${Math.round(rate)}/day → ~${daysLeft(after.remaining, rate)} day(s) left` +
       (after.priorityRemaining ? `, first ${cfg.priority.count} in ~${daysLeft(after.priorityRemaining, rate)}` : '') +
-      (after.backfillLeft ? ` · then ${after.backfillLeft} to backfill (${cfg.languages.join(', ')})` : ''));
+      (after.backfillLeft ? ` · then ${after.backfillLeft} to backfill (${backfillLanguages(cfg).join(', ')})` : ''));
   if (after.exhausted.length) log(`  gave up after ${cfg.maxAttempts} attempts (${after.exhausted.length}): ${after.exhausted.slice(0, 30).join(', ')}${after.exhausted.length > 30 ? ' …' : ''}`);
   if (!after.remaining) log(`  Backlog finished — the daily run now adds only new problems (--mode new) and backfills languages.`);
   const warn = hackathonWarning({ priorityRemaining: after.priorityRemaining, rate, hackathon: cfg.hackathon, today: clock(new Date(), cfg.timeZone).date, count: cfg.priority.count });

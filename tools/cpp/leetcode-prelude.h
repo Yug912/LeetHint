@@ -20,6 +20,7 @@ struct TreeNode {
 
 // "Node" differs per problem (graph, N-ary tree, random-pointer list, next
 // pointers); this superset covers the common ones
+#ifndef LEETHINT_PROBLEM_NODE   // a problem's own Node (Quad Tree…) is provided instead — tools/prefill.mjs
 class Node {
 public:
   int val;
@@ -29,4 +30,18 @@ public:
   Node(int v) : val(v) {}
   Node(int v, vector<Node*> c) : val(v), neighbors(c), children(c) {}
   Node(int v, Node* l, Node* r, Node* n) : val(v), next(n), left(l), right(r) {}
+};
+#endif
+
+// LeetCode's NestedInteger interface (Flatten Nested List Iterator, Nested List
+// Weight Sum…): declared only, so solutions that use it compile
+class NestedInteger {
+public:
+  NestedInteger();
+  NestedInteger(int value);
+  bool isInteger() const;
+  int getInteger() const;
+  void setInteger(int value);
+  void add(const NestedInteger &ni);
+  const vector<NestedInteger> &getList() const;
 };

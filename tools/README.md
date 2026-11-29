@@ -34,7 +34,7 @@ sleeping laptop loses nothing. The log is `logs/prefill-YYYY-MM-DD.log`.
 | `--limit <n>` | at most n problems (default `maxProblemsPerRun`, 100) |
 | `--only <slug>` | just this problem, any time (repeatable, regenerates) |
 | `--mode backlog\|new\|backfill` | default: backlog; once it is empty, new problems + language backfill |
-| `--until <HH:MM>` | end time for this run; also allows a run outside 05:00–06:00 |
+| `--until <HH:MM>` | end time for this run; also allows a run outside 05:00–08:00 |
 | `--verify [--wait <s>]` | check that the files written are live on the cache site |
 | `--force`, `--pace <s>`, `--worker <url>`, `--out <dir>`, `--no-compile`, `--ignore-live` | see `--help` |
 
@@ -42,10 +42,11 @@ sleeping laptop loses nothing. The log is `logs/prefill-YYYY-MM-DD.log`.
 first, `data/company-problems.json`), then the rest by likes. The lists are in
 `data/priority-lists.json`. Premium and database/shell problems are skipped.
 
-**Languages, in phases.** The first `priority.count` (300) get C++ only, so
-they finish first. Everything after that gets C++ plus `languages` (Java,
-Python, JavaScript). Once the backlog is empty, the daily run adds the missing
-languages to the first 300 (backfill) and to new problems.
+**Languages, in phases.** Every problem gets C++ first (`languages: []`;
+since 2026-11-26, about twice as fast — the same answers, only a different
+order). Once the backlog is empty, the run adds `laterLanguages` (Java,
+Python, JavaScript) to every done problem (backfill). Put languages back in
+`languages` to make them together with C++ instead.
 
 **Per problem:**
 1. Fetch the statement from LeetCode GraphQL with the extension's own query and mapping (`shared/problem-data.js`).
@@ -59,8 +60,10 @@ errors in a row, or when the token budget is used. A problem that fails 5
 times is listed in the summary and not tried again.
 
 **Token budgets.** These are per UTC day: `beforeReset` covers 05:00–05:30
-IST (the old day's leftover) and `afterReset` covers after 05:30 IST (keep
-about 20% of the dev key's daily quota). Measured on 2026-11-19: 4.0–5.4k real
+IST (the old day's leftover) and `afterReset` covers after 05:30 IST (most
+of the dev key's daily quota — only the pre-fill uses that key). If the AI is
+busy 5 times in a row before 05:30, the run waits for the reset instead of
+stopping. Measured on 2026-11-19: 4.0–5.4k real
 tokens per hints reply on Groq `gpt-oss-120b`. The config estimates 6k.
 
 **Safety check.** It refuses to start unless the local Worker runs this
@@ -68,9 +71,9 @@ repo's version (`backend/src/version.js`) and the live Worker
 (`GET /health` → `version`) does too. Set `"requireLiveVersion": false` to
 skip the live check.
 
-### Every morning (Mac, launchd)
+### Every 2 hours (Mac, launchd)
 
-`tools/prefill-nightly.sh` does one morning:
+`tools/prefill-nightly.sh` does one run (by default until just before the next one; Groq's daily limit is a rolling 24 h, so tokens come back through the day):
 1. Pull `main` and start the local Worker (`--local`, Groq only).
 2. Run the pre-fill inside its window.
 3. Commit **only** `cache-site/` and `tools/needs-review.txt`, and push to `main`. Pages redeploys on the push, about 1 minute.
@@ -82,7 +85,7 @@ Needs on the Mac:
 - No Cloudflare credentials.
 
 ```sh
-# install (starts every day at 05:00 IST, wrapped in caffeinate -i)
+# install (starts at 00:00, 02:00 … 22:00, wrapped in caffeinate -i)
 sed "s|__ROOT__|$PWD|g" tools/com.leethint.prefill.plist > ~/Library/LaunchAgents/com.leethint.prefill.plist
 launchctl load ~/Library/LaunchAgents/com.leethint.prefill.plist
 # wake the Mac at 04:55 every day (it must be plugged in)
@@ -91,7 +94,7 @@ sudo pmset repeat wakeorpoweron MTWRFSU 04:55:00
 launchctl list | grep leethint                 # status: PID (running) or "-", last exit code
 launchctl start com.leethint.prefill           # run now (prefill.mjs exits if outside its window)
 bash tools/prefill-nightly.sh --until 09:00    # a longer one-off run, by hand
-tail -50 logs/launchd.log logs/prefill-$(date +%F).log   # did this morning's run happen?
+tail -50 logs/launchd.log logs/prefill-$(date +%F).log   # did the last run happen?
 launchctl unload ~/Library/LaunchAgents/com.leethint.prefill.plist   # pause
 rm ~/Library/LaunchAgents/com.leethint.prefill.plist && sudo pmset repeat cancel   # uninstall (after unload)
 ```
@@ -99,7 +102,7 @@ rm ~/Library/LaunchAgents/com.leethint.prefill.plist && sudo pmset repeat cancel
 **Weekly.** The Worker's Monday cron generates LeetCode's newest problems
 into D1, and the `sync-cache` Action exports them into `cache-site/`
 (`tools/export-d1.mjs`, only replies whose C++ passes LeetCode's examples).
-The morning run counts those files as already cached.
+Each run counts those files as already cached.
 
 ## interview-tokens.mjs — what a mock interview costs
 
