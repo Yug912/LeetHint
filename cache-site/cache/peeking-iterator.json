@@ -1,0 +1,52 @@
+{
+  "slug": "peeking-iterator",
+  "title": "Peeking Iterator",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Lazy Caching / Look-ahead Buffer",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- int peekedValue: single int → O(1)\n- bool hasPeeked: single bool → O(1)\n- Iterator's Data* data (two vector const_iterators): constant size → O(1)\n- not counted: input vector",
+  "approach": "The underlying Iterator only exposes `next()` (which advances) and `hasNext()`. To support `peek()` without advancing, we cache one element: a `peekedValue` plus a `hasPeeked` flag. On `peek()`, if nothing is cached, we pull one element via `Iterator::next()` and store it; subsequent calls return the cached value. On `next()`, we return (and clear) the cache if set, otherwise delegate to `Iterator::next()`. `hasNext()` is true if we have a cached value OR the underlying iterator has more.",
+  "hints": [
+    "The underlying Iterator only gives you `next()`, which always advances. What single piece of information would you need to remember so that a later `next()` call returns the exact value an earlier `peek()` returned?",
+    "Cache one element in a member variable plus a boolean flag. Example with `[1,2,3]`: first `peek()` calls `Iterator::next()` → stores `1`, returns `1`; the next `next()` returns the cached `1` without touching the underlying iterator.",
+    "```\npeek():\n    if not cached:\n        cached = iter.next()\n        flag = true\n    return cached\n\nnext():\n    if flag:\n        flag = false\n        return cached\n    return iter.next()\n\nhasNext():\n    return flag or iter.hasNext()\n```",
+    "**Single element** - only one value exists in the iterator\n`Input: [\"PeekingIterator\",\"peek\",\"next\",\"hasNext\"], [[[5]],[],[],[]]` → `Expected: [null,5,5,false]`\n⚠️ Bug: not setting the flag inside `peek()` → `next()` calls `Iterator::next()` on an exhausted iterator, undefined behavior\n\n**Peek before next** - `peek()` is the first call after construction\n`Input: [\"PeekingIterator\",\"peek\",\"next\"], [[[1,2]],[],[]]` → `Expected: [null,1,1]`\n⚠️ Bug: implementing `peek()` as a bare `return Iterator::next()` → `next()` returns `2` instead of `1`\n\n**Multiple peeks** - `peek()` called twice in a row\n`Input: [\"PeekingIterator\",\"peek\",\"peek\",\"next\"], [[[1,2]],[],[],[]]` → `Expected: [null,1,1,1]`\n⚠️ Bug: always calling `Iterator::next()` inside `peek()` without checking the flag → second `peek()` returns `2`\n\n**Peek on last element** - `peek()` when one element remains\n`Input: [\"PeekingIterator\",\"next\",\"peek\",\"next\",\"hasNext\"], [[[1,2]],[],[],[],[]]` → `Expected: [null,1,2,2,false]`\n⚠️ Bug: `hasNext()` returning only `Iterator::hasNext()` → returns `false` right after the `peek()` that cached the last element"
+  ],
+  "followUps": [
+    {
+      "q": "How would you make this design generic over any type T?",
+      "a": "Make `PeekingIterator` a class template `template<typename T>` inheriting from `Iterator<T>`, and change `peekedValue` to type `T`. The logic is identical; only the type changes. Time stays O(1) per operation, space O(1)."
+    },
+    {
+      "q": "How would you support `peek(int k)` that looks k elements ahead without advancing?",
+      "a": "Replace the single cached value with a small queue (or vector) of up to k buffered elements. `peek(k)` pulls from the underlying iterator until the buffer holds k items, then returns the k-th. Each element is pulled at most once, so amortized O(1) per call; space becomes O(k)."
+    },
+    {
+      "q": "How would you handle an iterator over an unbounded stream where `hasNext()` is not reliable?",
+      "a": "Treat the cached flag as the only source of truth for \"is there a next\": on construction eagerly pull one element (catching end-of-stream), and after every `next()`/`peek()` refill the cache. `hasNext()` then just checks the flag. Time stays O(1) amortized, space O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Iterator {\n    struct Data {\n        vector<int>::const_iterator it;\n        vector<int>::const_iterator end;\n    };\n    Data* data;\npublic:\n    Iterator(const vector<int>& nums) {\n        data = new Data();\n        data->it = nums.begin();\n        data->end = nums.end();\n    }\n    Iterator(const Iterator& iter) {\n        data = new Data(*iter.data);\n    }\n    int next() {\n        return *data->it++;\n    }\n    bool hasNext() const {\n        return data->it != data->end;\n    }\n};\n\nclass PeekingIterator : public Iterator {\nprivate:\n    int peekedValue;\n    bool hasPeeked;\npublic:\n\tPeekingIterator(const vector<int>& nums) : Iterator(nums) {\n\t    hasPeeked = false;\n\t}\n\t\n\tint peek() {\n        if (!hasPeeked) {\n            peekedValue = Iterator::next();\n            hasPeeked = true;\n        }\n        return peekedValue;\n\t}\n\t\n\tint next() {\n        if (hasPeeked) {\n            hasPeeked = false;\n            return peekedValue;\n        }\n        return Iterator::next();\n\t}\n\t\n\tbool hasNext() const {\n        return hasPeeked || Iterator::hasNext();\n\t}\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T19:39:41.760Z"
+    }
+  }
+}

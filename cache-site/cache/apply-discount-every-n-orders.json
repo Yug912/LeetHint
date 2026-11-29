@@ -1,0 +1,52 @@
+{
+  "slug": "apply-discount-every-n-orders",
+  "title": "Apply Discount Every n Orders",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Simulation with Direct Addressing",
+  "tc": "O(m)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- int price[201]: fixed 201 integers, constant size → O(1)\n- int n, discount, count: three scalars → O(1)\n- recursion depth: none\n- not counted: input vectors, returned double",
+  "approach": "Use a fixed-size array of 201 integers indexed directly by product ID (1-200) for O(1) price lookup. Maintain a customer counter; on every `getBill` call, increment the counter, compute the subtotal by summing `amount[i] * price[product[i]]`, and if the counter is divisible by `n`, multiply the bill by `(100 - discount) / 100.0`. Using `double` for the bill avoids overflow and truncation issues.",
+  "hints": [
+    "With product IDs ranging only from 1 to 200, what property of these values could let you find any product's price without scanning a list?",
+    "Use a fixed-size array of 201 integers indexed by product ID. Example: storing `price[3] = 300` gives instant lookup when product 3 appears in a bill.",
+    "```\nconstructor(n, discount, products, prices):\n  store n, discount\n  count = 0\n  for each i: priceTable[products[i]] = prices[i]\n\ngetBill(product, amount):\n  count = count + 1\n  bill = sum(amount[i] * priceTable[product[i]] for all i)\n  if count % n == 0:\n    bill = bill * (100 - discount) / 100\n  return bill\n```",
+    "**Zero-count bug** - count starts at 0, and 0 % n == 0 is always true\n`Input: Cashier(3, 50, [1], [100]); getBill([1], [1])` → `Expected: 100.0`\n⚠️ Bug: checking `count % n == 0` before incrementing count → 0 % 3 == 0, returns 50.0\n\n**Integer division** - truncates the discount factor to zero\n`Input: Cashier(1, 33, [1], [100]); getBill([1], [1])` → `Expected: 67.0`\n⚠️ Bug: computing `bill * ((100 - discount) / 100)` with integer division → (100-33)/100 = 0, returns 0.0\n\n**Full discount** - discount = 100 means the customer pays nothing\n`Input: Cashier(1, 100, [1], [100]); getBill([1], [1])` → `Expected: 0.0`\n⚠️ Bug: guarding with `if (discount > 0 && discount < 100)` → skips 100% discount, returns 100.0\n\n**Overflow in discount multiplication** - bill × (100 − discount) exceeds 2³¹ − 1\n`Input: Cashier(1, 1, [1..200], [1000]*200); getBill([1..200], [1000]*200)` → `Expected: 198000000.0`\n⚠️ Bug: computing `int bill = 2×10⁸; bill * (100 - 1)` → 2×10⁸ × 99 = 1.98×10¹⁰ overflows int, returns negative garbage"
+  ],
+  "followUps": [
+    {
+      "q": "What if the supermarket can add or remove products dynamically between customer bills?",
+      "a": "Add `addProduct(int id, int price)` and `removeProduct(int id)` methods that update the fixed array. Since product IDs stay ≤ 200, the array still works. Time per operation: O(1). Space: O(1)."
+    },
+    {
+      "q": "What if instead of every n-th customer, the discount applies when the bill exceeds a threshold T?",
+      "a": "Replace the counter check with `if (bill > T)` before applying the discount formula. The rest of the logic stays the same. Time: O(m) per bill. Space: O(1)."
+    },
+    {
+      "q": "What if product IDs can be up to 10⁹ with millions of products?",
+      "a": "Replace the fixed-size array with a hash map for price lookup. Time per getBill: O(m) expected. Space: O(p) where p is the number of products."
+    }
+  ],
+  "code": {
+    "cpp": "class Cashier {\n    int n;\n    int discount;\n    int price[201];\n    int count;\npublic:\n    Cashier(int n, int discount, vector<int>& products, vector<int>& prices) {\n        this->n = n;\n        this->discount = discount;\n        this->count = 0;\n        for (int i = 0; i < 201; i++) price[i] = 0;\n        for (int i = 0; i < (int)products.size(); i++) {\n            price[products[i]] = prices[i];\n        }\n    }\n    \n    double getBill(vector<int> product, vector<int> amount) {\n        count++;\n        double bill = 0;\n        for (int i = 0; i < (int)product.size(); i++) {\n            bill += (double)amount[i] * price[product[i]];\n        }\n        if (count % n == 0) {\n            bill = bill * (100 - discount) / 100.0;\n        }\n        return bill;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T18:52:29.645Z"
+    }
+  }
+}

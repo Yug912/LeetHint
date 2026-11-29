@@ -1,0 +1,40 @@
+{
+  "slug": "weighted-range-sum-queries",
+  "title": "Weighted Range Sum Queries",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Fenwick Tree (Binary Indexed Tree)",
+  "tc": "O((n + q) log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> bit1: n+1 entries → O(n)\n- vector<long long> bit2: n+1 entries → O(n)\n- vector<long long> result: not counted (returned output)\n- recursion depth: none (iterative BIT)",
+  "approach": "Rewrite the weight (j−l+1)·nums[j] = (j+1)·nums[j] − l·nums[j]. The weighted sum over [l,r] becomes Σ(j+1)·nums[j] − l·Σnums[j]. Maintain two Fenwick trees: BIT1 over nums[j] and BIT2 over (j+1)·nums[j]. For an assignment at idx, compute delta = val − nums[idx], add delta to BIT1 and (idx+1)·delta to BIT2, then update nums[idx]. Each query and update is O(log n).",
+  "hints": [
+    "The weight at index j inside range [l, r] is (j − l + 1). Can you split this coefficient into a term depending only on j and a term depending only on l?",
+    "Use two Fenwick trees: one storing nums[j], one storing (j+1)·nums[j]. For query [0,2] on [1,2,3,4,5]: Σ(j+1)·nums[j] = 1+4+9 = 14, l·Σnums[j] = 0·6 = 0, answer = 14.",
+    "build BIT1 from nums[j], BIT2 from (j+1)*nums[j]\nfor each query:\n  if type 1:\n    delta = val - nums[idx]\n    add(BIT1, idx, delta)\n    add(BIT2, idx, (idx+1)*delta)\n    nums[idx] = val\n  else:\n    s2 = range_sum(BIT2, l, r)\n    s1 = range_sum(BIT1, l, r)\n    answer = s2 - l * s1",
+    "**Single element** - n = 1, query covers the only element.\n`Input: nums = [5], queries = [[2,0,0]]` → `Expected: [5]`\n⚠️ Bug: forgetting to handle l=0 in range sum (calling query(l-1) without guard) → returns garbage or crashes.\n\n**Overflow** - n = 10^5, all nums[i] = 10^5, full-range query: Σ(j+1)·nums[j] ≈ 10^5 · (10^5·10^5/2) = 5·10^14.\n`Input: nums = [100000]*100000, queries = [[2,0,99999]]` → `Expected: [5000050000000000]`\n⚠️ Bug: using int for BIT values or the result → returns wrong value due to 32-bit overflow.\n\n**No type-2 queries** - all queries are updates.\n`Input: nums = [10,20], queries = [[1,0,5],[1,1,15]]` → `Expected: []`\n⚠️ Bug: pushing a placeholder 0 for type-1 queries → returns [0, 0] instead of [].\n\n**Update then query same index** - value changes affect subsequent weighted sums.\n`Input: nums = [1,1,1], queries = [[2,0,2],[1,1,2],[2,0,2]]` → `Expected: [6, 8]`\n⚠️ Bug: not updating nums[idx] after adjusting BITs (so next delta is wrong) → returns [6, 6]."
+  ],
+  "followUps": [
+    {
+      "q": "What if queries also support range updates (add val to every element in [l, r]) instead of point assignments?",
+      "a": "Extend each Fenwick tree to support range-add / prefix-query using the standard difference-array trick (two BITs per quantity). Each range update becomes O(log n) and queries stay O(log n). TC becomes O((n+q) log n), SC stays O(n)."
+    },
+    {
+      "q": "What if the array is too large to fit in memory and arrives as a stream with no random access to old values?",
+      "a": "Use a coordinate-compressed Fenwick tree or a B-tree-backed BIT on disk, processing updates and queries in timestamp order. TC becomes O((n+q) log q) with O(q) working memory for the compressed coordinates."
+    },
+    {
+      "q": "What if the weight pattern changes to k^j (exponential weights) modulo 10^9+7?",
+      "a": "Store Σ k^j · nums[j] in a Fenwick tree under modular arithmetic; each update adds (k^idx · delta) mod p. Queries compute the geometric-weighted range sum in O(log n). TC stays O((n+q) log n), SC O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<long long> rangeWeightedSum(vector<int>& nums, vector<vector<int>>& queries) {\n        int n = nums.size();\n        vector<long long> bit1(n + 1, 0), bit2(n + 1, 0);\n        \n        auto add = [&](vector<long long>& bit, int i, long long delta) {\n            for (i++; i <= n; i += i & (-i))\n                bit[i] += delta;\n        };\n        \n        auto query = [&](const vector<long long>& bit, int i) -> long long {\n            long long s = 0;\n            for (i++; i > 0; i -= i & (-i))\n                s += bit[i];\n            return s;\n        };\n        \n        for (int i = 0; i < n; i++) {\n            add(bit1, i, nums[i]);\n            add(bit2, i, (long long)(i + 1) * nums[i]);\n        }\n        \n        vector<long long> result;\n        for (auto& q : queries) {\n            if (q[0] == 1) {\n                int idx = q[1];\n                long long val = q[2];\n                long long delta = val - nums[idx];\n                add(bit1, idx, delta);\n                add(bit2, idx, (long long)(idx + 1) * delta);\n                nums[idx] = val;\n            } else {\n                int l = q[1], r = q[2];\n                long long s2 = query(bit2, r) - (l > 0 ? query(bit2, l - 1) : 0LL);\n                long long s1 = query(bit1, r) - (l > 0 ? query(bit1, l - 1) : 0LL);\n                result.push_back(s2 - (long long)l * s1);\n            }\n        }\n        \n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

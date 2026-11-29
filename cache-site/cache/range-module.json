@@ -1,0 +1,52 @@
+{
+  "slug": "range-module",
+  "title": "Range Module",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Ordered Map of Disjoint Intervals",
+  "tc": "O(log n + k)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- map<int,int> ranges: up to n entries (one per addRange call) → O(n)\n- vector<pair<int,int>> toAdd: at most 2 entries per removeRange → O(1)\n- recursion: none\n- not counted: input, returned bool",
+  "approach": "Maintain a sorted map of disjoint half-open intervals (start → end). For addRange, find all intervals overlapping or adjacent to [left, right), merge them into one. For removeRange, find overlapping intervals, trim/split them, preserving any portions outside [left, right). For queryRange, find the interval with the largest start ≤ left and check if its end ≥ right. Each interval is inserted and erased at most once across all operations, so the amortized cost is logarithmic.",
+  "hints": [
+    "With values up to 10⁹ but only 10⁴ operations, you cannot track individual numbers. After any sequence of add and remove operations, what structural property do the tracked regions always satisfy that keeps their count small?",
+    "Use a `std::map<int,int>` (balanced BST) mapping each interval's start to its end. For `queryRange(10, 14)` on the map `{10→20}`, find the entry with the largest key ≤ 10 and check if its value ≥ 14.",
+    "```\naddRange(left, right):\n  it = first entry with key > left; if prev entry's end < left, advance it\n  while it exists and it.key <= right:\n    left = min(left, it.key); right = max(right, it.value); erase it\n  map[left] = right\n\nqueryRange(left, right):\n  it = first entry with key > left\n  if it == begin: return false\n  --it; return it.value >= right\n\nremoveRange(left, right):\n  it = first entry with key > left; if prev entry's end <= left, advance it\n  toAdd = []\n  while it exists and it.key < right:\n    if it.key < left: toAdd.add((it.key, left))\n    if it.value > right: toAdd.add((right, it.value))\n    erase it\n  for (s, e) in toAdd: map[s] = e\n```",
+    "**Adjacent intervals merge on add** - two ranges sharing a boundary point become one\n`addRange(10,20); addRange(20,30); queryRange(15,25)` → `true`\n⚠️ Bug: using `it->second <= left` instead of `<` when checking if the previous interval overlaps → fails to merge `[10,20)` and `[20,30)` → `queryRange(15,25)` returns `false`\n\n**Remove splits one interval into two** - deleting a middle portion creates left and right fragments\n`addRange(10,30); removeRange(15,20); queryRange(12,14); queryRange(22,25)` → `true, true`\n⚠️ Bug: only re-adding the left fragment, skipping the `it->second > right` check → `queryRange(22,25)` returns `false`\n\n**Query on empty structure** - no ranges have been added yet\n`queryRange(1,2)` → `false`\n⚠️ Bug: decrementing `it` without checking `it == ranges.begin()` first → undefined behavior on an empty map\n\n**Add entirely inside an existing interval** - the new range is a subset of a tracked range\n`addRange(10,30); addRange(15,20); queryRange(10,30)` → `true`\n⚠️ Bug: erasing the existing interval without extending `left`/`right` via `min`/`max` → overwrites `{10→30}` with `{15→20}` → `queryRange(10,30)` returns `false`"
+  ],
+  "followUps": [
+    {
+      "q": "Add a method `long long countRange(int left, int right)` returning how many integers in [left, right) are tracked.",
+      "a": "Augment each map entry with a subtree total-length field (Fenwick-style augmentation over the BST). Query walks from root, summing lengths of fully-covered left subtrees, giving O(log n) per count query. Space stays O(n)."
+    },
+    {
+      "q": "What if `left` and `right` can be up to 10¹⁸?",
+      "a": "Switch all keys and values from `int` to `long long`. The map-based approach is value-agnostic - it only compares and stores endpoints - so every operation remains O(log n + k) with no overflow risk."
+    },
+    {
+      "q": "What if `addRange` and `queryRange` are called concurrently from multiple threads?",
+      "a": "Wrap the map in a shared/exclusive lock (reader-writer lock). `queryRange` takes a shared lock (concurrent reads); `addRange` and `removeRange` take an exclusive lock. Correctness is unchanged; throughput drops by the lock contention factor."
+    }
+  ],
+  "code": {
+    "cpp": "class RangeModule {\n    map<int, int> ranges; // start -> end (half-open [start, end))\npublic:\n    RangeModule() {}\n    \n    void addRange(int left, int right) {\n        auto it = ranges.upper_bound(left);\n        if (it != ranges.begin()) {\n            --it;\n            if (it->second < left) ++it;\n        }\n        // it = first interval whose end >= left (potential overlap or adjacency)\n        while (it != ranges.end() && it->first <= right) {\n            left = min(left, it->first);\n            right = max(right, it->second);\n            it = ranges.erase(it);\n        }\n        ranges[left] = right;\n    }\n    \n    bool queryRange(int left, int right) {\n        auto it = ranges.upper_bound(left);\n        if (it == ranges.begin()) return false;\n        --it;\n        return it->second >= right;\n    }\n    \n    void removeRange(int left, int right) {\n        auto it = ranges.upper_bound(left);\n        if (it != ranges.begin()) {\n            --it;\n            if (it->second <= left) ++it;\n        }\n        // it = first interval whose end > left (actual overlap with [left, right))\n        vector<pair<int, int>> toAdd;\n        while (it != ranges.end() && it->first < right) {\n            if (it->first < left) {\n                toAdd.push_back({it->first, left});\n            }\n            if (it->second > right) {\n                toAdd.push_back({right, it->second});\n            }\n            it = ranges.erase(it);\n        }\n        for (auto& p : toAdd) {\n            ranges[p.first] = p.second;\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T19:43:19.620Z"
+    }
+  }
+}

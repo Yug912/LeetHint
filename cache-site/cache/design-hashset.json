@@ -1,0 +1,52 @@
+{
+  "slug": "design-hashset",
+  "title": "Design HashSet",
+  "difficulty": "Easy",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Hash Table with Separate Chaining",
+  "tc": "O(1)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- `vector<vector<int>> buckets`: 10007 vectors + up to 10000 ints → O(n)\n- recursion depth: none\n- not counted: input, returned bool",
+  "approach": "The optimal approach uses separate chaining with a fixed number of buckets. We map each integer key to a bucket using a modulo hash function. Since the number of operations is at most $10^4$, using around $10^4$ buckets ensures the load factor is roughly 1, keeping the average chain length constant. Each bucket stores a dynamic array of keys. `add` checks for existence before appending, `remove` swaps the target with the last element before popping to achieve $O(1)$ average removal, and `contains` performs a linear scan within the bucket.",
+  "hints": [
+    "With up to $10^6$ possible keys but only $10^4$ operations, how can you map the large range of possible keys to a much smaller number of storage locations without knowing in advance which keys will appear?\nThe constraints state $0 \\le key \\le 10^6$ and at most $10^4$ calls will be made.",
+    "Use separate chaining with buckets.\nFor `add(1)`, compute `1 % 10007 = 1` and insert the key into the list at bucket index 1.",
+    "```\nfunction add(key):\n  idx = hash(key)\n  if not contains(key):\n    append key to buckets[idx]\n\nfunction remove(key):\n  idx = hash(key)\n  find and delete key from buckets[idx]\n\nfunction contains(key):\n  idx = hash(key)\n  return true if key is in buckets[idx]\n```",
+    "**Duplicate Add** - Adding a key that already exists\n`Input: [\"MyHashSet\",\"add\",\"add\",\"contains\"], [[],[1],[1],[1]]` → `Expected: [null,null,null,true]`\n⚠️ Bug: Pushing to the bucket without checking for existence → returns `true` but stores duplicate values, causing `remove` to only delete one copy and `contains` to return `true` after a single `remove`.\n\n**Remove Non-Existent** - Removing a key that was never added\n`Input: [\"MyHashSet\",\"remove\",\"contains\"], [[],[1],[1]]` → `Expected: [null,null,false]`\n⚠️ Bug: Accessing `buckets[idx][0]` without checking if the bucket is empty → returns runtime error (out of bounds).\n\n**Hash Collision** - Two keys mapping to the same bucket\n`Input: [\"MyHashSet\",\"add\",\"add\",\"contains\"], [[],[1],[10008],[1]]` → `Expected: [null,null,null,true]`\n⚠️ Bug: Storing only one key per bucket (overwriting) → returns `false` on `contains(1)` because `add(10008)` overwrote it.\n\n**Key is Zero** - The minimum possible key value\n`Input: [\"MyHashSet\",\"add\",\"contains\"], [[],[0],[0]]` → `Expected: [null,null,true]`\n⚠️ Bug: Using `key` as a boolean condition or skipping index 0 → returns `false` on `contains(0)`."
+  ],
+  "followUps": [
+    {
+      "q": "What if the number of operations increases to $10^6$? How would you maintain $O(1)$ average time?",
+      "a": "Implement dynamic resizing. When the load factor (number of elements divided by number of buckets) exceeds a threshold like 0.75, allocate a new bucket array of double the size and rehash all existing elements into the new array. This keeps the average chain length constant, maintaining $O(1)$ average time complexity, while space remains $O(n)$."
+    },
+    {
+      "q": "What if the keys are strings instead of integers?",
+      "a": "Use a string hash function (like polynomial rolling hash) to convert the string into an integer, then apply the same modulo operation to find the bucket index. The separate chaining logic remains identical, yielding $O(L)$ time per operation where $L$ is the string length, and $O(n \\cdot L)$ space."
+    },
+    {
+      "q": "How would you optimize for a read-heavy workload where `contains` is called much more frequently than `add` and `remove`?",
+      "a": "Use a balanced BST (like `std::set`) for each bucket instead of a linked list. This changes the worst-case time complexity for `contains`, `add`, and `remove` from $O(n)$ to $O(\\log n)$ per bucket, which is beneficial if a poor hash function causes many collisions, though it adds overhead for the typical case."
+    }
+  ],
+  "code": {
+    "cpp": "class MyHashSet {\nprivate:\n    static const int BUCKET_SIZE = 10007;\n    vector<vector<int>> buckets;\n    \n    int hash(int key) {\n        return key % BUCKET_SIZE;\n    }\n\npublic:\n    MyHashSet() {\n        buckets.resize(BUCKET_SIZE);\n    }\n    \n    void add(int key) {\n        int idx = hash(key);\n        for (int val : buckets[idx]) {\n            if (val == key) return;\n        }\n        buckets[idx].push_back(key);\n    }\n    \n    void remove(int key) {\n        int idx = hash(key);\n        for (int i = 0; i < buckets[idx].size(); i++) {\n            if (buckets[idx][i] == key) {\n                buckets[idx][i] = buckets[idx].back();\n                buckets[idx].pop_back();\n                return;\n            }\n        }\n    }\n    \n    bool contains(int key) {\n        int idx = hash(key);\n        for (int val : buckets[idx]) {\n            if (val == key) return true;\n        }\n        return false;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T18:57:13.492Z"
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "slug": "regular-expression-matching",
+  "title": "Regular Expression Matching",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Dynamic Programming (2D, space-optimized to 1D rolling array)",
+  "tc": "O(n*m)",
+  "sc": "O(m)",
+  "spaceBreakdown": "- vector<bool> prev: m+1 entries → O(m)\n- vector<bool> cur: m+1 entries → O(m)\n- recursion depth: none\n- not counted: input strings s, p",
+  "approach": "Use bottom-up DP where `dp[i][j]` indicates whether `s[0..i)` matches `p[0..j)`. For a literal or `.`, `dp[i][j] = dp[i-1][j-1]` if the characters match. For `*`, `dp[i][j] = dp[i][j-2]` (star matches zero) OR `dp[i-1][j]` (star consumes one more of `s[i-1]`, provided `p[j-2]` matches `s[i-1]`). Since each row depends only on the previous row and the current row, two rolling boolean arrays give O(m) space.",
+  "hints": [
+    "When a `*` appears in the pattern, it can swallow zero or more characters of `s` - how does each possible choice of how many it consumes change what remains to be matched on both sides?",
+    "Use a 2D boolean DP where `dp[i][j]` = does `s[0..i)` match `p[0..j)`. For `s=\"aa\"`, `p=\"a*\"`: `dp[2][2] = dp[2][0]` (star matches zero `a`s) OR `dp[1][2]` (star consumes one more `a`).",
+    "```\ndp[0][0] = true\nfor j: if p[j-1]=='*' then dp[0][j] = dp[0][j-2]\nfor i in 1..n:\n  for j in 1..m:\n    if p[j-1]=='*':\n      dp[i][j] = dp[i][j-2] OR (dp[i-1][j] AND matches(s[i-1], p[j-2]))\n    else if p[j-1]=='.' OR p[j-1]==s[i-1]:\n      dp[i][j] = dp[i-1][j-1]\nreturn dp[n][m]\n```",
+    "**Zero-match star** - `*` must be allowed to match zero characters.\n`Input: s = \"a\", p = \"ab*\"` → `Expected: true`\n⚠️ Bug: forcing `*` to consume at least one character (`dp[i][j] = dp[i-1][j] && match` only) → returns `false`\n\n**Star must leave room** - a greedy `*` that eats everything breaks the suffix.\n`Input: s = \"aaa\", p = \"a*a\"` → `Expected: true`\n⚠️ Bug: always taking the \"consume one more\" branch and never the \"match zero\" branch → returns `false`\n\n**Dot as wildcard** - `.` must match any single lowercase letter.\n`Input: s = \"a\", p = \".\"` → `Expected: true`\n⚠️ Bug: only checking `p[j-1] == s[i-1]` and forgetting the `p[j-1] == '.'` case → returns `false`\n\n**Pattern longer than string** - trailing `x*` groups must collapse to zero.\n`Input: s = \"a\", p = \"ab*c*\"` → `Expected: true`\n⚠️ Bug: not initializing `dp[0][j]` for `*` patterns (leaving `dp[0][j]=false`) → returns `false`"
+  ],
+  "followUps": [
+    {
+      "q": "Add support for `+` (one or more) and `?` (zero or one) of the preceding element. How does the recurrence change?",
+      "a": "For `+`, `dp[i][j] = (dp[i-1][j] && match) || (dp[i-1][j-1] && match)` - it must consume at least one, so it cannot use the zero-match branch. For `?`, `dp[i][j] = dp[i][j-2] || (dp[i-1][j-1] && match)` - identical to `*` but without the self-loop. Same O(n*m) time, O(m) space."
+    },
+    {
+      "q": "If `s.length` and `p.length` grow to 10^5, this DP is too slow. How would you scale?",
+      "a": "Compile the pattern into an NFA via Thompson's construction (O(|p|) states and transitions) and simulate it on `s` by tracking the set of active states. Each character of `s` advances the active set through epsilon-closures; with bitset representation of active states each step is O(|p|/word), giving O(|p|·|s|/64) - still quadratic worst case but far faster on typical patterns, and true O(|s|) for patterns without nested stars."
+    },
+    {
+      "q": "Return the number of distinct ways the pattern can match `s` instead of a boolean.",
+      "a": "Change `dp` from `bool` to `long long` counts. For `*`: `dp[i][j] = dp[i][j-2] + dp[i-1][j]` (zero-match plus consume-one-more). For literal/`.`: `dp[i][j] = dp[i-1][j-1]`. Counts can grow exponentially, so use modulo 10^9+7 if only parity or residue is needed. Same O(n*m) time, O(m) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool isMatch(string s, string p) {\n        int n = s.size(), m = p.size();\n        vector<bool> prev(m + 1, false), cur(m + 1, false);\n        prev[0] = true;\n        for (int j = 1; j <= m; j++) {\n            if (p[j - 1] == '*') prev[j] = prev[j - 2];\n        }\n        for (int i = 1; i <= n; i++) {\n            cur[0] = false;\n            for (int j = 1; j <= m; j++) {\n                if (p[j - 1] == '*') {\n                    cur[j] = cur[j - 2] || (prev[j] && (p[j - 2] == s[i - 1] || p[j - 2] == '.'));\n                } else if (p[j - 1] == '.' || p[j - 1] == s[i - 1]) {\n                    cur[j] = prev[j - 1];\n                } else {\n                    cur[j] = false;\n                }\n            }\n            swap(prev, cur);\n        }\n        return prev[m];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T19:48:02.326Z"
+    }
+  }
+}

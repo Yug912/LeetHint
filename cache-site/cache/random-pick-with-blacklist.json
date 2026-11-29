@@ -1,0 +1,52 @@
+{
+  "slug": "random-pick-with-blacklist",
+  "title": "Random Pick with Blacklist",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Hash Remapping",
+  "tc": "O(B)",
+  "sc": "O(B)",
+  "spaceBreakdown": "- unordered_set<int> black: up to B entries → O(B)\n- unordered_map<int,int> remap: up to B entries → O(B)\n- mt19937 gen: fixed size → O(1)\n- recursion depth: none\n- not counted: input blacklist",
+  "approach": "Since n can be up to 10^9 but the blacklist has at most 10^5 entries, we cannot materialize the valid set. Let m = n − |blacklist| be the count of valid integers. We pick uniformly from [0, m−1]. Any blacklisted value that falls inside [0, m−1] is remapped (via a hash table) to a distinct non-blacklisted value in [m, n−1]; values in [0, m−1] that are not blacklisted are returned as-is. This guarantees each of the m valid integers is returned with probability 1/m, using exactly one random call per pick.",
+  "hints": [
+    "n can be 10^9 but the blacklist has at most 10^5 entries - what does that tell you about which side you can afford to enumerate, and which side you cannot?",
+    "Use a hash map to remap blacklisted values in the \"low\" range [0, m−1] to non-blacklisted values in the \"high\" range [m, n−1]. With n=7, blacklist=[2,3,5], m=4, so 2→4 and 3→6; pick in [0,3] then translate if needed.",
+    "m = n − len(blacklist)\nblack = set(blacklist)\nw = m\nfor b in blacklist:\n    if b < m:\n        while w in black: w += 1\n        remap[b] = w\n        w += 1\npick():\n    r = randint(0, m−1)\n    return remap[r] if r in remap else r",
+    "**Smallest input** - `n = 1, blacklist = []` → `Expected: 0`\n⚠️ Bug: using `uniform_int_distribution<int>(0, m)` instead of `(0, m−1)` → returns 0 or 1, but 1 is out of range.\n\n**Blacklist entirely in high range** - `n = 7, blacklist = [5, 6]` → `Expected: uniform over {0,1,2,3,4}`\n⚠️ Bug: remapping every blacklist entry (not just those with `b < m`) → writes remap[5], remap[6] that are never hit, wasting entries and possibly skipping valid high values.\n\n**Blacklist entirely in low range** - `n = 4, blacklist = [0, 1, 2]` → `Expected: 3`\n⚠️ Bug: starting `w` at 0 instead of `m` → maps low blacklist values back into the low range, producing blacklisted outputs.\n\n**Large n overflow** - `n = 10^9, blacklist = [10^9 − 1]` → `Expected: uniform over [0, 10^9 − 2]`\n⚠️ Bug: computing `m = n − blacklist.size()` with `int` and then `uniform_int_distribution<int>` is fine, but using `rand() % m` → severe bias and only 32K distinct values."
+  ],
+  "followUps": [
+    {
+      "q": "What if blacklist can change dynamically (insertions/deletions between picks)?",
+      "a": "Maintain the same remap structure but back it with a balanced structure or two hash maps (forward and reverse) so a deletion can reclaim a mapped target. Pick stays O(1) amortized; updates become O(1) expected."
+    },
+    {
+      "q": "What if pick() must be O(1) worst-case (not expected) and blacklist is static?",
+      "a": "Replace the unordered_map with a sorted vector + binary search, or a perfect hash built at construction. Construction becomes O(B log B), pick is O(log B) worst-case, space stays O(B)."
+    },
+    {
+      "q": "What if memory is limited to O(1) extra and pick() can be O(log B)?",
+      "a": "Sort the blacklist once. On pick(), draw r in [0, m−1], then binary-search to count how many blacklist values are ≤ r and shift r past them, repeating until stable (Fenwick-free counting via the sorted array). Pick is O(log² B), space O(1) beyond the sorted input."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int m;\n    unordered_map<int,int> remap;\n    mt19937 gen;\npublic:\n    Solution(int n, vector<int>& blacklist) : gen(random_device{}()) {\n        int b = (int)blacklist.size();\n        m = n - b;\n        unordered_set<int> black(blacklist.begin(), blacklist.end());\n        long long w = m;\n        for (int x : blacklist) {\n            if (x < m) {\n                while (black.count((int)w)) w++;\n                remap[x] = (int)w;\n                w++;\n            }\n        }\n    }\n\n    int pick() {\n        uniform_int_distribution<int> dist(0, m - 1);\n        int r = dist(gen);\n        auto it = remap.find(r);\n        if (it != remap.end()) return it->second;\n        return r;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 13,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T19:43:49.069Z"
+    }
+  }
+}

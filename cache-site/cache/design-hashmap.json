@@ -1,0 +1,52 @@
+{
+  "slug": "design-hashmap",
+  "title": "Design HashMap",
+  "difficulty": "Easy",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bucket Array with Chaining",
+  "tc": "O(1)",
+  "sc": "O(n + B)",
+  "spaceBreakdown": "- vector<vector<pair<int,int>>> table: 1009 buckets holding up to 10^4 total entries → O(n + B)\n- recursion depth: none\n- not counted: input, returned values",
+  "approach": "Use a bucket array of B=1009 slots (a prime to reduce clustering), where each slot holds a vector of (key, value) pairs. The hash function `key % B` selects the bucket; put/get/remove scan only that bucket's chain. With at most 10^4 entries spread across 1009 buckets, the average chain length is ~10, giving O(1) average time per operation and O(n + B) space.",
+  "hints": [
+    "Keys span 0 to 10^6 but at most 10^4 are ever live simultaneously. What single arithmetic computation on a key could immediately narrow your search to a tiny fraction of all stored entries?",
+    "Use a bucket array with separate chaining: an array of vectors, where `key % B` selects the bucket. With B=1009, put(2,2) computes 2%1009=2, finds bucket 2 empty, and appends (2,2).",
+    "```\nput(key, value):\n    h = key % B\n    for each (k, v) in bucket[h]:\n        if k == key: v = value; return\n    bucket[h].append((key, value))\n\nget(key):\n    h = key % B\n    for each (k, v) in bucket[h]:\n        if k == key: return v\n    return -1\n\nremove(key):\n    h = key % B\n    find and erase (key, _) from bucket[h]\n```",
+    "**Empty map** - operations on a freshly constructed map with no entries.\n`Input: get(5)` → `Expected: -1`\n⚠️ Bug: skipping table.resize(BUCKET_SIZE) in the constructor → table[h] accesses out-of-bounds → crash\n\n**Update existing key** - put on a key already present must overwrite, not duplicate.\n`Input: put(1,1); put(1,2); get(1)` → `Expected: 2`\n⚠️ Bug: always push_back without checking for existing key → get(1) returns 1\n\n**Collision** - two keys hashing to the same bucket must both be retrievable.\n`Input: put(1,1); put(1010,2); get(1); get(1010)` → `Expected: [1, 2]`\n⚠️ Bug: storing one entry per bucket (overwriting on collision) → returns [-1, 2]\n\n**Remove non-existent key** - remove on a key not in the map must be a safe no-op.\n`Input: put(1,1); remove(2); get(1)` → `Expected: 1`\n⚠️ Bug: calling erase on end() iterator without checking if key was found → crash\n\n**Re-insert after removal** - a key removed then re-added must be retrievable.\n`Input: put(1,10); remove(1); put(1,20); get(1)` → `Expected: 20`\n⚠️ Bug: remove sets a `deleted` flag without clearing it on re-put → get(1) returns -1"
+  ],
+  "followUps": [
+    {
+      "q": "What if the number of operations grows to 10^7 - how do you keep chains short?",
+      "a": "Add dynamic resizing: when the load factor (n/B) exceeds a threshold like 0.75, double B and rehash all entries into the new bucket array. Average chain length stays constant, maintaining O(1) average time. Space becomes O(n) amortized since B scales with n."
+    },
+    {
+      "q": "What if keys are strings up to 100 characters instead of integers?",
+      "a": "Replace the integer modulo with a polynomial rolling hash of the string, then mod B. The chaining logic stays identical. Average time per operation becomes O(L) where L is string length (for computing the hash); space remains O(n + B)."
+    },
+    {
+      "q": "What if you need thread-safe concurrent access from multiple threads?",
+      "a": "Use fine-grained locking with one mutex per bucket instead of a single global lock. put/get/remove lock only the target bucket, allowing concurrent operations on different buckets. Time complexity is unchanged; space overhead is O(B) for the mutex array."
+    }
+  ],
+  "code": {
+    "cpp": "class MyHashMap {\nprivate:\n    static const int BUCKET_SIZE = 1009;\n    vector<vector<pair<int,int>>> table;\n    \n    int hash(int key) {\n        return key % BUCKET_SIZE;\n    }\n    \npublic:\n    MyHashMap() {\n        table.resize(BUCKET_SIZE);\n    }\n    \n    void put(int key, int value) {\n        int h = hash(key);\n        for (auto& p : table[h]) {\n            if (p.first == key) {\n                p.second = value;\n                return;\n            }\n        }\n        table[h].push_back({key, value});\n    }\n    \n    int get(int key) {\n        int h = hash(key);\n        for (auto& p : table[h]) {\n            if (p.first == key) return p.second;\n        }\n        return -1;\n    }\n    \n    void remove(int key) {\n        int h = hash(key);\n        for (auto it = table[h].begin(); it != table[h].end(); ++it) {\n            if (it->first == key) {\n                table[h].erase(it);\n                return;\n            }\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T18:55:22.696Z"
+    }
+  }
+}
