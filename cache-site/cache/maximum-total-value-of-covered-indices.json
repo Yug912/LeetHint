@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-total-value-of-covered-indices",
+  "title": "Maximum Total Value of Covered Indices",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy segment decomposition",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- running variables (block sum, block min, answer): O(1)\n- no containers, no recursion\n- not counted: input nums, input s",
+  "approach": "Each token ends at its own index or one step left, so a maximal block of tokens at [l..r] covers exactly k of the k+1 indices in [l-1..r] (all of [l..r] if l=0), and any choice is feasible by shifting the left part left and keeping the right part fixed. Blocks' ranges are disjoint (a zero gap separates them), so each block independently contributes sum(range) − min(range), or the full sum when l=0. A single left-to-right scan accumulating block sum and minimum gives the answer.",
+  "hints": [
+    "A token can only end at its own index or the one immediately to its left - so when two tokens are adjacent, what happens to their \"choices\"? With n up to 10^5, how might the string s split the array into pieces you could reason about one at a time?",
+    "Greedy over maximal blocks of consecutive '1's. For nums=[9,2,6,1], s=\"0101\": block {3} covers one of indices {2,3}, block {1} covers one of {0,1} - drop the cheapest index in each piece: (6+1−1)+(9+2−2)=15.",
+    "```\nans = 0\nscan i from 0 to n-1:\n  if s[i] == '1':\n    start a block at i, extend while s[j] == '1'\n    lo = i - 1 if i > 0 else 0\n    total = sum of nums[lo..j], mn = min of nums[lo..j]\n    if i > 0: ans += total - mn\n    else:     ans += total\n    continue from j+1\nreturn ans\n```",
+    "**No tokens at all** - s can be all zeros, so the answer is zero.\n`Input: nums = [7], s = \"0\"` → `Expected: 0`\n⚠️ Bug: assuming at least one token exists and returning nums[0] → returns 7.\n\n**Block starting at index 0** - there is no gap index to the left, so nothing may be dropped.\n`Input: nums = [5,5,5], s = \"111\"` → `Expected: 15`\n⚠️ Bug: unconditionally subtracting the block minimum → returns 10.\n\n**Minimum sits on the gap index** - the dropped index need not be a token position.\n`Input: nums = [1,100,100], s = \"011\"` → `Expected: 200`\n⚠️ Bug: only allowing the skipped index to be a token position → returns 101.\n\n**Overflow** - n = 10^5 values of 10^5 sum to 10^10, far past 2^31 − 1.\n`Input: nums = [100000]*100000, s = \"1\"*100000` → `Expected: 10000000000`\n⚠️ Bug: accumulating in int → overflow, wrong answer.\n\n**Adjacent blocks separated by one zero** - ranges [l−1..r] of neighboring blocks stay disjoint but touch.\n`Input: nums = [9,2,6,1], s = \"0101\"` → `Expected: 15`\n⚠️ Bug: covering every index of each range without dropping the minimum → returns 18."
+  ],
+  "followUps": [
+    {
+      "q": "What if each token may move up to k steps left instead of one?",
+      "a": "Each maximal block of tokens of length m, with the k gap indices before it, covers m of the m+k available indices, so drop the k smallest values in that window; a sliding-window / monotonic-deque minimum keeps it O(n). Blocks stay independent as long as gap widths are handled per block."
+    },
+    {
+      "q": "What if tokens may also move one step to the right?",
+      "a": "A block of m tokens can then cover any m indices of the m+2 indices [l−1..r+1] (bounded by neighbors), so drop the single smallest value in that extended range; the same greedy scan works, still O(n) time and O(1) space, but you must clip ranges so adjacent blocks never claim the same index."
+    },
+    {
+      "q": "Can this be solved with O(1) extra space in a single streaming pass (s and nums given as streams)?",
+      "a": "Yes - the given solution already is a single pass with O(1) space: keep the current block's running sum, minimum, and whether it started at index 0, finalizing each block the moment a '0' breaks it. No lookahead is needed since a block's contribution depends only on its own extended range."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxTotal(vector<int>& nums, string s) {\n        int n = nums.size();\n        long long ans = 0;\n        int i = 0;\n        while (i < n) {\n            if (s[i] == '0') { ++i; continue; }\n            int j = i;\n            while (j + 1 < n && s[j + 1] == '1') ++j;\n            int lo = (i > 0) ? i - 1 : 0;\n            long long total = 0;\n            int mn = INT_MAX;\n            for (int k = lo; k <= j; ++k) {\n                total += nums[k];\n                mn = min(mn, nums[k]);\n            }\n            if (i > 0) ans += total - mn;\n            else ans += total;\n            i = j + 1;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

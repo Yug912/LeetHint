@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-count-of-monotonic-pairs-i",
+  "title": "Find the Count of Monotonic Pairs I",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP with Prefix Sums",
+  "tc": "O(n · max(nums))",
+  "sc": "O(max(nums))",
+  "spaceBreakdown": "- dp: vector of size 51 (0..50) → O(max(nums))\n- pref: vector of size 52 → O(max(nums))\n- ndp: vector of size 51 → O(max(nums))\n- recursion depth: none (iterative)\n- not counted: input nums, returned int",
+  "approach": "Since arr1[i] + arr2[i] = nums[i], choosing arr1[i] = s forces arr2[i] = nums[i] − s. The monotonicity of arr1 requires arr1[i−1] ≤ s, and the monotonicity of arr2 requires nums[i−1] − arr1[i−1] ≥ nums[i] − s, i.e., arr1[i−1] ≤ s − (nums[i] − nums[i−1]). So dp[i][s] = Σ dp[i−1][t] for t in [0, min(s, s−diff, nums[i−1])], computed in O(1) via a prefix-sum array over the previous row. The answer is Σ dp[n−1][s].",
+  "hints": [
+    "If arr1[i] is chosen, what is arr2[i], and how do the two monotonicity rules together constrain arr1[i−1] relative to arr1[i]?\nEach nums[i] is at most 50, so the range of arr1[i] is small.",
+    "Use DP where dp[i][s] counts valid prefixes of length i+1 ending with arr1[i] = s; a prefix-sum array over dp[i−1] gives each transition in O(1). For nums = [2,3,2], dp[1][2] = dp[0][0] + dp[0][1] = 2.",
+    "```\ndp[0][s] = 1  for 0 <= s <= nums[0]\nfor i = 1 .. n-1:\n    build prefix sums of dp[i-1]\n    diff = nums[i] - nums[i-1]\n    for s = 0 .. nums[i]:\n        ub = min(s, s - diff, nums[i-1])\n        dp[i][s] = prefix[ub+1]   if ub >= 0, else 0\nanswer = sum of dp[n-1][s] for all s, mod 1e9+7\n```",
+    "**Single element** - n = 1, no monotonicity constraint to check\n`Input: nums = [5]` → `Expected: 6`\n⚠️ Bug: skipping the i = 0 initialization and only filling dp inside the i ≥ 1 loop → returns 0\n\n**Strictly increasing** - large positive diff invalidates many states\n`Input: nums = [1,3]` → `Expected: 3`\n⚠️ Bug: using `ub = s + diff` instead of `ub = s - diff` → returns 7\n\n**Strictly decreasing** - negative diff makes the arr2 bound exceed s\n`Input: nums = [3,1]` → `Expected: 3`\n⚠️ Bug: computing `ub = min(s - diff, nums[i-1])` without also capping at s → returns 7\n\n**All equal** - diff = 0 everywhere, answer is a binomial coefficient\n`Input: nums = [5,5,5,5]` → `Expected: 126`\n⚠️ Bug: forgetting to take modulo at each prefix-sum step → intermediate values exceed 2^31 and overflow int"
+  ],
+  "followUps": [
+    {
+      "q": "If nums[i] can be up to 10^9 (but n ≤ 2000), how would you adapt the solution?",
+      "a": "The value range is too large for a full table, but the transition is a range sum with a linear upper bound, so dp[i][s] is piecewise polynomial of degree i in s with O(i) breakpoints. Maintain dp as a list of (interval, polynomial) pieces; each step merges O(i) pieces, giving O(n^2) time and O(n) space."
+    },
+    {
+      "q": "Instead of counting, return the lexicographically smallest valid arr1.",
+      "a": "Run the same DP to compute reachability, then greedily backtrack from i = n−1: at each step pick the smallest s such that dp[i][s] > 0 and a valid predecessor exists. This adds O(n · max(nums)) for reconstruction on top of the same DP."
+    },
+    {
+      "q": "What if arr1 must be strictly increasing and arr2 strictly decreasing?",
+      "a": "Replace the non-strict bounds t ≤ s and t ≤ s − diff with strict versions t ≤ s − 1 and t ≤ s − diff − 1. The prefix-sum upper bound becomes min(s − 1, s − diff − 1, nums[i−1]); everything else stays identical, same O(n · max(nums)) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countOfPairs(vector<int>& nums) {\n        const long long MOD = 1e9 + 7;\n        int n = nums.size();\n        int M = 51;\n        vector<long long> dp(M, 0);\n        for (int s = 0; s <= nums[0]; s++) dp[s] = 1;\n        for (int i = 1; i < n; i++) {\n            vector<long long> pref(M + 1, 0);\n            for (int s = 0; s < M; s++)\n                pref[s + 1] = (pref[s] + dp[s]) % MOD;\n            vector<long long> ndp(M, 0);\n            int diff = nums[i] - nums[i - 1];\n            for (int s = 0; s <= nums[i]; s++) {\n                int ub = min(s, s - diff);\n                ub = min(ub, nums[i - 1]);\n                if (ub >= 0) ndp[s] = pref[ub + 1];\n            }\n            dp = ndp;\n        }\n        long long ans = 0;\n        for (int s = 0; s <= nums[n - 1]; s++)\n            ans = (ans + dp[s]) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

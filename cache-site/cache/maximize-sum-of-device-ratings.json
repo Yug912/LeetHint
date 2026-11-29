@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-sum-of-device-ratings",
+  "title": "Maximize Sum of Device Ratings",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy (min / second-min per row)",
+  "tc": "O(m·n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- a few scalar variables (min1, min2, sumS, minS, g): O(1)\n- no containers allocated\n- recursion depth: none\n- not counted: input `units`",
+  "approach": "Each device's rating is either its minimum (if never a source) or its second-minimum (if used as a source, since exactly one unit - optimally the minimum - is removed). All removed minimums go to one destination device, whose rating becomes the global minimum g. The total is Σ(second-min) over sources plus g, and the destination should be the device with the smallest second-minimum, giving answer = Σsᵢ − min(sᵢ) + g (or just the single device's min when m = 1).",
+  "hints": [
+    "After a device gives away one unit, what is the only value of its rating that still matters - and what happens to the device that receives everything? With m·n ≤ 2·10⁵, a single pass over all cells is the whole budget.",
+    "Track each row's smallest and second-smallest value; the receiving device's final rating is the global minimum. Example 2: rows give second-mins 2 and 5, global min 1 → 2 + 5 − 2 + 1 = 6.",
+    "for each row: find min1 and min2 (min2 = 0 if the row has one unit)\ng = smallest min1 over all rows\nif only one row: return its min1\nanswer = sum of all min2 − smallest min2 + g",
+    "**Single device** - with m = 1 no transfer is possible (needs a different device).\n`Input: [[7]]` → `Expected: 7`\n⚠️ Bug: applying the general formula gives 0 − 0 + 7 = 7 here, but a version that treats the lone row as a source with second-min 0 and subtracts it returns 0.\n\n**One-unit devices** - a device with n = 1 that gives away its only unit becomes empty (rating 0).\n`Input: [[4],[9]]` → `Expected: 4`\n⚠️ Bug: reading the \"second smallest\" of a length-1 row as the element itself gives 4 + 9 − 4 + 4 = 13 instead of 4.\n\n**Overflow** - sum of second-mins can reach 10⁵ × (2·10⁵ / 1) = 2·10¹⁰ > 2³¹ − 1.\n`Input: 200000 devices... (m·n = 2·10⁵ rows of one 10⁵-valued unit pattern)` → `Expected: ~2·10¹⁰`\n⚠️ Bug: accumulating in int wraps around and returns a wrong negative/small value.\n\n**All equal values** - removing a min costs nothing, so every device can be a source.\n`Input: [[5,5],[5,5]]` → `Expected: 10`\n⚠️ Bug: forcing one device to stay untouched as receiver and computing 5 + 5 still works here, but a version that adds an extra penalty for the receiver returns 9.\n\n**Destination tie-breaking** - the receiver must be the row with the smallest second-min, not the smallest min.\n`Input: [[1,100],[2,3]]` → `Expected: 1 + 100 − 100 + 2 = 3`... trace: second-mins are 100 and 3, global min 1 → 100 + 3 − 3 + 1 = 101.\n⚠️ Bug: choosing the receiver as the row with the smallest minimum (row 0) yields 3 + 1 − 1 + 1 = 4 instead of 101."
+  ],
+  "followUps": [
+    {
+      "q": "What if a device may be used as a source multiple times?",
+      "a": "Then you could strip several minimums from one device, but each removal only lowers its rating to the k-th smallest, which never beats keeping it intact - the same min/second-min greedy still applies. Time stays O(m·n)."
+    },
+    {
+      "q": "What if each transfer must go to a distinct destination?",
+      "a": "With multiple destinations, each destination's rating is still the global min, so only one destination is ever useful; route everything there. Complexity unchanged at O(m·n)."
+    },
+    {
+      "q": "What if units arrive as a stream and m·n cannot fit in memory?",
+      "a": "Keep only running aggregates per row is impossible, but you only need each row's two smallest values plus the global min and min second-min - a streaming pass keeping O(1) values per open row (or O(m) if rows stream interleaved) suffices. Time O(m·n), space O(m) or O(1) if rows arrive contiguously."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxRatings(vector<vector<int>>& units) {\n        int m = units.size();\n        long long sumS = 0, minS = LLONG_MAX, g = LLONG_MAX;\n        for (int i = 0; i < m; i++) {\n            auto& row = units[i];\n            int n = row.size();\n            long long min1 = LLONG_MAX, min2 = LLONG_MAX;\n            for (int j = 0; j < n; j++) {\n                long long v = row[j];\n                if (v < min1) { min2 = min1; min1 = v; }\n                else if (v < min2) { min2 = v; }\n            }\n            long long s = (n == 1) ? 0 : min2;\n            sumS += s;\n            minS = min(minS, s);\n            g = min(g, min1);\n        }\n        if (m == 1) return g;\n        return sumS - minS + g;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

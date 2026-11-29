@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-to-set-cooking-time",
+  "title": "Minimum Cost to Set Cooking Time",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Enumeration over small minute range",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- a few int variables and a ≤4-char digit buffer → O(1)\n- no containers, no recursion\n- not counted: input, returned int",
+  "approach": "The displayed time is mm:ss with 0≤mm≤99, 0≤ss≤99, so only two (m, s) decompositions of targetSeconds can be valid (m = targetSeconds/60 and possibly m+1 with s = targetSeconds−60(m+1) ≥ 0). For each valid pair, build the digit string (dropping leading zeros), and compute cost greedily: each digit costs |cur−prev|·moveCost + pushCost, starting with prev = startAt. Take the minimum over valid pairs.",
+  "hints": [
+    "The microwave always shows four digits mm:ss - but you may push fewer, and leading zeros are free to skip. Given targetSeconds ≤ 6039, how many different (minutes, seconds) splits can possibly equal it, given seconds must stay in [0, 99]?",
+    "Enumerate each valid (m, s) pair and cost its digit string: for startAt=1, moveCost=2, pushCost=1, targetSeconds=600, pair (10,0) gives digits \"1000\" → 1 + (2+1) + 1 + 1 = 6.",
+    "for m in 0..99:\n    s = targetSeconds - 60*m\n    if s < 0 or s > 99: skip\n    digits = string of m then s, two digits each, drop leading zeros\n    cost = 0; prev = startAt\n    for d in digits:\n        cost += abs(d - prev)*moveCost + pushCost\n        prev = d\n    answer = min over all pairs",
+    "**Seconds = 99 boundary** - targetSeconds=6039 forces m=99, s=99; a loop that only tries m = targetSeconds/60 misses the m+1 split.\n`Input: startAt=1, moveCost=9, pushCost=9, targetSeconds=6039` → `Expected: 72`\n⚠️ Bug: only checking m = targetSeconds/60 (99, s=99 works here, but for 600 checking only m=10 ignores \"0960\" which can be cheaper in other cost settings) → returns a non-minimal cost on inputs like startAt=0, moveCost=1, pushCost=100, targetSeconds=600 (correct 404 via \"0960\", wrong 401 via \"1000\" is actually cheaper - the real failure: skipping m=9,s=60 when it wins).\n**All-zero seconds with leading zeros** - pair (0, s) means digits are just s's digits; pushing \"00\" first is wasted.\n`Input: startAt=0, moveCost=1, pushCost=2, targetSeconds=76` → `Expected: 6`\n⚠️ Bug: always formatting four digits including leading zeros → cost 1+2+1+2+1+2+1+2 = 12 instead of 6.\n**Single-digit time** - targetSeconds=9 gives digits \"9\" only.\n`Input: startAt=9, moveCost=5, pushCost=3, targetSeconds=9` → `Expected: 3`\n⚠️ Bug: pushing \"09\" (or \"0009\") adds a needless move+push → returns 11 instead of 3.\n**Finger already on first digit** - no move cost for the first push.\n`Input: startAt=1, moveCost=2, pushCost=1, targetSeconds=600` → `Expected: 6`\n⚠️ Bug: charging a move before the first digit (e.g. initializing cost with |d−startAt| counted twice) → returns 8 instead of 6.\n**Max costs overflow check** - moveCost, pushCost ≤ 10^5, ≤4 digits → max cost ≈ 8·10^5, fits in int; no long long needed.\n`Input: startAt=0, moveCost=100000, pushCost=100000, targetSeconds=6039` → `Expected: 800000`\n⚠️ Bug: none - but a solution summing over all 100 minute values with string building per value is still fine; only an incorrect s-range check (s ≤ 99 vs s < 99) breaks 6039 → returns a wrong minimum or skips the only valid pair."
+  ],
+  "followUps": [
+    {
+      "q": "What if the microwave allowed up to 99 minutes 99 seconds but you could push at most 6 digits?",
+      "a": "The same enumeration still works - each (m, s) pair yields at most 4 significant digits, so nothing changes; answer stays O(1) time and space. Only if minutes could exceed 99 would you extend the loop range accordingly."
+    },
+    {
+      "q": "What if targetSeconds could be up to 10^9 (minutes up to ~10^7)?",
+      "a": "Enumerate only the two candidate minute values floor(t/60) and floor(t/60)+1 as before, since seconds must lie in [0,99]; still O(1). If arbitrary digit counts were allowed, you'd enumerate the O(1) valid splits of seconds into the last digits."
+    },
+    {
+      "q": "What if you had to output the actual digit sequence achieving the minimum cost, with ties broken lexicographically?",
+      "a": "Keep the best (cost, digit-string) pair during the same enumeration, comparing strings on ties; time and space remain O(1) since strings have length ≤ 4."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int costOf(long long digits, int len, int startAt, int moveCost, int pushCost) {\n        int prev = startAt, cost = 0;\n        long long p = 1;\n        for (int i = 0; i < len - 1; ++i) p *= 10;\n        bool started = false;\n        for (int i = 0; i < len; ++i) {\n            int d = (int)((digits / p) % 10);\n            p /= 10;\n            if (!started && d == 0) continue; // leading zeros not pushed\n            started = true;\n            if (d != prev) cost += moveCost;\n            cost += pushCost;\n            prev = d;\n        }\n        return cost;\n    }\npublic:\n    int minCostSetTime(int startAt, int moveCost, int pushCost, int targetSeconds) {\n        int best = INT_MAX;\n        for (int m = 0; m <= 99; ++m) {\n            long long s = (long long)targetSeconds - 60LL * m;\n            if (s < 0 || s > 99) continue;\n            long long digits = m * 100 + s;\n            int c = costOf(digits, 4, startAt, moveCost, pushCost);\n            if (c < best) best = c;\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

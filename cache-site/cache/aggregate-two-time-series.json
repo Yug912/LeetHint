@@ -1,0 +1,40 @@
+{
+  "slug": "aggregate-two-time-series",
+  "title": "Aggregate Two Time Series",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Two-Pointer Merge",
+  "tc": "O(n + m)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- result (output vector): not counted\n- i, j, n, m, ts, v1, v2: scalars → O(1)\n- no recursion, no extra containers",
+  "approach": "Use a two-pointer forward merge over both sorted series. At each step, pick the smaller current timestamp (or both if equal). The series owning that timestamp contributes its current value; the other series contributes its current pointer's value - which is exactly the \"next available\" value since that pointer's timestamp is strictly greater than the one being processed (or 0 if that series is exhausted). This avoids any reverse pass or extra arrays, yielding O(n + m) time and O(1) auxiliary space.",
+  "hints": [
+    "For a timestamp that appears in only one series, what determines the value the other series contributes at that exact moment?",
+    "Two-pointer forward merge. In Example 1, at timestamp 1 (from series1), series2's pointer sits at [2,2], so series2 contributes 2 - its current pointer value is the \"next available.\"",
+    "```\ni = 0, j = 0\nwhile i < n or j < m:\n    if both in range:\n        if ts1 < ts2: ts=ts1, v1=val1, v2=val2, i++\n        elif ts1 > ts2: ts=ts2, v1=val1, v2=val2, j++\n        else: ts=ts1, v1=val1, v2=val2, i++, j++\n    elif i in range: ts=ts1, v1=val1, v2=0, i++\n    else: ts=ts2, v1=0, v2=val2, j++\n    append [ts, v1+v2]\n```",
+    "**Tie timestamps** - both series share the same timestamp\n`Input: series1 = [[1,3]], series2 = [[1,4]]` → `Expected: [[1,7]]`\n⚠️ Bug: using strict `<` and `>` with no `==` branch that advances both pointers → infinite loop, neither pointer moves\n\n**Series exhausted mid-merge** - one series runs out before the other\n`Input: series1 = [[1,1],[2,2]], series2 = [[3,3]]` → `Expected: [[1,4],[2,5],[3,3]]`\n⚠️ Bug: reusing the last seen value of the exhausted series instead of 0 → returns `[[1,4],[2,5],[3,5]]`\n\n**Single timestamp each, different** - minimal non-tie case\n`Input: series1 = [[1,5]], series2 = [[2,3]]` → `Expected: [[1,8],[2,3]]`\n⚠️ Bug: not checking exhaustion before reading the other pointer's value → returns `[[1,8],[2,8]]`"
+  ],
+  "followUps": [
+    {
+      "q": "Aggregate k time series instead of 2.",
+      "a": "Maintain a min-heap of (timestamp, series_index) for the current head of each series. Pop all heads sharing the minimum timestamp; each contributes its own value, every other series contributes its current head's value (next available), exhausted series contribute 0. Time O(N log k), space O(k), where N is total elements across all series."
+    },
+    {
+      "q": "Answer aggregate value queries at arbitrary timestamps not present in either series.",
+      "a": "For a query timestamp t, binary search each series for the first entry with timestamp >= t; use that value if found, else 0. No precomputation needed. Time O(log n + log m) per query, space O(1)."
+    },
+    {
+      "q": "Both series arrive as unbounded sorted streams; compute the aggregate on the fly with O(1) memory.",
+      "a": "Run the same two-pointer merge but read elements one at a time from each stream via iterators/generators, holding only the current element of each. Time O(n + m), space O(1) beyond the output."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> aggregateTimeSeries(vector<vector<int>>& series1, vector<vector<int>>& series2) {\n        vector<vector<int>> result;\n        int n = (int)series1.size(), m = (int)series2.size();\n        int i = 0, j = 0;\n        while (i < n || j < m) {\n            int ts, v1, v2;\n            if (i < n && j < m) {\n                if (series1[i][0] < series2[j][0]) {\n                    ts = series1[i][0];\n                    v1 = series1[i][1];\n                    v2 = series2[j][1];\n                    i++;\n                } else if (series1[i][0] > series2[j][0]) {\n                    ts = series2[j][0];\n                    v1 = series1[i][1];\n                    v2 = series2[j][1];\n                    j++;\n                } else {\n                    ts = series1[i][0];\n                    v1 = series1[i][1];\n                    v2 = series2[j][1];\n                    i++;\n                    j++;\n                }\n            } else if (i < n) {\n                ts = series1[i][0];\n                v1 = series1[i][1];\n                v2 = 0;\n                i++;\n            } else {\n                ts = series2[j][0];\n                v1 = 0;\n                v2 = series2[j][1];\n                j++;\n            }\n            result.push_back({ts, v1 + v2});\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

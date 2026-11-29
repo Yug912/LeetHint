@@ -1,0 +1,40 @@
+{
+  "slug": "count-the-number-of-inversions",
+  "title": "Count the Number of Inversions",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP with Prefix Sums",
+  "tc": "O(n × k)",
+  "sc": "O(n + k)",
+  "spaceBreakdown": "- vector<int> req(n): stores requirement per end index → O(n)\n- vector<long long> dp(401): current DP row → O(k) = O(400)\n- vector<long long> prefix(402): prefix sums → O(k) = O(400)\n- vector<long long> ndp(401): next DP row → O(k) = O(400)\n- not counted: input requirements vector, returned int",
+  "approach": "Build the permutation incrementally by inserting values 0, 1, …, n−1 in order. At step i, inserting value i−1 at position p creates exactly (i−1−p) new inversions (0 to i−1). Use DP where dp[j] counts prefixes of the current length with j inversions, transitioning via prefix sums of the previous row. Enforce each requirement by zeroing all states whose inversion count doesn't match. Since cnt_i ≤ 400 and inversions are non-decreasing as the prefix grows, we only need to track j from 0 to 400.",
+  "hints": [
+    "If you construct the permutation by placing 0, then 1, then 2, …, what controls how many new inversions each placement adds? The constraint cnt_i ≤ 400 bounds the inversion count at every required prefix.",
+    "Dynamic programming with prefix sums: dp[i][j] = number of length-i prefixes with j inversions. For n=3, from dp[2][0]=1 (permutation [0,1]), inserting 2 at the front adds 2 inversions, contributing to dp[3][2].",
+    "```\nbuild req map: end → cnt\ndp[0] = 1\nfor i from 2 to n:\n    prefix[j] = sum of dp[0..j-1]\n    for j from 0 to 400:\n        ndp[j] = prefix[j+1] − prefix[max(0, j−(i−1))]\n    if i−1 in req:\n        zero all ndp[j] where j ≠ req[i−1]\n    dp = ndp\nreturn dp[req[n−1]]\n```",
+    "**Single element with inversions** - a prefix of length 1 always has 0 inversions, so req[0] > 0 is impossible.\n`Input: n=2, requirements=[[0,1],[1,0]]` → `Expected: 0`\n⚠️ Bug: not checking req[0] before the loop → returns 1\n\n**Unreachable inversion count** - from 0 inversions at length 2, inserting one element adds at most 2 inversions, so 3 is unreachable at length 3.\n`Input: n=3, requirements=[[1,0],[2,3]]` → `Expected: 0`\n⚠️ Bug: using `j−i` instead of `j−(i−1)` as the prefix-sum lower bound → returns 1\n\n**Skipped intermediate requirement** - requirements must be enforced at every step, not just the last.\n`Input: n=3, requirements=[[1,1],[2,1]]` → `Expected: 1`\n⚠️ Bug: only enforcing the requirement at end=n−1 → returns 2\n\n**Overflow in prefix sums** - 401 terms each up to 10^9+6 sum to ~4×10^11, exceeding int range.\n`Input: n=300, requirements=[[299,400]]` → `Expected: 749885124`\n⚠️ Bug: using int instead of long long for the prefix array → overflow produces a wrong value"
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 but cnt_i ≤ 400?",
+      "a": "The same approach works since we only track 401 inversion counts per step. TC becomes O(n × 400) = O(4×10^7), SC stays O(n + 400) = O(n)."
+    },
+    {
+      "q": "What if requirements can share the same end_i (not unique)?",
+      "a": "First check for consistency: if two requirements share an end_i with different cnt_i, return 0 immediately. Otherwise, the DP proceeds unchanged. TC and SC remain the same."
+    },
+    {
+      "q": "What if each requirement specifies a range [lo_i, hi_i] instead of an exact count?",
+      "a": "Replace the zeroing step with a range filter: keep only ndp[j] where lo_i ≤ j ≤ hi_i. The prefix-sum transition is unchanged. TC stays O(n × k), SC unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int numberOfPermutations(int n, vector<vector<int>>& requirements) {\n        const int MOD = 1000000007;\n        const int MAXC = 400;\n        \n        vector<int> req(n, -1);\n        for (auto& r : requirements) {\n            req[r[0]] = r[1];\n        }\n        \n        if (req[0] != -1 && req[0] != 0) return 0;\n        \n        vector<long long> dp(MAXC + 1, 0);\n        dp[0] = 1;\n        \n        for (int i = 2; i <= n; i++) {\n            vector<long long> prefix(MAXC + 2, 0);\n            for (int j = 0; j <= MAXC; j++) {\n                prefix[j + 1] = (prefix[j] + dp[j]) % MOD;\n            }\n            \n            vector<long long> ndp(MAXC + 1, 0);\n            for (int j = 0; j <= MAXC; j++) {\n                int lo = max(0, j - (i - 1));\n                ndp[j] = (prefix[j + 1] - prefix[lo] + MOD) % MOD;\n            }\n            \n            if (req[i - 1] != -1) {\n                int c = req[i - 1];\n                for (int j = 0; j <= MAXC; j++) {\n                    if (j != c) ndp[j] = 0;\n                }\n            }\n            \n            dp = ndp;\n        }\n        \n        return (int)(dp[req[n - 1]] % MOD);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

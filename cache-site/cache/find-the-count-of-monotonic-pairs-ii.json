@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-count-of-monotonic-pairs-ii",
+  "title": "Find the Count of Monotonic Pairs II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP with Prefix Sum Optimization",
+  "tc": "O(n · max(nums))",
+  "sc": "O(max(nums))",
+  "spaceBreakdown": "- dp: vector<long long> of size 1001 → O(max(nums))\n- ndp: vector<long long> of size 1001 → O(max(nums))\n- ps: vector<long long> of size 1002 → O(max(nums))\n- recursion: none\n- not counted: input nums, returned int",
+  "approach": "Since arr2[i] = nums[i] − arr1[i], the constraint that arr2 is non-increasing means arr1[i+1] − arr1[i] ≥ nums[i+1] − nums[i]. Combined with arr1 being non-decreasing, we get arr1[i+1] ≥ arr1[i] + max(0, nums[i+1] − nums[i]). Define dp[i][v] = number of valid arr1[0..i] with arr1[i] = v. The transition is a range sum over v ∈ [0, min(w−delta, nums[i−1])], computed in O(1) via prefix sums. Total: O(n · max(nums)).",
+  "hints": [
+    "Since arr2[i] = nums[i] − arr1[i], what inequality between arr1[i] and arr1[i+1] must hold for arr2 to be non-increasing? (n ≤ 2000, nums[i] ≤ 1000.)",
+    "Use DP with a prefix-sum array: dp[i][v] = count of valid arr1[0..i] ending at value v. For nums = [2,3,2], from dp[0] = {1,1,1} and delta = 1, we get dp[1][1] = 1, dp[1][2] = 2, dp[1][3] = 3.",
+    "```\ndp[0][v] = 1 for v in [0, nums[0]]\nfor i = 1 to n-1:\n    delta = max(0, nums[i] - nums[i-1])\n    build prefix sums of dp[i-1]\n    for w in [delta, nums[i]]:\n        hi = min(w - delta, nums[i-1])\n        dp[i][w] = prefix[hi + 1]\nreturn sum of dp[n-1][*]\n```",
+    "**Single element** - n = 1, the transition loop never executes\n`Input: nums = [5]` → `Expected: 6`\n⚠️ Bug: initializing dp only inside the transition loop → returns 0\n\n**No valid pair** - sharp increase then decrease makes constraints unsatisfiable\n`Input: nums = [1,1000,1]` → `Expected: 0`\n⚠️ Bug: not zeroing the dp array between iterations, stale values dp[999]=1 and dp[1000]=2 from i=1 persist → returns 3\n\n**Strictly decreasing** - every delta is 0, so arr1 may stay flat or increase freely\n`Input: nums = [3,2,1]` → `Expected: 4`\n⚠️ Bug: computing delta as nums[i-1] − nums[i] (reversed subtraction) instead of max(0, nums[i] − nums[i-1]) → returns 0\n\n**All equal** - delta is always 0, answer equals C(n + k, k)\n`Input: nums = [5,5,5,5]` → `Expected: 126`\n⚠️ Bug: using prefix[hi] instead of prefix[hi+1] (off-by-one in range-sum index) → returns 15"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] could be up to 10^9 instead of 1000?",
+      "a": "The dense DP table over values becomes infeasible. Since reachable arr1 values at each step form a contiguous range, compress coordinates on the O(n) boundary points that appear across all steps. Replace the prefix-sum array with a Fenwick tree over compressed coordinates. TC becomes O(n^2 log n), SC O(n)."
+    },
+    {
+      "q": "What if n could be up to 10^5 with nums[i] ≤ 1000?",
+      "a": "The current O(n · max(nums)) = O(10^8) is borderline but feasible with tight constants. No algorithmic change needed. If nums[i] were also large, you would need a generating-function or divide-and-conquer approach on the transition operator, since the range-sum structure no longer fits in memory."
+    },
+    {
+      "q": "Can you reduce space to O(1) beyond the input?",
+      "a": "Not with this DP approach - the state requires the full dp array of size max(nums)+1 because every previous value can contribute to every future value. You could reuse the input vector to store dp values (overwriting nums), giving O(max(nums)) auxiliary space with zero extra allocation, but true O(1) is impossible since the transition depends on the entire value distribution."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countOfPairs(vector<int>& nums) {\n        const int MOD = 1000000007;\n        int n = nums.size();\n        int M = 1001;\n        vector<long long> dp(M, 0), ndp(M, 0), ps(M + 1, 0);\n        for (int v = 0; v <= nums[0]; v++) dp[v] = 1;\n        for (int i = 1; i < n; i++) {\n            ps[0] = 0;\n            for (int v = 0; v < M; v++) ps[v + 1] = (ps[v] + dp[v]) % MOD;\n            int delta = max(0, nums[i] - nums[i - 1]);\n            fill(ndp.begin(), ndp.end(), 0LL);\n            for (int w = delta; w <= nums[i]; w++) {\n                int hi = min(w - delta, nums[i - 1]);\n                if (hi >= 0) ndp[w] = ps[hi + 1] % MOD;\n            }\n            swap(dp, ndp);\n        }\n        long long ans = 0;\n        for (int v = 0; v <= nums[n - 1]; v++) ans = (ans + dp[v]) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

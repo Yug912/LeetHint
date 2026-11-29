@@ -1,0 +1,40 @@
+{
+  "slug": "best-position-for-a-service-centre",
+  "title": "Best Position for a Service Centre",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Weiszfeld Iteration (Geometric Median)",
+  "tc": "O(n · I)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- a few scalar doubles (x, y, numx, numy, den, best) → O(1)\n- no containers, no recursion → O(1)\n- not counted: input positions",
+  "approach": "The objective is the geometric median of the points; it is convex, so an iterative fixed-point scheme (Weiszfeld's iteration) converges to it: re-estimate the centre as the inverse-distance-weighted average of all customers, repeat until the position stops moving. When the estimate lands exactly on a customer (division by zero), perturb it by a tiny epsilon and continue. Track the best total distance seen across iterations and return it.",
+  "hints": [
+    "The centre does not have to coincide with any customer - where in the plane must the point of minimum total distance lie, and what does the terrain of \"total distance as you move the centre\" look like between customers?\n(Constraint: n ≤ 50, coordinates in [0, 100].)",
+    "Use Weiszfeld's iteration for the geometric median: each step replaces the centre by the average of the customers weighted by 1/distance. For Example 2, starting at the centroid (2,2), both points are at distance √2, so the weighted average stays (2,2), giving 2√2 ≈ 2.82843.",
+    "start at centroid of all points\nrepeat many times:\n    for each point p:\n        d = distance(centre, p)\n        if d is (near) zero: perturb centre slightly, restart this step\n        accumulate p/d into weighted sums\n    new_centre = weighted sums / total weight\n    if new_centre ≈ centre: stop\n    record total distance, keep the minimum seen\nreturn minimum total distance",
+    "**Single customer** - with one point the optimum is the point itself, where Weiszfeld divides by zero.\n`Input: positions = [[7,7]]` → `Expected: 0.00000`\n⚠️ Bug: skipping the zero-distance guard (or not perturbing) → 0/0 gives NaN, returns nan.\n\n**All duplicates** - every customer at the same coordinate; the weighted average must collapse onto it.\n`Input: positions = [[3,4],[3,4],[3,4]]` → `Expected: 0.00000`\n⚠️ Bug: a naive \"skip zero-distance points\" without perturbing makes den = 0 and returns the stale centroid instead of 0.\n\n**Optimum at a customer (angle ≥ 120°)** - three nearly-collinear points put the geometric median on the middle customer, not between points.\n`Input: positions = [[0,0],[1,0],[100,0]]` → `Expected: 100.00000`\n⚠️ Bug: dividing by d without the epsilon/perturb fix when the iterate hits (1,0) → NaN or a wrong value like 100.00001+.\n\n**Two points** - every point on the segment is optimal; the iteration must settle on one and report the exact distance.\n`Input: positions = [[0,0],[6,8]]` → `Expected: 10.00000`\n⚠️ Bug: stopping after too few iterations from a bad start (e.g. fixed 10 steps) → returns something like 10.00012, outside the 10^-5 tolerance."
+  ],
+  "followUps": [
+    {
+      "q": "What if n grows to 10^5 customers?",
+      "a": "Weiszfeld is still O(n) per iteration; use a random subsample (e.g. 1000 points) per step or stochastic subgradient descent, converging in O(n + I·sample) time. Space stays O(1) beyond the input."
+    },
+    {
+      "q": "What if you must minimize the sum of squared Euclidean distances instead?",
+      "a": "The objective becomes differentiable and the optimum is exactly the centroid, computable in one O(n) pass with no iteration. Space O(1)."
+    },
+    {
+      "q": "What if customers arrive as a stream and you must keep an approximate centre with O(1) memory?",
+      "a": "Maintain a running weighted estimate updated by one stochastic subgradient step per arriving point (Robbins-Monro), giving O(1) amortized time and space per customer with accuracy degrading only by the final step size."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    double getMinDistSum(vector<vector<int>>& positions) {\n        int n = positions.size();\n        double x = 0, y = 0;\n        for (auto& p : positions) { x += p[0]; y += p[1]; }\n        x /= n; y /= n;\n\n        const double eps = 1e-8;\n        double best = 1e18;\n\n        auto total = [&](double cx, double cy) {\n            double s = 0;\n            for (auto& p : positions) {\n                double dx = cx - p[0], dy = cy - p[1];\n                s += sqrt(dx * dx + dy * dy);\n            }\n            return s;\n        };\n\n        best = min(best, total(x, y));\n\n        for (int it = 0; it < 1000; ++it) {\n            double numx = 0, numy = 0, den = 0;\n            bool zero = false;\n            for (auto& p : positions) {\n                double dx = x - p[0], dy = y - p[1];\n                double d = sqrt(dx * dx + dy * dy);\n                if (d < eps) { zero = true; continue; }\n                double w = 1.0 / d;\n                numx += p[0] * w;\n                numy += p[1] * w;\n                den += w;\n            }\n            if (zero) { x += 1e-6; y += 1e-6; continue; }\n            if (den < eps) break;\n            double nx = numx / den, ny = numy / den;\n            if (fabs(nx - x) < 1e-9 && fabs(ny - y) < 1e-9) break;\n            x = nx; y = ny;\n            best = min(best, total(x, y));\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

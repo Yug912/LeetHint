@@ -1,0 +1,40 @@
+{
+  "slug": "balanced-k-factor-decomposition",
+  "title": "Balanced K-Factor Decomposition",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Backtracking over divisors",
+  "tc": "O(d^k)",
+  "sc": "O(d + k)",
+  "spaceBreakdown": "- divisors vector: O(d) ≤ 128 entries (working storage, not input)\n- cur / best path vectors: O(k) ≤ 5 entries\n- recursion depth: O(k) ≤ 5\n- not counted: input n, k, returned vector",
+  "approach": "Every factor in the split must be a divisor of n, and n ≤ 10^5 has at most ~128 divisors. Enumerate all ways to write n as a product of k non-decreasing divisors with a small DFS (k ≤ 5 keeps this tiny), and keep the split minimizing max−min. Non-decreasing order avoids duplicate permutations and makes min = first element, max = last chosen.",
+  "hints": [
+    "Every number in the split must divide n evenly - so what is the complete pool of values any factor can come from, and how large is that pool when n ≤ 10^5?\n(The statement guarantees k is strictly less than the number of divisors of n, e.g. n = 44 has divisors 1, 2, 4, 11, 22, 44 and k = 3.)",
+    "Backtracking: collect the sorted divisors and recursively build a non-decreasing sequence of k divisors whose product is n. For n = 44, k = 3 the sequence (2, 2, then remainder 11) gives difference 9, beating (1, 4, 11)'s 10.",
+    "divs = sorted divisors of n\nbest = empty\ndfs(start, picked, prod, cur):\n    if picked == k-1:\n        if n % prod == 0 and n/prod >= cur.last:\n            diff = (n/prod) - cur.first\n            keep cur + [n/prod] if diff < best diff\n        return\n    for each d in divs from start while prod*d <= n:\n        if n % (prod*d) == 0:\n            dfs(index of d, picked+1, prod*d, cur + [d])\nreturn best",
+    "**Smallest input** - n = 4, k = 2 has divisors 1, 2, 4 and the optimal pair uses the middle divisor.\n`Input: n = 4, k = 2` → `Expected: [2,2]`\n⚠️ Bug: starting the search from divisors > 1 (skipping 1 as a factor) → returns [1,4] or fails instead of [2,2].\n\n**Prime n** - n = 99991 is prime, so the only valid k = 2 split uses 1.\n`Input: n = 99991, k = 2` → `Expected: [1,99991]`\n⚠️ Bug: assuming the answer always balances near sqrt(n) and erroring when no balanced split exists → returns garbage or crashes.\n\n**Factor 1 forced many times** - n = 8, k = 4 must use two 1s.\n`Input: n = 8, k = 4` → `Expected: [1,1,2,4]`\n⚠️ Bug: enforcing strictly increasing factors instead of non-decreasing → misses [1,1,2,4] entirely.\n\n**Duplicate factors** - n = 100, k = 2 the optimum repeats the same divisor.\n`Input: n = 100, k = 2` → `Expected: [10,10]`\n⚠️ Bug: recursing with start+1 (strictly increasing picks) → never allows equal factors, returns [4,25] with diff 21.\n\n**Largest n with k = 5** - n = 100000 = 2^5 × 5^5, many divisor combinations; product of chosen prefix must stay ≤ n.\n`Input: n = 100000, k = 5` → `Expected: [5,5,5,20,20]` (diff 15)\n⚠️ Bug: pruning with prod*d > n but not checking divisibility n % (prod*d) → explores dead branches and may return a non-divisor split like [2,2,2,2,6250]... actually valid; the real failure is forgetting the final divisibility check → returns a path whose last factor isn't an integer divisor."
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be up to 10^5?",
+      "a": "Most factors will be 1; only the non-1 divisors matter, and the search space still factors through the divisor multiset of n. The DFS over non-1 divisors with repetition stays bounded by the divisor count, so time remains O(d^k') where k' ≤ Ω(n) prime factors with multiplicity (≤ 17 for n ≤ 10^5), space O(k')."
+    },
+    {
+      "q": "What if you must return the lexicographically smallest optimal split instead of any?",
+      "a": "Enumerate factors in increasing order and only replace best when the new diff is strictly smaller - the first found split for a given diff is lexicographically smallest since DFS explores smaller prefixes first. Same O(d^k) time, O(k) space."
+    },
+    {
+      "q": "What if n can be up to 10^12?",
+      "a": "Trial-division factorization up to 10^6 gives the prime factorization; generate divisors from the prime factors (still few hundred at most) and run the same DFS. Time O(√n + d^k), space O(d + k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int K, N;\n    long long bestDiff;\n    vector<int> best, cur;\n    \n    void dfs(vector<int>& divs, int start, int picked, long long prod) {\n        if (picked == K - 1) {\n            if (N % prod == 0) {\n                long long last = N / prod;\n                if (cur.empty() || last >= cur.back()) {\n                    long long mn = cur.empty() ? last : cur[0];\n                    long long diff = last - mn;\n                    if (best.empty() || diff < bestDiff) {\n                        bestDiff = diff;\n                        best = cur;\n                        best.push_back((int)last);\n                    }\n                }\n            }\n            return;\n        }\n        for (int i = start; i < (int)divs.size(); i++) {\n            long long d = divs[i];\n            if (prod * d > N) break;\n            if (N % (prod * d) != 0) continue;\n            cur.push_back((int)d);\n            dfs(divs, i, picked + 1, prod * d);\n            cur.pop_back();\n        }\n    }\n    \npublic:\n    vector<int> minDifference(int n, int k) {\n        N = n; K = k;\n        bestDiff = -1;\n        vector<int> divs;\n        for (int i = 1; (long long)i * i <= n; i++) {\n            if (n % i == 0) {\n                divs.push_back(i);\n                if (i != n / i) divs.push_back(n / i);\n            }\n        }\n        sort(divs.begin(), divs.end());\n        dfs(divs, 0, 0, 1);\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

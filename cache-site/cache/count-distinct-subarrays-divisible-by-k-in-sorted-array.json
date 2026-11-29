@@ -1,0 +1,40 @@
+{
+  "slug": "count-distinct-subarrays-divisible-by-k-in-sorted-array",
+  "title": "Count Distinct Subarrays Divisible by K in Sorted Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prefix Sum Residues + Run Deduplication",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<long long,long long> cnt: up to n+1 distinct residues → O(n)\n- loop variables: O(1)\n- not counted: input nums",
+  "approach": "Count all good subarrays by pairing equal prefix-sum residues mod k, then fix overcounting inside runs of equal values: within a run of length L and value v, subarrays are distinct only by length, so for each length t with (v·t)%k==0 we counted L−t+1 copies but should count 1. Subtracting (L−t) per good t gives the distinct count. Iterating t per run is O(n) total since run lengths sum to n.",
+  "hints": [
+    "Two subarrays made of the same repeated value but different lengths - when does the array's sortedness let you tell two subarrays apart, and when does it not?\nWith n up to 10^5, checking all O(n²) subarrays is off the table.",
+    "Use prefix sums modulo k in a hash map: each pair of equal residues is one good subarray. In [2,2,2,2,2,2], k=6, residues 0,2,4,0,2,4 (plus initial 0) give 5 pairs - but only 2 distinct answers, so runs must be corrected.",
+    "pre = 0, map = {0:1}, ans = 0\nfor each x:\n    pre = (pre + x) mod k\n    ans += map[pre], then map[pre] += 1\nfor each maximal run of equal values (value v, length L):\n    for t = 1 to L:\n        if (v*t) mod k == 0:\n            ans -= (L - t)\nreturn ans",
+    "**All elements equal** - every subarray inside the run has the same value sequence, so only lengths distinguish them.\n`Input: nums = [2,2,2,2,2,2], k = 6` → `Expected: 2`\n⚠️ Bug: counting every (start,end) pair inside the run without deduplication → returns 5.\n\n**Overflow of pair count** - n = 10^5 gives up to 10^5 × (10^5+1)/2 ≈ 5×10^9 pairs, past 2^31−1.\n`Input: nums = [1,1,...,1] (10^5 ones), k = 1` → `Expected: 5000050000`\n⚠️ Bug: accumulating the answer in int → wraps around and returns a wrong/negative value.\n\n**Single element divisible** - smallest input, the run correction must not go negative.\n`Input: nums = [3], k = 3` → `Expected: 1`\n⚠️ Bug: subtracting L−t+1 instead of L−t for good lengths → returns 0.\n\n**Run length not aligned with k** - only some lengths inside a run are good.\n`Input: nums = [2,2], k = 4` → `Expected: 1`\n⚠️ Bug: assuming all lengths in a run are good (or none) → returns 0 or 3 instead of 1.\n\n**Prefix sum overflow** - values up to 10^9 and n up to 10^5 make the raw prefix sum reach 10^14.\n`Input: nums = [1000000000,1000000000], k = 1000000000` → `Expected: 1`\n⚠️ Bug: keeping the prefix sum in int before taking mod → overflow, wrong residues, wrong count."
+  ],
+  "followUps": [
+    {
+      "q": "What if the array is not sorted?",
+      "a": "Sorting breaks the run structure, so distinctness must be tracked by actual value sequences - hash the subarray contents (e.g. rolling hash) among good subarrays found via prefix residues. That costs O(n) expected time but O(n) extra space for the hashes, and collisions must be handled."
+    },
+    {
+      "q": "What if we only need the count of good subarrays (not distinct)?",
+      "a": "Just return the raw pair count from the prefix-residue hash map and skip the run-correction pass entirely. Time stays O(n) expected and space O(n) for the map."
+    },
+    {
+      "q": "What if nums is given as a stream and cannot be stored?",
+      "a": "Prefix residues and the hash map still work online for the raw count in O(1) amortized time per element, but run deduplication needs the current run only - since runs are contiguous, you can finalize a run's correction as soon as it ends, giving O(1) streaming space besides the residue map's O(min(n,k)) entries."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long numGoodSubarrays(vector<int>& nums, int k) {\n        int n = nums.size();\n        unordered_map<long long, long long> cnt;\n        cnt.reserve(n * 2);\n        cnt[0] = 1;\n        long long pre = 0, ans = 0;\n        for (int i = 0; i < n; i++) {\n            pre = (pre + (long long)nums[i] % k) % k;\n            ans += cnt[pre];\n            cnt[pre]++;\n        }\n        int i = 0;\n        while (i < n) {\n            int j = i;\n            while (j < n && nums[j] == nums[i]) j++;\n            long long L = j - i;\n            long long v = (long long)nums[i] % k;\n            for (long long t = 1; t <= L; t++) {\n                if ((v * t) % k == 0) {\n                    ans -= (L - t);\n                }\n            }\n            i = j;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

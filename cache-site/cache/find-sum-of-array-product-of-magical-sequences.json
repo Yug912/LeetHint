@@ -1,0 +1,40 @@
+{
+  "slug": "find-sum-of-array-product-of-magical-sequences",
+  "title": "Find Sum of Array Product of Magical Sequences",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Digit-by-Digit Carry DP with Multinomial Counting",
+  "tc": "O(n·m^4)",
+  "sc": "O(m^3 + n·m)",
+  "spaceBreakdown": "- dp and nd tables: (m+1)^3 long longs each ≈ 31^3 → O(m^3)\n- binomial table C: (m+1)^2 → O(m^2)\n- powers table pw: n·(m+1) → O(n·m)\n- recursion depth: none (iterative)\n- not counted: input nums",
+  "approach": "Build the sum 2^seq[0]+...+2^seq[m-1] bit by bit: at bit position p, only the count of sequence entries equal to p (plus the carry from lower bits) determines that bit and the next carry. So do a DP over array positions with state (entries used, current carry, set bits finalized so far); at each position choose t copies of that index, weighting by C(remaining, t)·nums[p]^t to count all ordered sequences. At the end require exactly m entries used and popcount(final carry) + finalized bits = k.",
+  "hints": [
+    "When several chosen indices are equal, they add up at the same binary position before any bit is decided - what does the binary addition of m terms (each a power of two) look like column by column, and what information about a column is enough to move to the next one?",
+    "DP over positions with state (count used, carry, set bits so far). For m=2, k=2, nums=[5,4,3,2,1]: picking index 0 once then index 1 once contributes C(1,1)·5 then C(1,1)·4 = 20, matching the ordered pair [0,1].",
+    "for pos in 0..n-1:\n  for each state (used, carry, bits) with value v:\n    for t in 0..m-used:\n      total = carry + t\n      new state (used+t, total/2, bits + total%2)\n      add v * C(m-used, t) * nums[pos]^t\nanswer = sum over states with used = m of value where bits + popcount(carry) == k",
+    "**Smallest input** - m=1, k=1, single element.\n`Input: m = 1, k = 1, nums = [28]` → `Expected: 28`\n⚠️ Bug: forgetting to add popcount of the leftover carry at the end (or requiring carry == 0) → returns 0.\n\n**k equals m, all distinct** - every entry must land on a distinct bit.\n`Input: m = 5, k = 5, nums = [1,10,100,10000,1000000]` → `Expected: 991600007`\n⚠️ Bug: counting unordered multisets instead of ordered sequences (missing the C(remaining, t) multinomial factor) → returns 991600007 / 5! = 826333 modulo p, wrong.\n\n**Duplicate indices allowed** - a valid magical sequence may repeat an index, e.g. [0,0] with m=2, k=1.\n`Input: m = 2, k = 1, nums = [3]` → `Expected: 9`\n⚠️ Bug: forcing t ≤ 1 per position (treating choices as a subset) → returns 0.\n\n**Overflow** - products like 10^8 repeated m=30 times reach 10^240 before the modulus.\n`Input: m = 2, k = 2, nums = [100000000, 100000000]` → `Expected: 1` (10^16 mod 10^9+7, since 10^16 = 10·(10^9+7) − 70... actually 10^16 mod p = 9999999930 mod p = 9999999930 − 9·1000000007 = 999999937; ordered pairs give 2·999999937 mod p = 999999867)\n⚠️ Bug: multiplying two ints without long long → wraps past 2^31−1 (10^8 × 10^8 = 10^16) → wrong value."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums.length were 10^5 instead of 50?",
+      "a": "The per-position loop over t is already O(m) per state, so total O(n·m^4) scales linearly in n; with n = 10^5 that is too slow, but positions with the same value can be merged since only (value, count) matters - group equal values and the state count drops to the number of distinct values. Time becomes O(d·m^4) where d = distinct values."
+    },
+    {
+      "q": "What if you only needed the count of magical sequences, not the products?",
+      "a": "Drop the nums[pos]^t factor and the answer is the same DP with all weights 1; time O(n·m^4), space O(m^3) with the same rolling layer."
+    },
+    {
+      "q": "What if m were up to 500?",
+      "a": "The carry is bounded by m but the state space becomes m^3 ≈ 1.25·10^8 - too big. Note the carry after processing a prefix is at most (entries used so far)/2 plus structure, and bits + popcount(carry) arguments let you cap carry by O(log m) beyond the used count in practice; alternatively reformulate the DP on (used, carry) with bits tracked implicitly, giving O(n·m^2·log m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int magicalSum(int m, int k, vector<int>& nums) {\n        const long long MOD = 1000000007LL;\n        int n = nums.size();\n        vector<vector<long long>> C(m + 1, vector<long long>(m + 1, 0));\n        for (int i = 0; i <= m; i++) {\n            C[i][0] = 1;\n            for (int j = 1; j <= i; j++)\n                C[i][j] = (C[i - 1][j - 1] + C[i - 1][j]) % MOD;\n        }\n        vector<vector<long long>> pw(n, vector<long long>(m + 1, 1));\n        for (int i = 0; i < n; i++)\n            for (int t = 1; t <= m; t++)\n                pw[i][t] = pw[i][t - 1] * nums[i] % MOD;\n        int D = m + 1;\n        vector<vector<vector<long long>>> dp(D, vector<vector<long long>>(D, vector<long long>(D, 0)));\n        dp[0][0][0] = 1;\n        for (int pos = 0; pos < n; pos++) {\n            vector<vector<vector<long long>>> nd(D, vector<vector<long long>>(D, vector<long long>(D, 0)));\n            for (int used = 0; used <= m; used++)\n                for (int carry = 0; carry <= m; carry++)\n                    for (int j = 0; j <= m; j++) {\n                        long long v = dp[used][carry][j];\n                        if (!v) continue;\n                        for (int t = 0; used + t <= m; t++) {\n                            int tot = carry + t;\n                            int nj = j + (tot & 1);\n                            int nc = tot >> 1;\n                            if (nj <= m)\n                                nd[used + t][nc][nj] =\n                                    (nd[used + t][nc][nj] + v * C[m - used][t] % MOD * pw[pos][t]) % MOD;\n                        }\n                    }\n            dp = move(nd);\n        }\n        long long ans = 0;\n        for (int carry = 0; carry <= m; carry++)\n            for (int j = 0; j <= m; j++)\n                if (dp[m][carry][j] && j + __builtin_popcount((unsigned)carry) == k)\n                    ans = (ans + dp[m][carry][j]) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

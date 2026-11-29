@@ -1,0 +1,40 @@
+{
+  "slug": "count-substrings-that-can-be-rearranged-to-contain-a-string-ii",
+  "title": "Count Substrings That Can Be Rearranged to Contain a String II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sliding Window (two pointers, multiset coverage)",
+  "tc": "O(n + m)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- two fixed int arrays need[26], cnt[26]: O(1)\n- scalar counters (have, req, left, ans): O(1)\n- recursion depth: none\n- not counted: input strings",
+  "approach": "A substring is valid iff its character counts dominate word2's counts. Slide a window over word1: for each right endpoint, shrink the left pointer until the window no longer covers word2's multiset; then `left` (the position one past the last still-valid start) equals the number of valid start positions for this right endpoint. Summing `left` over all right endpoints counts every valid substring exactly once.",
+  "hints": [
+    "If you fix the right end of a candidate substring, what happens to the set of left ends that work as the right end moves one step further right - does it ever shrink back?\nword1 can be up to 10^6 characters while word2 is at most 10^4, so per-character counting must stay cheap.",
+    "Use a sliding window with two frequency arrays of size 26. Trace word1=\"bcca\", word2=\"abc\": at right index 3 the window \"bcca\" covers {a:1,b:1,c:1}; after shrinking past 'b' the left pointer sits at 1, contributing 1 valid start.",
+    "need = counts of word2, req = number of letters with need > 0\ncnt = empty, have = 0, left = 0, ans = 0\nfor each character c at index r in word1:\n    cnt[c] += 1; if cnt[c] == need[c] and need[c] > 0: have += 1\n    while have == req:\n        remove word1[left] from cnt (decrement have if it was exactly meeting need)\n        left += 1\n    ans += left\nreturn ans",
+    "**Single character match** - word1 = \"a\", word2 = \"a\" is the smallest input.\n`Input: word1 = \"a\", word2 = \"a\"` → `Expected: 1`\n⚠️ Bug: shrinking the window before checking coverage, or looping `while` with `<` instead of `==` on have, mis-tracks the single window → returns 0.\n\n**Impossible requirement** - word2 needs more of a letter than word1 ever supplies.\n`Input: word1 = \"abcabc\", word2 = \"aaabc\"` → `Expected: 0`\n⚠️ Bug: counting a letter as satisfied when cnt[c] merely exceeds need[c] for the first time (using `>=` to increment have) inflates have → returns a positive count instead of 0.\n\n**Letters not in word2** - extra letters must never affect the coverage counter.\n`Input: word1 = \"abzc\", word2 = \"abc\"` → `Expected: 1`\n⚠️ Bug: incrementing have for letters whose need is 0 (missing the `need[c] > 0` guard) makes have reach 3 with only {a,b} covered → returns 2 instead of 1.\n\n**Answer overflow** - with n = 10^6 every substring can be valid: n(n+1)/2 ≈ 5×10^11.\n`Input: word1 = \"a\"*10^6, word2 = \"a\"` → `Expected: 500000500000`\n⚠️ Bug: accumulating the answer in an `int` wraps past 2^31−1 (2.1×10^9) → returns a garbage negative value."
+  ],
+  "followUps": [
+    {
+      "q": "What if word2 can be up to 10^6 as well?",
+      "a": "The same two-pointer window still works - the per-step work is O(1) amortized, so total time stays O(n + m) = O(n) and space stays O(26). Nothing changes structurally."
+    },
+    {
+      "q": "What if we must return the actual valid substrings or process word1 as a stream?",
+      "a": "Streaming is fine: the window only ever moves forward and keeps 26 counters, so it consumes word1 left to right in O(1) space beyond the counters; you can emit the count contribution per right index online. Materializing substrings would cost O(n^2) output space, so only counts are feasible."
+    },
+    {
+      "q": "What if instead of a prefix multiset, word2 must appear as a rearranged prefix of an exact length (substring length must equal |word2|)?",
+      "a": "Then only fixed-size windows of length m matter: slide a window of exactly m characters, compare its count array to word2's in O(26) per step (or maintain a \"mismatch\" counter for O(1) updates), giving O(26n) time and O(1) space, and count matches."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long validSubstringCount(string word1, string word2) {\n        int need[26] = {0}, cnt[26] = {0};\n        int req = 0;\n        for (char c : word2) {\n            if (need[c - 'a']++ == 0) req++;\n        }\n        int have = 0, left = 0;\n        long long ans = 0;\n        for (char c : word1) {\n            int i = c - 'a';\n            if (++cnt[i] == need[i] && need[i]) have++;\n            while (have == req) {\n                int j = word1[left] - 'a';\n                if (cnt[j] == need[j] && need[j]) have--;\n                cnt[j]--;\n                left++;\n            }\n            ans += left;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "count-good-subarrays",
+  "title": "Count Good Subarrays",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Monotonic Stack + Per-Bit Prev/Next Occurrence",
+  "tc": "O(30·n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> L, R, el, er: 4 arrays of size n → O(n)\n- vector<int> st (monotonic stack): up to n entries → O(n)\n- vector<int> bitPrev, bitNext: 30 ints each → O(1)\n- not counted: input nums",
+  "approach": "A subarray is good exactly when its OR equals its maximum element, which happens iff every element's bits are a subset of the maximum's bits. Assign each subarray to the leftmost occurrence of its maximum using a monotonic stack (range [L[i], R[i]] where nums[i] is max), then shrink that range: the effective left end is the last position to the left holding a bit absent from nums[i], the effective right end is the first such position to the right (found via per-bit previous/next occurrence arrays). Each index then contributes (i − effLeft) × (effRight − i), and every good subarray is counted exactly once.",
+  "hints": [
+    "For a subarray, when does its OR stay equal to one of its own elements rather than grow into a bigger number? With n up to 10^5, checking all O(n²) subarrays is hopeless - what property of the *maximum* element of a subarray decides goodness?",
+    "Use a monotonic stack to give each index i the stretch where it is the maximum (previous strictly greater on the left, next greater-or-equal on the right - this owns each subarray exactly once). In [4,2,3], index 1 (value 2) owns only [2] because its stretch is (0,2) but position 0 carries bit 2 which 2 lacks.",
+    "for each i: L[i] = prev index with value > nums[i], R[i] = next index with value >= nums[i]\nfor each i:\n    effLeft  = max(L[i],  latest position left of i holding any bit absent from nums[i])\n    effRight = min(R[i],  earliest position right of i holding any bit absent from nums[i])\n    ans += (i - effLeft) * (effRight - i)\nmaintain the per-bit latest/earliest positions while scanning left-to-right and right-to-left",
+    "**Single element** - n = 1 must count the subarray [x] as good.\n`Input: nums = [7]` → `Expected: 1`\n⚠️ Bug: initialising bitPrev to 0 instead of −1 (or bitNext to 0 instead of n) makes position 0 look like it has a \"bad\" neighbour → returns 0.\n\n**All equal values** - ties must be split so each subarray is owned by exactly one index.\n`Input: nums = [2,2]` → `Expected: 3`\n⚠️ Bug: using strict > on the right (next strictly greater) makes both indices own [2,2] → returns 4.\n\n**Zero elements** - 0 has no bits, so every set bit elsewhere is \"absent\" from it.\n`Input: nums = [0,0]` → `Expected: 3`\n⚠️ Bug: skipping the bit-loop for x = 0 leaves effLeft = L and wrongly counts [0,0] twice → returns 4.\n\n**Overflow** - with n = 10^5 a contribution can be 5·10^4 × 5·10^4 = 2.5·10^9, past 2^31 − 1.\n`Input: nums = [0]*100000` → `Expected: 5000050000`\n⚠️ Bug: multiplying two ints (i − el) * (er − i) without casting to long long → returns a wrapped negative value.\n\n**Max owns a stretch larger than its bit-subset reach** - the monotonic range and the bit range are different shrinks.\n`Input: nums = [3,1,2]` → `Expected: 5`\n⚠️ Bug: shrinking only by the monotonic range (forgetting the per-bit positions) counts [1,2] whose OR is 3 ≠ 2 → returns 6."
+  ],
+  "followUps": [
+    {
+      "q": "Return the count of *bad* subarrays instead, or the count where OR equals the minimum?",
+      "a": "Bad = total subarrays n(n+1)/2 minus the good count, same O(30n) algorithm. For \"OR equals the minimum\", mirror everything: use a monotonic increasing stack for the minimum's range and shrink by positions missing bits that the minimum *has* (OR gains a bit the minimum lacks), still O(30n)."
+    },
+    {
+      "q": "What if the array is given as a stream and n is too large to store (streaming limit)?",
+      "a": "You cannot own ranges without lookahead, but a two-pass structure can be replaced by processing with a stack of (value, count-of-ends) segments kept in a per-bit-indexed compressed form; a simpler variant answers \"number of good prefixes ending at i\" online in O(30) amortized per element with O(n) memory for the stack - fully streaming in O(1) extra space is impossible since R[i] needs future elements."
+    },
+    {
+      "q": "Count good subarrays where the OR must equal at least one element, but elements can be up to 10^18 (60 bits)?",
+      "a": "The same algorithm scales linearly: just widen the per-bit prev/next tables to 60 entries, giving O(60·n) time and O(n) space; the monotonic stack part is unchanged since it only compares values."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countGoodSubarrays(vector<int>& nums) {\n        int n = nums.size();\n        vector<int> L(n), R(n), el(n), er(n);\n        vector<int> st;\n        for (int i = 0; i < n; i++) {\n            while (!st.empty() && nums[st.back()] <= nums[i]) st.pop_back();\n            L[i] = st.empty() ? -1 : st.back();\n            st.push_back(i);\n        }\n        st.clear();\n        for (int i = n - 1; i >= 0; i--) {\n            while (!st.empty() && nums[st.back()] < nums[i]) st.pop_back();\n            R[i] = st.empty() ? n : st.back();\n            st.push_back(i);\n        }\n        vector<int> bitPrev(30, -1), bitNext(30, n);\n        for (int i = 0; i < n; i++) {\n            int x = nums[i];\n            int bad = L[i];\n            for (int b = 0; b < 30; b++) {\n                if ((x >> b) & 1) continue;\n                if (bitPrev[b] > bad) bad = bitPrev[b];\n            }\n            el[i] = bad;\n            for (int b = 0; b < 30; b++)\n                if ((x >> b) & 1) bitPrev[b] = i;\n        }\n        for (int i = n - 1; i >= 0; i--) {\n            int x = nums[i];\n            int bad = R[i];\n            for (int b = 0; b < 30; b++) {\n                if ((x >> b) & 1) continue;\n                if (bitNext[b] < bad) bad = bitNext[b];\n            }\n            er[i] = bad;\n            for (int b = 0; b < 30; b++)\n                if ((x >> b) & 1) bitNext[b] = i;\n        }\n        long long ans = 0;\n        for (int i = 0; i < n; i++)\n            ans += (long long)(i - el[i]) * (er[i] - i);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

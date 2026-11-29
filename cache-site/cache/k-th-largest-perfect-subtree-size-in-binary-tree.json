@@ -1,0 +1,40 @@
+{
+  "slug": "k-th-largest-perfect-subtree-size-in-binary-tree",
+  "title": "K-th Largest Perfect Subtree Size in Binary Tree",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Post-order DFS",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> sizes: up to n entries → O(n)\n- recursion call stack: worst case O(n) for skewed tree → O(n)\n- nth_element auxiliary stack: O(log n) for introsort partitioning → O(log n)\n- not counted: input tree, returned integer",
+  "approach": "Post-order DFS determines for each node whether its subtree is a perfect binary tree by checking that both children are perfect and have equal height (or the node is a leaf). All perfect subtree sizes are collected, then `std::nth_element` finds the k-th largest in O(n) average time, avoiding the O(n log n) cost of a full sort. A node is perfect iff it is a leaf, or both children are perfect with identical heights; the size of a perfect tree of height h is 2^(h+1)−1.",
+  "hints": [
+    "If a subtree rooted at a node is perfect, what must be true about the subtrees rooted at that node's left and right children? The tree has at most 2000 nodes.",
+    "Use post-order DFS to check perfectness at each node and collect sizes, then `std::nth_element` for the k-th largest. In Example 2, node 2's children (leaves 4 and 5) are both perfect with height 0, so node 2 is perfect with size 3.",
+    "```\nfunction dfs(node):\n    if node is null: return -1\n    leftH = dfs(node.left)\n    rightH = dfs(node.right)\n    if leftH == -1 and rightH == -1:\n        record size 1; return 0\n    if leftH >= 0 and rightH >= 0 and leftH == rightH:\n        h = leftH + 1\n        record size 2^(h+1) - 1; return h\n    return -2\ncollect sizes, if count < k return -1\nnth_element for k-th largest, return it\n```",
+    "**Single node** - root is a leaf, the only perfect subtree\n`root = [1], k = 1` → `Expected: 1`\n⚠️ Bug: not handling the leaf case separately (both children return -1, and `leftH >= 0` check fails) → returns -1\n\n**Both children non-perfect** - two children exist but neither subtree is perfect\n`root = [1,2,3,4,null,null,5], k = 3` → `Expected: -1`\n⚠️ Bug: checking `leftH == rightH` without ensuring both ≥ 0, so two non-perfect children (both -2) pass → returns 0\n\n**k exceeds count** - fewer perfect subtrees than k\n`root = [1,2,3], k = 5` → `Expected: -1`\n⚠️ Bug: calling nth_element without checking `sizes.size() >= k` → undefined behavior\n\n**Skewed tree** - chain of nodes, only the last node is a perfect leaf\n`root = [1,null,2,null,3], k = 1` → `Expected: 1`\n⚠️ Bug: using 0 as the null sentinel, making a null child look like a perfect leaf of height 0 → returns 3"
+  ],
+  "followUps": [
+    {
+      "q": "What if the tree can be modified (nodes inserted or deleted) and you need to answer k-th largest perfect subtree queries online?",
+      "a": "Maintain a multiset of perfect subtree sizes in an order-statistics tree. On each structural change, re-evaluate perfectness up the ancestor chain (O(h) nodes) and update the multiset. Each query is O(log n) via order-statistics selection; each update is O(h log n)."
+    },
+    {
+      "q": "What if k can be as large as 10^9, far exceeding the number of nodes?",
+      "a": "The algorithm is unchanged. After collecting sizes, if `sizes.size() < k`, return -1 immediately. The nth_element call is never reached for invalid k, so TC remains O(n) and SC remains O(n)."
+    },
+    {
+      "q": "What if the tree is too large to fit in memory and nodes arrive as a stream?",
+      "a": "Replace the sizes vector with a min-heap of size k. During DFS, push each perfect subtree size into the heap and evict the smallest when the heap exceeds k elements. TC becomes O(n log k), SC becomes O(k + h) where h is the recursion depth."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int kthLargestPerfectSubtree(TreeNode* root, int k) {\n        vector<int> sizes;\n        dfs(root, sizes);\n        if ((int)sizes.size() < k) return -1;\n        nth_element(sizes.begin(), sizes.begin() + k - 1, sizes.end(), greater<int>());\n        return sizes[k - 1];\n    }\n    \nprivate:\n    // Returns height (>= 0) if perfect, -1 if null, -2 if not perfect\n    int dfs(TreeNode* node, vector<int>& sizes) {\n        if (!node) return -1;\n        int leftH = dfs(node->left, sizes);\n        int rightH = dfs(node->right, sizes);\n        if (leftH == -1 && rightH == -1) {\n            sizes.push_back(1);\n            return 0;\n        }\n        if (leftH >= 0 && rightH >= 0 && leftH == rightH) {\n            int h = leftH + 1;\n            sizes.push_back((1 << (h + 1)) - 1);\n            return h;\n        }\n        return -2;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "string-transformation",
+  "title": "String Transformation",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "KMP String Matching + Matrix Exponentiation DP",
+  "tc": "O(n + log k)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- LPS arrays for patterns s and t: O(n) each\n- concatenated text s+s: O(n)\n- 2×2 matrices for exponentiation: O(1)\n- recursion depth: none (iterative binary exponentiation)\n- not counted: input strings s, t",
+  "approach": "Each operation is a right-rotation of s by some l in [1, n-1], and rotations compose additively mod n. Strings reachable from s form one orbit; if the orbit has size m, every rotation fixes s for exactly c = (number of l in [1,n-1] with rotate(s,l)=s) values of l, and any orbit string u≠v is reached from v by exactly c+1 values of l. So a 2-state DP (at s vs. at a fixed other string t) with transition matrix [[c, n-1-c], [c+1, n-2-c]] suffices, raised to the k-th power by fast exponentiation; c and \"is t a rotation of s\" are found with KMP on s+s.",
+  "hints": [
+    "Every operation picks a shift amount l; after k operations, what does the final string depend on about the *sequence* of chosen l's - and when do two different sequences produce the same string? Note k can be up to 10^15, so stepping one operation at a time is hopeless.",
+    "Use KMP on s+s to count (a) shifts that fix s and (b) shifts producing t. Then the count lives on just two states - \"currently s\" and \"currently one fixed other rotation\" - e.g. for s=\"abcd\", t=\"cdab\": only shift 2 yields t, no shift fixes s, and two steps land on t in exactly 2 ways.",
+    "count c = shifts l in [1..n-1] with rotate(s,l) = s   (KMP: occurrences of s in s+s, positions 1..n-1)\ncount a = shifts with rotate(s,l) = t                 (KMP: occurrences of t in s+s, positions 0..n-1)\nif a == 0: return 0\nM = [[c, n-1-c], [c+1, n-2-c]], v = [1, 0]   # (ways at s, ways at fixed other rotation)\nw = M^k · v\nreturn w[0] if s == t else w[1]",
+    "**Cannot return in one step** - for a primitive s, no single operation maps s to itself since l < n.\n`Input: s = \"ab\", t = \"ab\", k = 1` → `Expected: 0`\n⚠️ Bug: allowing l = n (full rotation) as an operation → returns 1.\n\n**Periodic string, self-transform** - \"aa\" is fixed by shift 1, so both l = 1 works... here n = 2, l ∈ {1}: one way? No - count shift values, and shift 1 fixes \"aa\".\n`Input: s = \"aa\", t = \"aa\", k = 1` → `Expected: 1`\n⚠️ Bug: assuming only primitive strings can return to s and returning 0 → returns 0.\n\n**Trivial match inflating the fix-count** - s+s always contains s at position n; it must not be counted.\n`Input: s = \"ab\", t = \"ba\", k = 1` → `Expected: 1`\n⚠️ Bug: counting the occurrence at position n when scanning s+s → c = 1 instead of 0 → returns 2.\n\n**Overflow in exponentiation** - matrix entries reach ~10^9 and k reaches 10^15, so entries squared are ~10^18.\n`Input: s = \"abcd\", t = \"cdab\", k = 1000000000000000` → `Expected: (M^k entry mod 1e9+7, a 9-digit-class value)`\n⚠️ Bug: using int for matrix products (10^9 × 10^9 = 10^18 ≫ 2^31−1) → wrong residue."
+  ],
+  "followUps": [
+    {
+      "q": "What if the operation allowed removing a suffix of length l with 0 ≤ l ≤ n (including l = n)?",
+      "a": "Shift 0 becomes legal, so the matrix becomes [[c+1, n-1-c], [c+1, n-2-c]] - just add 1 to the diagonal entries; complexity stays O(n + log k)."
+    },
+    {
+      "q": "What if k could be up to 10^18 or the modulus were changed per query?",
+      "a": "Nothing changes structurally - binary exponentiation is O(log k) multiplications regardless, so still O(n + log k) time; only the modulus constant changes."
+    },
+    {
+      "q": "What if you must answer for many (t, k) pairs with the same s, in less memory than O(n) text?",
+      "a": "Precompute s's LPS and its fix-count c once; for each t, run a streaming KMP over s fed character-by-character (no stored s+s), answering each query in O(n + log k) time and O(n) working memory, or O(1) extra beyond the pattern's LPS if t is also streamed."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long MOD = 1000000007LL;\n\n    long long mul(long long a, long long b) {\n        return a * b % MOD;\n    }\n\n    void matMul(long long A[2][2], long long B[2][2], long long R[2][2]) {\n        long long r00 = (mul(A[0][0], B[0][0]) + mul(A[0][1], B[1][0])) % MOD;\n        long long r01 = (mul(A[0][0], B[0][1]) + mul(A[0][1], B[1][1])) % MOD;\n        long long r10 = (mul(A[1][0], B[0][0]) + mul(A[1][1], B[1][0])) % MOD;\n        long long r11 = (mul(A[1][0], B[0][1]) + mul(A[1][1], B[1][1])) % MOD;\n        R[0][0] = r00; R[0][1] = r01; R[1][0] = r10; R[1][1] = r11;\n    }\n\n    // count occurrences of pat in txt with start position in [lo, hi]\n    long long countOcc(const string& pat, const string& txt, int lo, int hi) {\n        int m = pat.size();\n        vector<int> l(m, 0);\n        for (int i = 1; i < m; i++) {\n            int j = l[i - 1];\n            while (j && pat[i] != pat[j]) j = l[j - 1];\n            if (pat[i] == pat[j]) j++;\n            l[i] = j;\n        }\n        long long cnt = 0;\n        int j = 0;\n        for (int i = 0; i < (int)txt.size(); i++) {\n            while (j && txt[i] != pat[j]) j = l[j - 1];\n            if (txt[i] == pat[j]) j++;\n            if (j == m) {\n                int p = i - m + 1;\n                if (p >= lo && p <= hi) cnt++;\n                j = l[j - 1];\n            }\n        }\n        return cnt;\n    }\n\npublic:\n    int numberOfWays(string s, string t, long long k) {\n        int n = s.size();\n        string txt = s + s;\n        // c: number of l in [1, n-1] with rotate(s, l) = s\n        long long c = countOcc(s, txt, 1, n - 1);\n        // a: number of rotations r with rotate(s, r) = t\n        long long a = countOcc(t, txt, 0, n - 1);\n        if (a == 0) return 0;\n\n        long long m00 = c % MOD;\n        long long m01 = (n - 1 - c) % MOD;\n        long long m10 = (c + 1) % MOD;\n        long long m11 = ((n - 2 - c) % MOD + MOD) % MOD;\n\n        long long res[2][2] = {{1, 0}, {0, 1}};\n        long long base[2][2] = {{m00, m01}, {m10, m11}};\n        long long tmp[2][2];\n        while (k > 0) {\n            if (k & 1) {\n                matMul(res, base, tmp);\n                for (int i = 0; i < 2; i++)\n                    for (int j = 0; j < 2; j++)\n                        res[i][j] = tmp[i][j];\n            }\n            matMul(base, base, tmp);\n            for (int i = 0; i < 2; i++)\n                for (int j = 0; j < 2; j++)\n                    base[i][j] = tmp[i][j];\n            k >>= 1;\n        }\n        // v = [1, 0]; M^k v = first column of M^k\n        // res[0][0] = ways to be at s, res[1][0] = ways at a fixed other rotation\n        if (s == t) return (int)(res[0][0] % MOD);\n        return (int)(res[1][0] % MOD);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

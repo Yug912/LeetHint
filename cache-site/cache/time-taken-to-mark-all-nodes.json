@@ -1,0 +1,40 @@
+{
+  "slug": "time-taken-to-mark-all-nodes",
+  "title": "Time Taken to Mark All Nodes",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Rerooting DP on Trees (top-two children)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- adjacency list adj: 2(n-1) entries → O(n)\n- vectors par, order, f, b1, b2, up, ans: 7 arrays of size n → O(n)\n- BFS frontier is implicit in `order` (grows to n) → O(n)\n- no recursion (iterative BFS order), no sort\n- not counted: input edges, returned vector",
+  "approach": "Marking spreads along edges: entering an odd node costs 1 time unit, an even node costs 2, so times[i] equals the maximum weighted distance from i, where each edge's weight is the parity of the node being entered. Compute for every node the best downward path cost (DP on trees, keeping the top two children), then reroot with one extra pass carrying the best \"up-and-over\" cost, using the second-best child value when the rerooted path would reuse the same child. Two O(n) traversals give all answers.",
+  "hints": [
+    "When the starting marked node moves from a node to one of its neighbors, most nodes keep exactly the same marking time - which nodes' times actually change, and what determines their new values? (n ≤ 10^5 rules out recomputing a full traversal for every starting node.)",
+    "Use rerooting DP on the tree: each node stores its two largest child path costs. In Example 3, node 0's best child branch is through 2 (cost 2+2=4) and second-best is through 1 (cost 1); rerooting to node 1 uses the best branch through 2 plus the edge into 0 (even, cost 2) → 6.",
+    "root the tree at 0, get a BFS order with parents\nreverse order: f[v] = max over children c of (f[c] + cost(c)), keep best and second-best child contribution per node\nforward order: for child v of u:\n    downExcl = best contribution of u excluding v's branch (second-best if v was the best)\n    up[v] = max(up[u], downExcl) + cost(u)      # cost(x) = 1 if x odd else 2\n    ans[v] = max(f[v], up[v])\nans[root] = f[root]",
+    "**Smallest tree** - n = 2, one edge.\n`Input: edges = [[0,1]]` → `Expected: [1,2]`\n⚠️ Bug: using the child's parity for the upward edge (cost 1 instead of parent 0's even cost 2) → returns [1,1].\n\n**Tied child contributions** - two children of the root with equal path cost.\n`Input: edges = [[0,1],[0,2]]` → `Expected: [2,4,3]`\n⚠️ Bug: keeping only the single best child (no second-best) makes downExcl = 0 when rerooting to node 1 → returns [2,2,3] instead of [2,4,3].\n\n**Even-heavy path** - chain 0-1-2 where both endpoints are even.\n`Input: edges = [[0,1],[1,2]]` → `Expected: [3,4,3]`\n⚠️ Bug: treating every edge as cost 1 (plain unweighted depth) → returns [2,2,2].\n\n**Skewed tree at n = 10^5** - a path graph 0-1-2-…-n-1.\n`Input: edges = [[0,1],[1,2],...]` → `Expected: times[1] = 2*(n-1)`\n⚠️ Bug: recursive DFS re-rooting overflows the call stack on a 10^5-deep chain → runtime error; traverse iteratively (BFS order)."
+  ],
+  "followUps": [
+    {
+      "q": "What if odd nodes take time a and even nodes take time b (general weights)?",
+      "a": "Replace the parity cost with cost(x) = a if x is odd else b; the same two-pass rerooting works unchanged. Time and space stay O(n)."
+    },
+    {
+      "q": "What if the graph is a general graph, not a tree?",
+      "a": "Rerooting no longer applies; run a multi-source-free Dijkstra from each node (edge weight = parity of the head node), O(n · (n + m) log n), or O(n m log n) overall - much heavier, so a tree structure is essential for the linear solution."
+    },
+    {
+      "q": "Can you answer all queries in O(n) memory when n = 10^7 (streaming / tight memory)?",
+      "a": "Replace the adjacency list with CSR-style arrays (head/next arrays, 2(n-1)+n ints) and drop the order array by doing two iterative stack-based passes storing only parent and the four per-node scalars. Space drops from ~7n ints plus adjacency to about 6n ints plus CSR, still O(n) but with a far smaller constant."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> timeTaken(vector<vector<int>>& edges) {\n        int n = (int)edges.size() + 1;\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        vector<int> par(n, -1), order;\n        order.reserve(n);\n        order.push_back(0);\n        par[0] = 0; // sentinel: root is its own parent\n        for (size_t i = 0; i < order.size(); ++i) {\n            int u = order[i];\n            for (int v : adj[u]) {\n                if (v != par[u]) {\n                    par[v] = u;\n                    order.push_back(v);\n                }\n            }\n        }\n        vector<int> f(n, 0), b1(n, 0), b2(n, 0), up(n, 0), ans(n, 0);\n        // reverse BFS order: compute best downward path cost f[v] and top-two child contributions\n        for (int i = n - 1; i >= 1; --i) {\n            int v = order[i], p = par[v];\n            f[v] = b1[v];\n            int c = f[v] + (v % 2 ? 1 : 2); // entering v costs 1 if v odd, 2 if even\n            if (c > b1[p]) { b2[p] = b1[p]; b1[p] = c; }\n            else if (c > b2[p]) b2[p] = c;\n        }\n        f[0] = b1[0];\n        ans[0] = f[0];\n        // forward BFS order: reroot\n        for (int i = 0; i < n; ++i) {\n            int u = order[i];\n            for (int v : adj[u]) {\n                if (v != par[u]) {\n                    int c = f[v] + (v % 2 ? 1 : 2);\n                    int downExcl = (c == b1[u]) ? b2[u] : b1[u];\n                    up[v] = max(up[u], downExcl) + (u % 2 ? 1 : 2); // entering u costs by u's parity\n                    ans[v] = max(f[v], up[v]);\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

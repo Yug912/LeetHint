@@ -1,0 +1,40 @@
+{
+  "slug": "longest-balanced-substring-after-one-swap",
+  "title": "Longest Balanced Substring After One Swap",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Balance + First-Occurrence Hashing",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> p (prefix balances): n+1 ints → O(n)\n- vector<int> first (first occurrence per balance value): 2n+3 ints → O(n)\n- vector<int> fa (first occurrence after first '0' / first '1'), one alive at a time: 2n+3 ints → O(n)\n- scalars fz0/lz0/fz1/lz1/ans: O(1)\n- recursion depth: none\n- not counted: input string",
+  "approach": "Fix the final window's positions: a swap only exchanges one character inside it with one outside, so the window's (#1 − #0) difference changes by exactly +2, −2, or 0. Hence a usable window must have difference 0 (no swap needed), or difference ±2 with one majority character available outside to swap in. Using prefix balance b(i) = (#1 − #0) of the first i chars, a window (l, r] has difference b(r) − b(l); for each r take the earliest valid l with the required balance, checking \"majority char outside\" via first/last occurrence positions of each character. This gives O(n) time.",
+  "hints": [
+    "Once you fix the final span's positions, the swap only exchanges one character inside the span with one outside it - what does that tell you about how the span's '0'/'1' counts can differ before the swap and still end up equal? With n ≤ 10^5, testing every substring is too slow, so the check per span endpoint must be O(1).",
+    "Keep a prefix balance b(i) = (#1 − #0) of the first i characters and store the first index where each balance value occurs; a span (l, r] then has count difference b(r) − b(l). For \"100001\" the balances are 0,1,0,−1,−2,−3,−2, and the answer 4 comes from l=0, r=4 with difference −2 and a '1' sitting outside the span.",
+    "p[0..n] = prefix balance (#1 − #0)\nans = max over r of (r − firstIndex[p[r]])            // already balanced, no swap\nif string contains '0':\n    for each r: l = firstIndex[p[r] − 2]              // or first index > posOfFirstZero when r is past posOfLastZero\n        if a '0' exists outside (l, r]: ans = max(ans, r − l)\nmirror the same loop for p[l] = p[r] + 2, requiring a '1' outside (l, r]\nreturn ans",
+    "**No minority character** - \"111\" contains no '0', so no swap can help a run of '1's.\n`Input: \"111\"` → `Expected: 0`\n⚠️ Bug: taking a two-'1' window of difference 2 without checking a '0' exists outside → returns 2\n\n**Whole-string window** - in \"100001\" the entire string has difference −2 but both '1's are inside, so it cannot be repaired.\n`Input: \"100001\"` → `Expected: 4`\n⚠️ Bug: skipping the \"majority character outside\" check for the full-length window → returns 6\n\n**Difference of exactly 1** - in \"0111\" the span \"011\" is off by one, and a swap shifts the difference by 2, never by 1.\n`Input: \"0111\"` → `Expected: 2`\n⚠️ Bug: accepting spans whose counts differ by 1 as fixable → returns 3\n\n**Single character** - the smallest input has no balanced non-empty substring.\n`Input: \"1\"` → `Expected: 0`\n⚠️ Bug: initialising the answer to 1 instead of 0 → returns 1\n\n**Already balanced whole string** - \"1100\" needs no swap at all.\n`Input: \"1100\"` → `Expected: 4`\n⚠️ Bug: only counting swap-improved windows and forgetting the plain balanced case → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "What if you may perform at most k swaps?",
+      "a": "Each swap shifts the window's count difference by ±2, so a span is repairable iff |b(r) − b(l)| ≤ 2k and enough minority characters lie outside. For each balance value keep the earliest starting indices for each offset class (monotonic deques), giving O(n·k) time and O(n·k) space."
+    },
+    {
+      "q": "Return the actual substring (and the swap) instead of the length?",
+      "a": "Store, alongside each candidate length, the pair (l, r) and which case produced it; at the end locate an outside majority character and simulate the swap. Time and space stay O(n)."
+    },
+    {
+      "q": "Generalize to a string over k letters where a substring is balanced when all k letters occur equally often?",
+      "a": "Keep a prefix count vector and normalize each position by subtracting the first letter's counts; balanced substrings correspond to equal normalized vectors, so hash each vector to its first occurrence. This runs in O(n·k) time and O(n·k) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestBalanced(string s) {\n        int n = s.size();\n        vector<int> p(n + 1, 0);\n        for (int i = 0; i < n; i++) p[i + 1] = p[i] + (s[i] == '1' ? 1 : -1);\n        int off = n, sz = 2 * n + 3;\n        vector<int> first(sz, -1);\n        int ans = 0;\n        for (int r = 0; r <= n; r++) {\n            int v = p[r] + off;\n            if (first[v] >= 0) ans = max(ans, r - first[v]);\n            else first[v] = r;\n        }\n        int fz0 = -1, lz0 = -1, fz1 = -1, lz1 = -1;\n        for (int i = 0; i < n; i++) {\n            if (s[i] == '0') { if (fz0 < 0) fz0 = i; lz0 = i; }\n            else { if (fz1 < 0) fz1 = i; lz1 = i; }\n        }\n        if (fz0 >= 0) {\n            for (int r = 1; r <= min(n, lz0); r++) {\n                int v = p[r] - 2 + off;\n                if (v >= 0 && first[v] >= 0 && first[v] < r) ans = max(ans, r - first[v]);\n            }\n            vector<int> fa(sz, -1);\n            for (int i = fz0 + 1; i <= n; i++) {\n                int v = p[i] + off;\n                if (fa[v] < 0) fa[v] = i;\n            }\n            for (int r = lz0 + 1; r <= n; r++) {\n                int v = p[r] - 2 + off;\n                if (v >= 0 && fa[v] >= 0 && fa[v] < r) ans = max(ans, r - fa[v]);\n            }\n        }\n        if (fz1 >= 0) {\n            for (int r = 1; r <= min(n, lz1); r++) {\n                int v = p[r] + 2 + off;\n                if (v < sz && first[v] >= 0 && first[v] < r) ans = max(ans, r - first[v]);\n            }\n            vector<int> fa(sz, -1);\n            for (int i = fz1 + 1; i <= n; i++) {\n                int v = p[i] + off;\n                if (fa[v] < 0) fa[v] = i;\n            }\n            for (int r = lz1 + 1; r <= n; r++) {\n                int v = p[r] + 2 + off;\n                if (v < sz && fa[v] >= 0 && fa[v] < r) ans = max(ans, r - fa[v]);\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "split-and-merge-array-transformation",
+  "title": "Split and Merge Array Transformation",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "BFS on Implicit State Graph",
+  "tc": "O(n^4 · n!)",
+  "sc": "O(n · n!)",
+  "spaceBreakdown": "- visited set of vector<int>: up to n! = 720 states, each of size n → O(n^2 · n!) (here ≤ 720·6 ints)\n- BFS queue: holds at most all visited states at once, each a vector of size n → O(n^2 · n!)\n- temporary vectors rest/nxt per expansion: O(n) each, reused\n- not counted: input arrays nums1, nums2",
+  "approach": "Since n ≤ 6, the total number of distinct array states is at most 6! = 720, so we can BFS over the entire state space. From each state, enumerate every subarray [L..R], remove it, and try re-inserting it at every gap in the remaining array; each result is a neighbor at distance +1. BFS guarantees the first time we reach nums2 we use the minimum number of operations.",
+  "hints": [
+    "With n ≤ 6, how many different arrangements of the array can exist in total - and what does that suggest about exploring arrangements one operation at a time until you hit nums2?",
+    "Use BFS where each state is a whole array stored in a set of vectors. From [3,1,2], removing subarray [3] (L=0,R=0) and inserting it at the end gives [1,2,3] = nums2 at depth 1.",
+    "queue = [(nums1, 0)], visited = {nums1}\nwhile queue not empty:\n    (cur, d) = pop front\n    for each L, R with 0 <= L <= R < n:\n        rest = cur without indices L..R\n        for each insert position p in rest (0..len(rest)):\n            nxt = rest[0..p) + cur[L..R] + rest[p..)\n            if nxt == nums2: return d + 1\n            if nxt not in visited: mark and push (nxt, d + 1)",
+    "**Already equal arrays** - no operation is needed at all.\n`Input: nums1 = [1,2], nums2 = [1,2]` → `Expected: 0`\n⚠️ Bug: starting BFS without checking start == target first and returning d only when dequeuing → returns 1 (generates the state again at depth 1) instead of 0.\n\n**Duplicates** - identical elements create many states that look different by index but are the same array.\n`Input: nums1 = [1,1,2,3,4,5], nums2 = [5,4,3,2,1,1]` → `Expected: 3`\n⚠️ Bug: skipping a subarray because \"it was already tried\" based on values (L,R) rather than the visited set of full arrays → returns 4 instead of 3.\n\n**All elements equal** - every operation leaves the array unchanged.\n`Input: nums1 = [7,7,7], nums2 = [7,7,7]` → `Expected: 0`\n⚠️ Bug: assuming the answer is at least 1 when arrays \"differ by index\" and forcing one operation → returns 1 instead of 0.\n\n**Negative values** - values go down to -10^5.\n`Input: nums1 = [-5,-1], nums2 = [-1,-5]` → `Expected: 1`\n⚠️ Bug: hashing states via a string built with a separator that negatives share (e.g. concatenating digits without a sign-aware separator) → collides states and returns -1 instead of 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5?",
+      "a": "BFS over states is impossible; the problem becomes finding the minimum number of \"block moves\" to permute one sequence into another, which relates to sorting by translocations and is NP-hard in general, so one targets heuristics or bounds (e.g. an upper bound of n-1 moves by extracting elements one at a time). Space would also become O(n) per state instead of storing full state sets."
+    },
+    {
+      "q": "What if you must return the actual sequence of operations, not just the count?",
+      "a": "Store a parent pointer (state → previous state plus the (L, R, p) move) alongside the visited set, and backtrack from nums2 once BFS reaches it. This keeps the same O(n^5 · n!) time and adds O(n^2 · n!) space for the parent map."
+    },
+    {
+      "q": "What if only single elements may be split out (L == R)?",
+      "a": "The branching factor drops to O(n^2) per state instead of O(n^3), and the minimum number of moves equals the minimum number of element relocations, computable greedily by keeping the longest set of elements already in correct relative order (an LCS-style idea, O(n^2) time). The BFS approach still works but explores fewer neighbors per state."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minSplitMerge(vector<int>& nums1, vector<int>& nums2) {\n        int n = nums1.size();\n        vector<int> start = nums1, target = nums2;\n        if (start == target) return 0;\n        set<vector<int>> vis;\n        vis.insert(start);\n        queue<pair<vector<int>, int>> q;\n        q.push({start, 0});\n        while (!q.empty()) {\n            auto [cur, d] = q.front();\n            q.pop();\n            for (int L = 0; L < n; L++) {\n                for (int R = L; R < n; R++) {\n                    vector<int> rest;\n                    rest.reserve(n);\n                    for (int i = 0; i < n; i++)\n                        if (i < L || i > R) rest.push_back(cur[i]);\n                    int m = rest.size();\n                    for (int p = 0; p <= m; p++) {\n                        vector<int> nxt;\n                        nxt.reserve(n);\n                        nxt.insert(nxt.end(), rest.begin(), rest.begin() + p);\n                        nxt.insert(nxt.end(), cur.begin() + L, cur.begin() + R + 1);\n                        nxt.insert(nxt.end(), rest.begin() + p, rest.end());\n                        if (nxt == target) return d + 1;\n                        if (!vis.count(nxt)) {\n                            vis.insert(nxt);\n                            q.push({nxt, d + 1});\n                        }\n                    }\n                }\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

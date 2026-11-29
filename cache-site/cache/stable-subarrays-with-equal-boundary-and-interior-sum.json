@@ -1,0 +1,40 @@
+{
+  "slug": "stable-subarrays-with-equal-boundary-and-interior-sum",
+  "title": "Stable Subarrays With Equal Boundary and Interior Sum",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Sum + Hash Map of Pairs",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pre: n entries → O(n)\n- nested unordered_map (value → prefix-sum → count): up to n entries total → O(n)\n- recursion depth: none\n- not counted: input array",
+  "approach": "A stable subarray [l,r] needs a[l]=a[r] and interior sum a[l+1..r-1]=a[r]. With prefix sums p (p[i]=a[0..i]), the interior condition is p[r-1]-p[l]=a[r], i.e. p[l]=p[r-1]-a[r]. So for each r, count earlier indices l (with l≤r-2) having key (a[l], p[l]) = (a[r], p[r-1]-a[r]); maintain a hash map keyed by (value, prefix sum) that gains index i exactly when r reaches i+2.",
+  "hints": [
+    "For a candidate subarray, the two boundary values must match each other AND relate to the elements squeezed between them - if you knew the running totals of the array, what single earlier position would let you verify both conditions at once for a fixed right end?\nn can be 10^5, so checking every (l, r) pair is out of reach.",
+    "Use prefix sums plus a hash map keyed by (element value, prefix sum at that index). In [9,3,3,3,9], when r=3 (value 3) you need an earlier index with value 3 and prefix sum p[2]-3 = 12-3 = 9 - index 1 has exactly (3, 9), giving the subarray [3,3,3].",
+    "compute prefix sums p\nfor r from 0 to n-1:\n    if r-2 >= 0: add key (a[r-2], p[r-2]) to map\n    if r >= 2:\n        need = p[r-1] - a[r]\n        ans += map[a[r]][need]\nreturn ans",
+    "**Minimum length boundary** - a length-3 subarray needs l = r-2, so index i must enter the map only when r reaches i+2, not i+1.\n`Input: capacity = [3,3,3]` → `Expected: 1`\n⚠️ Bug: inserting index r-1 before querying r counts the length-2 pair [0,0] of [-4,4,0,0,-8,-4] at r=3 → returns 2 instead of 1.\n\n**Large sums overflow** - 10^5 elements × 10^9 each = 10^14, far past 2^31-1.\n`Input: capacity = [1000000000,1000000000,1000000000]` → `Expected: 1`\n⚠️ Bug: storing prefix sums in int wraps around → returns 0.\n\n**Negatives and zeros** - interior sums can be negative or zero and must still match exactly.\n`Input: capacity = [-4,4,0,0,-8,-4]` → `Expected: 1`\n⚠️ Bug: clamping or skipping non-positive prefix sums in the map loses the match on (-4, -4) → returns 0.\n\n**All equal values** - many indices share the same value key, so counts must accumulate, not just record existence.\n`Input: capacity = [5,5,5,5,5]` → `Expected: 3`\n⚠️ Bug: storing a set of seen keys instead of a frequency count → returns 2 instead of 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if the subarray must have length exactly 3?",
+      "a": "Then just check a[l]==a[l+2] and a[l+1]==a[l] directly in one pass - O(n) time, O(1) space, no hash map needed."
+    },
+    {
+      "q": "What if the array is given as a stream and you must answer counts online after each element?",
+      "a": "The same hash map of (value, prefix sum) works incrementally: after reading a new element, insert the index that just became eligible (r-2) and query with the current prefix. Still O(n) total expected time and O(n) space."
+    },
+    {
+      "q": "What if memory is limited to O(1) auxiliary?",
+      "a": "You cannot keep arbitrary (value, prefix) keys in general, but if values were bounded or the array were sorted by value you could group indices by value and use two pointers per group; for arbitrary values the hash map is essentially required, so a true O(1)-space exact solution is not achievable."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countStableSubarrays(vector<int>& capacity) {\n        int n = capacity.size();\n        vector<long long> pre(n);\n        long long p = 0;\n        for (int i = 0; i < n; i++) {\n            p += capacity[i];\n            pre[i] = p;\n        }\n        unordered_map<long long, unordered_map<long long, long long>> mp;\n        long long ans = 0;\n        for (int r = 0; r < n; r++) {\n            int i = r - 2;\n            if (i >= 0) mp[capacity[i]][pre[i]]++;\n            if (r >= 2) {\n                long long need = pre[r - 1] - (long long)capacity[r];\n                auto it = mp.find(capacity[r]);\n                if (it != mp.end()) {\n                    auto it2 = it->second.find(need);\n                    if (it2 != it->second.end()) ans += it2->second;\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

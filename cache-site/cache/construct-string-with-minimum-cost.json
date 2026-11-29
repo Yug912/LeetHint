@@ -1,0 +1,40 @@
+{
+  "slug": "construct-string-with-minimum-cost",
+  "title": "Construct String with Minimum Cost",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Aho-Corasick + Prefix DP",
+  "tc": "O(Σ|words|·26 + n·√Σ|words|)",
+  "sc": "O(Σ|words|·26)",
+  "spaceBreakdown": "- goto table vector<array<int,26>>: up to (Σ|words|+1) nodes × 26 ints → O(Σ|words|·26)\n- dep, cst, fail, dlink, BFS queue vectors: O(Σ|words|)\n- dp array: O(n)\n- recursion depth: none (iterative BFS/scan)\n- not counted: input target/words/costs",
+  "approach": "dp[i] = min cost to build target[0..i); a word can end at position i only if it equals a suffix of target[0..i). Build an Aho-Corasick automaton over all words (keeping the cheapest cost per trie node), scan target once, and at each position walk the dictionary-suffix-link chain to relax dp[i+1] with every matching suffix. The number of distinct matching lengths per position is O(√Σ|word|) ≈ 316, so the scan is fast enough.",
+  "hints": [
+    "If you build s piece by piece so it always equals a prefix of target, what must each appended piece be relative to target itself?\nThe total length of all words is at most 5·10^4, so the number of *distinct* word lengths is far smaller than the number of words.",
+    "Build an Aho-Corasick automaton on the words and run a DP over prefixes of target. In Example 1, after consuming \"abcd\" the automaton reports both \"d\" and... walking its suffix-link chain also surfaces nothing else there, but after \"abcdef\" it surfaces \"def\" and \"ef\", giving dp = dp[4] + 5 = 7.",
+    "build trie of words, each node keeps cheapest cost of a word ending there\nBFS to set fail links and dict-link (nearest word node on fail chain)\ndp[0] = 0, others = INF\ncur = root\nfor each character target[j]:\n    cur = goto(cur, char)\n    v = nearest word node at or above cur via fail chain\n    while v exists:\n        dp[j+1] = min(dp[j+1], dp[j+1 - depth[v]] + cost[v])\n        v = dict-link(v)\nreturn dp[n] if finite else -1",
+    "**Single character everything** - smallest allowed sizes.\n`Input: target = \"a\", words = [\"a\"], costs = [5]` → `Expected: 5`\n⚠️ Bug: initialising dp[0] to INF instead of 0 → returns -1.\n\n**Nested words sharing a suffix** - a longer word's fail link points at a shorter word.\n`Input: target = \"aa\", words = [\"a\",\"aa\"], costs = [3,4]` → `Expected: 4`\n⚠️ Bug: only checking the exact trie node and not the dict-link chain → returns 6 (3+3) instead of 4.\n\n**Cheaper via suffix match** - the optimal last piece is a proper suffix of the current node's string.\n`Input: target = \"ab\", words = [\"ab\",\"b\",\"a\"], costs = [10,1,1]` → `Expected: 2`\n⚠️ Bug: forgetting that fail(\"ab\") = \"b\" carries a word → returns 10.\n\n**Impossible target** - no word ever matches.\n`Input: target = \"aaaa\", words = [\"z\",\"zz\",\"zzz\"], costs = [1,10,100]` → `Expected: -1`\n⚠️ Bug: returning 0 or garbage when dp[n] is still INF instead of mapping it to -1.\n\n**Duplicate words with different costs** - same string, two prices.\n`Input: target = \"ab\", words = [\"ab\",\"ab\"], costs = [7,3]` → `Expected: 3`\n⚠️ Bug: overwriting the node cost instead of taking min → returns 7."
+  ],
+  "followUps": [
+    {
+      "q": "What if words may also be removed from s (with a removal cost), still requiring s to equal target at the end?",
+      "a": "Model it as a shortest-path problem on positions 0..n with edges for appends (Aho-Corasick matches) and removals (which move the matched position backwards); run Dijkstra since costs are non-negative. Complexity becomes O((n + Σ|words|) log n)."
+    },
+    {
+      "q": "What if the total word length could be 10^6 instead of 5·10^4?",
+      "a": "The goto table at 26 ints per node would blow memory, so replace it with sorted child lists or hash maps per node (O(Σ|words|) space). The DP scan cost stays O(n·√Σ|words|) since distinct lengths are still bounded by √Σ."
+    },
+    {
+      "q": "What if target arrives as a stream and you must output the min cost after each character?",
+      "a": "The same automaton scan already maintains dp incrementally, so after each character you only update dp[j+1] and report it - O(√Σ|words|) per character online, O(n·√Σ|words|) total, with the automaton built offline in O(Σ|words|·26)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumCost(string target, vector<string>& words, vector<int>& costs) {\n        const int INF = 0x3f3f3f3f;\n        vector<array<int,26>> go;\n        go.reserve(50001);\n        go.push_back({});\n        go[0].fill(0);\n        vector<int> dep(1,0), cst(1,INF), fail(1,0), dlink(1,0);\n        for (int i = 0; i < (int)words.size(); i++) {\n            int u = 0;\n            for (char ch : words[i]) {\n                int c = ch - 'a';\n                if (!go[u][c]) {\n                    go[u][c] = (int)go.size();\n                    array<int,26> nx; nx.fill(0);\n                    go.push_back(nx);\n                    dep.push_back(dep[u] + 1);\n                    cst.push_back(INF);\n                    fail.push_back(0);\n                    dlink.push_back(0);\n                }\n                u = go[u][c];\n            }\n            if (costs[i] < cst[u]) cst[u] = costs[i];\n        }\n        // BFS to build automaton\n        vector<int> q;\n        q.reserve(go.size());\n        for (int c = 0; c < 26; c++) {\n            int v = go[0][c];\n            if (v) q.push_back(v);\n        }\n        for (int i = 0; i < (int)q.size(); i++) {\n            int u = q[i];\n            for (int c = 0; c < 26; c++) {\n                int v = go[u][c];\n                if (v) {\n                    fail[v] = go[fail[u]][c];\n                    int f = fail[v];\n                    dlink[v] = (cst[f] < INF) ? f : dlink[f];\n                    q.push_back(v);\n                } else {\n                    go[u][c] = go[fail[u]][c];\n                }\n            }\n        }\n        int n = (int)target.size();\n        vector<int> dp(n + 1, INF);\n        dp[0] = 0;\n        int cur = 0;\n        for (int j = 0; j < n; j++) {\n            cur = go[cur][target[j] - 'a'];\n            int v = (cst[cur] < INF) ? cur : dlink[cur];\n            while (v) {\n                int L = dep[v];\n                if (dp[j + 1 - L] < INF) {\n                    int cand = dp[j + 1 - L] + cst[v];\n                    if (cand < dp[j + 1]) dp[j + 1] = cand;\n                }\n                v = dlink[v];\n            }\n        }\n        return dp[n] >= INF ? -1 : dp[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

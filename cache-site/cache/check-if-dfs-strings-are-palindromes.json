@@ -1,0 +1,40 @@
+{
+  "slug": "check-if-dfs-strings-are-palindromes",
+  "title": "Check if DFS Strings Are Palindromes",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Euler-tour subtree intervals + Manacher",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- children adjacency (vector<vector<int>>): n-1 entries total → O(n)\n- explicit DFS stack of (node, child-index) pairs: up to n entries (skewed tree) → O(n)\n- order string, start[], sz[] arrays: n each → O(n)\n- Manacher radius array p on transformed string of length 2n+1 → O(n)\n- answer vector: O(n) (returned, not counted)\n- recursion depth: none (iterative DFS)",
+  "approach": "A DFS from the root writes each node's character in postorder; every node's subtree then occupies a contiguous block of that string, whose start and length are fixed. Build the full string once, run Manacher's algorithm on it, and each node's palindrome query becomes an O(1) radius lookup at its block's center. This gives O(n) total instead of O(n²) from running DFS per node.",
+  "hints": [
+    "When dfs(i) runs, which nodes contribute characters to dfsStr, and do those characters appear as one contiguous piece of the string produced by a single dfs from the root? With n up to 10^5, running a fresh traversal and a fresh palindrome check for every node is far too slow - what could you precompute once and reuse for all n queries?",
+    "Use an iterative postorder DFS to build the whole string once, recording each node's start index and subtree size; then run Manacher's algorithm on it. In example 1 the root's string is \"abaaba\": node 1 owns positions 0-2 (\"aba\", palindrome), node 2 owns positions 3-4 (\"ab\", not).",
+    "build children lists from parent\niterative postorder DFS from root appending s[x]:\n    record start[x] = current length, sz[x] = 1 + sum of children's sz\nrun Manacher on the built string (with '#' separators), array p\nfor each node x:\n    l = start[x], L = sz[x], center = l + (l+L-1) + 1\n    answer[x] = (p[center] >= L)",
+    "**Single node** - n = 1, the string is one character and must be a palindrome.\n`Input: parent = [-1], s = \"a\"` → `Expected: [true]`\n⚠️ Bug: comparing the Manacher radius with `>` instead of `>=` (radius 1 vs length 1) → returns `[false]`\n\n**Skewed chain** - a linked-list tree makes the traversal string the reverse path, testing order of appends.\n`Input: parent = [-1,0], s = \"ab\"` → `Expected: [false,true]`\n⚠️ Bug: appending s[x] before recursing into children (preorder instead of postorder) → dfsStr for node 0 is \"ab\" instead of \"ba\", returning `[true,false]`\n\n**Even-length palindrome across two subtrees** - center of the block falls on a '#' position in the transformed string.\n`Input: parent = [-1,0,0], s = \"aba\"` → `Expected: [true,true,true]`\n⚠️ Bug: only checking odd-length centers (skipping '#' centers) → node 0's \"baa\"... here \"aba\" works, but for parent = [-1,0,0], s = \"abb\" node 0 gives \"bba\" (false) while a buggy odd-center-only check misreads the even block → wrong answer on even-length subtrees\n\n**Deep recursion** - a path of 10^5 nodes overflows the call stack with plain recursive DFS.\n`Input: parent = [-1,0,1,...,n-2] (chain), s = any` → `Expected: all true iff each suffix is a palindrome`\n⚠️ Bug: recursive dfs without increasing the stack → stack overflow / runtime error on n = 10^5 chain"
+  ],
+  "followUps": [
+    {
+      "q": "What if we must answer \"is the subtree string a palindrome after flipping character of node u\" (point updates)?",
+      "a": "Replace Manacher with a palindromic-hash structure (e.g., a balanced BST / segment tree of forward and reversed polynomial hashes over the Euler string). Each update touches O(log n) nodes and each query compares two hash values in O(log n), giving O((n+q) log n) time and O(n) space."
+    },
+    {
+      "q": "What if the tree can have up to 10^6 nodes and memory is tight?",
+      "a": "Replace the vector<vector<int>> adjacency with a CSR (child lists flattened into one array plus offsets), and drop start/sz by recomputing them from the Euler entry/exit times stored in two int arrays. Total auxiliary memory drops to about 5 ints per node, still O(n) but with a much smaller constant."
+    },
+    {
+      "q": "What if we need, for every node, the length of the longest palindromic prefix of its subtree string instead of a yes/no?",
+      "a": "Run Manacher once on the Euler string; for a block starting at l, the longest palindromic prefix ending at position r is found by walking centers from r leftward using the standard \"palindromic series / halving\" technique, answering all blocks in near-linear O(n log n) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<bool> findAnswer(vector<int>& parent, string s) {\n        int n = parent.size();\n        vector<vector<int>> ch(n);\n        for (int i = 1; i < n; i++) ch[parent[i]].push_back(i);\n\n        vector<int> order; order.reserve(n);\n        vector<int> start(n), sz(n);\n        vector<pair<int,int>> stk; stk.reserve(n);\n        stk.push_back({0, 0});\n        while (!stk.empty()) {\n            int x = stk.back().first;\n            int i = stk.back().second;\n            stk.pop_back();\n            if (i < (int)ch[x].size()) {\n                stk.push_back({x, i + 1});\n                stk.push_back({ch[x][i], 0});\n            } else {\n                order.push_back(s[x]);\n                int tot = 1;\n                for (int y : ch[x]) tot += sz[y];\n                sz[x] = tot;\n                start[x] = (int)order.size() - tot;\n            }\n        }\n\n        int m = 2 * n + 1;\n        vector<int> p(m, 0);\n        for (int i = 0, c = 0, r = 0; i < m; i++) {\n            if (i < r) p[i] = min(r - i, p[2 * c - i]);\n            while (true) {\n                int l = i - p[i] - 1, rr = i + p[i] + 1;\n                if (l < 0 || rr >= m) break;\n                char a = (l % 2) ? order[l / 2] : '#';\n                char b = (rr % 2) ? order[rr / 2] : '#';\n                if (a == b) p[i]++;\n                else break;\n            }\n            if (i + p[i] > r) { c = i; r = i + p[i]; }\n        }\n\n        vector<bool> ans(n);\n        for (int x = 0; x < n; x++) {\n            int l = start[x], L = sz[x], r = l + L - 1;\n            ans[x] = (p[l + r + 1] >= L);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

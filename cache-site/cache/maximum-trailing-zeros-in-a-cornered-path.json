@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-trailing-zeros-in-a-cornered-path",
+  "title": "Maximum Trailing Zeros in a Cornered Path",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "2D Prefix Sums (four directions) + Elbow Decomposition",
+  "tc": "O(m·n + V)",
+  "sc": "O(m·n)",
+  "spaceBreakdown": "- lookup table f of size V+1 = 1001 pairs → O(V) = O(1) w.r.t. input\n- four prefix-sum tables L, R, U, D, each m×n pairs of ints → O(m·n)\n- loop temporaries → O(1)\n- not counted: input grid",
+  "approach": "Trailing zeros of a product = min(total exponent of 2, total exponent of 5). Every cornered path is two straight segments meeting at one elbow cell, so treat each cell as the elbow and combine one horizontal arm (left or right) with one vertical arm (up or down). Precompute 2/5 exponents for values 1..1000 in a lookup table, and build prefix sums of (count2, count5) along rows and columns in all four directions; for each elbow, the two arms each include the elbow, so subtract the elbow's factors once and take min(t2, t5). Answer is the max over all elbows.",
+  "hints": [
+    "A cornered path has at most one turn - so every valid path is exactly two straight segments meeting at one cell. For a fixed cell chosen as that turning point, which four \"straight run\" quantities would you want to know instantly?",
+    "Use prefix sums of (exponent of 2, exponent of 5) along each row and each column, in both directions. In example 1, the elbow at value 20 (row 0, col 3) combines a leftward run and a downward run: 15·20·6·1·10 = 18000 → 3 zeros.",
+    "precompute f[v] = (count of 2s, count of 5s) for v = 1..1000\nbuild L, R (row prefix sums) and U, D (column prefix sums) of f over the grid\nans = 0\nfor each cell (i, j) as elbow:\n    for each horizontal arm h in {L[i][j], R[i][j]}:\n        for each vertical arm v in {U[i][j], D[i][j]}:\n            t2 = h.two + v.two - f[grid[i][j]].two\n            t5 = h.five + v.five - f[grid[i][j]].five\n            ans = max(ans, min(t2, t5))\nreturn ans",
+    "**Single cell** - a 1×1 grid has only the elbow itself, no arms.\n`Input: [[1000]]` → `Expected: 3`\n⚠️ Bug: assuming a path needs at least two cells and skipping 1×1 grids → returns 0.\n\n**Single row** - vertical arms are just the elbow cell itself.\n`Input: [[10,10]]` → `Expected: 2`\n⚠️ Bug: forgetting that both arms include the elbow and not subtracting its factors once → returns 3.\n\n**No zeros possible** - no cell contributes both a 2 and a 5.\n`Input: [[4,3,2],[7,6,1],[8,8,8]]` → `Expected: 0`\n⚠️ Bug: returning min(t2,t5) without taking the max over elbows, e.g. returning the first elbow's value → returns 0 only by luck; on [[8,4]] it would return 0 while the answer is 0, but on [[2,5]] the buggy \"first elbow only\" returns 1 correctly yet on [[5,2,2]] a buggy \"last elbow only\" returns 0 instead of 1.\n\n**All fives** - only the 5-exponent ever matters.\n`Input: [[5,5,5]]` → `Expected: 1`\n⚠️ Bug: counting trailing zeros as t2+t5 instead of min(t2,t5) → returns 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if the grid must be processed with O(n) auxiliary memory (row streamed one at a time)?",
+      "a": "Keep only the previous row's U (upward prefix) while building the current row's L, R, and D incrementally; elbows can be finalized once the row below is known, so process with a one-row delay. Time stays O(m·n), space drops to O(n)."
+    },
+    {
+      "q": "What if grid values can be up to 10^9 instead of 1000?",
+      "a": "The lookup table no longer fits; factor out 2s and 5s directly per cell in O(log V) each, keeping the same four-direction prefix sums. Total time becomes O(m·n·log V), space unchanged at O(m·n)."
+    },
+    {
+      "q": "What if the path may have multiple turns (any monotone staircase path)?",
+      "a": "A staircase decomposes into one horizontal run and one vertical run that overlap on a whole segment, so a single elbow decomposition fails; you would need a DP over cells tracking best (2s, 5s) sums per entry direction, giving O(m·n) time and space with four DP tables."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxTrailingZeros(vector<vector<int>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        const int V = 1000;\n        vector<array<int,2>> f(V + 1, {0, 0});\n        for (int v = 2; v <= V; ++v) {\n            int x = v, c2 = 0, c5 = 0;\n            while (x % 2 == 0) { x /= 2; ++c2; }\n            while (x % 5 == 0) { x /= 5; ++c5; }\n            f[v] = {c2, c5};\n        }\n        vector<vector<array<int,2>>> L(m, vector<array<int,2>>(n)), R = L, U = L, D = L;\n        for (int i = 0; i < m; ++i)\n            for (int j = 0; j < n; ++j) {\n                auto p = f[grid[i][j]];\n                L[i][j] = p;\n                if (j) { L[i][j][0] += L[i][j-1][0]; L[i][j][1] += L[i][j-1][1]; }\n            }\n        for (int i = 0; i < m; ++i)\n            for (int j = n - 1; j >= 0; --j) {\n                auto p = f[grid[i][j]];\n                R[i][j] = p;\n                if (j < n - 1) { R[i][j][0] += R[i][j+1][0]; R[i][j][1] += R[i][j+1][1]; }\n            }\n        for (int j = 0; j < n; ++j)\n            for (int i = 0; i < m; ++i) {\n                auto p = f[grid[i][j]];\n                U[i][j] = p;\n                if (i) { U[i][j][0] += U[i-1][j][0]; U[i][j][1] += U[i-1][j][1]; }\n            }\n        for (int j = 0; j < n; ++j)\n            for (int i = m - 1; i >= 0; --i) {\n                auto p = f[grid[i][j]];\n                D[i][j] = p;\n                if (i < m - 1) { D[i][j][0] += D[i+1][j][0]; D[i][j][1] += D[i+1][j][1]; }\n            }\n        int ans = 0;\n        for (int i = 0; i < m; ++i)\n            for (int j = 0; j < n; ++j) {\n                auto c = f[grid[i][j]];\n                array<array<int,2>,2> H = { L[i][j], R[i][j] };\n                array<array<int,2>,2> W = { U[i][j], D[i][j] };\n                for (auto& h : H)\n                    for (auto& v : W) {\n                        int t2 = h[0] + v[0] - c[0];\n                        int t5 = h[1] + v[1] - c[1];\n                        ans = max(ans, min(t2, t5));\n                    }\n            }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

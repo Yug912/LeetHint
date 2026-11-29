@@ -1,0 +1,40 @@
+{
+  "slug": "high-access-employees",
+  "title": "High-Access Employees",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sliding Window on Sorted Data",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<string, vector<int>> mp: stores all n access times → O(n)\n- result vector: returned output, not counted\n- sort(): introsort uses O(log n) stack",
+  "approach": "Group all access times by employee name, converting each \"HHMM\" string to total minutes (0-1439). For each employee, sort their times and check every three consecutive entries: if `times[i+2] - times[i] < 60`, the employee has three accesses within a strictly-less-than-one-hour window and is high-access. Checking only consecutive triples is sufficient because if any three times fall within 60 minutes, the three closest consecutive ones also do.",
+  "hints": [
+    "If an employee has three accesses within any 60-minute window, where must those three accesses sit relative to each other once all of that employee's times are sorted?",
+    "Sort each employee's access times (converted to minutes), then check every three consecutive entries: if `times[i+2] - times[i] < 60`, the employee is high-access. For employee \"a\" in Example 1, sorted minutes are [332, 349, 381]; 381 − 32 = 49 < 60, so \"a\" is high-access.",
+    "```\ngroup access_times by employee name\nfor each employee:\n    sort their access times (as minutes)\n    for i from 0 to len(times) - 3:\n        if times[i+2] - times[i] < 60:\n            add employee to result\n            break\nreturn result\n```",
+    "**Exactly 60 minutes apart** - three accesses spanning exactly one hour must NOT be flagged.\n`Input: [[\"a\",\"0800\"],[\"a\",\"0830\"],[\"a\",\"0900\"]]` → `Expected: []`\n⚠️ Bug: using `<=` instead of `<` in the time comparison → returns `[\"a\"]`\n\n**Only two accesses** - employee with fewer than 3 total accesses can never be high-access.\n`Input: [[\"a\",\"0800\"],[\"a\",\"0801\"]]` → `Expected: []`\n⚠️ Bug: loop condition `i + 2 <= times.size()` instead of `i + 2 < times.size()` → out-of-bounds access on `times[2]`\n\n**Midnight boundary** - accesses near start and end of day must not wrap around.\n`Input: [[\"a\",\"2350\"],[\"a\",\"2355\"],[\"a\",\"0005\"]]` → `Expected: []`\n⚠️ Bug: treating \"0005\" as 1445 minutes instead of 5 → sorted [1430, 1435, 1445], diff = 15 < 60 → returns `[\"a\"]`\n\n**All identical times** - three accesses at the exact same minute.\n`Input: [[\"a\",\"0800\"],[\"a\",\"0800\"],[\"a\",\"0800\"]]` → `Expected: [\"a\"]`\n⚠️ Bug: requiring `times[i+2] - times[i] > 0` before the `< 60` check → 0 > 0 is false → returns `[]`"
+  ],
+  "followUps": [
+    {
+      "q": "If the access log arrives as a real-time stream and you must flag an employee the instant they hit 3 accesses in any 60-minute window, how would you adapt?",
+      "a": "Maintain a deque per employee of recent access times in minutes. On each new access, push the new time and pop from the front all entries older than 60 minutes. If the deque reaches size 3, flag the employee immediately. TC: O(1) amortized per access, SC: O(n) for all deques combined."
+    },
+    {
+      "q": "If the one-hour window is generalized to k minutes, what changes?",
+      "a": "Replace the constant 60 with k in the comparison `times[i+2] - times[i] < k`. The algorithm and complexity are unchanged: TC O(n log n), SC O(n)."
+    },
+    {
+      "q": "If accesses span multiple days (each entry includes a date), how do you handle day boundaries?",
+      "a": "Convert each access to an absolute timestamp: `day_index * 1440 + hour * 60 + minute`. Sort and check consecutive triples with diff < 60 as before. Midnight wrap-around is automatically handled because timestamps increase monotonically across days. TC O(n log n), SC O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<string> findHighAccessEmployees(vector<vector<string>>& access_times) {\n        unordered_map<string, vector<int>> mp;\n        for (auto& entry : access_times) {\n            string name = entry[0];\n            string time = entry[1];\n            int minutes = stoi(time.substr(0, 2)) * 60 + stoi(time.substr(2, 2));\n            mp[name].push_back(minutes);\n        }\n        \n        vector<string> result;\n        for (auto& [name, times] : mp) {\n            sort(times.begin(), times.end());\n            for (int i = 0; i + 2 < (int)times.size(); i++) {\n                if (times[i + 2] - times[i] < 60) {\n                    result.push_back(name);\n                    break;\n                }\n            }\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

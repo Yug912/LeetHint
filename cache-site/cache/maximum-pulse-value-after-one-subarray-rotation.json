@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-pulse-value-after-one-subarray-rotation",
+  "title": "Maximum Pulse Value After One Subarray Rotation",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Alternating Sum + Running Maxima by Parity",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- four running-maximum variables (by parity of l): O(1)\n- rolling prefix values P[r-1], P[r], P[r+1] and base answer: O(1)\n- recursion/containers: none\n- not counted: input vector nums",
+  "approach": "Rotating nums[l..r] left moves nums[l] to index r and shifts every other element one position left, flipping the sign of each shifted element's alternating contribution. With P[t] = alternating sum of the first t elements, the gain is 2*(P[l+1]−P[r+1]) when l,r share parity, and 2*(P[l]−P[r+1]) otherwise. Scan r left to right, keeping only the last three prefix values (rolling) plus four running maxima of P[l] and P[l+1] by parity of l, and take the best gain (or 0 for no operation).",
+  "hints": [
+    "When nums[l..r] is left-rotated, which elements end up contributing with the opposite sign to the pulse, and by how much does the total pulse change in terms of the array's alternating sums? With n up to 10^5, how many (l, r) pairs can you actually afford to test one by one?",
+    "Use alternating prefix sums P[t] (P[0]=0) and sweep r once, tracking the best P[l] and P[l+1] seen so far for each parity of l. Example: nums=[1,5,2], choosing l=0, r=1 gives gain 2*(P[0]−P[2]) = 2*(0−(−4)) = 8, so −2+8 = 6.",
+    "P = 0; base = alternating sum of nums\nbestP[2], bestP1[2] = −infinity   # max of P[l], P[l+1] per parity of l\nfor r in 1..n-1:\n    add l = r-1: bestP[parity(r-1)] = max(..., P[r-1]); bestP1[parity(r-1)] = max(..., P[r])\n    Pnext = P[r] + (r even ? +nums[r] : −nums[r])\n    ans = max(ans, base + 2*(bestP1[parity(r)] − Pnext), base + 2*(bestP[1−parity(r)] − Pnext))\n    shift rolling values P[r-1], P[r] ← P[r], Pnext\nreturn ans",
+    "**Single element** - no valid (l, r) pair exists, so the answer is just the element itself.\n`Input: [7]` → `Expected: 7`\n⚠️ Bug: looping r from 0 or reading P[r+1] without guarding n=1 → reads P[2] of an empty range / wrong output.\n\n**Overflow of prefix sums** - values up to 10^9 with n up to 10^5 make P[t] and the gain reach ~10^14, far past 2^31−1.\n`Input: [1000000000, -1000000000]` → `Expected: 2000000000`\n⚠️ Bug: computing the base pulse or P[t] in int → 2*10^9 overflows 32 bits → returns a wrapped negative value.\n\n**Initializing maxima to 0** - true P[l] values can be negative, so 0 is a fake maximum.\n`Input: [-2, 1, -10]` → `Expected: 9`\n⚠️ Bug: initializing bestP/bestP1 to 0 instead of −infinity → at r=2 the odd-parity maximum is falsely 0, gain 2*(0−(−13))=26 → returns 13.\n\n**Update order in the scan** - l must be strictly less than r, so l=r−1 must be inserted before querying at r.\n`Input: [1, 5, 2]` → `Expected: 6`\n⚠️ Bug: querying candidates before inserting l=r−1 → at r=1 no l is available, the l=0,r=1 gain of 8 is missed → returns 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if you may perform up to k disjoint subarray rotations instead of one?",
+      "a": "This becomes a DP over positions with state \"number of rotations used\" and parity of the current open rotation, combining the same gain formulas; it runs in O(nk) time and O(k) space with rolling rows."
+    },
+    {
+      "q": "What if the rotation must be a right-rotation instead of a left-rotation?",
+      "a": "A right-rotation is the mirror case: nums[r] moves to l and elements l..r−1 shift right, giving gain 2*(P[r]−P[l]) for same parity and 2*(P[r+1]−P[l+1])... concretely, swap the roles by scanning and maintaining minima/maxima of P[l] and P[l+1] symmetrically; still O(n) time, O(1) space."
+    },
+    {
+      "q": "What if the array arrives as a stream and n is too large to store?",
+      "a": "The solution already uses only the last three prefix values and four running maxima, so it works in a single pass with O(1) memory; you only need the current element and the two previous prefix sums, giving O(n) time and O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxValue(vector<int>& nums) {\n        int n = nums.size();\n        long long base = 0;\n        for (int i = 0; i < n; i++)\n            base += (i % 2 == 0) ? (long long)nums[i] : -(long long)nums[i];\n        long long bestP[2] = {LLONG_MIN, LLONG_MIN};\n        long long bestP1[2] = {LLONG_MIN, LLONG_MIN};\n        long long pm2 = 0;            // P[r-1]\n        long long pm1 = nums[0];      // P[r]\n        long long ans = base;\n        for (int r = 1; r < n; r++) {\n            // insert l = r-1 before querying (l must be < r)\n            int lp = (r - 1) & 1;\n            if (pm2 > bestP[lp]) bestP[lp] = pm2;   // P[l]\n            if (pm1 > bestP1[lp]) bestP1[lp] = pm1; // P[l+1]\n            long long pr1 = pm1 + ((r % 2 == 0) ? (long long)nums[r] : -(long long)nums[r]); // P[r+1]\n            int rp = r & 1;\n            if (bestP1[rp] != LLONG_MIN) {\n                long long cand = base + 2 * (bestP1[rp] - pr1);\n                if (cand > ans) ans = cand;\n            }\n            if (bestP[1 - rp] != LLONG_MIN) {\n                long long cand = base + 2 * (bestP[1 - rp] - pr1);\n                if (cand > ans) ans = cand;\n            }\n            pm2 = pm1;\n            pm1 = pr1;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

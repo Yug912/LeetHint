@@ -1,0 +1,40 @@
+{
+  "slug": "largest-local-values-in-a-matrix-ii",
+  "title": "Largest Local Values in a Matrix II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "2D Prefix Sum by Threshold",
+  "tc": "O(MAXV · n · m)",
+  "sc": "O(n · m)",
+  "spaceBreakdown": "- vector<vector<int>> ps(n+1, m+1): 2D prefix sum rebuilt per threshold → O(n·m)\n- recursion depth: none\n- not counted: input matrix, returned int",
+  "approach": "Since all matrix values are ≤ 200, we process one threshold at a time. For each value v from 1 to maxVal, we build a 2D prefix sum that counts cells with value > v. Then for every cell whose value equals v, we query the count of greater-valued cells in its clamped square neighborhood, subtract any ignored corner cells (at distance exactly v in both dimensions) that fall inside the matrix and exceed v, and declare it a local maximum if the remaining count is zero. Rebuilding the prefix sum per threshold keeps space at O(n·m) instead of O(MAXV·n·m).",
+  "hints": [
+    "Every value in the matrix is at most 200. For a cell with value x, what single piece of information about the rectangular region around it would determine whether it is a local maximum?",
+    "Build a 2D prefix sum of indicator cells (value > v) for each threshold v, rebuilding it each level. For cell (3,3) with value 2 in Example 1, the prefix sum for threshold 2 shows zero cells exceeding 2 in its 5×5 region, so it is a local maximum.",
+    "```\nfor v = 1 to maxVal:\n    build 2D prefix sum where cell = 1 if value > v\n    for each cell (i,j) with value == v:\n        query count of > v in clamped rectangle [i-v .. i+v] × [j-v .. j+v]\n        subtract each ignored corner (i±v, j±v) that is inside and has value > v\n        if count == 0: increment answer\nreturn answer\n```",
+    "**Single zero cell** - no non-zero cells exist.\n`Input: matrix = [[0]]` → `Expected: 0`\n⚠️ Bug: not skipping v == 0 → counts the zero cell as a local maximum, returns 1.\n\n**All equal values** - every cell has the same non-zero value, so no cell sees a greater value.\n`Input: matrix = [[1,1],[1,1]]` → `Expected: 4`\n⚠️ Bug: using >= instead of > in the indicator → each cell counts itself, returns 0.\n\n**Corner must be subtracted** - an ignored corner cell has a value greater than x.\n`Input: matrix = [[1,0],[0,4]]` → `Expected: 2`\n⚠️ Bug: not subtracting ignored corners → cell (0,0) gets count 1 instead of 0, returns 1.\n\n**x exceeds matrix bounds** - the neighborhood extends beyond the matrix on all sides.\n`Input: matrix = [[5]]` → `Expected: 1`\n⚠️ Bug: not clamping r2/c2 to n-1/m-1 → out-of-bounds prefix sum access, crash or wrong result."
+  ],
+  "followUps": [
+    {
+      "q": "What if matrix values can be up to 10^9 instead of 200?",
+      "a": "The threshold-by-threshold approach becomes infeasible. Instead, build a 2D sparse table for range maximum queries over the matrix. For each non-zero cell, query the maximum in its clamped rectangle in O(1), then check the four ignored corners individually. Preprocessing is O(n·m·log n·log m) time and space; queries add O(n·m)."
+    },
+    {
+      "q": "What if the matrix is sparse (few non-zero cells) but n and m can be up to 10^5?",
+      "a": "Sort the k non-zero cells by value descending. For each cell, check whether any previously processed (higher-valued) cell falls inside its considered region using a 2D range-count structure (e.g., a Fenwick tree with coordinate compression). Time O(k·log²k), space O(k)."
+    },
+    {
+      "q": "What if cell values can be updated between queries?",
+      "a": "Replace the static prefix sum with a 2D Fenwick tree per threshold (up to 201 trees). Each cell update modifies O(log n·log m) nodes in exactly one tree; each rectangle query costs O(log n·log m) in the relevant threshold tree. Total per operation: O(log n·log m), space O(MAXV·n·m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countLocalMaximums(vector<vector<int>>& matrix) {\n        int n = matrix.size();\n        int m = matrix[0].size();\n        int ans = 0;\n\n        int maxVal = 0;\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < m; j++)\n                maxVal = max(maxVal, matrix[i][j]);\n\n        vector<vector<int>> ps(n + 1, vector<int>(m + 1, 0));\n\n        for (int v = 1; v <= maxVal; v++) {\n            // Rebuild 2D prefix sum: count of cells with value > v\n            for (int i = 0; i < n; i++) {\n                for (int j = 0; j < m; j++) {\n                    ps[i + 1][j + 1] = ps[i][j + 1] + ps[i + 1][j] - ps[i][j]\n                                     + (matrix[i][j] > v ? 1 : 0);\n                }\n            }\n\n            // Check every cell whose value is exactly v\n            for (int i = 0; i < n; i++) {\n                for (int j = 0; j < m; j++) {\n                    if (matrix[i][j] != v) continue;\n                    int x = v;\n                    int r1 = max(0, i - x), r2 = min(n - 1, i + x);\n                    int c1 = max(0, j - x), c2 = min(m - 1, j + x);\n\n                    // Count cells with value > v in the clamped rectangle\n                    int cnt = ps[r2 + 1][c2 + 1] - ps[r1][c2 + 1]\n                            - ps[r2 + 1][c1] + ps[r1][c1];\n\n                    // Subtract ignored corners: (i±x, j±x) if inside and > v\n                    int cr[4] = {i - x, i - x, i + x, i + x};\n                    int cc[4] = {j - x, j + x, j - x, j + x};\n                    for (int k = 0; k < 4; k++) {\n                        if (cr[k] >= 0 && cr[k] < n && cc[k] >= 0 && cc[k] < m\n                            && matrix[cr[k]][cc[k]] > v) {\n                            cnt--;\n                        }\n                    }\n\n                    if (cnt == 0) ans++;\n                }\n            }\n        }\n\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

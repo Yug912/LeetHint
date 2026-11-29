@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-alternating-xor-partitions",
+  "title": "Number of Alternating XOR Partitions",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix XOR + DP with value-indexed counting arrays",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- vector<int> A (size 2^17 = 131072): constant, independent of n → O(1)\n- vector<int> B (size 2^17 = 131072): constant → O(1)\n- scalars p, d1, d2, ans: O(1)\n- not counted: input nums",
+  "approach": "DP over positions with two states: dp1[r] = valid partitions of prefix ending in a target1 block, dp2[r] = ending in a target2 block. Since XOR(l..r) = pref[r]^pref[l-1], dp1[r] sums dp2 over earlier split points with pref = pref[r]^target1 (plus the virtual empty prefix), and dp2[r] sums dp1 with pref = pref[r]^target2. All prefix XORs are < 2^17 (values ≤ 10^5), so two fixed arrays of size 2^17 indexed by prefix-XOR value give O(1) lookups/updates. Answer is dp1[last] + dp2[last] mod 1e9+7.",
+  "hints": [
+    "Two partitions can differ only at split points - what quantity stays the same for two split points that make the *next* block have the same XOR? With n up to 10^5, how many distinct values can that quantity take at most?",
+    "Use two count arrays indexed by prefix-XOR value (max 2^17): one accumulating ways of partitions ending in a target1 block, one for target2. In Example 2 ([1,0,0], t1=1, t2=0): at r=1, pref=1, so dp1 = count at pref^1 = 0 (the virtual start) and dp2 = count at pref^0 = 1 (position 0 ended a target1 block).",
+    "pref = 0\nB[0] = 1   # virtual start feeds only target1 blocks\nfor each element x:\n    pref ^= x\n    d1 = B[pref ^ target1]\n    d2 = A[pref ^ target2]\n    A[pref] += d1\n    B[pref] += d2\nreturn (d1 + d2) of the last iteration, mod 1e9+7",
+    "**Single element equals target2** - a one-block partition must equal target1, so target2 alone never counts.\n`Input: nums = [7], target1 = 1, target2 = 7` → `Expected: 0`\n⚠️ Bug: initializing both count arrays' slot 0 to 1 (letting the virtual start feed a target2 block) → returns 1.\n\n**Single element equals target1** - the smallest valid input.\n`Input: nums = [1], target1 = 1, target2 = 0` → `Expected: 1`\n⚠️ Bug: returning only dp1 + forgetting dp2 can also be wrong elsewhere; here returning only dp2 → returns 0.\n\n**All zeros with target1 = 0** - every prefix XOR is 0, so all counts pile into one array slot.\n`Input: nums = [0,0], target1 = 0, target2 = 3` → `Expected: 1`\n⚠️ Bug: allowing a target2 block to follow a target2 block (using total instead of dp1 for the dp2 transition) → returns 2.\n\n**Duplicate prefix XORs** - the same prefix value recurs, so counts must accumulate, not overwrite.\n`Input: nums = [1,1], target1 = 1, target2 = 0` → `Expected: 1`\n⚠️ Bug: storing the latest count instead of the sum per prefix value → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the alternation could start with either target1 or target2?",
+      "a": "Run the same DP twice, swapping which count array gets the virtual seed B[0]=1, and add the two answers. Time stays O(n), space stays O(1) with the fixed arrays."
+    },
+    {
+      "q": "What if the array is given as a stream and n can be 10^9?",
+      "a": "The DP is already streaming: keep only the two count arrays (size 2^17) and the running prefix XOR, processing one element at a time. Time O(n), space O(1) - no change needed."
+    },
+    {
+      "q": "What if blocks must alternate among k > 2 targets t1..tk in cycle order?",
+      "a": "Keep k count arrays indexed by prefix XOR; a block ending in target t_i transitions from the array for t_{i-1} (with t_1 seeded by the virtual start). Time O(n·1) lookups still, space O(k·2^17), which is O(1) for fixed k."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int alternatingXOR(vector<int>& nums, int target1, int target2) {\n        const int M = 1 << 17, MOD = 1000000007;\n        vector<int> A(M, 0), B(M, 0);\n        B[0] = 1; // virtual empty prefix can only precede a target1 block\n        int p = 0, ans = 0;\n        for (int x : nums) {\n            p ^= x;\n            int d1 = B[p ^ target1];\n            int d2 = A[p ^ target2];\n            A[p] = (A[p] + d1) % MOD;\n            B[p] = (B[p] + d2) % MOD;\n            ans = (d1 + d2) % MOD;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

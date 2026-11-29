@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-amount-after-two-days-of-conversions",
+  "title": "Maximize Amount After Two Days of Conversions",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DFS on Graph (Forest)",
+  "tc": "O(n + m)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- g1 (unordered_map<string, vector<pair<string,double>>>): up to 2n+1 keys, 2n edge entries → O(n)\n- g2 (unordered_map<string, vector<pair<string,double>>>): up to 2m+1 keys, 2m edge entries → O(m)\n- rate1 (unordered_map<string, double>): up to 2n+1 entries → O(n)\n- rate2 (unordered_map<string, double>): up to 2m+1 entries → O(m)\n- recursion depth: up to O(n) for day 1 DFS, O(m) for day 2 DFS\n- not counted: input arrays (pairs1, rates1, pairs2, rates2)",
+  "approach": "Since each day's conversion graph is a forest (no cycles), the conversion rate between any two currencies in the same component is unique. We DFS from `initialCurrency` on day 1's graph to compute `rate1[c]` (rate from initial to `c`), and DFS from `initialCurrency` on day 2's graph to compute `rate2[c]`. For each intermediate currency `c`, the round-trip gain is `rate1[c] / rate2[c]` (convert initial→`c` on day 1, then `c`→initial on day 2, where `c`→initial on day 2 equals `1/rate2[c]`). The answer is the maximum over all `c`, including `c = initialCurrency` (gain = 1.0).",
+  "hints": [
+    "Given that each day's conversion graph has no cycles, what can you say about the conversion rate between any two currencies in the same connected component?",
+    "Use DFS to compute the rate from `initialCurrency` to every reachable currency on each day. In Example 1, day 1 gives EUR→JPY = 6.0; day 2 gives EUR→JPY = 1/120; the gain through JPY is 6.0 / (1/120) = 720.",
+    "```\nDFS from initialCurrency on day1 graph → rate1[c] for all c\nDFS from initialCurrency on day2 graph → rate2[c] for all c\nans = 1.0\nfor each currency c in rate1:\n    if c in rate2:\n        ans = max(ans, rate1[c] / rate2[c])\nreturn ans\n```",
+    "**Currency absent from day 2** - a currency reachable on day 1 but not on day 2\n`Input: initialCurrency = \"USD\", pairs1 = [[\"USD\",\"EUR\"]], rates1 = [2.0], pairs2 = [[\"GBP\",\"JPY\"]], rates2 = [3.0]` → `Expected: 1.00000`\n⚠️ Bug: accessing `rate2[c]` without checking existence → returns `inf` (division by default 0)\n\n**Same pair, different rates** - converting out on day 1 and back on day 2\n`Input: initialCurrency = \"NGN\", pairs1 = [[\"NGN\",\"EUR\"]], rates1 = [9.0], pairs2 = [[\"NGN\",\"EUR\"]], rates2 = [6.0]` → `Expected: 1.50000`\n⚠️ Bug: using `rate1[c] * rate2[c]` instead of `rate1[c] / rate2[c]` → returns `54.00000`\n\n**Missing reverse edges** - forgetting to add `1/rate` inverse conversions\n`Input: initialCurrency = \"EUR\", pairs1 = [[\"EUR\",\"USD\"],[\"USD\",\"JPY\"]], rates1 = [2.0,3.0], pairs2 = [[\"JPY\",\"USD\"],[\"USD\",\"CHF\"],[\"CHF\",\"EUR\"]], rates2 = [4.0,5.0,6.0]` → `Expected: 720.00000`\n⚠️ Bug: only adding forward edges in the graph → day 2 DFS from EUR finds nothing, returns `1.00000`"
+  ],
+  "followUps": [
+    {
+      "q": "What if the conversion graphs can contain cycles?",
+      "a": "With cycles, the rate between two currencies is no longer unique - multiple paths may yield different products. Use a modified Bellman-Ford that relaxes edges to maximize the product; run V−1 rounds. If any edge can still be relaxed after that, a profitable cycle exists and the answer is unbounded. TC: O(V·E), SC: O(V)."
+    },
+    {
+      "q": "What if there are k days of conversions instead of 2?",
+      "a": "For each day, DFS from initialCurrency to compute `rate_d[c]` for all c. Then use DP: `dp[d][c] = max over c' of dp[d−1][c'] × (rate_d[c] / rate_d[c'])`, where c' and c must be in the same component on day d. Since the graph is a forest, each rate is unique. TC: O(k·(V+E) + k·V²), SC: O(k·V)."
+    },
+    {
+      "q": "What if the number of currencies is up to 10^6 and the graph is still a forest?",
+      "a": "Replace recursive DFS with an iterative stack-based traversal to avoid stack overflow. The algorithm remains O(V+E) time and O(V) space, but use unordered_map for sparse identifiers and reserve capacity upfront. TC: O(V+E), SC: O(V)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    double maxAmount(string initialCurrency, vector<vector<string>>& pairs1, vector<double>& rates1, vector<vector<string>>& pairs2, vector<double>& rates2) {\n        unordered_map<string, vector<pair<string, double>>> g1, g2;\n        for (int i = 0; i < (int)pairs1.size(); i++) {\n            g1[pairs1[i][0]].push_back({pairs1[i][1], rates1[i]});\n            g1[pairs1[i][1]].push_back({pairs1[i][0], 1.0 / rates1[i]});\n        }\n        for (int i = 0; i < (int)pairs2.size(); i++) {\n            g2[pairs2[i][0]].push_back({pairs2[i][1], rates2[i]});\n            g2[pairs2[i][1]].push_back({pairs2[i][0], 1.0 / rates2[i]});\n        }\n\n        unordered_map<string, double> rate1, rate2;\n        rate1[initialCurrency] = 1.0;\n        dfs(initialCurrency, g1, rate1);\n        rate2[initialCurrency] = 1.0;\n        dfs(initialCurrency, g2, rate2);\n\n        double ans = 1.0;\n        for (auto& [cur, r1] : rate1) {\n            auto it = rate2.find(cur);\n            if (it != rate2.end()) {\n                ans = max(ans, r1 / it->second);\n            }\n        }\n        return ans;\n    }\n\nprivate:\n    void dfs(const string& cur, unordered_map<string, vector<pair<string, double>>>& g, unordered_map<string, double>& rate) {\n        auto it = g.find(cur);\n        if (it == g.end()) return;\n        for (auto& [nxt, r] : it->second) {\n            if (!rate.count(nxt)) {\n                rate[nxt] = rate[cur] * r;\n                dfs(nxt, g, rate);\n            }\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

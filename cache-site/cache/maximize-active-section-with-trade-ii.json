@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-active-section-with-trade-ii",
+  "title": "Maximize Active Section with Trade II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Run-Length Encoding + Segment Tree (range max)",
+  "tc": "O(n + q log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- runId, prefix sums, run arrays (st/ln/isOne), val: O(n) each\n- segment tree array: 4*m ints, m ≤ n → O(n)\n- recursion depth of segment tree build/query: O(log n)\n- not counted: input s, queries, returned answer vector",
+  "approach": "Compress s into maximal runs of 0s/1s. A trade always sacrifices an interior 1-run and flips the merged block (left 0-run + 1-run + right 0-run), so the net gain equals the sum of the two neighboring 0-run lengths; the answer is totalOnes + best gain. For each query, the runs containing l and r are clipped, the strictly interior 1-runs whose both 0-neighbors are fully covered are answered with a range-max segment tree over values len[i-1]+len[i+1], and the O(1) edge cases (first/last interior 1-run touching a clipped 0-run) are handled separately. Correctness follows because the sacrificed 1-block must be surrounded by 0s, so only its immediate 0-neighbors can be converted, and boundary 1-runs touch the augmented '1's and are never sacrificeable.",
+  "hints": [
+    "When a block of 1s is erased and later everything around it becomes 1s, exactly which zeros can flip - and with n and the number of queries both up to 10^5, how many candidate 1-blocks per query can you afford to look at directly?",
+    "Encode s into alternating runs; for a 1-run flanked by 0-runs of lengths a and c the trade gains a + c, so build a max segment tree over these values. Example 3, query [0,6] on \"1000100\": runs 1|000|1|00, the interior 1-run has neighbors 3 and 2, gain 5, total ones 2 → 7.",
+    "build runs, runId per position, prefix count of ones, total ones\nval[i] = len[i-1] + len[i+1] if run i is a 1-run with both neighbors, else 0\nbuild max segment tree over val\nfor each query (l, r):\n    a = runId[l], b = runId[r]\n    if b - a >= 2:\n        ca = clipped length of run a, cb = clipped length of run b\n        gain = max(segtree.query(a+2, b-2),\n                   ca + clippedLen(a+2) if run a+1 is a 1-run,\n                   cb + clippedLen(b-2) if run b-1 is a 1-run)\n    answer = totalOnes + gain",
+    "**Boundary 1-run** - a 1-run touching the query edge sits next to the augmented '1', so it can never be the sacrificed block.\n`Input: s = \"100\", queries = [[0,2]]` → `Expected: [1]`\n⚠️ Bug: allowing the sacrifice of the first 1-run (ignoring the augmented '1' on its left) → returns [3].\n\n**Partial edge 0-run** - a 0-run cut by l or r still contributes its inside part to the gain.\n`Input: s = \"00100\", queries = [[1,3]]` → `Expected: [3]`\n⚠️ Bug: demanding both 0-runs be fully covered and dropping the clipped left piece (length 1) → returns [1].\n\n**Clipped vs full run length** - the run containing r must be shortened to r, not taken at full length.\n`Input: s = \"0100\", queries = [[0,2]]` → `Expected: [3]`\n⚠️ Bug: using the full length 2 of the last 0-run instead of the clipped 1 → gain 3 → returns [4].\n\n**Single-run query** - a query covering one run only allows no trade at all.\n`Input: s = \"0000\", queries = [[0,3]]` → `Expected: [0]`\n⚠️ Bug: converting a 0-block without first sacrificing a surrounded 1-block → returns [4]."
+  ],
+  "followUps": [
+    {
+      "q": "What if each query allowed up to k trades instead of one?",
+      "a": "Model each interior 1-run as an item with value len[i-1]+len[i+1]; per query you need the sum of the k largest fully-covered candidate values in a range, which a merge-sort tree or wavelet tree answers in O(log^2 n) per query, O(n log n) space."
+    },
+    {
+      "q": "What if the string is updated (single characters flipped) between queries?",
+      "a": "Rebuild the run structure with a balanced structure over runs (e.g., a segment tree storing per-node first/last char, run count, and the max neighbor-sum at run boundaries), giving O(log n) per update and per query."
+    },
+    {
+      "q": "What if you must answer all queries offline with O(n) memory beyond the input?",
+      "a": "Sort queries by right endpoint and sweep, maintaining a monotonic structure of candidate gains with the last-occurrence trick so each 1-run contributes only at its most recent usable position; O((n + q) log n) time, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int m;\n    vector<int> seg;\n    void build(vector<int>& v, int node, int lo, int hi) {\n        if (lo == hi) { seg[node] = v[lo]; return; }\n        int mid = (lo + hi) / 2;\n        build(v, 2 * node, lo, mid);\n        build(v, 2 * node + 1, mid + 1, hi);\n        seg[node] = max(seg[2 * node], seg[2 * node + 1]);\n    }\n    int query(int node, int lo, int hi, int l, int r) {\n        if (r < lo || hi < l) return 0;\n        if (l <= lo && hi <= r) return seg[node];\n        int mid = (lo + hi) / 2;\n        return max(query(node, lo, mid, l, r), query(node, mid + 1, hi, l, r));\n    }\npublic:\n    vector<int> maxActiveSectionsAfterTrade(string s, vector<vector<int>>& queries) {\n        int n = s.size();\n        vector<int> runId(n), st, ln, pre(n + 1, 0);\n        vector<char> isOne;\n        for (int i = 0; i < n; ) {\n            int j = i;\n            while (j < n && s[j] == s[i]) j++;\n            int id = (int)ln.size();\n            for (int k = i; k < j; k++) runId[k] = id;\n            st.push_back(i); ln.push_back(j - i); isOne.push_back(s[i] == '1');\n            i = j;\n        }\n        m = (int)ln.size();\n        for (int i = 0; i < n; i++) pre[i + 1] = pre[i] + (s[i] == '1');\n        int total = pre[n];\n        vector<int> val(m, 0);\n        for (int i = 0; i < m; i++)\n            if (isOne[i] && i > 0 && i < m - 1) val[i] = ln[i - 1] + ln[i + 1];\n        seg.assign(4 * m, 0);\n        build(val, 1, 0, m - 1);\n        vector<int> ans;\n        ans.reserve(queries.size());\n        for (auto& q : queries) {\n            int l = q[0], r = q[1];\n            int a = runId[l], b = runId[r];\n            int gain = 0;\n            if (b - a >= 2) {\n                int ca = st[a] + ln[a] - l;   // end of run a minus l, plus 1\n                int cb = r - st[b] + 1;       // clipped length of run b\n                if (b - 2 >= a + 2)\n                    gain = max(gain, query(1, 0, m - 1, a + 2, b - 2));\n                if (isOne[a + 1]) {\n                    int rightLen = (a + 2 == b) ? cb : ln[a + 2];\n                    gain = max(gain, ca + rightLen);\n                }\n                if (isOne[b - 1]) {\n                    int leftLen = (b - 2 == a) ? ca : ln[b - 2];\n                    gain = max(gain, cb + leftLen);\n                }\n            }\n            ans.push_back(total + gain);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

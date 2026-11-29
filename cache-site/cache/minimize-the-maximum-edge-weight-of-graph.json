@@ -1,0 +1,27 @@
+{
+  "slug": "minimize-the-maximum-edge-weight-of-graph",
+  "title": "Minimize the Maximum Edge Weight of Graph",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Modified Dijkstra (Minimax Path)",
+  "tc": "O(m log n)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- vector<vector<pair<int,int>>> revGraph: n adjacency lists storing m total edges → O(n + m)\n- vector<int> dist: n entries → O(n)\n- priority_queue pq: at most n entries → O(n)\n- recursion depth: none\n- not counted: input edges, returned int",
+  "approach": "Reverse all edges so \"every node can reach 0\" becomes \"0 can reach every node.\" Then run a modified Dijkstra (minimax path) from node 0: for each node, compute the minimum over all paths from 0 of the maximum edge weight along the path. The answer is the maximum of these minimax values across all nodes (or -1 if any node is unreachable). The threshold constraint is automatically satisfied because the minimax path tree gives each node at most 1 outgoing edge in the original graph, and threshold ≥ 1.",
+  "hints": [
+    "If every node must be able to reach node 0, what does that tell you about paths in the graph if you flip every edge's direction?",
+    "Modified Dijkstra (minimax path) on the reversed graph. In Example 3, reversing edges gives 0→4 (w=1), 4→3 (w=2), 3→2 (w=2), 2→1 (w=1). The minimax distance to node 1 is max(1,2,2,1)=2, which is the answer.",
+    "```\nreverse all edges\ndist[0] = 0, all others = INF\nmin-heap pq = {(0, 0)}\nwhile pq not empty:\n    pop (d, u) with smallest d\n    if d > dist[u]: skip\n    for each (v, w) adjacent to u in reversed graph:\n        nd = max(d, w)\n        if nd < dist[v]:\n            dist[v] = nd\n            push (nd, v)\nif any dist == INF: return -1\nreturn max(dist)\n```",
+    "**No incoming edges to 0** - All edges go out from node 0, so no node can reach it.\n`Input: n=3, edges=[[0,1,1],[0,2,2]], threshold=1` → `Expected: -1`\n⚠️ Bug: Running Dijkstra from 0 on the original (non-reversed) graph → returns 2 instead of -1\n\n**Multiple edges between same pair** - Two edges from 1 to 0 with weights 5 and 3.\n`Input: n=2, edges=[[1,0,5],[1,0,3]], threshold=1` → `Expected: 3`\n⚠️ Bug: Deduplicating edges by (source, dest) and keeping only the first seen → returns 5 instead of 3\n\n**Chain with increasing weights** - A chain 2→1→0 where the last edge has the highest weight.\n`Input: n=3, edges=[[1,0,1],[2,1,5]], threshold=1` → `Expected: 5`\n⚠️ Bug: Returning the minimum dist value instead of the maximum → returns 1 instead of 5\n\n**Threshold check on original graph** - Node 1 has 3 outgoing edges in the original graph but threshold is 1.\n`Input: n=5, edges=[[1,2,1],[1,3,3],[1,4,5],[2,"
+  ],
+  "followUps": [],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minMaxWeight(int n, vector<vector<int>>& edges, int threshold) {\n        // Build reversed graph: original edge a->b becomes b->a\n        vector<vector<pair<int,int>>> revGraph(n);\n        for (const auto& e : edges) {\n            revGraph[e[1]].push_back({e[0], e[2]});\n        }\n        \n        // Modified Dijkstra: minimax path from node 0 in reversed graph\n        // dist[v] = minimum over all paths 0->v of the maximum edge weight on the path\n        vector<int> dist(n, INT_MAX);\n        dist[0] = 0;\n        priority_queue<pair<int,int>, vector<pair<int,int>>, greater<pair<int,int>>> pq;\n        pq.push({0, 0}); // (minimax distance, node)\n        \n        while (!pq.empty()) {\n            auto [d, u] = pq.top();\n            pq.pop();\n            \n            if (d > dist[u]) continue; // stale entry\n            \n            for (const auto& [v, w] : revGraph[u]) {\n                int nd = max(d, w);\n                if (nd < dist[v]) {\n                    dist[v] = nd;\n                    pq.push({nd, v});\n                }\n            }\n        }\n        \n        // Check all nodes reachable; answer is max minimax distance\n        int ans = 0;\n        for (int i = 0; i < n; i++) {\n            if (dist[i] == INT_MAX) return -1;\n            ans = max(ans, dist[i]);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-time-for-k-connected-components",
+  "title": "Minimum Time for K Connected Components",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sort + Union-Find",
+  "tc": "O(m log m + n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> parent: n entries → O(n)\n- vector<int> rank_: n entries → O(n)\n- sort(): O(log m) stack (introsort) → O(log m), dominated by O(n)\n- not counted: input edges, returned int",
+  "approach": "Sort edges by time descending. Start with n isolated components (no edges added). Add edges one by one from largest time to smallest using a Disjoint Set Union (DSU); each successful union decreases the component count by one. The moment the component count drops below k, the current edge's time is the answer - because for any t below this time, those edges are present and components < k, while for t at or above this time, they are removed and components ≥ k. If all edges are added and components never drops below k, the answer is 0.",
+  "hints": [
+    "As t grows, more edges vanish and the component count can only stay the same or increase. At which discrete values of t does the component count actually change?",
+    "Sort edges by time descending and use a Disjoint Set Union. Start with n components and add edges one by one; when the count drops below k, return that edge's time. In Example 2, adding edge [1,2,4] drops components from 3 to 2 (< k=3), so the answer is 4.",
+    "```\nsort edges by time descending\ninit DSU with n nodes, components = n\nfor each edge (u, v, time) in sorted order:\n    if unite(u, v):\n        components -= 1\n    if components < k:\n        return time\nreturn 0\n```",
+    "**Already enough components** - graph has ≥ k components even with all edges present\n`Input: n=4, edges=[[0,1,3],[2,3,5]], k=2` → `Expected: 0`\n⚠️ Bug: returning the last processed edge's time as default → returns 3\n\n**Single node, no edges** - smallest valid input\n`Input: n=1, edges=[], k=1` → `Expected: 0`\n⚠️ Bug: returning edges.back()[2] as default → undefined behavior on empty vector\n\n**Components exactly equals k mid-loop** - boundary where `<=` vs `<` matters\n`Input: n=5, edges=[[0,1,3],[2,3,5],[0,2,7]], k=3` → `Expected: 3`\n⚠️ Bug: using `components <= k` instead of `components < k` → returns 5\n\n**k = 1** - trivially satisfied since a graph always has ≥ 1 component\n`Input: n=3, edges=[[0,1,2],[1,2,4]], k=1` → `Expected: 0`\n⚠️ Bug: returning max edge time as default instead of 0 → returns 4"
+  ],
+  "followUps": [
+    {
+      "q": "What if you must answer multiple queries for different k values on the same graph?",
+      "a": "Process edges in descending time order once, recording the component count after each edge addition into an array. For each query k, binary search that array for the first index where components drops below k; the answer is the corresponding edge's time (or 0). Preprocessing: O(m log m + m·α(n)). Per query: O(log m)."
+    },
+    {
+      "q": "What if edges can also be added back at certain times (dynamic additions and removals)?",
+      "a": "This becomes a fully dynamic connectivity problem. A link-cut tree supports edge insertions, deletions, and connectivity queries in O(log n) amortized per operation. Process events in time order, maintaining the structure, and binary search for the first time components ≥ k. Time: O((m + q) log n) where q is the number of events."
+    },
+    {
+      "q": "What if n can be up to 10^9 but edges.length stays ≤ 10^5?",
+      "a": "Only nodes appearing in edges need DSU entries; all other nodes are always isolated. Track the count of touched nodes and compute isolated nodes as n − touched. The DSU operates on at most 2m nodes. Time: O(m log m). Space: O(m) instead of O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> parent, rnk;\n    \n    int find(int x) {\n        while (parent[x] != x) {\n            parent[x] = parent[parent[x]];\n            x = parent[x];\n        }\n        return x;\n    }\n    \n    bool unite(int x, int y) {\n        int px = find(x), py = find(y);\n        if (px == py) return false;\n        if (rnk[px] < rnk[py]) swap(px, py);\n        parent[py] = px;\n        if (rnk[px] == rnk[py]) rnk[px]++;\n        return true;\n    }\n    \npublic:\n    int minTime(int n, vector<vector<int>>& edges, int k) {\n        sort(edges.begin(), edges.end(), [](const vector<int>& a, const vector<int>& b) {\n            return a[2] > b[2];\n        });\n        \n        parent.resize(n);\n        rnk.assign(n, 0);\n        for (int i = 0; i < n; i++) parent[i] = i;\n        \n        int components = n;\n        for (auto& e : edges) {\n            if (unite(e[0], e[1])) {\n                components--;\n            }\n            if (components < k) {\n                return e[2];\n            }\n        }\n        return 0;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

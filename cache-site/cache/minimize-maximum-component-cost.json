@@ -1,0 +1,40 @@
+{
+  "slug": "minimize-maximum-component-cost",
+  "title": "Minimize Maximum Component Cost",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Kruskal / Union-Find Greedy",
+  "tc": "O(E log E)",
+  "sc": "O(n + E)",
+  "spaceBreakdown": "- parent/rank arrays: 2n ints → O(n)\n- sorted copy of edges (or index sort): O(E) if copying; sort in place on a copied vector → O(E) (or O(n) if sorting indices only; here O(E))\n- sort introsort stack: O(log E)\n- not counted: input edges, returned int",
+  "approach": "Sort edges by weight ascending and run Kruskal-style union-find, merging components until only k remain. The answer is the weight of the last edge merged (the largest edge needed to keep the graph down to k components); if the graph already has ≤ k components, the answer is 0. This is optimal because removing any edge only splits components, so keeping the k−1 cheapest \"cut\" edges' complement minimizes the max kept edge weight.",
+  "hints": [
+    "If you decide the largest allowed edge weight is W, which edges must you delete, and how does the number of components change as W grows? With up to 10^5 edges, is there an order of examining edges that lets one pass settle everything?",
+    "Sort edges by weight and use union-find. Example 1: sorted weights 2,3,4,6 - after merging edges 2,3,4 you have 2 components (k=2), so stop; the last merged weight 4 is the answer.",
+    "sort edges by weight ascending\ncomponents = n\nfor each edge (u,v,w) in order:\n    if find(u) != find(v):\n        union(u,v)\n        components -= 1\n        if components == k: answer = w; stop\nif components <= k from the start: answer = 0",
+    "**k = n** - every node is its own component, no merges allowed.\n`Input: n = 3, edges = [[0,1,1],[1,2,1]], k = 3` → `Expected: 0`\n⚠️ Bug: assuming at least one merge happens and returning the last edge weight → returns 1 instead of 0.\n\n**Single node, no edges** - smallest input, component cost is 0 by definition.\n`Input: n = 1, edges = [], k = 1` → `Expected: 0`\n⚠️ Bug: initializing the answer to the first edge weight without guarding an empty edge list → crashes or returns garbage.\n\n**k = 1** - must merge everything, answer is the global max edge weight.\n`Input: n = 4, edges = [[0,1,5],[1,2,5],[2,3,5]], k = 1` → `Expected: 5`\n⚠️ Bug: stopping when components == k before processing all edges when k = 1 is fine, but a buggy loop that stops at components <= k after the first merge returns 5 only by luck; stopping early at components == k−1 returns 5 for k=2 on a path - trace carefully.\n\n**Ties in weights** - multiple edges share the max weight; order among ties doesn't matter but the last merged edge must be the true max needed.\n`Input: n = 3, edges = [[0,1,7],[1,2,7]], k = 2` → `Expected: 7`\n⚠️ Bug: returning the (k−1)-th smallest edge weight instead of the k−1 merges' largest weight → returns 7 here but fails when cheap edges form cycles, e.g. `n=3, edges=[[0,1,1],[0,2,1],[1,2,9]], k=2` → Expected 9, buggy returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if you must remove exactly enough edges to get exactly k components and report the total weight removed?",
+      "a": "With the same sorted union-find pass, the removed edges are exactly those not merged before reaching k components; sum their weights in O(E log E). Space stays O(n + E) for the sorted order."
+    },
+    {
+      "q": "What if the graph can be disconnected initially and k is given?",
+      "a": "Run the same Kruskal pass starting with components = actual initial count; if it's already ≤ k the answer is 0, otherwise proceed identically. Complexity unchanged at O(E log E)."
+    },
+    {
+      "q": "What if edges arrive as a stream and you can't store them all (memory limit)?",
+      "a": "You can't sort a stream directly; instead binary search on the answer W (O(log 10^6) ≈ 20 passes), each pass doing union-find over the stream in O(E + n) per pass with O(n) memory, total O(E log W) time, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minCost(int n, vector<vector<int>>& edges, int k) {\n        vector<int> parent(n), rnk(n, 0);\n        for (int i = 0; i < n; i++) parent[i] = i;\n        \n        vector<array<int,3>> es(edges.size());\n        for (int i = 0; i < (int)edges.size(); i++)\n            es[i] = {edges[i][2], edges[i][0], edges[i][1]};\n        sort(es.begin(), es.end());\n        \n        int components = n;\n        int ans = 0;\n        for (auto& e : es) {\n            if (components <= k) break;\n            int ru = find(parent, e[1]);\n            int rv = find(parent, e[2]);\n            if (ru != rv) {\n                if (rnk[ru] < rnk[rv]) swap(ru, rv);\n                parent[rv] = ru;\n                if (rnk[ru] == rnk[rv]) rnk[ru]++;\n                components--;\n                ans = e[0];\n            }\n        }\n        return ans;\n    }\n    \nprivate:\n    int find(vector<int>& parent, int x) {\n        while (parent[x] != x) {\n            parent[x] = parent[parent[x]];\n            x = parent[x];\n        }\n        return x;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

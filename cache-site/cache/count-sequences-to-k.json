@@ -1,0 +1,27 @@
+{
+  "slug": "count-sequences-to-k",
+  "title": "Count Sequences to K",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP on Prime Exponents (Number Theory + Dynamic Programming)",
+  "tc": "O(n · 77 · 39 · 39)",
+  "sc": "O(77 · 39 · 39)",
+  "spaceBreakdown": "- vector<long long> dp: 117117 entries → O(1) (constant bound)\n- vector<long long> ndp: 117117 entries → O(1) (constant bound)\n- recursion depth: none (iterative)\n- not counted: input nums, returned int",
+  "approach": "Since nums[i] ∈ {1..6}, every value's prime factorization uses only primes 2, 3, 5. Represent val as a triple of exponents (a,b,c) (possibly negative due to division). Start at (0,0,0); each num contributes (da,db,dc) via multiply (+), divide (−), or leave (0). Factorize k into (A,B,C); if k has any other prime factor or exponents exceed reachable bounds, return 0. Run iterative DP over a bounded 3D exponent grid (2-exp ∈ [−38,38], 3-exp ∈ [−19,19], 5-exp ∈ [−19,19]) for n≤19 steps, accumulating ways with long long, then read off the target cell.",
+  "hints": [
+    "Since every nums[i] is between 1 and 6, what small set of building blocks determines every intermediate and final value of val?",
+    "Track state as a triple of prime exponents (2^a, 3^b, 5^c) in a map. For nums=[2,3,2] with k=6=2¹·3¹, start at (0,0,0); after processing 2 you can be at (1,0,0), (−1,0,0), or (0,0,0).",
+    "```\nfactorize k into (ka, kb, kc) for primes 2, 3, 5\nif k has other prime factors, return 0\ndp = {(0,0,0): 1}\nfor each num in nums:\n    (a, b, c) = prime exponents of num\n    next = {}\n    for each (x, y, z) -> count in dp:\n        next[(x+a, y+b, z+c)] += count\n        next[(x-a, y-b, z-c)] += count\n        next[(x, y, z)] += count\n    dp = next\nreturn dp[(ka, kb, kc)]\n```",
+    "**All ones, k=1** - Every operation on 1 leaves val unchanged, so all 3^n sequences work.\n`Input: nums=[1,1,1], k=1` → `Expected: 27`\n⚠"
+  ],
+  "followUps": [],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countSequences(vector<int>& nums, long long k) {\n        // Factorize k into 2^A * 3^B * 5^C\n        long long A = 0, B = 0, C = 0;\n        long long t = k;\n        while (t % 2 == 0) { A++; t /= 2; }\n        while (t % 3 == 0) { B++; t /= 3; }\n        while (t % 5 == 0) { C++; t /= 5; }\n        if (t != 1) return 0;            // k has a prime factor other than 2,3,5\n        // Reachable bounds: 2-exp in [-38,38], 3-exp in [-19,19], 5-exp in [-19,19]\n        if (A > 38 || B > 19 || C > 19) return 0;\n        \n        int n = (int)nums.size();\n        const int S2 = 77, O2 = 38;      // 2-exponent: [-38,38]\n        const int S3 = 39, O3 = 19;      // 3-exponent: [-19,19]\n        const int S5 = 39, O5 = 19;      // 5-exponent: [-19,19]\n        const int TOTAL = S2 * S3 * S5;  // 117117\n        \n        vector<long long> dp(TOTAL, 0), ndp(TOTAL, 0);\n        // start at exponents (0,0,0)\n        dp[(0 + O2) * S3 * S5 + (0 + O3) * S5 + (0 + O5)] = 1;\n        \n        for (int i = 0; i < n; i++) {\n            fill(ndp.begin(), ndp.end(), 0);\n            int v = nums[i];\n            int da = 0, db = 0, dc = 0;\n            while (v % 2 == 0) { da++; v /= 2; }\n            while (v % 3 == 0) { db++; v /= 3; }\n            while (v % 5 == 0) { dc++; v /= 5; }\n            // v is now 1 (nums[i] in 1..6)\n            for (int a = 0; a < S2; a++) {\n                int base_a = a * S3;\n                for (int b = 0; b < S3; b++) {\n                    int base_ab = (base_a + b) * S5;\n                    for (int c = 0; c < S5; c++) {\n                        long long ways = dp[base_ab + c];\n                        if (ways == 0) continue;\n                        // Multiply: add exponents\n                        int na = a + da, nb = b + db, nc = c + dc;\n                        if (na < S2 && nb < S3 && nc < S5)\n                            ndp[(na * S3 + nb) * S5 + nc] += ways;\n                        // Divide: subtract exponents\n                        na = a - da; nb = b - db; nc = c - dc;\n                        if (na >= 0 && nb >= 0 && nc >= 0)\n                            ndp[(na * S3 + nb) * S5 + nc] += ways;\n                        // Leave: unchanged\n                        ndp[base_ab + c] += ways;\n                    }\n                }\n            }\n            swap(dp, ndp);\n        }\n        \n        int target = (int)(((A + O2) * S3 + (B + O3)) * S5 + (C + O5));\n        return (int)dp[target];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

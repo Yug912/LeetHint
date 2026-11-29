@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-most-common-response",
+  "title": "Find the Most Common Response",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Map Counting",
+  "tc": "O(n·L)",
+  "sc": "O(u·L)",
+  "spaceBreakdown": "- unordered_map<string,int> count: up to u entries (u = unique responses) → O(u)\n- unordered_set<string> seen: up to max day length per iteration, transient → O(max day length)\n- string best: length ≤ 10 → O(1)\n- recursion depth: none\n- not counted: input, returned string",
+  "approach": "The key insight is that within each day's responses, duplicates must be collapsed to a single count before tallying across days. For each day, insert its responses into a hash set to deduplicate, then increment a global frequency hash map for each unique response. Finally, scan the map to find the response with the highest count, breaking ties by lexicographic order.",
+  "hints": [
+    "If a response appears multiple times on the same day, how should those repetitions affect its total count across all days?",
+    "Use a hash set per day to deduplicate, then a hash map to tally each unique response across all days. For day 1 of Example 1, {\"good\",\"ok\",\"good\",\"ok\"} deduplicates to {\"good\",\"ok\"}, so both get +1.",
+    "```\ncount = empty map\nfor each day in responses:\n    seen = empty set\n    for each response in day:\n        insert response into seen\n    for each response in seen:\n        count[response] += 1\nreturn response with max count; on tie, lexicographically smallest\n```",
+    "**Duplicate within a day changes winner** - duplicates on one day can inflate a response past the true winner\n`Input: [[\"good\",\"good\",\"bad\"]]` → `Expected: \"bad\"`\n⚠️ Bug: skipping per-day deduplication → good=2, bad=1, returns \"good\"\n\n**Tie-break direction** - three responses tie at count 2\n`Input: [[\"good\",\"ok\",\"good\"],[\"ok\",\"bad\"],[\"bad\",\"notsure\"],[\"great\",\"good\"]]` → `Expected: \"bad\"`\n⚠️ Bug: tie-breaking with `r > best` instead of `r < best` → returns \"ok\"\n\n**No tie-break branch** - all three responses appear once on separate days\n`Input: [[\"good\"],[\"bad\"],[\"ok\"]]` → `Expected: \"bad\"`\n⚠️ Bug: using `if (c > bestCount)` with bestCount=0 and no `else if (c == bestCount)` branch → returns \"good\" (first entry, never replaced on ties)\n\n**Global dedup instead of per-day** - a response appearing on two days should count twice\n`Input: [[\"good\",\"bad\"],[\"good\"]]` → `Expected: \"good\"`\n⚠️ Bug: using one set across all days → good=1, bad=1, returns \"bad\""
+  ],
+  "followUps": [
+    {
+      "q": "If responses arrive as a day-by-day stream and you cannot store all days at once, how would you adapt?",
+      "a": "Process each day as it arrives: deduplicate with a per-day set, then increment the global count map. Discard the day's data after updating counts. TC stays O(n), SC stays O(u) for the count map plus O(max day length) transiently."
+    },
+    {
+      "q": "Return the k most common responses (with the same tie-break) instead of just one.",
+      "a": "After building the count map, maintain a min-heap of size k keyed by (count, negated lexicographic order) so the smallest-count / largest-lex entry is evicted first. TC: O(n + u log k), SC: O(u + k)."
+    },
+    {
+      "q": "Each response string can be up to 10^5 characters long. How does this change the approach?",
+      "a": "Hashing each string costs O(L) per insertion, so TC becomes O(n·L). To avoid storing full strings in both the set and map, use a trie keyed by characters: insertion and lookup are O(L) with no hash overhead, and counts live at terminal nodes. SC: O(total characters) = O(n·L)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string findCommonResponse(vector<vector<string>>& responses) {\n        unordered_map<string, int> count;\n        for (auto& day : responses) {\n            unordered_set<string> seen;\n            for (auto& r : day) {\n                seen.insert(r);\n            }\n            for (auto& r : seen) {\n                count[r]++;\n            }\n        }\n        string best;\n        int bestCount = -1;\n        for (auto& [r, c] : count) {\n            if (c > bestCount || (c == bestCount && r < best)) {\n                bestCount = c;\n                best = r;\n            }\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

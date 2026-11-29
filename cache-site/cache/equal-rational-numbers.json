@@ -1,0 +1,40 @@
+{
+  "slug": "equal-rational-numbers",
+  "title": "Equal Rational Numbers",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Fraction Conversion with GCD Reduction",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- string intStr, rest, nonRep, rep: each at most ~15 chars → O(n) total\n- recursion depth: none\n- not counted: input strings s, t",
+  "approach": "Convert each string to an exact fraction (numerator/denominator) using the standard formula for repeating decimals: for `A.B(C)`, value = A + B/10^|B| + C/(10^|B| × (10^|C| − 1)). Parse the integer part, non-repeating decimal part, and repeating part from each string, compute the fraction, reduce it with GCD, then compare the two reduced fractions for equality. Reducing with GCD before comparison avoids overflow (cross-multiplication of unreduced fractions can reach ~10^20, exceeding `long long`).",
+  "hints": [
+    "If you could express each string as an exact pair of integers rather than an infinite decimal expansion, what would you need to compute for the repeating portion?",
+    "Convert each string to a fraction using the repeating-decimal formula. For \"0.1(6)\": integer=0, non-repeating=\"1\", repeating=\"6\" → 0 + 1/10 + 6/(10×9) = 15/90 = 1/6. Reduce with GCD, then compare numerators and denominators directly.",
+    "```\nparse(s):\n  split s into integerPart, nonRep, rep\n  num = integerPart * 10^|nonRep| + nonRepVal\n  den = 10^|nonRep|\n  if rep is not empty:\n    repDen = 10^|rep| - 1\n    num = num * repDen + repVal\n    den = den * repDen\n  g = gcd(num, den)\n  return (num/g, den/g)\nequal iff parse(s) == parse(t)\n```",
+    "**Repeating 9s** - \"0.9(9)\" equals 1, not 0.999...\n`Input: s = \"0.9(9)\", t = \"1.\"` → `Expected: true`\n⚠️ Bug: comparing decimal strings digit-by-digit → returns `false`\n\n**No decimal point** - \"12\" has no '.', so there is no non-repeating or repeating part.\n`Input: s = \"12\", t = \"12\"` → `Expected: true`\n⚠️ Bug: unconditionally calling `s.substr(s.find('.')+1)` when '.' is absent → reads past end of string\n\n**Overflow in cross-multiplication** - max numerator ≈ 10^12, max denominator ≈ 10^8, so a×d ≈ 10^20 > 9.2×10^18 (LLONG_MAX).\n`Input: s = \"9999.9999(9999)\", t = \"9999.(9)\"` → `Expected: true`\n⚠️ Bug: comparing `a*d == c*b` with `long long` without GCD reduction → signed overflow → undefined behavior, may return `false`"
+  ],
+  "followUps": [
+    {
+      "q": "What if each part could be up to 10^5 digits long?",
+      "a": "The same fraction formula applies, but the numerator and denominator become arbitrarily large integers. Use a big-integer library (or implement big-integer addition and multiplication) and a big-integer GCD (binary GCD). Time becomes O(n log n) per string due to big-integer arithmetic; space O(n) for the big integers."
+    },
+    {
+      "q": "What if the strings could represent negative rational numbers (with a leading '-')?",
+      "a": "Parse the sign character first, then proceed with the same fraction conversion on the absolute value. Two numbers are equal iff their signs match and their reduced fractions match, except that -0 and +0 should be treated as equal. Time and space complexity remain unchanged."
+    },
+    {
+      "q": "What if you must compare k strings pairwise (k up to 10^5) and report all equal pairs?",
+      "a": "Convert each string to its reduced fraction once (O(k) total), then group identical (numerator, denominator) pairs using a hash map. All pairs within the same group are equal. Time O(k) average for grouping plus O(k) for output; space O(k) for the hash map."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool isRationalEqual(string s, string t) {\n        pair<long long, long long> f1 = parse(s);\n        pair<long long, long long> f2 = parse(t);\n        return f1.first == f2.first && f1.second == f2.second;\n    }\n\nprivate:\n    long long gcd(long long a, long long b) {\n        while (b) {\n            long long tmp = b;\n            b = a % b;\n            a = tmp;\n        }\n        return a;\n    }\n\n    pair<long long, long long> parse(const string& s) {\n        size_t dot = s.find('.');\n        string intStr, rest;\n        if (dot == string::npos) {\n            intStr = s;\n            rest = \"\";\n        } else {\n            intStr = s.substr(0, dot);\n            rest = s.substr(dot + 1);\n        }\n\n        long long intPart = 0;\n        for (char c : intStr)\n            intPart = intPart * 10 + (c - '0');\n\n        string nonRep, rep;\n        size_t paren = rest.find('(');\n        if (paren == string::npos) {\n            nonRep = rest;\n            rep = \"\";\n        } else {\n            nonRep = rest.substr(0, paren);\n            rep = rest.substr(paren + 1);\n            rep.pop_back();\n        }\n\n        long long nonRepVal = 0, nonRepDen = 1;\n        for (char c : nonRep) {\n            nonRepVal = nonRepVal * 10 + (c - '0');\n            nonRepDen *= 10;\n        }\n\n        long long num = intPart * nonRepDen + nonRepVal;\n        long long den = nonRepDen;\n\n        if (!rep.empty()) {\n            long long repVal = 0, repDen = 1;\n            for (char c : rep) {\n                repVal = repVal * 10 + (c - '0');\n                repDen *= 10;\n            }\n            repDen -= 1;\n            num = num * repDen + repVal;\n            den = den * repDen;\n        }\n\n        long long g = gcd(num, den);\n        num /= g;\n        den /= g;\n        return make_pair(num, den);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

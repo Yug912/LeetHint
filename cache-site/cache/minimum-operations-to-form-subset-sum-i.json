@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-operations-to-form-subset-sum-i",
+  "title": "Minimum Operations to Form Subset Sum I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "0/1 Knapsack DP",
+  "tc": "O(n * sum * (log(sum) + log(max(nums))))",
+  "sc": "O(sum)",
+  "spaceBreakdown": "- vector<int> dp: sum+1 ints → O(sum)\n- vector<int> nd (temporary per element): sum+1 ints → O(sum)\n- per-element options vector: O(log(max(nums))) pairs → O(log 500)\n- no recursion\n- not counted: input nums",
+  "approach": "Since multiplications must precede divisions, any multiply-then-divide pair is wasteful: the best final values for an element x are x·2^k (cost k) or floor(x/2^j) (cost j). Precompute all such values ≤ sum with their costs for each element, then run a 0/1 knapsack where each element either stays out of the subset or contributes one reachable value. dp[s] = minimum operations to reach subset sum s; answer dp[sum] or -1.",
+  "hints": [
+    "For one element, what final values are actually worth reaching, and what is the cheapest cost for each? Try x = 10: is \"multiply once then divide twice\" ever better than just dividing once?\n(Constraint: nums[i] ≤ 500, sum ≤ 5000, n ≤ 100.)",
+    "Use a knapsack DP over subset sums: dp[s] = min operations to make sum s. For nums = [10, 2], sum = 13: element 10 offers (10, cost 0), (5, cost 1), (2, cost 2), (1, cost 3); element 2 offers (8, cost 2); combining 5 + 8 gives dp[13] = 3.",
+    "dp[0] = 0, dp[s>0] = INF\nfor each x in nums:\n    opts = {(x·2^k, k) while ≤ sum} ∪ {(floor(x/2^j), j) while value > 0}\n    nd = copy of dp\n    for each (val, cost) in opts:\n        for s from sum down to val:\n            nd[s] = min(nd[s], dp[s - val] + cost)\n    dp = nd\nreturn dp[sum] if finite else -1",
+    "Single element - n = 1 must reach sum alone.\n`Input: nums = [500], sum = 500` → `Expected: 0`\n⚠️ Bug: forgetting the cost-0 option (the element itself) → returns -1.\n\nUnreachable sum - no combination of reachable values hits sum.\n`Input: nums = [6,3], sum = 8` → `Expected: -1`\n⚠️ Bug: allowing a multiply-then-divide sequence like 6→12→6→3 and counting it as a new value path → returns a wrong finite cost instead of -1.\n\nZero after divisions - floor(1/2) = 0 contributes nothing.\n`Input: nums = [1], sum = 1` → `Expected: 0`\n⚠️ Bug: adding value 0 with cost 1 as an option and shifting indices → wrong answer or out-of-bounds.\n\nCap values at sum - 500·2^4 = 8000 > 5000 is useless.\n`Input: nums = [500,500], sum = 1000` → `Expected: 2` (500+500, both cost 0)\n⚠️ Bug: generating doublings without the ≤ sum cap → only a performance/waste issue, but missing the cost-0 base value still yields -1."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10^9 and sum up to 10^9?",
+      "a": "The knapsack over sums is no longer feasible; instead note reachable values per element are only O(log x) candidates, so this becomes a meet-in-the-middle / exact-cover style search over ~100·2·log values, or DP over the reachable value set with a hash map, roughly O(n² log² x) states pruned by sum bound."
+    },
+    {
+      "q": "What if each element could be used by the subset multiple times (unbounded knapsack)?",
+      "a": "Replace the per-element 0/1 transition with an unbounded one (iterate s ascending using the same element's options repeatedly), keeping the same option lists; time becomes O(n · sum · log) with ascending loops, space still O(sum)."
+    },
+    {
+      "q": "What if you must also return which operations to perform, with only O(sum) extra memory?",
+      "a": "Store for each dp state the (element index, option id) choice in an int array of size sum+1 (parent pointers), then backtrack from dp[sum] reconstructing each element's multiply/divide sequence; space stays O(sum), time unchanged plus O(n) reconstruction."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minOperations(vector<int>& nums, int sum) {\n        const int INF = 1e9;\n        vector<int> dp(sum + 1, INF);\n        dp[0] = 0;\n        for (int x : nums) {\n            vector<pair<int,int>> opts; // (value, cost)\n            long long v = x;\n            int c = 0;\n            while (v <= sum) {\n                opts.push_back({(int)v, c});\n                v *= 2;\n                c++;\n            }\n            v = x;\n            c = 0;\n            while (v > 0) {\n                v /= 2;\n                c++;\n                if (v > 0 && v <= sum) opts.push_back({(int)v, c});\n            }\n            vector<int> nd = dp;\n            for (auto& p : opts) {\n                int val = p.first, cost = p.second;\n                for (int s = sum; s >= val; s--) {\n                    if (dp[s - val] != INF && dp[s - val] + cost < nd[s])\n                        nd[s] = dp[s - val] + cost;\n                }\n            }\n            dp = nd;\n        }\n        return dp[sum] >= INF ? -1 : dp[sum];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

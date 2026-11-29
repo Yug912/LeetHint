@@ -1,0 +1,40 @@
+{
+  "slug": "basic-calculator-iv",
+  "title": "Basic Calculator IV",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Recursive Descent Parser with Polynomial Map",
+  "tc": "O(2^n · n log n)",
+  "sc": "O(2^n)",
+  "spaceBreakdown": "- map<vector<string>,long long> per Poly: grows with number of distinct monomials, worst-case exponential in nesting/multiplications\n- token vector: O(n) strings\n- recursion depth of parser: O(n) (nested parentheses)\n- not counted: input expression, returned output vector",
+  "approach": "Represent every sub-expression as a polynomial: a map from a sorted list of variable names to a coefficient. Parse the space-separated tokens with recursive descent (expr → term → factor, with `*` binding tighter than `+`/`-`); at each leaf, substitute evaluated variables with their integer constants. Add/subtract merge coefficient maps, multiply does a cross-product merging sorted variable lists; finally sort terms by degree descending (ties lexicographic, which the map already gives) and format.",
+  "hints": [
+    "When two chunks are multiplied, like `(e + 8) * (e - 8)`, what does the final answer need to remember about each product of variables - and in what order must those products be printed?",
+    "Store each partial result as a map from a sorted variable list to a coefficient. For `(e + 8) * (e - 8)`: cross-multiplying gives `e*e + 8*e - 8*e - 64`, the `8*e` terms cancel in the map, leaving `1*e*e` and `-64`.",
+    "tokenize the string (splitting off '(' and ')')\nparse_expr:\n    left = parse_term\n    while next token is + or -:\n        right = parse_term\n        left = merge/subtract coefficient maps\n    return left\nparse_term:\n    left = parse_factor\n    while next token is '*':\n        left = cross_product(left, parse_factor)\n    return left\nparse_factor:\n    if '(': result = parse_expr, skip ')'\n    else: constant, evaluated variable → constant poly, else single-variable poly",
+    "**Parentheses glued to tokens** - tokens like `(e` and `8)` appear because only spaces separate chunks.\n`Input: expression = \"(e + 8) * (e - 8)\", evalvars = [], evalints = []` → `Expected: [\"1*e*e\",\"-64\"]`\n⚠️ Bug: splitting only on spaces leaves the token \"(e\", which fails the digit/variable checks → returns `[]`\n\n**Variable shadowed by evalmap** - an evaluated variable becomes a constant, not a free variable.\n`Input: expression = \"e - 8 + temperature - pressure\", evalvars = [\"e\",\"temperature\"], evalints = [1,12]` → `Expected: [\"-1*pressure\",\"5\"]`\n⚠️ Bug: treating `e` as a free variable instead of substituting 1 → returns `[\"1*e\",\"-1*pressure\",\"-7\"]`\n\n**Coefficient 1 still printed** - the leading coefficient is always shown with asterisks.\n`Input: expression = \"a * a\", evalvars = [], evalints = []` → `Expected: [\"1*a*a\"]`\n⚠️ Bug: omitting the coefficient when it equals 1 → returns `[\"a*a\"]`\n\n**Full cancellation** - a term whose coefficient becomes 0 must vanish, including constants.\n`Input: expression = \"a - a + 0\", evalvars = [], evalints = []` → `Expected: []`\n⚠️ Bug: inserting into the map without erasing zero entries → returns `[\"0\"]`\n\n**Negative coefficients** - subtraction must negate every term of the right polynomial.\n`Input: expression = \"a - 2 * b\", evalvars = [], evalints = []` → `Expected: [\"1*a\",\"-2*b\"]`\n⚠️ Bug: subtracting only matching monomials and dropping unmatched right-hand terms → returns `[\"1*a\"]`"
+  ],
+  "followUps": [
+    {
+      "q": "How would you handle exponentiation `^` with non-negative integer exponents?",
+      "a": "Add a third precedence level above `*`; repeated squaring multiplies the polynomial by itself, so the degree can grow exponentially - cap or use big-integer coefficients. Time becomes O(result-size · log(exponent)) per power."
+    },
+    {
+      "q": "What if coefficients could exceed 64-bit range?",
+      "a": "Replace `long long` with a big-integer type (or store coefficients modulo a prime); the map-based polynomial structure is unchanged, only the coefficient arithmetic cost changes."
+    },
+    {
+      "q": "Can you evaluate without materializing the full polynomial if only the value at given variable assignments is needed?",
+      "a": "Yes - evaluate bottom-up during parsing, returning integers instead of polynomials, giving O(n) time and O(depth) stack space; but then you lose the simplified symbolic output."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    unordered_map<string, long long> ev;\n    struct Poly {\n        map<vector<string>, long long> t;\n        void addTerm(vector<string> k, long long v) {\n            if (v == 0) return;\n            sort(k.begin(), k.end());\n            t[k] += v;\n            if (t[k] == 0) t.erase(k);\n        }\n    };\n    Poly add(const Poly& a, const Poly& b) {\n        Poly r = a;\n        for (auto& p : b.t) r.addTerm(p.first, p.second);\n        return r;\n    }\n    Poly sub(const Poly& a, const Poly& b) {\n        Poly r = a;\n        for (auto& p : b.t) r.addTerm(p.first, -p.second);\n        return r;\n    }\n    Poly mul(const Poly& a, const Poly& b) {\n        Poly r;\n        for (auto& p : a.t) for (auto& q : b.t) {\n            long long c = p.second * q.second;\n            if (c == 0) continue;\n            vector<string> k;\n            k.reserve(p.first.size() + q.first.size());\n            merge(p.first.begin(), p.first.end(),\n                  q.first.begin(), q.first.end(), back_inserter(k));\n            r.t[k] += c;\n        }\n        for (auto it = r.t.begin(); it != r.t.end();)\n            if (it->second == 0) it = r.t.erase(it); else ++it;\n        return r;\n    }\n    vector<string> tok;\n    int pos;\n    Poly parseExpr() {\n        Poly res = parseTerm();\n        while (pos < (int)tok.size() && (tok[pos] == \"+\" || tok[pos] == \"-\")) {\n            string op = tok[pos++];\n            Poly r = parseTerm();\n            res = (op == \"+\") ? add(res, r) : sub(res, r);\n        }\n        return res;\n    }\n    Poly parseTerm() {\n        Poly res = parseFactor();\n        while (pos < (int)tok.size() && tok[pos] == \"*\") {\n            pos++;\n            res = mul(res, parseFactor());\n        }\n        return res;\n    }\n    Poly parseFactor() {\n        if (tok[pos] == \"(\") {\n            pos++;\n            Poly r = parseExpr();\n            pos++; // skip ')'\n            return r;\n        }\n        string s = tok[pos++];\n        Poly r;\n        if (isdigit((unsigned char)s[0])) r.addTerm({}, stoll(s));\n        else if (ev.count(s)) r.addTerm({}, ev[s]);\n        else r.addTerm({s}, 1);\n        return r;\n    }\npublic:\n    vector<string> basicCalculatorIV(string expression, vector<string>& evalvars, vector<int>& evalints) {\n        for (int i = 0; i < (int)evalvars.size(); i++) ev[evalvars[i]] = evalints[i];\n        tok.clear(); pos = 0;\n        string cur;\n        for (char c : expression) {\n            if (c == ' ') { if (!cur.empty()) { tok.push_back(cur); cur.clear(); } }\n            else if (c == '(' || c == ')') {\n                if (!cur.empty()) { tok.push_back(cur); cur.clear(); }\n                tok.push_back(string(1, c));\n            } else cur += c;\n        }\n        if (!cur.empty()) tok.push_back(cur);\n        Poly res = parseExpr();\n        vector<pair<vector<string>, long long>> v(res.t.begin(), res.t.end());\n        stable_sort(v.begin(), v.end(),\n            [](const pair<vector<string>, long long>& a, const pair<vector<string>, long long>& b) {\n                return a.first.size() > b.first.size();\n            });\n        vector<string> out;\n        for (auto& p : v) {\n            string s = to_string(p.second);\n            for (auto& w : p.first) s += \"*\" + w;\n            out.push_back(s);\n        }\n        return out;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

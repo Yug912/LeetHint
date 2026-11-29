@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-strength-of-k-disjoint-subarrays",
+  "title": "Maximum Strength of K Disjoint Subarrays",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP on suffix with \"subarray open/closed\" state",
+  "tc": "O(n*k)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- four vector<long long> of size k+1 each (rolling rows d0,d1,nd0,nd1): O(k)\n- recursion depth: none (iterative)\n- not counted: input vector nums",
+  "approach": "Process the array from right to left with DP state (i, j, x): the max strength using the suffix nums[i..n-1], with j subarrays still to select, and x telling whether nums[i] is inside the currently-open subarray. When nums[i] starts/joins the current subarray, it contributes nums[i]*get(j) where get(j)=+j if j is odd else -j (the j-th subarray from the end has coefficient ±j since k is odd). The open subarray either continues (dp[i+1][j][1]) or closes (dp[i+1][j-1][0]); otherwise we skip nums[i]. This is O(n·k) ≤ 10^6 operations, fitting the budget easily.",
+  "hints": [
+    "If you've already committed some subarrays at the left part of the array, the weight of every element you pick next is fixed by how many subarrays remain - with n*k ≤ 10^6, what state do you need at each position to decide \"extend the current subarray, start a new one, or skip\"?",
+    "Use DP over suffixes with state (index, subarrays remaining, whether current element is inside an open subarray). In Example 2 at i=4, j=1: nums[4]=-2 gets coefficient +1 (last subarray), giving dp value -2, which then feeds the states at i=3.",
+    "for i from n-1 down to 0:\n  for j from 1 to min(k, n-i):\n    open_here = nums[i]*sign_weight(j) + max(closed_prev[j-1], open_prev[j])\n    closed_here[j] = max(closed_prev[j], open_here)\n  closed_here[0] = 0, open_here[0] = -inf\nanswer = closed[0][k]",
+    "**Single element, k=1** - the smallest input; the only subarray is the element itself.\n`Input: nums = [-3], k = 1` → `Expected: -3`\n⚠️ Bug: initialising the \"skip everything\" state to 0 instead of -infinity for j ≥ 1 → returns 0 instead of -3.\n\n**All negatives, must pick exactly k** - every element is forced into some subarray; answer is negative.\n`Input: nums = [-1,-2,-3], k = 1` → `Expected: -1`\n⚠️ Bug: allowing \"select zero subarrays\" as a fallback when all sums are negative → returns 0 instead of -1.\n\n**Overflow** - coefficient up to 10^4 times element up to 10^9 gives 10^13 per term, and total strength can reach ~5*10^13.\n`Input: nums = [1000000000 repeated 10000 times], k = 9999` → `Expected: a value far above 2^31-1`\n⚠️ Bug: using int for dp values or the coefficient product → overflow, wrong answer.\n\n**k = n (every element its own subarray)** - no freedom left; alternating signs must be applied exactly.\n`Input: nums = [12,-2,-2,-2,-2], k = 5` → `Expected: 64`\n⚠️ Bug: computing the sign as positive for even j (off-by-one on which subarray index the coefficient refers to) → returns 40 instead of 64.\n\n**Subarray must be contiguous when extending** - after closing a subarray you may never reopen it at the same j level.\n`Input: nums = [2,-1,2], k = 3` → `Expected: 10`\n⚠️ Bug: letting dp[i][j][0] transition into dp[i+1][j-1][1] (reopening a closed count) → returns 7 by \"picking\" non-contiguous elements as one subarray."
+  ],
+  "followUps": [
+    {
+      "q": "What if k could be even?",
+      "a": "Only the sign function changes: the coefficient of the subarray with j subarrays remaining becomes +j if (k-j+1) is odd, i.e. alternate signs starting from +k. The same O(n·k) DP works unchanged otherwise."
+    },
+    {
+      "q": "Can the space be reduced further for n up to 10^7 with small k?",
+      "a": "Yes - the DP already rolls over i, keeping only O(k) values, so memory is O(k) regardless of n; you could even stream the input since only the current element and the previous row are needed. Time stays O(n·k)."
+    },
+    {
+      "q": "What if you had to return the actual subarrays, not just the strength?",
+      "a": "Keep the full 3D dp table (O(n·k) memory) or store a per-state choice bit and backtrack from dp[0][k][0], reconstructing each subarray's start/end in O(n+k) extra time after the O(n·k) computation."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximumStrength(vector<int>& nums, int k) {\n        int n = nums.size();\n        const long long NEG = -(1LL << 60);\n        vector<long long> d0(k + 1, NEG), d1(k + 1, NEG);\n        vector<long long> nd0(k + 1, NEG), nd1(k + 1, NEG);\n        d0[0] = 0;\n        for (int i = n - 1; i >= 0; --i) {\n            nd0[0] = 0;\n            nd1[0] = NEG;\n            int lim = min(k, n - i);\n            for (int j = 1; j <= lim; ++j) {\n                long long coef = (long long)nums[i] * (j % 2 == 1 ? (long long)j : -(long long)j);\n                long long best = max(d0[j - 1], d1[j]);\n                nd1[j] = (best <= NEG / 2) ? NEG : coef + best;\n                nd0[j] = max(d0[j], nd1[j]);\n            }\n            for (int j = lim + 1; j <= k; ++j) {\n                nd0[j] = NEG;\n                nd1[j] = NEG;\n            }\n            swap(d0, nd0);\n            swap(d1, nd1);\n        }\n        return d0[k];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

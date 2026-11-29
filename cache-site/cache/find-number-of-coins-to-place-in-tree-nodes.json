@@ -1,0 +1,40 @@
+{
+  "slug": "find-number-of-coins-to-place-in-tree-nodes",
+  "title": "Find Number of Coins to Place in Tree Nodes",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP on Trees (post-order merge of top-k extremes)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- adjacency list adj: 2(n-1) ints → O(n)\n- par, order, stk, sz, mnCnt arrays: O(n) each\n- mx (array<long long,3>) and mn (array<long long,2>) per node: O(n)\n- recursion depth: none (iterative DFS stack, max O(n))\n- not counted: input edges/cost, returned vector",
+  "approach": "For each subtree only the 3 largest and 2 smallest cost values can ever form the maximum product of 3 nodes, so a post-order DFS merges these 5 values (plus subtree size) from children into the parent. Once size ≥ 3, the answer is max(top3 product, two smallest × largest), clamped to 0 if negative; smaller subtrees get 1. This is O(n) overall since each node contributes a constant number of values.",
+  "hints": [
+    "The answer for a node depends only on costs inside its subtree - but out of all those costs, how many distinct values can actually matter when you pick exactly three of them to maximize a product that may need two negatives? With n up to 2·10^4, checking every triple per node is hopeless - what tiny summary of each subtree would be enough?",
+    "Keep, per subtree, the 3 largest and 2 smallest values (small fixed-size arrays, updated like a bounded heap on merge). Example 2, node 2: subtree costs {2,8,-4,2} → top3 = {8,2,2} gives 32, two smallest {-4,2} with 8 give -64, so answer 32.",
+    "build adjacency, root at 0, get preorder order and parent iteratively\nfor u in reverse(order):\n    sz[u] = 1; insert cost[u] into mx[u] (top 3) and mn[u] (bottom 2, with count)\n    for each child c:\n        sz[u] += sz[c]; merge c's 3 max values and 2 min values into u\n    if sz[u] < 3: ans[u] = 1\n    else:\n        p = mx1*mx2*mx3\n        if two smallest exist: p = max(p, mn1*mn2*mx1)\n        ans[u] = p > 0 ? p : 0",
+    "**Negative product clamped to 0** - subtree of exactly 3 with one negative.\n`Input: edges = [[0,1],[0,2]], cost = [1,2,-2]` → `Expected: [0,1,1]`\n⚠️ Bug: returning the raw product without clamping → returns [-4,1,1].\n\n**Two negatives beat three positives** - a subtree where the best product uses the two smallest values.\n`Input: edges = [[0,1],[0,2],[0,3]], cost = [10,-5,-6,1]` → `Expected: [300,1,1,1]`\n⚠️ Bug: only considering the three largest (10·1·(-5) = -50 → 0) → returns [0,1,1,1].\n\n**Overflow** - |cost| ≤ 10^4, so a product reaches 10^4·10^4·10^4 = 10^12, far past 2^31−1 ≈ 2.1·10^9.\n`Input: edges = [[0,1],[0,2]], cost = [10000,10000,10000]` → `Expected: [1000000000000,1,1]`\n⚠️ Bug: computing the product in int → overflow, wrong answer on node 0.\n\n**Minimum size n = 2** - every subtree has size < 3, no product is ever formed.\n`Input: edges = [[0,1]], cost = [5,-9]` → `Expected: [1,1]`\n⚠️ Bug: treating size-2 subtrees as product-eligible with sentinel values like LLONG_MAX in the min slots → garbage huge value instead of 1.\n\n**Skewed tree** - a path of 2·10^4 nodes makes recursion depth 2·10^4.\n`Input: edges = [[0,1],[1,2],...,[19998,19999]], cost = arbitrary` → `Expected: 1 everywhere except the last 3-node suffix`\n⚠️ Bug: recursive DFS with per-call vectors on a chain → stack overflow / TLE on the deepest chain."
+  ],
+  "followUps": [
+    {
+      "q": "What if we needed the top k product for general k (not 3)?",
+      "a": "Keep the k largest and the smallest ceil(k/2)·... values per subtree - generally the k largest plus enough smallest values to pair with the largest; merging costs O(k) per node, giving O(nk) time and O(nk) space. For constant k it stays linear."
+    },
+    {
+      "q": "What if the tree is given as a stream and we must answer queries after node insertions?",
+      "a": "Re-rooting is hard because subtree sets change; instead maintain each subtree's extreme multiset in a balanced BST / heap per node with small-to-large merging, answering in O(log n) per update with O(n log n) total. A full recompute per query would be O(n) each."
+    },
+    {
+      "q": "What if cost values could be 0 and we needed the maximum product over any number (not exactly 3) of nodes?",
+      "a": "With zeros allowed, track whether a zero exists per subtree; the max product of any subset is max(1 if an empty/positive pick exists, product of all positives, product of the two most-negative values) - still a constant-size summary per subtree, O(n) time and space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    void insMax(array<long long,3>& a, long long v) {\n        if (v > a[2]) {\n            a[2] = v;\n            if (a[2] > a[1]) swap(a[1], a[2]);\n            if (a[1] > a[0]) swap(a[0], a[1]);\n        }\n    }\n    void insMin(array<long long,2>& a, long long v) {\n        if (v < a[1]) {\n            a[1] = v;\n            if (a[1] < a[0]) swap(a[0], a[1]);\n        }\n    }\npublic:\n    vector<long long> placedCoins(vector<vector<int>>& edges, vector<int>& cost) {\n        int n = cost.size();\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        vector<int> par(n, -1), order;\n        order.reserve(n);\n        vector<int> stk = {0};\n        par[0] = 0;\n        while (!stk.empty()) {\n            int u = stk.back(); stk.pop_back();\n            order.push_back(u);\n            for (int v : adj[u]) if (v != par[u]) {\n                par[v] = u;\n                stk.push_back(v);\n            }\n        }\n        vector<int> sz(n, 0), mnCnt(n, 0);\n        vector<array<long long,3>> mx(n);\n        vector<array<long long,2>> mn(n);\n        for (int i = 0; i < n; i++) {\n            mx[i] = {LLONG_MIN, LLONG_MIN, LLONG_MIN};\n            mn[i] = {LLONG_MAX, LLONG_MAX};\n        }\n        vector<long long> ans(n, 1);\n        for (int i = n - 1; i >= 0; i--) {\n            int u = order[i];\n            sz[u] = 1;\n            insMax(mx[u], cost[u]);\n            insMin(mn[u], cost[u]);\n            mnCnt[u] = 1;\n            for (int c : adj[u]) if (c != par[u]) {\n                sz[u] += sz[c];\n                for (int t = 0; t < 3; t++) insMax(mx[u], mx[c][t]);\n                for (int t = 0; t < 2; t++) if (mn[c][t] != LLONG_MAX) {\n                    insMin(mn[u], mn[c][t]);\n                    mnCnt[u]++;\n                }\n            }\n            if (sz[u] >= 3) {\n                long long p = mx[u][0] * mx[u][1] * mx[u][2];\n                if (mnCnt[u] >= 2)\n                    p = max(p, mn[u][0] * mn[u][1] * mx[u][0]);\n                ans[u] = p > 0 ? p : 0;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

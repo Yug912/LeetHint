@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-maximum-factor-score-of-array",
+  "title": "Find the Maximum Factor Score of Array",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix/Suffix Arrays",
+  "tc": "O(n log V)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- prefixGCD: n+1 long long values → O(n)\n- suffixGCD: n+1 long long values → O(n)\n- prefixLCM: n+1 long long values → O(n)\n- suffixLCM: n+1 long long values → O(n)\n- not counted: input vector, returned scalar",
+  "approach": "The key insight is that GCD and LCM are associative operations with identity elements (0 for GCD, 1 for LCM). We precompute prefix and suffix arrays for both GCD and LCM. For each index i, the GCD of the array with element i removed is gcd(prefixGCD[i], suffixGCD[i+1]), and similarly for LCM. We compute the factor score for no removal and for removing each element, returning the maximum.",
+  "hints": [
+    "When removing the element at index i, the remaining elements split into those before i and those after i. What relationship between these two groups gives the GCD and LCM of all remaining elements?",
+    "Use prefix and suffix arrays storing GCD and LCM. For [2,4,8,16], removing index 0 combines prefix GCD=0 (identity) with suffix GCD=4, giving GCD=4; prefix LCM=1 with suffix LCM=16, giving LCM=16; score=64.",
+    "```\nprefixGCD[0] = 0, prefixLCM[0] = 1\nfor i in 0..n-1:\n    prefixGCD[i+1] = gcd(prefixGCD[i], nums[i])\n    prefixLCM[i+1] = lcm(prefixLCM[i], nums[i])\nsuffixGCD[n] = 0, suffixLCM[n] = 1\nfor i in n-1..0:\n    suffixGCD[i] = gcd(suffixGCD[i+1], nums[i])\n    suffixLCM[i] = lcm(suffixLCM[i+1], nums[i])\nresult = prefixGCD[n] * prefixLCM[n]\nfor i in 0..n-1:\n    result = max(result, gcd(prefixGCD[i], suffixGCD[i+1]) * lcm(prefixLCM[i], suffixLCM[i+1]))\nreturn result\n```",
+    "**Single element** - array has exactly one element, no removal is optimal\n`Input: nums = [3]` → `Expected: 9`\n⚠️ Bug: only computing scores for removals, skipping the no-removal case → returns 0\n\n**All equal elements** - GCD and LCM are both the element value\n`Input: nums = [5,5,5]` → `Expected: 25`\n⚠️ Bug: computing LCM as product of all elements (5×5×5=125) → returns 625\n\n**Removing last element gives max** - suffix LCM identity must be 1\n`Input: nums = [16,8,4,2]` → `Expected: 64`\n⚠️ Bug: initializing suffixLCM[n] = 0 instead of 1 → lcm(16, 0) = 0, score for removing last element = 0, overall max = 32\n\n**GCD identity** - prefix GCD identity must be 0, not 1\n`Input: nums = [2,4,8,16]` → `Expected: 64`\n⚠️ Bug: initializing prefixGCD[0] = 1 instead of 0 → all prefix GCDs become 1, max score = 16"
+  ],
+  "followUps": [
+    {
+      "q": "What if you can remove at most k elements instead of just one?",
+      "a": "With nums[i] ≤ 30, the number of distinct GCD values is bounded by divisors of LCM(1..30), and similarly for LCM. Use DP over (index, removals_used, current_gcd, current_lcm) states. TC: O(n·k·D_g·D_l) where D_g, D_l are the distinct GCD/LCM state counts. SC: O(k·D_g·D_l)."
+    },
+    {
+      "q": "What if nums[i] can be up to 10^9?",
+      "a": "The LCM could overflow even long long. Factorize each number into prime powers, track min power per prime for GCD and max power per prime for LCM. For removing element i, recompute by subtracting its contribution from a count map. TC: O(n·√max_val + n·P) where P is the number of distinct primes. SC: O(n·P)."
+    },
+    {
+      "q": "What if you must answer Q queries, each asking for the score after removing a specific element?",
+      "a": "Precompute prefix and suffix GCD/LCM arrays once in O(n). Each query combines prefix[i] and suffix[i+1] in O(1). TC: O(n + Q). SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxScore(vector<int>& nums) {\n        int n = nums.size();\n        \n        vector<long long> prefixGCD(n + 1), suffixGCD(n + 1);\n        vector<long long> prefixLCM(n + 1), suffixLCM(n + 1);\n        \n        prefixGCD[0] = 0;\n        prefixLCM[0] = 1;\n        for (int i = 0; i < n; i++) {\n            prefixGCD[i + 1] = gcd(prefixGCD[i], (long long)nums[i]);\n            prefixLCM[i + 1] = lcm(prefixLCM[i], (long long)nums[i]);\n        }\n        \n        suffixGCD[n] = 0;\n        suffixLCM[n] = 1;\n        for (int i = n - 1; i >= 0; i--) {\n            suffixGCD[i] = gcd(suffixGCD[i + 1], (long long)nums[i]);\n            suffixLCM[i] = lcm(suffixLCM[i + 1], (long long)nums[i]);\n        }\n        \n        long long result = prefixGCD[n] * prefixLCM[n];\n        \n        for (int i = 0; i < n; i++) {\n            long long g = gcd(prefixGCD[i], suffixGCD[i + 1]);\n            long long l = lcm(prefixLCM[i], suffixLCM[i + 1]);\n            result = max(result, g * l);\n        }\n        \n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

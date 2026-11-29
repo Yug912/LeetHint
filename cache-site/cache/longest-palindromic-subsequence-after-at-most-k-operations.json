@@ -1,0 +1,40 @@
+{
+  "slug": "longest-palindromic-subsequence-after-at-most-k-operations",
+  "title": "Longest Palindromic Subsequence After at Most K Operations",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Space-Optimized Interval DP",
+  "tc": "O(n^2 * k)",
+  "sc": "O(n * k)",
+  "spaceBreakdown": "- vector<vector<int>> dp0: up to n * (k+1) entries → O(n * k)\n- vector<vector<int>> dp1: up to n * (k+1) entries → O(n * k)\n- vector<vector<int>> dp2: up to n * (k+1) entries → O(n * k)\n- recursion depth: none\n- not counted: input string, returned output",
+  "approach": "The problem asks for the longest palindromic subsequence with at most $k$ character operations. The minimum operations to match two characters $s[i]$ and $s[j]$ is their cyclic distance: $\\min(|s[i] - s[j]|, 26 - |s[i] - s[j]|)$. We can use interval dynamic programming where $dp[i][j][c]$ represents the longest palindromic subsequence in $s[i..j]$ using at most $c$ operations. The transition is $dp[i][j][c] = \\max(dp[i+1][j][c], dp[i][j-1][c], dp[i+1][j-1][c - dist(s[i], s[j])] + 2)$. To optimize space, since each state for length $L$ depends only on lengths $L-1$ and $L-2$, we can maintain three 2D tables of size $n \\times (k+1)$ and roll them forward, reducing the space complexity from $O(n^2 k)$ to $O(n k)$.",
+  "hints": [
+    "With a budget of k character changes, what determines whether two characters at different positions in s can be made equal and paired as the two ends of a palindrome? The string length is at most 200 and k at most 200.",
+    "Interval DP with a cost dimension: `dp[i][j][c]` = longest palindromic subsequence in `s[i..j]` with at most `c` operations. For `s = \"abced\"`, matching `s[0]='a'` and `s[2]='c'` costs cyclic distance 2, so `dp[0][2][2] = dp[1][1][0] + 2 = 3`.",
+    "```\nprev2 = all zeros (length 0), prev1 = all ones (length 1)\nfor L from 2 to n:\n  for i from 0 to n - L:\n    j = i + L - 1; d = cyclic_distance(s[i], s[j])\n    for c from 0 to k:\n      best = max(prev1[i+1][c], prev1[i][c])\n      if c >= d: best = max(best, prev2[i+1][c-d] + 2)\n      prev2[i][c] = best\n  swap(prev2, prev1)\nreturn prev1[0][k]\n```",
+    "**Single character** - n = 1, no operations are needed.\n`Input: s = \"x\", k = 3` → `Expected: 1`\n⚠️ Bug: initializing prev1 to 0 instead of 1 → returns 0\n\n**Cyclic wrap distance** - 'a' and 'z' differ by 1 cyclically, not 25.\n`Input: s = \"az\", k = 1` → `Expected: 2`\n⚠️ Bug: computing distance as `abs(s[i]-s[j])` without `min(d, 26-d)` → returns 1\n\n**Skip transitions required** - the palindrome uses non-adjacent characters.\n`Input: s = \"abac\", k = 0` → `Expected: 3`\n⚠️ Bug: only computing the match transition, omitting `max(dp[i+1][j], dp[i][j-1])` → returns 0\n\n**All same characters, zero budget** - the full string is already a palindrome.\n`Input: s = \"aaaa\", k = 0` → `Expected: 4`\n⚠️ Bug: using `c > d` instead of `c >= d` for the match condition → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be as large as 10^9?",
+      "a": "The maximum cyclic distance between any two letters is 13, and a palindromic subsequence of length n needs at most floor(n/2) pairs, so cap k at 13 * floor(n/2). If k exceeds this cap, the answer is simply n. TC becomes O(n² · min(k, 13n/2)), SC becomes O(n · min(k, 13n/2))."
+    },
+    {
+      "q": "What if operations are non-cyclic (no wrapping from 'z' to 'a')?",
+      "a": "Replace the cyclic distance with `abs(s[i] - s[j])`. The rest of the algorithm is identical. TC and SC are unchanged."
+    },
+    {
+      "q": "What if s.length can be up to 10^5?",
+      "a": "O(n²·k) is too slow. Exploit that there are only 26 letters: group positions by character and use a DP over character pairs rather"
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestPalindromicSubsequence(string s, int k) {\n        int n = s.size();\n        if (n == 0) return 0;\n        \n        // dp0 represents length L\n        // dp1 represents length L-1\n        // dp2 represents length L-2\n        vector<vector<int>> dp0(n, vector<int>(k + 1, 0));\n        vector<vector<int>> dp1(n, vector<int>(k + 1, 0));\n        vector<vector<int>> dp2(n, vector<int>(k + 1, 0));\n        \n        // Base case: L = 1\n        for (int i = 0; i < n; i++) {\n            for (int c = 0; c <= k; c++) {\n                dp1[i][c] = 1;\n            }\n        }\n        \n        if (n == 1) return 1;\n        \n        // Process by substring length\n        for (int L = 2; L <= n; L++) {\n            for (int i = 0; i <= n - L; i++) {\n                int j = i + L - 1;\n                int dist = abs(s[i] - s[j]);\n                dist = min(dist, 26 - dist);\n                \n                for (int c = 0; c <= k; c++) {\n                    // Option 1 & 2: Exclude s[i] or s[j]\n                    int val1 = dp1[i + 1][c]; // corresponds to dp[i+1][j][c]\n                    int val2 = dp1[i][c];     // corresponds to dp[i][j-1][c]\n                    \n                    // Option 3: Match s[i] and s[j]\n                    int val3 = 0;\n                    if (c >= dist) {\n                        val3 = dp2[i + 1][c - dist] + 2; // corresponds to dp[i+1][j-1][c-dist] + 2\n                    }\n                    \n                    dp0[i][c] = max(val1, max(val2, val3));\n                }\n            }\n            // Shift the tables for the next iteration\n            // dp2 becomes old dp1 (L-1 becomes L-2 for the next step)\n            // dp1 becomes old dp0 (L becomes L-1 for the next step)\n            // dp0 becomes old dp1 (which is now garbage, to be overwritten)\n            swap(dp2, dp1);\n            swap(dp1, dp0);\n        }\n        \n        // After the loop, dp1 holds the results for L = n\n        return dp1[0][k];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

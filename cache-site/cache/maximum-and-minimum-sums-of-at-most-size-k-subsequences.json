@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-and-minimum-sums-of-at-most-size-k-subsequences",
+  "title": "Maximum and Minimum Sums of at Most Size K Subsequences",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Combinatorics with Sorting",
+  "tc": "O(n·k + n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> fact(n+1): O(n)\n- vector<long long> invfact(n+1): O(n)\n- sort(): O(log n) stack (introsort)\n- not counted: input vector nums, returned int",
+  "approach": "Sort the array. For each element `nums[i]`, it is the minimum of a subsequence iff it is chosen and every other chosen element comes from indices **> i** (this leftmost-index tiebreak handles duplicates without double-counting). The count of such subsequences of size ≤ k is Σ_{j=0}^{min(k-1, n-1-i)} C(n-1-i, j). Symmetrically, `nums[i]` is the maximum iff all other elements come from indices **< i**, giving Σ_{j=0}^{min(k-1, i)} C(i, j). Sum `nums[i] × (minCount + maxCount)` over all i, modulo 10⁹+7. Precompute factorials and inverse factorials for O(1) binomial coefficients.",
+  "hints": [
+    "For a fixed element, what must be true of every other element in the subsequence for this element to be the minimum? The constraint k ≤ 70 is notably small.",
+    "Sort the array and use binomial coefficients. For sorted `nums[i]` as the minimum, choose it plus any 0 to k−1 elements from the indices after i; e.g., for `nums[0]=1` in `[1,2,3]` with k=2, that is C(2,0)+C(2,1)=3 subsequences.",
+    "```\nsort nums\nprecompute factorials and inverse factorials up to n\nfor each index i:\n    after = n - 1 - i\n    minCount = sum of C(after, j) for j = 0..min(k-1, after)\n    before = i\n    maxCount = sum of C(before, j) for j = 0..min(k-1, before)\n    ans += nums[i] * (minCount + maxCount)\nreturn ans mod 1e9+7\n```",
+    "**Smallest input** - only one element, one subsequence; the element is both min and max.\n`Input: nums = [7], k = 1` → `Expected: 14`\n⚠️ Bug: adding only the minimum contribution (forgetting maxCount) → returns 7\n\n**Duplicates** - equal values must be counted once per subsequence via the index tiebreak.\n`Input: nums = [1,1,1], k = 2` → `Expected: 12`\n⚠️ Bug: using `after = n - i` instead of `n - 1 - i` (including self in the pool) → returns 15\n\n**k = 1 boundary** - only singletons; each element contributes twice (as min and max).\n`Input: nums = [5,0,6], k = 1` → `Expected: 22`\n⚠️ Bug: inner loop `for j = 1; j <= k-1` (skipping j=0, the singleton case) → returns 0\n\n**Overflow** - product of element value and binomial sum exceeds 2³¹−1.\n`Input: nums = [1000000000, 1000000000, 1000000000], k = 2` → `Expected: 999999923`\n⚠️ Bug: computing `nums[i] * count` as `int` (10⁹ × 4 = 4×10⁹ > 2³¹−1) → signed overflow → returns -884901888"
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be as large as n (not capped at 70)?",
+      "a": "Precompute C(m, j) for all 0 ≤ m ≤ n and 0 ≤ j < k via Pascal's identity, then prefix-sum each row. This costs O(n·k) time and O(n·k) space; when k = n that becomes O(n²), which is too slow for n = 10⁵ and would require a more advanced technique."
+    },
+    {
+      "q": "What if nums arrives as a stream and cannot be sorted upfront?",
+      "a": "Maintain a sorted structure (e.g., a Fenwick tree over compressed values) so that for each newly arrived element you know its rank, then apply the same binomial-sum formula. Each insertion costs O(log n), giving O(n log n + n·k) total."
+    },
+    {
+      "q": "What if we need the sum of medians of all at-most-k subsequences instead of min and max?",
+      "a": "For each sorted nums[i], count subsequences where it is the median by choosing equal counts from the left and right sides, then sum over all valid split sizes. The binomial-sum structure remains, but the per-element cost becomes a convolution of two binomial sums, raising it to O(k²)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minMaxSums(vector<int>& nums, int k) {\n        const int MOD = 1000000007;\n        int n = nums.size();\n        sort(nums.begin(), nums.end());\n        \n        vector<long long> fact(n + 1), invfact(n + 1);\n        fact[0] = 1;\n        for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;\n        invfact[n] = modpow(fact[n], MOD - 2, MOD);\n        for (int i = n - 1; i >= 0; i--) invfact[i] = invfact[i + 1] * (i + 1) % MOD;\n        \n        auto C = [&](int m, int j) -> long long {\n            if (j < 0 || j > m) return 0;\n            return fact[m] * invfact[j] % MOD * invfact[m - j] % MOD;\n        };\n        \n        long long ans = 0;\n        for (int i = 0; i < n; i++) {\n            long long minCount = 0;\n            int after = n - 1 - i;\n            for (int j = 0; j <= min(k - 1, after); j++) {\n                minCount = (minCount + C(after, j)) % MOD;\n            }\n            long long maxCount = 0;\n            int before = i;\n            for (int j = 0; j <= min(k - 1, before); j++) {\n                maxCount = (maxCount + C(before, j)) % MOD;\n            }\n            ans = (ans + (long long)nums[i] % MOD * ((minCount + maxCount) % MOD)) % MOD;\n        }\n        return (int)ans;\n    }\nprivate:\n    long long modpow(long long b, long long e, long long m) {\n        long long r = 1;\n        b %= m;\n        while (e > 0) {\n            if (e & 1) r = r * b % m;\n            b = b * b % m;\n            e >>= 1;\n        }\n        return r;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

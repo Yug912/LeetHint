@@ -1,0 +1,40 @@
+{
+  "slug": "statistics-from-a-large-sample",
+  "title": "Statistics from a Large Sample",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Sum / Frequency Array",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- No containers allocated (returned vector of size 5 is not counted per LeetCode convention)\n- No recursion\n- Only scalar variables (total, sum, minVal, maxVal, mode, etc.) → O(1)",
+  "approach": "The count array is a frequency distribution over sorted values 0-255. We scan it once to compute total count, sum, min, max, and mode. For the median, we find the elements at 0-indexed positions (total−1)/2 and total/2 by accumulating counts left to right; if total is odd these positions coincide (giving the middle element), and if even they give the two middle elements to average. All arithmetic uses long long to avoid overflow since the sum can reach 255 × 10^9.",
+  "hints": [
+    "The count array already lists values in increasing order by index - what does a running total of counts let you locate in this ordering?",
+    "Use a prefix sum (running total) over the count array to find the k-th smallest element. With count = [0,1,3,4,...], after index 2 the running total is 4, so the element at 0-indexed position 3 is value 2.",
+    "```\nscan count array:\n  accumulate total, sum; track min, max, mode\nmean = sum / total\npos1 = (total - 1) / 2,  pos2 = total / 2\nscan count array with running total:\n  find value at position pos1 → elem1\n  find value at position pos2 → elem2\nmedian = (elem1 + elem2) / 2.0\nreturn [min, max, mean, median, mode]\n```",
+    "**Overflow in sum** - sum of elements can exceed 2^31 - 1\n`Input: count[3] = 10^9, rest 0` → `Expected: [3.0, 3.0, 3.0, 3.0, 3.0]`\n⚠️ Bug: using int for sum → 3 × 10^9 overflows to -1,294,967,296, returns mean ≈ -1.295\n\n**Even median with fractional result** - two middle elements average to a non-integer\n`Input: count = [0,1,3,4,0,...]` → `Expected: [1.0, 3.0, 2.375, 2.5, 3.0]`\n⚠️ Bug: computing (elem1 + elem2) / 2 with int division → (2+3)/2 = 2, returns median 2.0\n\n**Minimum at nonzero index** - first nonzero count is not at index 0\n`Input: count = [0,0,0,5,0,...]` → `Expected: [3.0, 3.0, 3.0, 3.0, 3.0]`\n⚠️ Bug: initializing minVal to 0 → returns 0.0 for minimum\n\n**Odd total median** - total is odd, both positions coincide\n`Input: count = [0,4,3,2,2,0,...]` → `Expected: [1.0, 4.0, 2.18182, 2.0, 1.0]`\n⚠️ Bug: using pos1 = total/2 and pos2 = total/2 + 1 → finds elements at positions 5 and 6 instead of position 5, returns median 2.5"
+  ],
+  "followUps": [
+    {
+      "q": "If the sample arrives as an unbounded stream of individual values (not pre-bucketed), how would you maintain these statistics online?",
+      "a": "Maintain running sum, count, min, max, and a hash map of frequencies in O(1) per element. For the median, use two heaps (max-heap for the lower half, min-heap for the upper half) for O(log n) per element. If values stay in [0, 255], keep the 256-bucket array for O(1) median queries via prefix sum."
+    },
+    {
+      "q": "If values could range up to 10^9 instead of 255, how would the approach change?",
+      "a": "The fixed 256-bucket array no longer works due to memory. Use a sorted map (e.g., std::map<long long, long long>) from value to count, and accumulate entries to find order statistics. TC becomes O(m log m) where m is the number of distinct values, or O(m log U) with a Fenwick tree over compressed coordinates."
+    },
+    {
+      "q": "If the mode were not guaranteed unique, how would you return all modes?",
+      "a": "During the single scan, track the maximum frequency seen so far and a list of values achieving it. When a strictly higher frequency is found, clear the list and start fresh. TC remains O(n); SC becomes O(k) where k is the number of modes."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<double> sampleStats(vector<int>& count) {\n        int n = 256;\n        long long total = 0;\n        long long sum = 0;\n        int minVal = -1, maxVal = -1;\n        int mode = 0;\n        int maxCount = 0;\n        \n        for (int i = 0; i < n; i++) {\n            if (count[i] > 0) {\n                if (minVal == -1) minVal = i;\n                maxVal = i;\n                total += count[i];\n                sum += (long long)i * count[i];\n                if (count[i] > maxCount) {\n                    maxCount = count[i];\n                    mode = i;\n                }\n            }\n        }\n        \n        double mean = (double)sum / total;\n        \n        long long pos1 = (total - 1) / 2;\n        long long pos2 = total / 2;\n        \n        int elem1 = -1, elem2 = -1;\n        long long cum = 0;\n        for (int i = 0; i < n; i++) {\n            cum += count[i];\n            if (elem1 == -1 && cum > pos1) elem1 = i;\n            if (elem2 == -1 && cum > pos2) elem2 = i;\n            if (elem1 != -1 && elem2 != -1) break;\n        }\n        \n        double median = (elem1 + elem2) / 2.0;\n        \n        return {(double)minVal, (double)maxVal, mean, median, (double)mode};\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

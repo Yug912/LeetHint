@@ -1,0 +1,40 @@
+{
+  "slug": "two-letter-card-game",
+  "title": "Two-Letter Card Game",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Counting + Enumeration over a split parameter",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- cnt1[26], cnt2[26]: fixed-size arrays → O(1)\n- scalar variables (both, S1, P1, S2, P2, ans, loop index): O(1)\n- no recursion, no heap, no dynamic containers\n- not counted: input vector, return value",
+  "approach": "Cards containing x split into three groups: \"xx\" (both), \"xc\" (x in position 0, other letter c), and \"cx\" (x in position 1). Two cards both containing x are compatible only if x sits in the same position (otherwise they differ in both positions), so pairs form independently within the \"xc\" group and within the \"cx\" group, with \"xx\" cards assignable to either. Within one group, the maximum number of pairs from type-counts with total T and largest count M is min(T/2, T−M). We enumerate every split of the \"both\" cards between the two groups and take the best total.",
+  "hints": [
+    "Among cards that contain x, which pairs can possibly be compatible - and what natural grouping of the cards does that compatibility pattern create? Each card has exactly two positions, and x can appear in either or both.",
+    "Use frequency arrays: count cards by type (both-x, x-in-pos-0, x-in-pos-1), then enumerate how to split the both-x cards between the two single-position groups. In Example 1, cnt1 has b:1, c:1; cnt2 has b:1; both=1; splitting the \"aa\" card to side 2 yields 1+1=2.",
+    "```\ncount both, cnt1[c], cnt2[c]\nS1,P1 = sum(cnt1), max(cnt1)\nS2,P2 = sum(cnt2), max(cnt2)\nans = 0\nfor i in 0..both:\n    r1 = min((S1+i)/2, (S1+i) - max(P1,i))\n    r2 = min((S2+both-i)/2, (S2+both-i) - max(P2,both-i))\n    ans = max(ans, r1 + r2)\nreturn ans\n```",
+    "**All identical cards** - every card is the same string containing x in both positions, so no two differ in exactly one position.\n`cards = [\"aa\",\"aa\",\"aa\"], x = 'a'` → `Expected: 0`\n⚠️ Bug: returning floor(total/2) without the max-type constraint → returns 1.\n\n**Cross-position pair** - two cards each contain x but in different positions, so they differ in both indices.\n`cards = [\"ab\",\"ba\"], x = 'a'` → `Expected: 0`\n⚠️ Bug: pairing any two cards that contain x without checking position alignment → returns 1.\n\n**Optimal split is not all-or-nothing** - the single \"xx\" card must go to the side with fewer single-position cards to maximize pairs.\n`cards = [\"ab\",\"ac\",\"ca\",\"aa\"], x = 'a'` → `Expected: 2`\n⚠️ Bug: always allocating all \"both\" cards to side 1 (i = both) → returns 1.\n\n**No card contains x** - the filter removes every card.\n`cards = [\"bb\",\"bc\"], x = 'a'` → `Expected: 0`\n⚠️ Bug: ignoring the x-containment filter and pairing any compatible cards → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if each card has length k instead of 2?",
+      "a": "Group cards by the subset of positions holding x; within each group, two cards are compatible iff they differ in exactly one position, which reduces to the same max-pairs formula per coordinate slice. The number of position-subsets is 2^k, so time becomes O(n·k + 2^k·both) and space O(2^k·alphabet)."
+    },
+    {
+      "q": "What if x is not given and you may choose any letter?",
+      "a": "Run the same algorithm for each of the 10 possible letters (a-j) and return the maximum score. Time becomes O(10·n) and space stays O(1)."
+    },
+    {
+      "q": "What if cards arrive in a stream and you must answer score queries online?",
+      "a": "Maintain both, cnt1, cnt2, S1, P1, S2, P2 incrementally on each insertion in O(1). Each query recomputes the O(both) enumeration, giving O(1) update and O(both) query with O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int score(vector<string>& cards, char x) {\n        int both = 0;\n        int cnt1[26] = {0};\n        int cnt2[26] = {0};\n        for (auto& card : cards) {\n            char a = card[0], b = card[1];\n            bool aIsX = (a == x);\n            bool bIsX = (b == x);\n            if (aIsX && bIsX) both++;\n            else if (aIsX) cnt1[b - 'a']++;\n            else if (bIsX) cnt2[a - 'a']++;\n        }\n        int S1 = 0, P1 = 0;\n        for (int i = 0; i < 26; i++) {\n            S1 += cnt1[i];\n            if (cnt1[i] > P1) P1 = cnt1[i];\n        }\n        int S2 = 0, P2 = 0;\n        for (int i = 0; i < 26; i++) {\n            S2 += cnt2[i];\n            if (cnt2[i] > P2) P2 = cnt2[i];\n        }\n        int ans = 0;\n        for (int i = 0; i <= both; i++) {\n            int T1 = S1 + i;\n            int M1 = max(P1, i);\n            int r1 = min(T1 / 2, T1 - M1);\n            int T2 = S2 + (both - i);\n            int M2 = max(P2, both - i);\n            int r2 = min(T2 / 2, T2 - M2);\n            ans = max(ans, r1 + r2);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

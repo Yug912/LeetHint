@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-path-score-in-a-grid",
+  "title": "Maximum Path Score in a Grid",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP on Grid with Budget Dimension",
+  "tc": "O(m·n·k)",
+  "sc": "O(n·k)",
+  "spaceBreakdown": "- vector<vector<int>> prev: n × (k+1) ints → O(n·k)\n- vector<vector<int>> cur: n × (k+1) ints → O(n·k)\n- recursion depth: none\n- not counted: input grid, returned int",
+  "approach": "Track, for each cell (i,j), the maximum score achievable for every possible total cost c in [0,k]. Since cost is small (≤10³) and only right/down moves are allowed, we can fill a DP layer by layer: dp[j][c] for the current row depends only on the previous row's same column and the current row's previous column. The answer is the maximum over all costs c at the destination cell, or -1 if none is reachable.",
+  "hints": [
+    "At each cell, what single extra number would let you decide whether extending the path still respects the budget? The total cost never exceeds k ≤ 10³.",
+    "Use a 3D DP table dp[i][j][c] = max score reaching (i,j) with total cost exactly c. For cell (1,0) in Example 1 (value 2, cost 1), dp[1][0][1] = dp[0][0][0] + 2 = 2.",
+    "```\ndp[0][0][0] = 0\nfor each cell (i,j) except start:\n    cost = (grid[i][j] == 0) ? 0 : 1\n    score = grid[i][j]\n    for c from cost to k:\n        best = max(dp[i-1][j][c-cost], dp[i][j-1][c-cost])\n        if best is valid:\n            dp[i][j][c] = best + score\nanswer = max over c of dp[m-1][n-1][c], else -1\n```",
+    "**Single cell** - grid is 1×1, only the start cell exists.\n`grid = [[0]], k = 0` → `Expected: 0`\n⚠️ Bug: skipping the start cell in the loop without setting dp[0][0][0]=0 → returns -1\n\n**Zero budget, zero-cost path** - every cell on the only path is 0.\n`grid = [[0,0],[0,0]], k = 0` → `Expected: 0`\n⚠️ Bug: initializing dp cells to 0 instead of -1 → returns 0 even when no valid path exists\n\n**Zero budget but path needs cost** - k=0 but reaching the destination requires passing through a 1 or 2.\n`grid = [[0,1],[1,0]], k = 0` → `Expected: -1`\n⚠️ Bug: assigning dp[i][j][c] = best + score without checking best >= 0 → returns 1\n\n**Cost-0 cell at destination** - final cell is 0, extending a high-score path.\n`grid = [[0,2],[1,0]], k = 1` → `Expected: 2`\n⚠️ Bug: returning only dp[m-1][n-1][k] instead of the max over all c in 0..k → returns -1"
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be as large as 10⁶?",
+      "a": "Swap the DP dimension: dp[i][j][s] = minimum cost to reach (i,j) with score exactly s. Since the maximum score is 2·(m+n−1) ≤ 798, the table size becomes O(m·n·798), giving TC O(m·n·(m+n)) and SC O(n·(m+n))."
+    },
+    {
+      "q": "What if you may move in all four directions?",
+      "a": "The grid becomes a graph with cycles, so process states (i,j,cost) with a priority queue ordered by score descending (Dijkstra-style) and a visited set. TC becomes O(m·n·k·log(m·n·k)), SC O(m·n·k)."
+    },
+    {
+      "q": "What if memory must stay under O(k)?",
+      "a": "Process the grid column-by-column within each row so you only need the previous row's column j and the current row's column j−1; keep a rolling array of size O(k) per column plus one neighbor. TC stays O(m·n·k), SC drops to O(k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxPathScore(vector<vector<int>>& grid, int k) {\n        int m = (int)grid.size();\n        int n = (int)grid[0].size();\n        vector<vector<int>> prev(n, vector<int>(k + 1, -1));\n        vector<vector<int>> cur(n, vector<int>(k + 1, -1));\n        \n        for (int i = 0; i < m; i++) {\n            for (int j = 0; j < n; j++)\n                for (int c = 0; c <= k; c++)\n                    cur[j][c] = -1;\n            \n            for (int j = 0; j < n; j++) {\n                if (i == 0 && j == 0) {\n                    cur[0][0] = 0;\n                    continue;\n                }\n                int cost = (grid[i][j] == 0) ? 0 : 1;\n                int score = grid[i][j];\n                for (int c = cost; c <= k; c++) {\n                    int best = -1;\n                    if (i > 0 && prev[j][c - cost] >= 0)\n                        best = max(best, prev[j][c - cost]);\n                    if (j > 0 && cur[j - 1][c - cost] >= 0)\n                        best = max(best, cur[j - 1][c - cost]);\n                    if (best >= 0)\n                        cur[j][c] = best + score;\n                }\n            }\n            swap(prev, cur);\n        }\n        \n        int ans = -1;\n        for (int c = 0; c <= k; c++)\n            ans = max(ans, prev[n - 1][c]);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

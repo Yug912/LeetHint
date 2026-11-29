@@ -1,0 +1,40 @@
+{
+  "slug": "choose-k-elements-with-maximum-sum",
+  "title": "Choose K Elements With Maximum Sum",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sorting with Sweep + Top-K Heap",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- arr (vector<array<int,3>>): n entries → O(n)\n- minHeap: up to k entries → O(k) ⊆ O(n)\n- sort() stack: O(log n)\n- not counted: input arrays, returned answer vector",
+  "approach": "Sort the pairs (nums1[i], nums2[i], i) by nums1. Process in increasing order, grouping elements with equal nums1. For each group, first assign the current running sum (of the k largest nums2 values among all previously processed elements) to every element in the group, then insert the group's nums2 values into a min-heap of size ≤ k while maintaining the running sum. This works because after sorting, all previously processed elements have nums1[j] < nums1[i] (strict, since equal-valued elements are grouped and handled together before insertion).",
+  "hints": [
+    "For a given i, the valid j's all share one property relative to nums1[i]. How does the set of valid j's change between two indices whose nums1 values differ only slightly? n ≤ 10^5 rules out checking every pair (i, j).",
+    "Sort the pairs by nums1, then maintain a min-heap of size k tracking the k largest nums2 values seen so far. In Example 1, after processing (1,30) the heap holds {30}; processing (2,20) yields answer 30 before 20 enters the heap.",
+    "```\nsort pairs (nums1, nums2, index) by nums1\nminHeap = empty, sum = 0\ni = 0\nwhile i < n:\n    j = first index where nums1 differs from nums1[i]\n    for each t in [i, j): answer[index[t]] = sum\n    for each t in [i, j): insert nums2[t] into minHeap, keeping size ≤ k, updating sum\n    i = j\n```",
+    "**All equal nums1** - strict inequality never holds for any pair.\n`nums1=[2,2,2,2], nums2=[3,1,2,3], k=1` → `[0,0,0,0]`\n⚠️ Bug: processing elements one at a time without grouping equal nums1 values → returns `[0,3,3,3]`\n\n**Same nums1, different nums2** - all elements in a group must see the same heap state.\n`nums1=[1,1,2], nums2=[10,20,5], k=1` → `[0,0,20]`\n⚠️ Bug: adding each element to the heap before computing the next element's answer in the same group → returns `[0,10,20]`\n\n**Single element** - no valid j exists, heap is empty.\n`nums1=[5], nums2=[10], k=1` → `[0]`\n⚠️ Bug: calling minHeap.top() before checking if the heap is non-empty → undefined behavior\n\n**Overflow** - sum of up to k=10^5 values each up to 10^6 reaches 10^11.\n`nums1=[1,2,...,100000], nums2=[1000000,...,1000000], k=100000` → `[0, 1000000, 2000000, ..., 99999000000]`\n⚠️ Bug: using int for sum → 99999 × 10^6 = 99999000000 overflows int, returns garbage"
+  ],
+  "followUps": [
+    {
+      "q": "What if you must also return the actual k chosen indices for each i, not just the sum?",
+      "a": "Store (nums2 value, original index) pairs in the min-heap instead of bare values. After processing all groups, the heap contents for each group's snapshot give the chosen indices. Same O(n log n) time, O(k) extra space."
+    },
+    {
+      "q": "What if nums1 values can be updated between queries (online)?",
+      "a": "Maintain a sorted multiset of (nums1, nums2, index) and a min-heap of top-k. On each nums1 update, remove the old pair and insert the new one, then re-sweep affected groups. Each update costs O(log n) for the multiset plus O(log k) for heap maintenance, total O(n log n)."
+    },
+    {
+      "q": "What if the condition is nums1[j] ≤ nums1[i] (non-strict) instead of strict <?",
+      "a": "Reverse the group order: first add all elements of the current group to the heap, then compute answers for the group. Same O(n log n) time, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<long long> findMaxSum(vector<int>& nums1, vector<int>& nums2, int k) {\n        int n = nums1.size();\n        vector<long long> answer(n, 0);\n        vector<array<int,3>> arr(n);\n        for (int i = 0; i < n; i++) {\n            arr[i] = {nums1[i], nums2[i], i};\n        }\n        sort(arr.begin(), arr.end());\n\n        priority_queue<int, vector<int>, greater<int>> minHeap;\n        long long sum = 0;\n        int i = 0;\n        while (i < n) {\n            int j = i;\n            while (j < n && arr[j][0] == arr[i][0]) {\n                answer[arr[j][2]] = sum;\n                j++;\n            }\n            for (int t = i; t < j; t++) {\n                int val = arr[t][1];\n                if ((int)minHeap.size() < k) {\n                    minHeap.push(val);\n                    sum += val;\n                } else if (val > minHeap.top()) {\n                    sum -= minHeap.top();\n                    minHeap.pop();\n                    minHeap.push(val);\n                    sum += val;\n                }\n            }\n            i = j;\n        }\n        return answer;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

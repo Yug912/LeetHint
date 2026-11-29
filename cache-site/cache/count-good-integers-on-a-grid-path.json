@@ -1,0 +1,40 @@
+{
+  "slug": "count-good-integers-on-a-grid-path",
+  "title": "Count Good Integers on a Grid Path",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit DP with path-position constraints",
+  "tc": "O(16 · 2 · 8 · 11 · 10)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- memo table long long [16][2][8][11]: fixed ~22 KB → O(1)\n- digit array dg[16], path arrays pidx[7]/isP[16]: fixed → O(1)\n- recursion depth: at most 16 → O(1)\n- not counted: input string, returned value",
+  "approach": "Since moves are only down/right, the 7 visited cells appear in increasing row-major index order, so goodness depends only on those 7 digits being non-decreasing. Fix the 7 path indices from `directions`, then run a digit DP over the 16 padded positions with state (pos, tight, how many path digits placed, previous path digit), enforcing d ≥ prev exactly at path positions. Compute f(r) − f(l−1) where f counts good integers in [0, N] (the all-zero string cancels out).",
+  "hints": [
+    "The path only moves down or right through a row-major grid - what does that imply about the order in which the 7 visited digits appear inside the 16-digit string? And with r up to 9×10^15, how many numbers could you afford to check one by one?",
+    "Use digit DP over the 16 padded positions; the only extra state is \"how many path digits are placed so far\" and \"the previous path digit\". E.g. for directions \"DDDRRR\" the path indices are 0,4,8,12,13,14,15, so when filling position 12 the chosen digit must be ≥ the digit chosen at position 8.",
+    "```\ncompute path indices p[0..6] from directions\nf(N):\n    write N as 16 digits (leading zeros)\n    dp(pos, tight, cnt, prev):\n        if pos == 16: return 1\n        for d in 0..limit(tight):\n            if pos == p[cnt]:\n                if d < prev: skip\n                add dp(pos+1, tight&&d==limit, cnt+1, d)\n            else:\n                add dp(pos+1, tight&&d==limit, cnt, prev)\n    memoize\nanswer = f(r) - f(l-1)\n```",
+    "**Smallest range** - l = r = 1 pads to fifteen 0s and a final 1; every path ends at index 15 so the answer is 1.\n`Input: l = 1, r = 1, directions = \"RRRDDD\"` → `Expected: 1`\n⚠️ Bug: treating f(0) as an error or counting x = 0 without cancelling it in f(r) − f(l−1) → returns 2 instead of 1.\n\n**All nines maximum** - 9999999999999999 has every path digit equal to 9, always non-decreasing.\n`Input: l = 9999999999999999, r = 9999999999999999, directions = \"DDDRRR\"` → `Expected: 1`\n⚠️ Bug: using int for the number or digit extraction → overflow, wrong digits → returns 0.\n\n**Drop at the last path cell** - the final path index is always 15, so a single trailing 0 after a larger digit fails.\n`Input: l = 10, r = 10, directions = \"DDDRRR\"` → `Expected: 0`\n⚠️ Bug: checking non-decreasing only on the first 6 path digits → returns 1.\n\n**Leading zeros are real digits** - for x = 8 the first path digit (index 0) is 0 and must still satisfy the chain.\n`Input: l = 8, r = 9, directions = \"DDDRRR\"` → `Expected: 2`\n⚠️ Bug: skipping leading zeros instead of padding to 16 digits → misaligned path indices → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the grid is 5×5 (25 digits) and directions has 8 moves?",
+      "a": "Same digit DP; the state space grows to 25·2·9·11 and path-index precomputation generalizes to any m×n grid. Time and space stay O(1) with larger constants."
+    },
+    {
+      "q": "What if digits must be strictly increasing along the path?",
+      "a": "Change the transition condition from d ≥ prev to d > prev (skip d == prev at path positions); the first path digit still has no constraint via prev = −1. Same O(1) complexity."
+    },
+    {
+      "q": "What if you must answer Q up to 10^5 queries (l, r, directions) online?",
+      "a": "Precompute f for all N? Too large - instead note the DP depends only on the 6! = 720 orderings of D/R; for each ordering the count is a digit-DP function, and answers are f_order(r) − f_order(l−1) with memoized DP per ordering, O(720 · constant) precomputation plus O(1)-ish per query using digit-DP prefix counting per ordering."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long memo_[16][2][8][11];\n    int dg[16];\n    int pidx[7];\n    bool isP[16];\n\n    long long dp(int pos, int tight, int cnt, int prev) {\n        if (pos == 16) return 1;\n        long long &m = memo_[pos][tight][cnt][prev + 1];\n        if (m >= 0) return m;\n        int lim = tight ? dg[pos] : 9;\n        long long res = 0;\n        for (int d = 0; d <= lim; d++) {\n            int nt = (tight && d == lim) ? 1 : 0;\n            if (cnt < 7 && pos == pidx[cnt]) {\n                if (d < prev) continue;\n                res += dp(pos + 1, nt, cnt + 1, d);\n            } else {\n                res += dp(pos + 1, nt, cnt, prev);\n            }\n        }\n        return m = res;\n    }\n\n    long long f(long long N) {\n        if (N < 0) return 0;\n        for (int i = 15; i >= 0; i--) { dg[i] = (int)(N % 10); N /= 10; }\n        memset(memo_, -1, sizeof(memo_));\n        return dp(0, 1, 0, -1);\n    }\n\npublic:\n    long long countGoodIntegersOnPath(long long l, long long r, string directions) {\n        int rr = 0, cc = 0, k = 0;\n        for (int i = 0; i < 16; i++) isP[i] = false;\n        isP[0] = true;\n        pidx[k++] = 0;\n        for (char ch : directions) {\n            if (ch == 'D') rr++; else cc++;\n            int id = rr * 4 + cc;\n            isP[id] = true;\n            pidx[k++] = id;\n        }\n        return f(r) - f(l - 1);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

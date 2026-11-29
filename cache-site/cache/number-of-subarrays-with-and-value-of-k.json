@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-subarrays-with-and-value-of-k",
+  "title": "Number of Subarrays With AND Value of K",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Binary Search + Sparse Table",
+  "tc": "O(n log n)",
+  "sc": "O(n log n)",
+  "spaceBreakdown": "- st (sparse table): (⌊log₂n⌋+1) × n ints → O(n log n)\n- lg (log table): n+1 ints → O(n)\n- recursion depth: none\n- not counted: input nums, returned long long",
+  "approach": "For a fixed left endpoint l, the bitwise AND of nums[l..r] is monotonically non-increasing as r increases (bits only turn off, never on). So the set of r values where AND(l, r) == k forms a contiguous range [lo, hi). We binary-search for lo = first r where AND(l, r) ≤ k, and hi = first r where AND(l, r) < k; the count for this l is max(0, hi − lo). Range-AND queries are answered in O(1) via a sparse table (AND is idempotent, so overlapping intervals are fine). Summing over all l gives the answer.",
+  "hints": [
+    "For a fixed left endpoint, how does the bitwise AND of the subarray change as you extend it to the right? With n up to 10^5, checking every (l, r) pair is too slow.",
+    "Build a sparse table for O(1) range-AND queries, then binary search each left endpoint for the boundaries where AND equals k. For nums = [1,2,3], k = 2, l = 1: AND(1,1) = 2 and AND(1,2) = 2, so both r = 1 and r = 2 qualify.",
+    "```\nbuild sparse table for range AND\nfor each left index l:\n    lo = first r where AND(l, r) <= k   (n if none)\n    hi = first r where AND(l, r) <  k   (n if none)\n    ans += max(0, hi - lo)\nreturn ans\n```",
+    "**Single element** - only one subarray exists, so the binary search must check r = l.\n`Input: nums = [5], k = 5` → `Expected: 1`\n⚠️ Bug: using `low < high` instead of `low <= high` in the binary search → never evaluates r = l → returns 0.\n\n**All zeros, k = 0** - every subarray has AND 0, so the `< k` boundary never triggers.\n`Input: nums = [0, 0, 0], k = 0` → `Expected: 6`\n⚠️ Bug: using `<= k` for both the lo and hi searches → hi equals lo → returns 0.\n\n**Maximum subarray count** - all elements equal k, so every subarray qualifies.\n`Input: nums = [1, 1, ..., 1] (10^5 ones), k = 1` → `Expected: 5000050000`\n⚠️ Bug: declaring `int ans` instead of `long long` → 5000050000 exceeds 2^31 - 1 → wraps to 705082704."
+  ],
+  "followUps": [
+    {
+      "q": "What if the array can be modified (point updates) between count queries?",
+      "a": "Replace the sparse table with a segment tree storing AND at each node. Each point update and range-AND query costs O(log n). A full count over all left endpoints is still O(n log n) per query, but updates are now supported without rebuilding."
+    },
+    {
+      "q": "What if you must count subarrays whose AND falls in a range [a, b] instead of equaling exactly k?",
+      "a": "For each left endpoint l, binary search for the first r where AND(l, r) ≤ b (call it lo) and the first r where AND(l, r) < a (call it hi). The count is max(0, hi − lo). Same sparse table, same O(n log n) time."
+    },
+    {
+      "q": "What if elements arrive one at a time in a stream and you must report the running count after each arrival?",
+      "a": "Maintain the distinct AND values of all subarrays ending at the current position - at most 30 since each bit flips off at most once. For each new element, AND it into every existing value and add the element itself, merging duplicates. Check each for equality with k. This runs in O(n · 30) time and O(30) space with no sparse table."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countSubarrays(vector<int>& nums, int k) {\n        int n = nums.size();\n        if (n == 0) return 0;\n\n        int LOG = 0;\n        while ((1 << (LOG + 1)) <= n) LOG++;\n\n        vector<vector<int>> st(LOG + 1, vector<int>(n));\n        for (int i = 0; i < n; i++) st[0][i] = nums[i];\n        for (int j = 1; j <= LOG; j++) {\n            for (int i = 0; i + (1 << j) <= n; i++) {\n                st[j][i] = st[j - 1][i] & st[j - 1][i + (1 << (j - 1))];\n            }\n        }\n\n        vector<int> lg(n + 1);\n        lg[1] = 0;\n        for (int i = 2; i <= n; i++) lg[i] = lg[i / 2] + 1;\n\n        auto query = [&](int l, int r) -> int {\n            int j = lg[r - l + 1];\n            return st[j][l] & st[j][r - (1 << j) + 1];\n        };\n\n        long long ans = 0;\n        for (int l = 0; l < n; l++) {\n            int lo = n, hi = n;\n            int low = l, high = n - 1;\n            while (low <= high) {\n                int mid = (low + high) / 2;\n                if (query(l, mid) <= k) { lo = mid; high = mid - 1; }\n                else low = mid + 1;\n            }\n            low = l; high = n - 1;\n            while (low <= high) {\n                int mid = (low + high) / 2;\n                if (query(l, mid) < k) { hi = mid; high = mid - 1; }\n                else low = mid + 1;\n            }\n            if (hi > lo) ans += (long long)(hi - lo);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

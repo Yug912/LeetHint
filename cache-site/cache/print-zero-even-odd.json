@@ -1,0 +1,52 @@
+{
+  "slug": "print-zero-even-odd",
+  "title": "Print Zero Even Odd",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Condition Variable Coordination",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- mutex mtx: O(1)\n- condition_variable cv: O(1)\n- int state, counter: O(1)\n- not counted: input n, printNumber callback",
+  "approach": "The key insight is that the output alternates between 0 and the numbers 1 through n, where odd numbers are printed by the odd thread and even numbers by the even thread. A condition variable coordinates three threads via a shared state variable: 0 for zero's turn, 1 for odd's turn, 2 for even's turn. After zero prints, it checks the parity of the next counter value to decide which thread to wake; after odd/even prints, they increment the counter and wake zero. This guarantees the exact interleaving 0,1,0,2,0,3,… with no race conditions.",
+  "hints": [
+    "The output \"0102030405\" for n=5 interleaves zeros with the numbers 1 through 5. What property of each number determines which of the two non-zero threads should print it?",
+    "Use a condition variable with a shared state variable (0=zero's turn, 1=odd's turn, 2=even's turn). For n=5, zero prints 0 and sets state=1 (since counter=1 is odd); odd then prints 1, increments counter to 2, and sets state=0.",
+    "```\nstate = 0, counter = 1\n\nzero():\n  repeat n times:\n    wait until state == 0\n    print 0\n    state = (counter odd) ? 1 : 2\n    notify all\n\nodd():\n  for i = 1, 3, 5, ... <= n:\n    wait until state == 1\n    print counter; counter++; state = 0\n    notify all\n\neven():\n  for i = 2, 4, 6, ... <= n:\n    wait until state == 2\n    print counter; counter++; state = 0\n    notify all\n```",
+    "**Smallest input** - n=1, even thread's loop body never executes\n`Input: n = 1` → `Expected: \"01\"`\n⚠️ Bug: using `i < n` in odd's loop instead of `i <= n` → odd never prints, output \"0\"\n\n**Even n** - last number is even, even thread must print it\n`Input: n = 2` → `Expected: \"0102\"`\n⚠️ Bug: even loop using `i < n` instead of `i <= n` → 2 < 2 is false, even never prints, output \"010\" then deadlock\n\n**Odd n** - last number is odd, odd thread must print it\n`Input: n = 5` → `Expected: \"0102030405\"`\n⚠️ Bug: always setting state=1 after zero prints (ignoring counter parity) → even thread never wakes, output \"010\" then deadlock\n\n**Zero loop overflow** - zero prints one extra zero\n`Input: n = 2` → `Expected: \"0102\"`\n⚠️ Bug: zero loop using `i <= n` instead of `i < n` → prints 3 zeros, output \"01020\""
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^9?",
+      "a": "Per-number lock acquisition becomes the bottleneck. Each thread should acquire the lock once, print a batch of its numbers (e.g., all odd numbers in its range), then yield. This reduces lock acquisitions from O(n) to O(1) per thread. TC remains O(n) with a much smaller constant; SC stays O(1)."
+    },
+    {
+      "q": "What if a fourth thread prints a separator (e.g., \",\") between every two outputs?",
+      "a": "Add a third non-zero state (state=3) for the separator thread. After each number is printed, set state=3; the separator prints and sets state back to 0. The zero thread then waits for state=0 as before. TC becomes O(3n) = O(n); SC stays O(1)."
+    },
+    {
+      "q": "What if instead of odd/even, you have k threads each printing numbers in a different residue class mod k?",
+      "a": "Replace the ternary state with a modular state: after zero prints, set state = (counter % k) + 1. Thread j waits for state == j and prints counter, increments, sets state=0. Each thread's loop iterates over its residue class. TC is O(n) with k threads; SC is O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class ZeroEvenOdd {\nprivate:\n    int n;\n    mutex mtx;\n    condition_variable cv;\n    int state = 0;\n    int counter = 1;\n\npublic:\n    ZeroEvenOdd(int n) {\n        this->n = n;\n    }\n\n    void zero(function<void(int)> printNumber) {\n        for (int i = 0; i < n; i++) {\n            unique_lock<mutex> lk(mtx);\n            cv.wait(lk, [this]{ return state == 0; });\n            printNumber(0);\n            if (counter % 2 == 1) state = 1;\n            else state = 2;\n            cv.notify_all();\n        }\n    }\n\n    void even(function<void(int)> printNumber) {\n        for (int i = 2; i <= n; i += 2) {\n            unique_lock<mutex> lk(mtx);\n            cv.wait(lk, [this]{ return state == 2; });\n            printNumber(counter);\n            counter++;\n            state = 0;\n            cv.notify_all();\n        }\n    }\n\n    void odd(function<void(int)> printNumber) {\n        for (int i = 1; i <= n; i += 2) {\n            unique_lock<mutex> lk(mtx);\n            cv.wait(lk, [this]{ return state == 1; });\n            printNumber(counter);\n            counter++;\n            state = 0;\n            cv.notify_all();\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 8,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-28",
+      "checkedAt": "2026-11-28T23:14:17.336Z"
+    }
+  }
+}

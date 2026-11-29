@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-median-of-the-uniqueness-array",
+  "title": "Find the Median of the Uniqueness Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Binary Search on Answer + Sliding Window",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,int> cnt: up to n entries → O(n)\n- loop variables / binary search: O(1)\n- not counted: input nums",
+  "approach": "Binary search the answer x over [1, n]: the number of subarrays with ≤ x distinct elements is non-decreasing in x, so the median is the smallest x whose count reaches the median position k = ⌈N/2⌉ where N = n(n+1)/2. For a fixed x, count subarrays with at most x distinct values with a sliding window (expand right, shrink left while distinct > x, add window length). Each check is O(n), giving O(n log n) total.",
+  "hints": [
+    "If you fix a number d, how does the count of subarrays with at most d distinct elements change when d grows by one - and could that monotone behavior let you locate the median without building the huge uniqueness array? Note n ≤ 10^5 means there are up to ~5×10^9 subarrays, so enumerating them is out.",
+    "Use binary search on the candidate distinct-count d, and for each candidate count qualifying subarrays with a sliding window (hash map of frequencies). For nums = [3,4,3,4,5]: with d=1 the window count is 5, with d=2 it is 12; the median position is k = (15+1)/2 = 8, so the answer is the smallest d with count ≥ 8, i.e. 2.",
+    "```\nN = n*(n+1)/2 ; k = (N+1)/2\nlo = 1 ; hi = n\nwhile lo < hi:\n    mid = (lo+hi)/2\n    if countSubarraysWithAtMost(mid) >= k: hi = mid\n    else: lo = mid+1\nreturn lo\n\ncountSubarraysWithAtMost(x):\n    freq = empty map ; left = 0 ; total = 0\n    for right in 0..n-1:\n        freq[nums[right]] += 1\n        while size(freq) > x: decrement nums[left], erase if 0, left += 1\n        total += right - left + 1\n    return total\n```",
+    "**Single element** - n = 1 gives exactly one subarray.\n`Input: [5]` → `Expected: 1`\n⚠️ Bug: setting hi = n-1 or lo = 0 in the search range → returns 0 instead of 1.\n\n**All elements equal** - every subarray has exactly 1 distinct value.\n`Input: [7,7,7]` → `Expected: 1`\n⚠️ Bug: counting distinct per window with a set rebuilt each step is fine here, but using strict `<` in the check `count(d) >= k` (writing `count(d) > k`) → returns 2 instead of 1.\n\n**Overflow of total subarrays** - n = 10^5 gives N = 10^5 × 100001 / 2 ≈ 5.0×10^9 > 2^31 − 1.\n`Input: [1,2,...,100000]` → `Expected: 50000`\n⚠️ Bug: computing N or the window count in `int` → overflow, wrong median position, returns a wrong value such as 22370.\n\n**Duplicates interleaved** - distinct counts repeat across windows.\n`Input: [3,4,3,4,5]` → `Expected: 2`\n⚠️ Bug: forgetting to erase keys that hit frequency 0 from the hash map, so `size(freq)` overcounts distinct values → count(1) becomes 0 and the search returns 1 instead of 2.\n\n**Even-length uniqueness array** - median is the smaller of the two middle values.\n`Input: [1,2,3]` → `Expected: 1`\n⚠️ Bug: using k = N/2 = 3 is fine here, but on [4,3,5,4] (N=10) using k = N/2 = 5 with a `>` comparison instead of `>=` can return 3 instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "Return the k-th smallest value of the uniqueness array for arbitrary k, not just the median.",
+      "a": "Same binary search on d, but compare count(d) against k instead of ⌈N/2⌉; the sliding-window check is unchanged. Complexity stays O(n log n) time, O(n) space."
+    },
+    {
+      "q": "nums is given as a stream and n can reach 10^7 with only O(√n) memory.",
+      "a": "Keep the binary search on d but replace the hash map with an array of size √n over value-compressed blocks, or use the O(√n)-memory two-pass counting technique; each check becomes O(n) time with O(√n) space, total O(n log n) time."
+    },
+    {
+      "q": "Count how many subarrays have exactly d distinct elements for every d from 1 to n.",
+      "a": "exactly(d) = atMost(d) − atMost(d−1), reusing the same sliding-window count for each d, giving O(n²) time overall (or O(n) per queried d); space stays O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long countAtMost(vector<int>& nums, int x) {\n        unordered_map<int,int> freq;\n        long long total = 0;\n        int left = 0, n = nums.size();\n        for (int right = 0; right < n; right++) {\n            freq[nums[right]]++;\n            while ((int)freq.size() > x) {\n                if (--freq[nums[left]] == 0) freq.erase(nums[left]);\n                left++;\n            }\n            total += right - left + 1;\n        }\n        return total;\n    }\npublic:\n    int medianOfUniquenessArray(vector<int>& nums) {\n        int n = nums.size();\n        long long N = (long long)n * (n + 1) / 2;\n        long long k = (N + 1) / 2;\n        int lo = 1, hi = n;\n        while (lo < hi) {\n            int mid = lo + (hi - lo) / 2;\n            if (countAtMost(nums, mid) >= k) hi = mid;\n            else lo = mid + 1;\n        }\n        return lo;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

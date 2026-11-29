@@ -1,0 +1,40 @@
+{
+  "slug": "find-maximum-value-in-a-constrained-sequence",
+  "title": "Find Maximum Value in a Constrained Sequence",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Forward-Backward Propagation",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> bounds: n entries → O(n)\n- recursion depth: none\n- not counted: input restrictions, input diff, returned int",
+  "approach": "Compute an upper bound for every position. Start with `bounds[0] = 0` and everything else at infinity, then clamp each restricted index to its `maxVal`. Propagate constraints left-to-right (`bounds[i] = min(bounds[i], bounds[i-1] + diff[i-1]`) and right-to-left (`bounds[i] = min(bounds[i], bounds[i+1] + diff[i]`). After both passes every `bounds[i]` is the tightest ceiling compatible with `a[0]=0`, the diff limits, and all restrictions; the answer is the maximum over the array. This is correct because every valid sequence satisfies `a[i] ≤ bounds[i]`, and the sequence `a[i] = bounds[i]` itself is feasible, so the maximum ceiling is achievable.",
+  "hints": [
+    "If a restriction caps a[j] at some value, which other indices does that cap also indirectly limit?",
+    "Forward-backward propagation over an upper-bound array. In Example 1, after capping a[3]≤1, the forward pass sets bound[5] = 1 + diff[3] + diff[4] = 1 + 1 + 4 = 6.",
+    "```\nbounds[0] = 0, all others = INF\nfor each [idx, maxVal]: bounds[idx] = min(bounds[idx], maxVal)\nfor i = 1 .. n-1:\n    bounds[i] = min(bounds[i], bounds[i-1] + diff[i-1])\nfor i = n-2 .. 0:\n    bounds[i] = min(bounds[i], bounds[i+1] + diff[i])\nreturn max(bounds)\n```",
+    "**Smallest input** - n = 2, the minimum sequence length\n`Input: n=2, restrictions=[[1,5]], diff=[3]` → `Expected: 3`\n⚠️ Bug: returning the restriction's maxVal directly without propagation → returns 5\n\n**Backward pass essential** - a cap at the last index limits earlier positions\n`Input: n=5, restrictions=[[4,1]], diff=[10,10,10,10]` → `Expected: 20`\n⚠️ Bug: skipping the backward pass → returns 30\n\n**Restrictions before propagation** - caps must constrain the propagation, not override it afterward\n`Input: n=4, restrictions=[[3,2]], diff=[5,5,5]` → `Expected: 7`\n⚠️ Bug: applying restrictions after both passes → returns 15\n\n**Non-binding restriction** - maxVal is larger than what diff allows\n`Input: n=3, restrictions=[[1,1000000]], diff=[5,5]` → `Expected: 10`\n⚠️ Bug: taking max of restriction values instead of propagated bounds → returns 1000000"
+  ],
+  "followUps": [
+    {
+      "q": "What if each restriction also specifies a minimum value (a[idx] >= minVal)?",
+      "a": "Maintain a parallel lower-bound array propagated the same way but with max instead of min: forward `lower[i] = max(lower[i], lower[i-1] - diff[i-1])`, backward `lower[i] = max(lower[i], lower[i+1] - diff[i])`. After both passes, check `lower[i] <= upper[i]` everywhere for feasibility; the answer is still `max(upper)`. TC: O(n), SC: O(n)."
+    },
+    {
+      "q": "What if n can be up to 10^9 but restrictions.length is at most 10?",
+      "a": "You cannot allocate an array of size n. Sort restrictions by index, insert a synthetic restriction at index 0 with cap 0, and process each gap between consecutive restricted indices analytically using prefix sums of diff to find where the forward and backward ceilings cross (a tent shape). TC: O(m log m) where m = restrictions.length, SC: O(m)."
+    },
+    {
+      "q": "What if diff[i] can be 0, forcing a[i] = a[i+1]?",
+      "a": "The propagation formula is unchanged - `bounds[i] = min(bounds[i], bounds[i-1] + 0)` simply copies the neighbor's bound. The algorithm handles it with no modification. TC: O(n), SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int findMaxVal(int n, vector<vector<int>>& restrictions, vector<int>& diff) {\n        const long long INF = (long long)4e18;\n        vector<long long> bounds(n, INF);\n        bounds[0] = 0;\n        for (auto& r : restrictions)\n            bounds[r[0]] = min(bounds[r[0]], (long long)r[1]);\n        for (int i = 1; i < n; i++)\n            bounds[i] = min(bounds[i], bounds[i - 1] + diff[i - 1]);\n        for (int i = n - 2; i >= 0; i--)\n            bounds[i] = min(bounds[i], bounds[i + 1] + diff[i]);\n        long long ans = 0;\n        for (int i = 0; i < n; i++)\n            ans = max(ans, bounds[i]);\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

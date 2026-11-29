@@ -1,0 +1,40 @@
+{
+  "slug": "count-k-reducible-numbers-less-than-n",
+  "title": "Count K-Reducible Numbers Less Than N",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit DP on popcount",
+  "tc": "O(L^2)",
+  "sc": "O(L)",
+  "spaceBreakdown": "- vector<int> ops: L+1 entries → O(L)\n- rolling digit-DP arrays dp0, dp1, nd0, nd1: L+1 entries each → O(L)\n- no recursion\n- not counted: input string s",
+  "approach": "A number's fate under the operation depends only on its popcount: a number x>1 with popcount c takes 1+ops(c) operations, where ops(1)=0 and ops(c)=1+ops(popcount(c)). So precompute ops(c) for c up to 800, mark which popcounts c satisfy ops(c)≤k-1 (plus c=1), and count numbers strictly less than n by their popcount using digit DP with a rolling array over the ones-count dimension (tight vs free), never materializing Pascal's triangle.",
+  "hints": [
+    "The operation replaces a number with the count of its set bits - after one step, the original digits are gone entirely. What does that imply about which values less than n end up behaving identically?\nNote k ≤ 5 while s can be 800 characters long, so any per-number enumeration is hopeless.",
+    "Use digit DP whose state is (position, ones so far, tight), with the array indexed by the ones count. For s = \"111\", k = 1: at the first '1', the branch that places '0' becomes free and its counts spread over all remaining positions, accumulating into buckets by final popcount.",
+    "precompute ops[c] = 1 + ops[popcount(c)], ops[1] = 0\nallowed(c) = (c == 1 or ops[c] <= k-1)\ndp_free[0..L] = 0; dp_tight[0] = 1\nfor each character bit of s:\n    new arrays = 0\n    for b in 0..pos:\n        free: new_free[b] += free[b]; new_free[b+1] += free[b]\n        if bit == 1: new_tight[b+1] += tight[b]; new_free[b] += tight[b]\n        else: new_tight[b] += tight[b]\n    roll arrays\nanswer = sum of free[c] over allowed(c)",
+    "Smallest input - n = 1 has no positive integers below it.\n`Input: s = \"1\", k = 3` → `Expected: 0`\n⚠️ Bug: counting the tight path at the end (i.e. adding dp_tight too) → returns 1 instead of 0.\n\nZero is counted by the DP - the all-zeros string lands in bucket c = 0.\n`Input: s = \"111\", k = 1` → `Expected: 3`\n⚠️ Bug: treating c = 0 as allowed (ops[0] left at 0 by a naive precompute loop starting at c = 0) → returns 4 instead of 3.\n\nThe number x = 1 itself needs 0 operations, but any other number with popcount 1 needs exactly 1 - the allowed set is c = 1 plus {c : ops[c] ≤ k-1}, not {c : ops[c] ≤ k}.\n`Input: s = \"1000\", k = 2` → `Expected: 6`\n⚠️ Bug: using ops[c] ≤ k as the filter (admits c = 3, since ops[3] = 2) → returns 7 instead of 6.\n\nCounts grow past 2^31 - 1 for L = 800 (bucket sizes approach 2^799 before the mod).\n`Input: s = 800 ones, k = 5` → `Expected: (large value mod 10^9+7)`\n⚠️ Bug: accumulating bucket sums in int and taking mod only at the end → overflow, wrong answer."
+  ],
+  "followUps": [
+    {
+      "q": "Return the count of k-reducible numbers in [L, R] for two 800-bit binary strings?",
+      "a": "Run the same digit DP twice with a \"≥ L\" lower-bound variant (tight from below) and subtract, or count < R+1 minus count < L. Time stays O(L^2), space O(L)."
+    },
+    {
+      "q": "What if k can be up to 800 instead of 5?",
+      "a": "ops(c) is still well-defined for all c ≤ 800, so just widen the allowed set - the DP itself is unchanged. Time and space remain O(L^2) and O(L)."
+    },
+    {
+      "q": "Stream the binary string character by character (no random access, O(1) auxiliary beyond the DP arrays)?",
+      "a": "The rolling digit DP already processes one character at a time with only O(L) arrays, so it works as a streaming algorithm; you answer the sum over allowed c once the last character arrives. Time O(L^2), space O(L)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countKReducibleNumbers(string s, int k) {\n        const long long MOD = 1000000007LL;\n        int L = s.size();\n        vector<int> ops(L + 1, 0);\n        ops[1] = 0;\n        for (int c = 2; c <= L; c++) ops[c] = 1 + ops[__builtin_popcount(c)];\n        vector<long long> dp0(L + 1, 0), dp1(L + 1, 0), nd0(L + 1, 0), nd1(L + 1, 0);\n        dp1[0] = 1; // tight, zero ones seen so far\n        for (int i = 0; i < L; i++) {\n            fill(nd0.begin(), nd0.end(), 0LL);\n            fill(nd1.begin(), nd1.end(), 0LL);\n            int bit = s[i] - '0';\n            for (int b = 0; b <= i; b++) {\n                long long v0 = dp0[b], v1 = dp1[b];\n                if (!v0 && !v1) continue;\n                nd0[b] = (nd0[b] + v0) % MOD;\n                nd0[b + 1] = (nd0[b + 1] + v0) % MOD;\n                if (bit == 1) {\n                    nd1[b + 1] = (nd1[b + 1] + v1) % MOD;\n                    nd0[b] = (nd0[b] + v1) % MOD;\n                } else {\n                    nd1[b] = (nd1[b] + v1) % MOD;\n                }\n            }\n            swap(dp0, nd0);\n            swap(dp1, nd1);\n        }\n        long long ans = 0;\n        for (int c = 1; c <= L; c++)\n            if (c == 1 || ops[c] <= k - 1) ans = (ans + dp0[c]) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

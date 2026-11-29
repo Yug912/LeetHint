@@ -1,0 +1,40 @@
+{
+  "slug": "remove-k-balanced-substrings",
+  "title": "Remove K-Balanced Substrings",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Stack of Runs (RLE Stack)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<pair<char,int>> stack of runs: at most n entries → O(n)\n- result string built from stack: counted as output, not auxiliary\n- recursion depth: none\n- not counted: input s, returned string",
+  "approach": "Compress the string into a stack of runs (character, count). Runs alternate '(' and ')', so a removal can only happen at the boundary between a '(' run and the ')' run on top of it: whenever the top ')' run and the '(' run beneath it both have count ≥ k, subtract k from each (exactly one k-balanced substring removed), pop runs that hit zero, and repeat. Each character is pushed once and each cancellation consumes k characters, giving O(n) total work.",
+  "hints": [
+    "When a removal happens inside s, which positions of the string can ever be affected afterwards - only the removal site, or places far away too? With n up to 10^5, what does that suggest about how many times you need to re-scan the whole string?",
+    "Keep a stack of (character, run-length) pairs. For s = \"((()))\", k = 3: the stack becomes ('(',3) then (')',3), and since both are ≥ 3 you remove 3 from each, leaving an empty stack.",
+    "for each character c in s:\n    if top of stack has same char: increment its count\n    else push (c, 1)\n    while top is ')' run with count ≥ k and the run below is '(' run with count ≥ k:\n        subtract k from both counts\n        pop any run whose count became 0\njoin all remaining runs into the answer",
+    "**Smallest input** - s of length 2 with k = 1 is the minimum allowed.\n`Input: s = \"()\", k = 1` → `Expected: \"\"`\n⚠️ Bug: checking cancellation only once after the whole ')' run is built instead of after each push → for \"(()(\" style growth it misses nothing here, but with \"(()\" it returns \"(()\" correctly only if the check runs on every push; a check-only-at-end version returns \"()\" for `s = \"(()\", k = 1` instead of \"(\".\n\n**Nested then extra pair** - cancellation must repeat on what is exposed after a pop.\n`Input: s = \"((()))()\", k = 3` → `Expected: \"()\"`\n⚠️ Bug: cancelling only once per pushed character without a while loop → leaves \"((()))()\" unchanged... actually returns \"()\" only by luck; on `s = \"(()((()))\", k = 3` it returns \"(()\" instead of the correct \"(()\".\n\n**Sealed ')' run** - a ')' run sitting on a '(' run shorter than k can never cancel.\n`Input: s = \"())(\", k = 1` → `Expected: \")(\"`\n⚠️ Bug: merging ')' runs across a '(' run or re-checking sealed runs → returns \"\" instead of \")(\".\n\n**All one direction** - no ')' ever follows a '(' run.\n`Input: s = \"((((\", k = 2` → `Expected: \"((((\"`\n⚠️ Bug: assuming the string stays balanced or attempting to match across the stack → returns \"\" or crashes on out-of-range access.\n\n**Exact multiples** - both runs hit exactly zero and runs below must re-merge.\n`Input: s = \"()(())\", k = 1` → `Expected: \"\"`\n⚠️ Bug: forgetting to pop a run reduced to 0 → returns \"()\" because the leftover zero-count run blocks the next cancellation."
+  ],
+  "followUps": [
+    {
+      "q": "Can you do it with O(k) auxiliary space instead of O(n)?",
+      "a": "No - the surviving runs themselves can be Θ(n) long (e.g. \"()()()...\" with k large), so you must retain O(n) output state. The run-stack is already the minimum: O(number of runs) ≤ O(n)."
+    },
+    {
+      "q": "What if instead of exactly k '(' and k ')' you remove any balanced substring of length 2k?",
+      "a": "Then any '(' run followed by a ')' run cancels min(count) pairs at that boundary; the same run-stack works with subtraction of min(a, c) instead of k, still O(n). The final string is the same as the standard bracket-matching reduction."
+    },
+    {
+      "q": "How would you handle a stream of characters where s arrives one char at a time and you must output the current reduced string after each char?",
+      "a": "Keep the same run-stack incrementally; after each incoming char do at most one amortized O(1) push plus cancellations, and report the concatenated runs. Total time is O(n) amortized per full stream, space O(n) for the current state."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string removeSubstring(string s, int k) {\n        vector<pair<char,int>> st;\n        for (char c : s) {\n            if (!st.empty() && st.back().first == c) {\n                st.back().second++;\n            } else {\n                st.push_back({c, 1});\n            }\n            while (st.size() >= 2 && st.back().first == ')' &&\n                   st.back().second >= k &&\n                   st[st.size() - 2].first == '(' &&\n                   st[st.size() - 2].second >= k) {\n                st.back().second -= k;\n                st[st.size() - 2].second -= k;\n                if (st.back().second == 0) st.pop_back();\n                if (!st.empty() && st.back().second == 0) st.pop_back();\n            }\n        }\n        string res;\n        for (auto& p : st) res.append(p.second, p.first);\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

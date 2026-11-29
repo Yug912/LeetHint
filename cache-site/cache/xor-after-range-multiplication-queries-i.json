@@ -1,0 +1,40 @@
+{
+  "slug": "xor-after-range-multiplication-queries-i",
+  "title": "XOR After Range Multiplication Queries I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Simulation",
+  "tc": "O(q · n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- nums is modified in place → O(1) auxiliary\n- only scalar loop variables → O(1)\n- not counted: input nums, input queries, returned int",
+  "approach": "With n, q ≤ 10^3, the total number of individual element updates across all queries is at most q·n = 10^6, which fits comfortably in the time budget. The solution directly simulates each query: loop idx from l to r in steps of k, multiplying nums[idx] by v modulo 10^9+7. After all queries, compute the XOR of every element. Correctness follows from applying operations in the exact order specified and reducing mod 10^9+7 at each multiplication so values stay within int range.",
+  "hints": [
+    "With n ≤ 10^3 and q ≤ 10^3, what is the maximum total number of individual element updates across all queries combined?",
+    "Direct simulation: for each query, walk idx from l to r stepping by k and multiply nums[idx] by v modulo 10^9+7. In Example 1, query [0,2,1,4] visits indices 0,1,2, turning [1,1,1] into [4,4,4], whose XOR is 4.",
+    "```\nfor each query (l, r, k, v):\n    idx = l\n    while idx <= r:\n        nums[idx] = (nums[idx] * v) mod (10^9 + 7)\n        idx = idx + k\nanswer = 0\nfor each x in nums:\n    answer = answer XOR x\nreturn answer\n```",
+    "**Overflow** - nums[i] up to 10^9 and v up to 10^5, so a product reaches 10^14, far above 2^31-1.\n`Input: nums=[1000000000], queries=[[0,0,1,100000]]` → `Expected: 999300007`\n⚠️ Bug: skipping modulo and casting the long long product to int for XOR → 10^14 mod 2^32 = 128032, returns 128032.\n\n**Single element, off-by-one** - n = 1, the loop body must execute exactly once.\n`Input: nums=[5], queries=[[0,0,1,3]]` → `Expected: 15`\n⚠️ Bug: loop condition `idx < r` instead of `idx <= r` → body never runs, returns 5.\n\n**Step exceeds range** - k larger than r - l, so only index l is touched.\n`Input: nums=[2,3,4], queries=[[0,2,5,2]]` → `Expected: 3`\n⚠️ Bug: incrementing idx by 1 instead of k → updates indices 0,1,2 to [4,6,8], returns 14.\n\n**All equal, even count** - XOR of the same value an even number of times is 0.\n`Input: nums=[7,7,7,7], queries=[[0,3,1,1]]` → `Expected: 0`\n⚠️ Bug: accumulating with OR instead of XOR → 7|7|7|7 = 7, returns 7."
+  ],
+  "followUps": [
+    {
+      "q": "Suppose n and q grow to 10^5. How do you avoid the O(q·n) blowup?",
+      "a": "Use sqrt decomposition on k. For k > √n, each query touches at most √n indices, so simulate directly. For each small k ≤ √n, keep a difference array of multipliers per residue class and fold prefix products into nums at the end. Total time O((q + n)√n), space O(n√n)."
+    },
+    {
+      "q": "Return the XOR of all elements after each query, not just at the end.",
+      "a": "Maintain a running XOR value. Each update removes the old nums[idx] from the running XOR and inserts the new value: xor ^= old ^ new. This adds O(1) per touched index on top of the simulation, so total time stays O(q·n) with O(1) extra space."
+    },
+    {
+      "q": "Add an \"undo\" query type that divides previously multiplied elements by a given v.",
+      "a": "Since 10^9+7 is prime, replace division by multiplication with the modular inverse of v (via Fermat: v^(MOD-2) mod MOD). Each undo query walks the same index pattern and multiplies by v^{-1}. Time per query is unchanged; correctness relies on every nums[idx] staying nonzero mod MOD, which holds because all inputs are positive and v ≥ 1."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int xorAfterQueries(vector<int>& nums, vector<vector<int>>& queries) {\n        const long long MOD = 1000000007LL;\n        for (auto& q : queries) {\n            int l = q[0], r = q[1], k = q[2];\n            long long v = q[3];\n            for (int idx = l; idx <= r; idx += k) {\n                nums[idx] = (int)((long long)nums[idx] * v % MOD);\n            }\n        }\n        int result = 0;\n        for (int x : nums) result ^= x;\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

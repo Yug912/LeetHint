@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-stable-subsequences",
+  "title": "Number of Stable Subsequences",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Linear DP with Bounded States",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- dp[2][3] long long array: fixed 6 entries → O(1)\n- no recursion, no containers\n- not counted: input vector",
+  "approach": "Track DP states: for each parity (even/odd) and run length (1 or 2 consecutive same-parity elements at the end), count stable subsequences. For each new number, copy all states forward (skip it), start a new subsequence, extend a different-parity state (run resets to 1), or extend a same-parity run-1 state into run-2. A run of 3 is never created, so every counted subsequence is stable and every stable subsequence is counted exactly once.",
+  "hints": [
+    "A subsequence only breaks if three elements of the same parity end up adjacent in it - so what is the only piece of \"history\" of a subsequence you actually need to know before deciding whether appending the next number keeps it stable? (With n up to 10^5, there are 2^n subsequences, so enumerating them is out.)",
+    "Keep a small DP table indexed by (last parity, run length 1 or 2). For nums = [2,3,4,2]: after processing 2,3,4 the table holds e1=4, e2=1, o1=2 (e.g. e2 = {[2,4]}); the final 2 then pushes e1 to 7 and e2 to 5, totaling 14.",
+    "for each x in nums:\n  p = x mod 2\n  save old dp[p][1], dp[p][2]\n  dp[p][2] += old dp[p][1]        # extend a run of 1 same parity\n  dp[p][1] += old dp[p][2] + dp[other][1] + dp[other][2] + 1   # reset run, or start new\nanswer = sum of all dp entries",
+    "**Single element** - smallest input, answer must be 1.\n`Input: nums = [5]` → `Expected: 1`\n⚠️ Bug: initialising dp so the empty subsequence is counted (starting sums at 1) → returns 2.\n\n**All same parity** - every triple is invalid, e.g. [1,3,5] loses only the full triple.\n`Input: nums = [1,3,5]` → `Expected: 6`\n⚠️ Bug: forbidding any two consecutive same-parity elements (run length capped at 1) → returns 3.\n\n**Alternating parities** - no subsequence is ever invalid, so the answer is 2^n − 1.\n`Input: nums = [2,3,4,2]` → `Expected: 14`\n⚠️ Bug: forgetting to copy old states forward (dropping subsequences that skip the current element) → returns 12.\n\n**Duplicate values** - subsequences are distinguished by index, not value.\n`Input: nums = [1,1]` → `Expected: 3`\n⚠️ Bug: deduplicating by value before counting → returns 2.\n\n**Overflow** - counts grow like 2^n; with n = 10^5 the raw total is astronomically past 2^31 − 1.\n`Input: nums = [1,2,1,2,...]` (length 10^5) → `Expected: (2^100000 − 1) mod 10^9+7`\n⚠️ Bug: accumulating in int without mod at each addition → returns garbage/negative values."
+  ],
+  "followUps": [
+    {
+      "q": "What if a subsequence is stable when it avoids k consecutive same-parity elements for general k?",
+      "a": "Extend the run dimension to k−1 states per parity: dp[parity][run] for run = 1..k−1, updating the same way. Time becomes O(n·k), space O(k)."
+    },
+    {
+      "q": "Can you return the count of stable subsequences from a stream where nums arrives one element at a time and you cannot store it?",
+      "a": "Yes - the DP table has only 4 states, so process each element as it arrives and keep the table plus a running total. Time O(n) total, space O(1)."
+    },
+    {
+      "q": "What if instead of parity we need \"no three consecutive elements with the same value mod m\"?",
+      "a": "Replace the parity index with a value-mod-m index, keeping run lengths 1 and 2 for each of the m classes: dp[m][2]. Time O(n), space O(m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countStableSubsequences(vector<int>& nums) {\n        const long long MOD = 1000000007LL;\n        // dp[p][k] = number of stable subsequences ending with parity p\n        // and having exactly k consecutive elements of parity p at the end\n        long long dp[2][3] = {{0,0,0},{0,0,0}};\n        for (int x : nums) {\n            int p = x & 1;\n            long long old1 = dp[p][1];\n            // extend a run of 1 same-parity element into a run of 2\n            dp[p][2] = (dp[p][2] + old1) % MOD;\n            // start a new subsequence (+1), or extend a different-parity\n            // subsequence (run resets to 1). We must NOT extend a same-parity\n            // run-2 subsequence with the same parity (that would create 3 in a row).\n            dp[p][1] = (dp[p][1] + dp[1 - p][1] + dp[1 - p][2] + 1) % MOD;\n        }\n        long long ans = (dp[0][1] + dp[0][2] + dp[1][1] + dp[1][2]) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-total-reward-using-operations-ii",
+  "title": "Maximum Total Reward Using Operations II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitset DP over achievable sums",
+  "tc": "O(n log n + U·V/64)",
+  "sc": "O(V/64)",
+  "spaceBreakdown": "- vector<unsigned long long> dp: (2·maxValue+63)/64 ≤ 1563 words → O(V)\n- vector<unsigned long long> tmp: same size, reused each iteration → O(V)\n- in-place sort + dedupe of input: O(log n) sort stack, dedupe O(1)\n- not counted: input array (modified in place), returned int",
+  "approach": "Sort and deduplicate values; a value v can only be taken when the current sum x < v, so any new sum lies in [v, 2v). Keep a bitset dp where bit j means \"sum j is achievable\", and for each v OR in (dp restricted to bits 0..v-1) shifted left by v. The answer is the highest set bit. Word-parallel bit operations give roughly O(n·V/64) time, easily fast enough for n, V ≤ 5·10^4.",
+  "hints": [
+    "When you take a reward of value v, what must be true about your current total x beforehand - and what range of new totals can result from taking it? With values bounded by 5·10^4, how many distinct totals are even possible to track?",
+    "Use a bitset where bit j = \"total j is achievable\". For rewardValues = [1,1,3,3]: after processing 1 the bitset has bit 1 set; processing 3 takes every set bit below 3 (bits 0 and 1) and sets bits 3 and 4 - answer 4.",
+    "sort values, remove duplicates\ndp = bitset with bit 0 set\nfor each distinct value v:\n    src = copy of dp with all bits ≥ v cleared\n    dp |= src shifted left by v\nreturn index of highest set bit of dp",
+    "**Single element** - the smallest input must still return that value.\n`Input: [7]` → `Expected: 7`\n⚠️ Bug: initializing the bitset with no bit set (forgetting bit 0 = empty total) → returns 0.\n\n**Duplicates** - a value equal to the current total cannot be taken again (needs strictly greater).\n`Input: [1,1]` → `Expected: 1`\n⚠️ Bug: processing duplicate values as if both were usable → returns 2.\n\n**Order of taking** - the same set of values can be taken in sorted order, but a larger value may block smaller ones.\n`Input: [4,5,6]` → `Expected: 11`\n⚠️ Bug: greedily taking the largest first (6, then nothing > 6 except none ≤ ... 5 and 4 both fail) → returns 6.\n\n**Shift spanning word boundary** - shifting the bitset by v crosses 64-bit words.\n`Input: [1,6,4,3,2]` → `Expected: 11`\n⚠️ Bug: dropping the carry bits `(tmp[i-1] >> (64-s))` when v % 64 ≠ 0 → returns 7 instead of 11.\n\n**All values equal** - only one copy of any value can ever be taken.\n`Input: [3,3,3]` → `Expected: 3`\n⚠️ Bug: allowing repeated picks of the same value → returns 9."
+  ],
+  "followUps": [
+    {
+      "q": "What if rewardValues[i] can be up to 10^9?",
+      "a": "The bitset over sums is no longer feasible since totals reach 2·10^9 bits. Fall back to the O(n²) boolean DP over sorted distinct values (dp[j] = can reach j), which is O(U²) time and O(U) space with U distinct values."
+    },
+    {
+      "q": "What if you must report the actual sequence of chosen rewards, not just the total?",
+      "a": "Keep the bitset DP per distinct value (or store, for each achievable sum, the last value used and its predecessor sum), then backtrack from the maximum set bit. Time stays O(U·V/64) plus O(answer length) backtrack; space grows to O(U·V/64) if snapshots are kept, or O(V) with a rolling reconstruction trick storing per-value predecessor arrays of O(V)."
+    },
+    {
+      "q": "What if the array is streamed and you cannot store all values?",
+      "a": "Sorting requires all values, but you can process values in any order: maintain the bitset and OR in (dp & lowmask(v)) << v as each value arrives - the final bitset is identical because the operation is commutative and associative. Time O(n·V/64), space O(V/64) plus the input stream."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxTotalReward(vector<int>& rewardValues) {\n        sort(rewardValues.begin(), rewardValues.end());\n        int n = rewardValues.size(), k = 0;\n        for (int i = 0; i < n; ++i)\n            if (k == 0 || rewardValues[i] != rewardValues[k - 1])\n                rewardValues[k++] = rewardValues[i];\n        int m = rewardValues[k - 1];\n        int W = (2 * m + 63) / 64;\n        vector<unsigned long long> dp(W, 0), tmp(W, 0);\n        dp[0] = 1ULL;\n        for (int idx = 0; idx < k; ++idx) {\n            int v = rewardValues[idx];\n            int q = v >> 6, s = v & 63;\n            int hiW = min(W, (2 * v + 63) / 64 + 1);\n            for (int i = 0; i <= q && i < W; ++i) tmp[i] = dp[i];\n            if (q < W) tmp[q] = s ? (dp[q] & ((1ULL << s) - 1)) : 0ULL;\n            for (int i = q + 1; i < hiW; ++i) tmp[i] = 0ULL;\n            for (int i = hiW - 1 - q; i >= 0; --i) {\n                unsigned long long val = tmp[i] << s;\n                if (s && i > 0) val |= tmp[i - 1] >> (64 - s);\n                int o = i + q;\n                if (o < W) dp[o] |= val;\n            }\n        }\n        for (int i = W - 1; i >= 0; --i)\n            if (dp[i]) return i * 64 + 63 - __builtin_clzll(dp[i]);\n        return 0;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

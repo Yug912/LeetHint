@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-time-to-visit-disappearing-nodes",
+  "title": "Minimum Time to Visit Disappearing Nodes",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Dijkstra's Shortest Path",
+  "tc": "O((n + m) log n)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- vector<vector<pair<int,int>>> adj: n lists holding 2m pairs total → O(n + m)\n- vector<long long> dist: n entries → O(n)\n- priority_queue pq: at most O(m) stale/fresh entries → O(m)\n- not counted: input edges, returned vector<int> answer",
+  "approach": "Run Dijkstra's algorithm from node 0. When a node is popped from the min-heap with its finalized shortest distance `d`, only mark it reachable (and relax its outgoing edges) if `d < disappear[u]` (strictly less, since arriving exactly at the disappearance time is too late). Because Dijkstra finalizes nodes in nondecreasing distance order, the first time we pop a node we have its true minimum arrival time, so the comparison against `disappear[u]` is correct and we never need to revisit it. Use `long long` for distances since a chain of up to 5·10^4 edges of weight 10^5 can reach 5·10^9, exceeding `int`.",
+  "hints": [
+    "Among all routes from node 0 to a target node, which single arrival time decides whether you can ever stand on that node before it vanishes?\nEdge traversal times are positive (1 ≤ length_i ≤ 10^5).",
+    "Use Dijkstra's algorithm with a min-heap; when you pop node u at distance d, finalize and relax its edges only if d < disappear[u]. In Example 1, node 1 is popped at time 2 but disappear[1] = 1, so it is skipped and never used to reach node 2.",
+    "```\ndist[0] = 0; push (0, 0)\nwhile heap not empty:\n    (d, u) = pop min\n    if d > dist[u] or d >= disappear[u] or answer[u] set: skip\n    answer[u] = d\n    for each edge (u, v, w):\n        if d + w < dist[v]:\n            dist[v] = d + w\n            push (d + w, v)\n```",
+    "**Exact disappearance** - arriving at the same instant a node vanishes is too late (Example 3).\n`n = 2, edges = [[0,1,1]], disappear = [1,1]` → `[0,-1]`\n⚠️ Bug: using `d > disappear[u]` instead of `d >= disappear[u]` → returns `[0,1]`\n\n**Overflow** - a chain of 5·10^4 edges of weight 10^5 sums to 5·10^9, past 2^31−1.\n`n = 50000, edges = [[i,i+1,100000] for i in 0..49998], disappear = [10^9]*50000` → last node at 49999·10^5 ≈ 5·10^9\n⚠️ Bug: storing `dist` as `int` → signed overflow wraps to negative, returns wrong times\n\n**Disconnected** - nodes with no path from node 0 must stay -1.\n`n = 3, edges = [[1,2,1]], disappear = [5,5,5]` → `[0,-1,-1]`\n⚠️ Bug: initializing `answer` to 0 instead of -1 → returns `[0,0,0]`\n\n**Single node** - only node 0 exists, no edges.\n`n = 1, edges = [], disappear = [5]` → `[0]`\n⚠️ Bug: forgetting to push (0, 0) initially → heap is empty, loop never runs, returns `[-1]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if edges were directed (one-way) instead of undirected?",
+      "a": "Build adjacency lists using only the given direction. Dijkstra is unchanged because weights stay positive. TC: O((n + m) log n), SC: O(n + m)."
+    },
+    {
+      "q": "What if disappear[0] could be 0, meaning node 0 itself vanishes at time 0?",
+      "a": "Add an upfront check: if disappear[0] == 0, return a vector of all -1. Otherwise run the same algorithm. TC and SC unchanged."
+    },
+    {
+      "q": "What if n can be up to 10^9 but edges.length ≤ 10^5, given as a stream?",
+      "a": "Replace the size-n adjacency vector with a hash map keyed by node id, and lazily create entries as edges arrive. Dijkstra runs on the sparse subgraph actually reachable from 0. TC: O(m log m), SC: O(m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> minimumTime(int n, vector<vector<int>>& edges, vector<int>& disappear) {\n        vector<vector<pair<int,int>>> adj(n);\n        for (auto& e : edges) {\n            int u = e[0], v = e[1], w = e[2];\n            adj[u].push_back({v, w});\n            adj[v].push_back({u, w});\n        }\n        const long long INF = LLONG_MAX;\n        vector<long long> dist(n, INF);\n        vector<int> answer(n, -1);\n        dist[0] = 0;\n        priority_queue<pair<long long,int>, vector<pair<long long,int>>, greater<pair<long long,int>>> pq;\n        pq.push({0, 0});\n        while (!pq.empty()) {\n            pair<long long,int> top = pq.top();\n            pq.pop();\n            long long d = top.first;\n            int u = top.second;\n            if (d > dist[u]) continue;\n            if (d >= disappear[u]) continue;\n            if (answer[u] != -1) continue;\n            answer[u] = (int)d;\n            for (auto& pr : adj[u]) {\n                int v = pr.first;\n                int w = pr.second;\n                long long nd = d + (long long)w;\n                if (nd < dist[v]) {\n                    dist[v] = nd;\n                    pq.push({nd, v});\n                }\n            }\n        }\n        return answer;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

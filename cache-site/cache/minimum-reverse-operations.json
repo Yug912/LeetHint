@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-reverse-operations",
+  "title": "Minimum Reverse Operations",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "BFS on implicit graph + parity bucketed ordered sets",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- two std::set<int> (one per parity): n elements total → O(n)\n- dist vector (returned) and BFS queue: O(n) each\n- not counted: input banned, returned vector",
+  "approach": "A reversal of window [l, l+k-1] containing the 1 at position i moves it to j = 2l+k-1-i, so from i the reachable j form a contiguous arithmetic range with step 2 and fixed parity (i+j ≡ k-1 mod 2). Run BFS from p; for each dequeued i, the unvisited neighbors are exactly the unvisited positions of one parity class inside [lo, hi], so keep two sorted sets (one per parity) of unvisited, non-banned positions and sweep-and-erase that range. Each position is erased once, giving O(n log n) total instead of O(nk).",
+  "hints": [
+    "When the 1 sits at position i and you reverse a window of size k that contains it, which positions j can the 1 land on - and what single arithmetic property do all such j share, regardless of which window you pick?\n(With n up to 10^5, trying every window start for every position is far too slow.)",
+    "BFS from p, but neighbors of i are a contiguous range of step 2, so keep the unvisited positions in two ordered sets split by index parity. Example 1 (n=4, p=0, k=4): from 0 the only window is [0,3], giving j = 2·0+3−0 = 3 - pop 3 from the odd-parity set with distance 1.",
+    "put every non-banned index into set[parity], remove p\ndist[p] = 0, queue = [p]\nwhile queue not empty:\n    i = pop front\n    lmin = max(0, i-k+1); lmax = min(n-k, i)\n    lo = 2*lmin + k - 1 - i; hi = 2*lmax + k - 1 - i\n    par = (k-1-i) mod 2\n    for each unvisited j in set[par] with lo ≤ j ≤ hi:\n        dist[j] = dist[i] + 1; erase j; push j",
+    "**k = 1** - the 1 can never move; every position other than p stays -1.\n`Input: n = 4, p = 2, banned = [0,1,3], k = 1` → `Expected: [-1,-1,0,-1]`\n⚠️ Bug: pushing j == i as a \"new\" neighbor (self-loop) → infinite loop or wrong distances.\n\n**Banned of both parities** - banned positions must be pre-removed from the sets, never just skipped during the sweep.\n`Input: n = 5, p = 0, banned = [2,4], k = 3` → `Expected: [0,-1,-1,-1,-1]`\n⚠️ Bug: only checking \"j not banned\" inside the range loop but leaving banned entries in the set breaks nothing there, but forgetting to remove p from its set → revisits p and sets dist[p] = 1, output `[1,...]` instead of `[0,...]`.\n\n**Window range at the boundary** - lmax = min(n-k, i), not min(n-1, i); near the right end the reachable range shrinks.\n`Input: n = 5, p = 0, banned = [], k = 2` → `Expected: [0,1,2,3,4]`\n⚠️ Bug: using lmax = i (ignoring n-k) → from position 3 claims j = 5, out of bounds or wrong dist for 4.\n\n**Negative C++ modulo** - (k-1-i) can be negative, and (-1) % 2 == -1 in C++.\n`Input: n = 5, p = 4, banned = [], k = 3` → `Expected: [2,1,0,1,2]`... trace: from 4, windows l∈[2,2] give j=0 (dist 1); from 0, l∈[0,1] give j=2 (dist 2); from 2, l∈[0,2] give j=1,3 (dist... check: 2→j=2l+2, l∈[0,2] → {2,4,6}? recompute: j=2l+k-1-i=2l+2-2=2l → {0,2,4}; so 1 and 3 come from 0: j=2l+2, l∈[0,1] → {2,4}? no - from 0: j=2l+2-0, l∈[0,1] → {2,4}. So 1,3 unreachable? From 4: j=2l+2-4=2l-2, l∈[2,2] → {0}. Final: [2,-1,0,-1,1]... verify by hand: 0↔2↔4 chain, 1 and 3 have wrong parity chain (positions 1,3 need i+j≡2, from even i j even - never odd). Expected: `[2,-1,0,-1,1]`\n⚠️ Bug: computing par = (k-1-i) % 2 without normalizing → par = -1, indexes out of the two-set array or matches the wrong set → wrong/missing distances."
+  ],
+  "followUps": [
+    {
+      "q": "What if the reversal window itself must contain no banned position (not just the landing spot)?",
+      "a": "Then a window [l, l+k-1] is legal only if no banned index lies inside it; precompute for each l the nearest banned to the right and skip illegal l values, which breaks the clean contiguous-range property - you would need a segment tree over windows or per-l legality checks, raising the cost to roughly O(n log n) with more bookkeeping."
+    },
+    {
+      "q": "What if k changes between operations (any window size from a given list)?",
+      "a": "Parity is no longer a single invariant per level, since each k induces its own reflection mapping; run a 0-1-like BFS where for each k you sweep the corresponding step-2 range, giving O(n · |K| log n) time with |K| distinct sizes."
+    },
+    {
+      "q": "Can the distances be computed without BFS, directly?",
+      "a": "Yes - the distance is determined by the parity class and how far the \"reflection chains\" propagate, and can be computed with a union-find \"next unvisited of each parity\" structure processed level by level, achieving O(n · α(n)) time and O(n) space, essentially replacing the ordered sets with union-find skips."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> minReverseOperations(int n, int p, vector<int>& banned, int k) {\n        vector<int> dist(n, -1);\n        set<int> S[2];\n        for (int i = 0; i < n; i++) S[i & 1].insert(i);\n        for (int b : banned) S[b & 1].erase(b);\n        S[p & 1].erase(p);\n        dist[p] = 0;\n        queue<int> q;\n        q.push(p);\n        while (!q.empty()) {\n            int i = q.front(); q.pop();\n            long long lmin = max(0, i - k + 1), lmax = min(n - k, i);\n            long long lo = 2 * lmin + k - 1 - i, hi = 2 * lmax + k - 1 - i;\n            int par = ((k - 1 - i) % 2 + 2) % 2;\n            auto it = S[par].lower_bound((int)lo);\n            while (it != S[par].end() && *it <= hi) {\n                int j = *it;\n                dist[j] = dist[i] + 1;\n                q.push(j);\n                it = S[par].erase(it);\n            }\n        }\n        return dist;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

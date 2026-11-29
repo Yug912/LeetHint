@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-discards-to-balance-inventory",
+  "title": " Minimum Discards to Balance Inventory",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sliding Window with Hash Map Counting",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,int> cnt: up to n distinct types → O(n)\n- no recursion, no other containers\n- not counted: input array",
+  "approach": "Slide a window of the last w days over arrivals, keeping a hash map of how many kept items of each type are currently inside the window. On each day, first shrink the window to size w, then if the current type's count already equals m, discard the arrival (don't increment); otherwise keep it and increment. Greedy keeping is optimal because discarding is only ever forced, and a discarded item never helps future windows.",
+  "hints": [
+    "When day i's item must be discarded, which earlier days' decisions does that depend on - all of them, or only a bounded recent stretch? Note w ≤ n ≤ 10^5, so per-day work must stay small.",
+    "Use a sliding window with a hash map counting kept items per type. In Example 2 (w=3, m=2): at day 5 the window {3,3} already has two 3s, so day 5's 3 is discarded and the count stays 2.",
+    "```\nleft = 0\nfor right in 0..n-1:\n    if right - left + 1 > w:\n        cnt[arrivals[left]] -= 1\n        left += 1\n    if cnt[arrivals[right]] == m:\n        answer += 1        # discard, do not count it\n    else:\n        cnt[arrivals[right]] += 1\n```",
+    "**Window order matters** - check the count only after shrinking to size w.\n`Input: arrivals = [1,2,1], w = 2, m = 1` → `Expected: 0`\n⚠️ Bug: checking cnt before shrinking the window → day 3 sees cnt[1]=2 and discards → returns 1.\n\n**Discarded items must leave the counts** - only kept arrivals live in the window.\n`Input: arrivals = [1,1,1,1], w = 2, m = 1` → `Expected: 2`\n⚠️ Bug: also counting discarded arrivals in the map → day 3 sees a stale 1 and discards → returns 3.\n\n**Smallest input** - one day, window of one.\n`Input: arrivals = [7], w = 1, m = 1` → `Expected: 0`\n⚠️ Bug: an off-by-one shrink (using >= instead of >) removes the current day itself before checking → returns 1.\n\n**m = w never forces a discard** - a window can't overflow.\n`Input: arrivals = [1,1,1], w = 3, m = 3` → `Expected: 0`\n⚠️ Bug: comparing with >= instead of > (cnt >= m discards) → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if w could be up to 10^9 but n ≤ 10^5?",
+      "a": "The window still contains at most the last min(w, n) days, so the same two-pointer sliding window works unchanged - the pointer only walks over actual days. Complexity stays O(n) time, O(n) space."
+    },
+    {
+      "q": "What if you had to output, for each day, whether the item was kept or discarded in a streaming setting (items arrive one at a time, limited memory)?",
+      "a": "The algorithm is already online: maintain the map of counts for the last w kept days plus a FIFO queue of the types in the window to evict on expiry. That is O(w) memory (bounded by n) and O(1) amortized time per day."
+    },
+    {
+      "q": "What if instead of a hard limit m, each discard costs c and each kept duplicate beyond m in a window costs penalty 1 - minimize total cost?",
+      "a": "Greedy forced discards no longer suffice; you'd use DP over days with the window counts in the state, or binary search on cost with a greedy feasibility check. A clean formulation is O(n·m) DP with a rolling window count per type."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minArrivalsToDiscard(vector<int>& arrivals, int w, int m) {\n        int n = arrivals.size();\n        unordered_map<int, int> cnt;\n        cnt.reserve(n * 2);\n        int left = 0, discarded = 0;\n        for (int right = 0; right < n; ++right) {\n            if (right - left + 1 > w) {\n                auto it = cnt.find(arrivals[left]);\n                if (it->second == 1) cnt.erase(it);\n                else --it->second;\n                ++left;\n            }\n            auto it = cnt.find(arrivals[right]);\n            if (it != cnt.end() && it->second >= m) {\n                ++discarded;\n            } else {\n                ++cnt[arrivals[right]];\n            }\n        }\n        return discarded;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

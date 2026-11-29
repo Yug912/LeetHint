@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-value-sum-by-placing-three-rooks-i",
+  "title": "Maximum Value Sum by Placing Three Rooks I",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Top-k Pruning + Enumeration",
+  "tc": "O(m·n log n + C(m,3)·27)",
+  "sc": "O(m + n)",
+  "spaceBreakdown": "- vector<vector<pair<long long,int>>> best: m rows × 3 entries → O(m)\n- vector<pair<long long,int>> vals (per-row temporary): up to n entries → O(n)\n- recursion depth: none\n- not counted: input board, returned scalar",
+  "approach": "The key insight is that for any fixed set of 3 rows, an optimal placement only needs the top 3 cells of each row: if a chosen cell in some row is not among its 3 largest, then at least 3 cells in that row have value ≥ it, and since the other two rooks block at most 2 columns, one of those 3 better cells uses a free column and can replace it without decreasing the sum. So we keep the 3 largest (value, column) pairs per row, then enumerate all C(m,3) triples of rows and all 3·3·3 column assignments, skipping any with a repeated column, tracking the maximum sum. With m ≤ 100 this is about 4.4M combinations - well within budget.",
+  "hints": [
+    "If you knew in advance which three rows would hold the rooks, how few cells from each row would you need to keep to still guarantee finding the best column-disjoint assignment?",
+    "Keep the 3 largest (value, column) pairs per row, then enumerate every triple of rows and every combination of their kept pairs, skipping repeated columns. In Example 1, row 2 keeps (2, col 1), (1, col 2), (1, col 3); pairing (1, col 2) from row 0, (1, col 3) from row 1, and (2, col 1) from row 2 gives 1+1+2 = 4.",
+    "for each row i:\n    sort cells by value descending, keep first 3 as (value, col)\nans = -infinity\nfor each triple of rows r1 < r2 < r3:\n    for each (v1,c1) in best[r1]:\n        for each (v2,c2) in best[r2]:\n            if c2 == c1: skip\n            for each (v3,c3) in best[r3]:\n                if c3 == c1 or c3 == c2: skip\n                ans = max(ans, v1 + v2 + v3)\nreturn ans",
+    "**All-negative board** - every valid sum is negative, so a zero initialiser never updates.\n`Input: [[-5,-4,-3],[-6,-5,-4],[-7,-8,-9]]` → `Expected: -15`\n⚠️ Bug: initialising `ans = 0` instead of `LLONG_MIN` → returns 0\n\n**Large-value overflow** - three cells of 10^9 sum to 3·10^9, exceeding INT_MAX (≈2.15·10^9).\n`Input: [[1000000000,1000000000,1000000000],[1000000000,1000000000,1000000000],[1000000000,1000000000,1000000000]]` → `Expected: 3000000000`\n⚠️ Bug: storing the sum in `int` → returns -1294967296 (signed wraparound)\n\n**Top-2 is insufficient** - with only 2 kept cells per row, three distinct columns cannot be formed.\n`Input: [[10,9,8],[10,9,8],[10,9,8]]` → `Expected: 27`\n⚠️ Bug: keeping only the top 2 per row → no triple with distinct columns exists, returns `LLONG_MIN`\n\n**Dominant single column** - the best cell of every row shares one column, so a greedy pick collides.\n`Input: [[10,1,1],[10,1,1],[10,1,1]]` → `Expected: 12`\n⚠️ Bug: greedily taking each row's top cell without a column-conflict check → picks (10, col 0) three times, returns 30 (invalid)"
+  ],
+  "followUps": [
+    {
+      "q": "Generalise to placing exactly k rooks (k ≤ min(m, n)) instead of 3.",
+      "a": "Keep the top k (value, column) pairs per row, since at most k−1 columns are blocked by the other rooks. Enumerate C(m, k) row subsets and k^k column assignments with a distinctness check. TC O(C(m, k)·k^k + m·n log n), feasible only for small k."
+    },
+    {
+      "q": "m and n up to 10^5 with k = 3, single query.",
+      "a": "Still keep top 3 per row, giving 3m candidates. Sort them by value descending and enumerate triples with row+column distinctness, pruning whenever 3 × (current largest remaining value) falls below the best found. Amortised near O(m log m) thanks to early termination."
+    },
+    {
+      "q": "Cell values are updated between queries; answer after each update.",
+      "a": "Maintain each row's top 3 in a per-row balanced structure (or recompute in O(n) on update) and a global multiset of all candidates. On an update, refresh that row's top 3, patch the global multiset, then re-run the triple enumeration over the candidate set. TC O(n + C·27) per query where C is the candidate-set size."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximumValueSum(vector<vector<int>>& board) {\n        int m = board.size();\n        int n = board[0].size();\n        vector<vector<pair<long long,int>>> best(m, vector<pair<long long,int>>(3));\n        for (int i = 0; i < m; i++) {\n            vector<pair<long long,int>> vals;\n            vals.reserve(n);\n            for (int j = 0; j < n; j++)\n                vals.push_back({(long long)board[i][j], j});\n            sort(vals.begin(), vals.end(),\n                 [](const pair<long long,int>& a, const pair<long long,int>& b){\n                     return a.first > b.first;\n                 });\n            best[i][0] = vals[0];\n            best[i][1] = vals[1];\n            best[i][2] = vals[2];\n        }\n        long long ans = LLONG_MIN;\n        for (int r1 = 0; r1 < m; r1++)\n            for (int r2 = r1 + 1; r2 < m; r2++)\n                for (int r3 = r2 + 1; r3 < m; r3++)\n                    for (int a = 0; a < 3; a++) {\n                        long long v1 = best[r1][a].first;\n                        int c1 = best[r1][a].second;\n                        for (int b = 0; b < 3; b++) {\n                            int c2 = best[r2][b].second;\n                            if (c2 == c1) continue;\n                            long long v2 = best[r2][b].first;\n                            for (int c = 0; c < 3; c++) {\n                                int c3 = best[r3][c].second;\n                                if (c3 == c1 || c3 == c2) continue;\n                                long long v3 = best[r3][c].first;\n                                long long sum = v1 + v2 + v3;\n                                if (sum > ans) ans = sum;\n                            }\n                        }\n                    }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

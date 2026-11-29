@@ -1,0 +1,40 @@
+{
+  "slug": "incremental-even-weighted-cycle-queries",
+  "title": "Incremental Even-Weighted Cycle Queries",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Weighted Union-Find (parity DSU)",
+  "tc": "O(m α(n))",
+  "sc": "O(n)",
+  "spaceBreakdown": "- parent and rank/parity arrays: 2 arrays of size n → O(n)\n- recursion depth: none (iterative find with path compression)\n- not counted: input edges, returned int",
+  "approach": "Each node gets an implicit bit; a 0-edge forces equal bits, a 1-edge forces different bits. An edge can be added iff it doesn't create a cycle whose weight sum is odd, which is exactly a parity-consistency check. Use a weighted Union-Find storing each node's parity relative to its root: if the endpoints are already connected, accept only when (parity(u) XOR parity(v)) equals the edge weight; otherwise union with the correct offset. Each edge is processed in near-O(α(n)).",
+  "hints": [
+    "When a new edge would close a cycle, what single number - computed from the weights along the existing path between its two endpoints - decides whether the edge keeps every cycle's weight sum even?\n(Constraints: up to 5·10^4 nodes and 5·10^4 edges, so each edge must be settled in roughly constant time.)",
+    "Use a weighted (parity) Union-Find: each node stores its bit relative to its component root. Example 1: after adding [0,1,1] and [1,2,1], node 2 has parity 0 relative to root 0, so edge [0,2,1] needs parity 1 but finds 0 - rejected, answer 2.",
+    "```\nfor each edge (u, v, w):\n    ru, pu = find(u)\n    rv, pv = find(v)\n    if ru == rv:\n        if (pu XOR pv) == w: count++\n    else:\n        union: parent[ru] = rv, parity[ru] = pv XOR w XOR pu\n        count++\nreturn count\n```",
+    "**Weight-0 edge inside a component** - a 0-edge between nodes already at equal parity must be accepted, not rejected.\n`Input: n = 3, edges = [[0,1,1],[1,2,1],[0,2,0]]` → `Expected: 3`\n⚠️ Bug: treating every already-connected pair as a rejection → returns 2.\n\n**Odd cycle rejection** - three 1-edges forming a triangle must reject the last one.\n`Input: n = 3, edges = [[0,1,1],[1,2,1],[0,2,1]]` → `Expected: 2`\n⚠️ Bug: ignoring the edge weight when checking parity (comparing pu == pv instead of pu XOR pv == w) → returns 3.\n\n**Even cycle via parity chain** - a 4-cycle with weights 1,1,1,1 closes evenly and the last edge is accepted.\n`Input: n = 4, edges = [[0,1,1],[1,2,1],[2,3,1],[3,0,1]]` → `Expected: 4`\n⚠️ Bug: storing only \"same component\" without relative parity → the 4th edge is wrongly rejected, returns 3.\n\n**All weight-0 edges** - every edge is accepted since 0-edges never create odd cycles.\n`Input: n = 3, edges = [[0,1,0],[1,2,0],[0,2,0]]` → `Expected: 3`\n⚠️ Bug: defaulting parity offsets to 1 instead of the edge weight during union → returns 2.\n\n**Duplicate constraint, different weights** - a second edge between already-parity-fixed nodes with the wrong parity is rejected even though the graph stays connected.\n`Input: n = 3, edges = [[0,1,0],[0,1,1]]` → `Expected: 1`\n⚠️ Bug: skipping the parity check when roots already match → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if weights can be any integer and we need every cycle's sum ≡ r (mod k)?",
+      "a": "Store the path sum mod k relative to the root in the DSU instead of a single bit; union offsets become (pv + w - pu) mod k. Time stays O(m α(n)), space O(n)."
+    },
+    {
+      "q": "What if edges can also be removed (dynamic connectivity with parity)?",
+      "a": "Plain DSU cannot delete; use an offline segment-tree-on-time divide and conquer with a rollback DSU, giving O(m log m α(n)) time and O(n + m) space."
+    },
+    {
+      "q": "What if we must output, for each rejected edge, the number of odd cycles it would create?",
+      "a": "That requires maintaining a spanning forest with auxiliary trees (e.g., top tree / weighted LCA) to query path parities and cycle counts, roughly O((n + m) log n) time and O(n + m) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> parent, par, sz;\n\n    int find(int x) {\n        if (parent[x] != x) {\n            int orig = parent[x];\n            parent[x] = find(parent[x]);\n            par[x] ^= par[orig];\n        }\n        return parent[x];\n    }\n\npublic:\n    int numberOfEdgesAdded(int n, vector<vector<int>>& edges) {\n        parent.resize(n);\n        par.assign(n, 0);\n        sz.assign(n, 1);\n        for (int i = 0; i < n; i++) parent[i] = i;\n        int count = 0;\n        for (auto& e : edges) {\n            int u = e[0], v = e[1], w = e[2];\n            int ru = find(u), rv = find(v);\n            int pu = par[u];\n            int pv = par[v];\n            if (ru == rv) {\n                if ((pu ^ pv) == w) count++;\n            } else {\n                if (sz[ru] < sz[rv]) {\n                    swap(ru, rv);\n                    swap(pu, pv);\n                }\n                parent[rv] = ru;\n                par[rv] = pu ^ w ^ pv;\n                sz[ru] += sz[rv];\n                count++;\n            }\n        }\n        return count;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

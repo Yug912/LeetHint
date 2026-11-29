@@ -1,0 +1,40 @@
+{
+  "slug": "partition-array-into-two-equal-product-subsets",
+  "title": "Partition Array into Two Equal Product Subsets",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitmask Enumeration",
+  "tc": "O(n * 2^n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- `total` and `sq_target`: two 128-bit integers → O(1)\n- `prod`, `mask`, `n`: primitive variables → O(1)\n- not counted: input vector",
+  "approach": "The key observation is that if the array can be partitioned into two subsets where each subset's product is `target`, then the product of all elements in the array must be exactly `target * target`. We can check this first using 128-bit integers to prevent overflow. If the total product matches, we then just need to find if there is any non-empty proper subset whose product equals `target`. Given the small constraint (`nums.length <= 12`), we can iterate over all possible $2^n$ subsets using bitmasks, compute their product safely, and check if any equals `target`.",
+  "hints": [
+    "If two disjoint subsets each have a product equal to target, what must the product of all elements in the array be? The array length is at most 12.",
+    "Use a bitmask to iterate over all possible subsets. For `nums = [3, 1, 6, 8, 4]` and `target = 24`, the total product is 576 = 24 * 24. A bitmask selecting indices 0 and 3 gives elements 3 and 8, whose product is 24, so the remaining elements also have product 24.",
+    "```\ntotal_product = product of all elements in nums\nif total_product != target * target: return false\nfor each bitmask from 1 to 2^n - 2:\n    subset_product = product of elements selected by bitmask\n    if subset_product == target: return true\nreturn false\n```",
+    "**Total product mismatch** - A subset has the target product, but the remaining elements do not.\n`Input: nums = [2,3,5], target = 6` → `Expected: false`\n⚠️ Bug: only checking if any subset has product equal to target, without verifying the total product is target * target → returns `true`\n\n**Total product overflow** - The product of all elements and target squared exceed 64-bit integer limits.\n`Input: nums = [100,100,100,100,100,100,100,100,100,100,100,100], target = 1000000000000` → `Expected: true`\n⚠️ Bug: computing `target * target` using `long long` → overflows (10^24 > 9*10^18), producing an incorrect value and returning `false`\n\n**No valid subset** - The total product matches target squared, but no subset multiplies to target.\n`Input: nums = [2,8,1], target = 4` → `Expected: false`\n⚠️ Bug: assuming that if total product equals target * target, a valid partition always exists → returns `true`\n\n**Target is 1** - The target is 1, but the array contains elements greater than 1.\n`Input: nums = [1,2,3], target = 1` → `Expected: false`\n⚠️ Bug: initialising subset product to 1 and allowing an empty subset (bitmask = 0) to be checked → returns `true`"
+  ],
+  "followUps": [
+    {
+      "q": "What if `nums.length` is up to 30?",
+      "a": "$2^{30}$ is too large for bitmask enumeration. We would use meet-in-the-middle: split the array into two halves, enumerate all subset products for each half, sort one half, and for each product $p$ in the first half, binary search for `target / p` in the second half. Time complexity becomes $O(2^{n/2} \\log(2^{n/2}))$."
+    },
+    {
+      "q": "What if `nums` contains negative numbers?",
+      "a": "The total product must still equal `target * target`. However, a subset product could be `-target` if the other subset is also `-target` (meaning `target` is positive and total product is positive). We would need to check if any subset has product `target` or `-target` depending on the signs. The bitmask approach still works, but we must handle signs correctly."
+    },
+    {
+      "q": "What if `target` can be 0?",
+      "a": "If `target` is 0, the total product must be 0, meaning at least one element is 0. We would need to find a non-empty proper subset containing at least one 0, such that the remaining subset also contains at least one 0 (so their products are both 0). This requires at least two zeros in the array."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool checkEqualPartitions(vector<int>& nums, long long target) {\n        int n = nums.size();\n        __int128 total = 1;\n        for (int x : nums) {\n            total *= x;\n        }\n        __int128 sq_target = (__int128)target * target;\n        if (total != sq_target) {\n            return false;\n        }\n        \n        for (int mask = 1; mask < (1 << n) - 1; ++mask) {\n            long long prod = 1;\n            for (int i = 0; i < n; ++i) {\n                if (mask & (1 << i)) {\n                    if (prod > target / nums[i]) {\n                        prod = target + 1;\n                        break;\n                    }\n                    prod *= nums[i];\n                }\n            }\n            if (prod == target) {\n                return true;\n            }\n        }\n        return false;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

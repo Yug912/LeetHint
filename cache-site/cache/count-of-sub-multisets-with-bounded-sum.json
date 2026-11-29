@@ -1,0 +1,40 @@
+{
+  "slug": "count-of-sub-multisets-with-bounded-sum",
+  "title": "Count of Sub-Multisets With Bounded Sum",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bounded Knapsack with Sliding Window",
+  "tc": "O(r · √r)",
+  "sc": "O(r)",
+  "spaceBreakdown": "- unordered_map<int,int> cnt: up to O(√r) distinct values → O(√r)\n- vector<long long> dp: r+1 entries → O(r)\n- vector<long long> ndp: r+1 entries → O(r)\n- recursion depth: none\n- not counted: input vector, returned int",
+  "approach": "Since the total sum of `nums` is at most 2×10⁴, we track `dp[s]` = number of sub-multisets with sum `s` for every `s` in `[0, r]`. For each distinct value `v` appearing `c` times, we perform a bounded knapsack transition: `ndp[s] = dp[s] + dp[s−v] + … + dp[s−c·v]`, computed efficiently with a sliding window of size `c+1` over each residue class mod `v`. Zeros are handled separately - each zero can be included or not without changing the sum, so the final answer is multiplied by `(count_of_zeros + 1)`. The answer is `(∑ dp[l..r]) · (zeros+1) mod 10⁹+7`.",
+  "hints": [
+    "The total sum of all elements in `nums` is at most 2×10⁴. What single quantity could you compute for every possible sum value from 0 up to that bound, so that the answer is just a range sum of those quantities?",
+    "Use bounded knapsack DP with a sliding window. For value `v` appearing `c` times, `dp_new[s]` equals the sum of `dp_old[s], dp_old[s−v], …, dp_old[s−c·v]`; maintain this with a window of size `c+1` sliding over each residue class mod `v`. Example: `nums=[1,2,2,3]`, after processing `v=2,c=2`, `dp[4]` includes picking 0, 1, or 2 copies of 2.",
+    "```\ncount occurrences of each value; pull out zeros separately\ndp[0] = 1, all other dp[s] = 0\nfor each (value v, count c) with v > 0 and v ≤ r:\n    for each residue rem in 0 .. v−1:\n        maintain sliding window sum of size c+1 over dp[rem, rem+v, rem+2v, …]\n        ndp[s] = window sum\n    dp ← ndp\nanswer = (sum of dp[l..r]) × (zeros + 1)\n```",
+    "**Zeros multiplier** - value 0 can be included 0..occ[0] times without changing the sum.\n`Input: nums = [0,0,1], l = 1, r = 1` → `Expected: 3`\n⚠️ Bug: forgetting to multiply the final answer by (zeros+1) → returns 1\n\n**Empty multiset** - the empty multiset has sum 0 and must be counted when l = 0.\n`Input: nums = [1,2], l = 0, r = 0` → `Expected: 1`\n⚠️ Bug: initializing dp[0] = 0 instead of 1 → returns 0\n\n**Window cap** - for value v with count c, only c+1 terms contribute to each new dp entry.\n`Input: nums = [2,2,2,2,1], l = 4, r = 4` → `Expected: 1`\n⚠️ Bug: summing all previous dp entries without capping the window at c+1 → returns 3\n\n**Value exceeds range** - a value larger than r can only be picked 0 times.\n`Input: nums = [100,1], l = 1, r = 1` → `Expected: 1`\n⚠️ Bug: not skipping values > r, causing out-of-bounds access on dp → undefined behavior"
+  ],
+  "followUps": [
+    {
+      "q": "What if elements can be negative?",
+      "a": "The sum is no longer bounded in [0, 2×10⁴]. We would offset all sums by the total negative magnitude to map them into a non-negative range, then apply the same sliding-window knapsack. The state space grows to O(total range of sums), and TC becomes O(D · range)."
+    },
+    {
+      "q": "What if each element can be used at most once (subsets instead of sub-multisets)?",
+      "a": "This becomes standard 0/1 knapsack: for each element, `dp_new[s] = dp_old[s] + dp_old[s−v]`. No sliding window is needed. TC is O(n · r), SC is O(r) with a rolling array."
+    },
+    {
+      "q": "What if the sum bound is 10⁶ instead of 2×10⁴?",
+      "a": "The O(r · √r) approach becomes O(10⁶ · 10³) = O(10⁹), too slow. We would use NTT-based polynomial multiplication to multiply generating functions (1 + x^v + … + x^{c·v}) for each distinct value, giving O(r log r · log D) per batch."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countSubMultisets(vector<int>& nums, int l, int r) {\n        const long long MOD = 1000000007LL;\n        unordered_map<int,int> cnt;\n        for (int x : nums) cnt[x]++;\n        int zeros = 0;\n        if (cnt.count(0)) {\n            zeros = cnt[0];\n            cnt.erase(0);\n        }\n        int maxSum = r;\n        vector<long long> dp(maxSum + 1, 0);\n        dp[0] = 1;\n        for (auto& [v, c] : cnt) {\n            if (v > maxSum) continue;\n            vector<long long> ndp(maxSum + 1, 0);\n            for (int rem = 0; rem < v; rem++) {\n                long long windowSum = 0;\n                int windowCount = 0;\n                int leftIdx = rem;\n                for (int s = rem; s <= maxSum; s += v) {\n                    windowSum = (windowSum + dp[s]) % MOD;\n                    windowCount++;\n                    if (windowCount > c + 1) {\n                        windowSum = (windowSum - dp[leftIdx] + MOD) % MOD;\n                        leftIdx += v;\n                        windowCount--;\n                    }\n                    ndp[s] = windowSum;\n                }\n            }\n            dp = move(ndp);\n        }\n        long long ans = 0;\n        for (int s = l; s <= r; s++) ans = (ans + dp[s]) % MOD;\n        ans = ans * (long long)(zeros + 1) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

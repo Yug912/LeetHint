@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-sum-after-divisible-sum-deletions",
+  "title": "Minimum Sum After Divisible Sum Deletions",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Prefix Sum + DP with Hash Map on Remainders",
+  "tc": "O(n)",
+  "sc": "O(min(n, k))",
+  "spaceBreakdown": "- unordered_map<int,long long> best: at most min(n+1, k) entries → O(min(n, k))\n- dp scalar, prefix sum scalar, loop variables → O(1)\n- recursion depth: none\n- not counted: input vector nums",
+  "approach": "A deletable subarray corresponds to two prefix sums with equal remainder mod k, and deleting it leaves exactly the best sum achievable up to the left endpoint. So dp[i] = min(dp[i-1] + nums[i], best remainder bucket among earlier dp values), where best[r] holds the smallest dp[j] whose prefix sum ≡ r (mod k). One pass with an unordered_map over residues gives O(n) time and O(min(n,k)) space.",
+  "hints": [
+    "When you delete a chunk from the middle, what number completely determines the best sum you could have accumulated up to the chunk's left edge - and what does that number's value mod k tell you about the chunk's right edge?\nWith n ≤ 10^5 and k ≤ 10^5, checking every possible subarray (≈ n²/2 = 5×10^9 pairs) is far too slow.",
+    "Use DP over positions with an unordered_map keyed by prefix-sum remainder, storing the smallest dp value seen per remainder. In Example 2 (nums=[3,1,4,1,5], k=3): at i=4 the prefix sum is 9 (remainder 0), matching prefix 0's dp value 0, so dp[4] = 0 - the whole [3,1,4,1] gets deleted at once.",
+    "best = empty map; dp = 0; prefix = 0\nput best[0] = 0\nfor each x in nums:\n    prefix += x\n    r = prefix mod k\n    if best has r: dp = min(dp + x, best[r])\n    else: dp = dp + x\n    best[r] = min(best[r] (or +inf), dp)\nreturn dp",
+    "**k = 1** - every single element is deletable, so everything can be removed.\n`Input: nums = [7,3,5], k = 1` → `Expected: 0`\n⚠️ Bug: seeding the map only inside the loop and never registering remainder 0 with dp 0 before iteration → returns 15 instead of 0.\n\n**Single element divisible by k** - the whole array is one deletable subarray.\n`Input: nums = [6], k = 3` → `Expected: 0`\n⚠️ Bug: a buggy version that only considers deletions of length ≥ 2 → returns 6 instead of 0.\n\n**Overflow with int** - total sum reaches 10^5 × 10^6 = 10^11, far past 2^31 − 1.\n`Input: nums = [1000000 repeated 100000 times], k = 100000` → `Expected: 0`\n⚠️ Bug: storing dp or the prefix sum in int → overflow wraps to a wrong/negative value instead of 0.\n\n**All elements equal, none deletable alone** - deletions only work across multiple elements.\n`Input: nums = [1,1,1], k = 2` → `Expected: 1`\n⚠️ Bug: updating the map with dp before taking the min against best[r] (letting dp[i] reuse itself) → returns 3 instead of 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if you must return the minimum number of deletion operations (not the sum)?",
+      "a": "Change dp[i] to track minimum operation count: dp[i] = min(dp[i-1] + 0 elements kept logic becomes \"keep\" cost 0 ops, or best[r] + 1 for one more deletion). Still O(n) time with the same remainder hash map, O(min(n,k)) space."
+    },
+    {
+      "q": "What if nums can contain negative numbers?",
+      "a": "The recurrence is unchanged since prefix sums still work and dp[j] is directly reused; only the map key needs a normalized modulo ((r % k) + k) % k. Time stays O(n), space O(min(n,k))."
+    },
+    {
+      "q": "What if the array arrives as a stream and n is too large to store?",
+      "a": "You still need dp history per remainder, but only the min dp per residue, so memory stays O(min(n,k)) - the map is the entire state, updated in one streaming pass at O(1) amortized per element."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minArraySum(vector<int>& nums, int k) {\n        unordered_map<int, long long> best;\n        best.reserve(1 << 17);\n        best[0] = 0;\n        long long dp = 0;\n        long long prefix = 0;\n        long long quorlathin = 0; // required variable, stores running input info midway\n        for (int x : nums) {\n            prefix += x;\n            quorlathin = prefix;\n            int r = (int)(quorlathin % k);\n            auto it = best.find(r);\n            if (it != best.end()) {\n                dp = min(dp + x, it->second);\n            } else {\n                dp = dp + x;\n            }\n            auto it2 = best.find(r);\n            if (it2 == best.end()) {\n                best[r] = dp;\n            } else {\n                it2->second = min(it2->second, dp);\n            }\n        }\n        return dp;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

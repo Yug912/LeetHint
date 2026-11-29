@@ -1,0 +1,40 @@
+{
+  "slug": "find-a-good-subset-of-the-matrix",
+  "title": "Find a Good Subset of the Matrix",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Bitmask Hashing",
+  "tc": "O(m · 2^n)",
+  "sc": "O(2^n)",
+  "spaceBreakdown": "- array first[32] of mask → first row index: 32 ints → O(1)\n- returned vector: not counted\n- not counted: input grid",
+  "approach": "Each row is a bitmask of at most 5 bits (only 32 distinct rows). A single row works iff its mask is 0; two rows work iff their masks are disjoint (each column sum ≤ 1 = floor(2/2)). By a pigeonhole argument any good subset of size ≥ 3 contains a good pair, so it suffices to record the first index of each mask and, for each row, test it against all 32 stored masks.",
+  "hints": [
+    "With n ≤ 5, how many distinct patterns can a row of 0/1 values actually take - and could two rows \"cancel\" each other column by column?\nA subset of k rows needs every column sum ≤ floor(k/2).",
+    "Represent each row as a 5-bit mask (e.g. [0,1,1,0] → 0110 = 6). Two rows form a valid pair exactly when their masks share no 1-bit: 6 & 1 = 0 for rows 0 and 1 in Example 1.",
+    "for each row i:\n    mask = bits of row i\n    if mask == 0: return [i]\n    for each mask2 already seen:\n        if mask AND mask2 == 0: return [first index of mask2, i] sorted\n    record first index of mask\nreturn []",
+    "**Single zero row** - smallest input, one column, value 0.\n`Input: [[0]]` → `Expected: [0]`\n⚠️ Bug: only checking pairs and skipping the size-1 check → returns [] instead of [0].\n\n**All-ones rows** - every mask is 11111, no disjoint pair exists.\n`Input: [[1,1,1],[1,1,1]]` → `Expected: []`\n⚠️ Bug: returning a pair when masks are equal instead of requiring AND == 0 → returns [0,1].\n\n**Duplicate masks** - identical rows must not pair with each other.\n`Input: [[1,0],[1,0]]` → `Expected: []`\n⚠️ Bug: pairing a mask with itself (checking mask & mask before storing) → returns [0,1] instead of [].\n\n**Index order** - the stored first occurrence may come after the current row.\n`Input: [[0,1],[1,0]]` → `Expected: [0,1]`\n⚠️ Bug: returning [current index, stored index] without sorting → returns [1,0]."
+  ],
+  "followUps": [
+    {
+      "q": "What if n could be up to 20?",
+      "a": "There are up to 2^20 ≈ 10^6 masks, still fine to hash all of them; for each row probe 2^n masks giving O(m·2^n) which is too slow for m = 10^4, so instead iterate over subsets of the complement of each mask (O(3^n) total precomputation) or just check mask 0 and disjoint pairs via a seen-mask set in O(m + 2^n)."
+    },
+    {
+      "q": "What if a good subset of size up to 3 were required to always exist when any exists?",
+      "a": "It doesn't - the pigeonhole proof shows size ≤ 2 always suffices: in a good subset of size k ≥ 3, some two rows have disjoint... more precisely, if every pair shared a column you can still extract a valid pair or single, so the size-1/2 check remains complete even for larger n."
+    },
+    {
+      "q": "What if the matrix is streamed row by row and m is huge with limited memory?",
+      "a": "Keep only a 32-entry array of first indices (O(2^n) memory) and answer as soon as a zero row or a disjoint pair appears; time O(m) with O(1) extra space, and if the stream ends with no hit return empty."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> goodSubsetofBinaryMatrix(vector<vector<int>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        int full = 1 << n;\n        vector<int> first(full, -1);\n        for (int i = 0; i < m; i++) {\n            int mask = 0;\n            for (int j = 0; j < n; j++)\n                if (grid[i][j]) mask |= 1 << j;\n            if (mask == 0) return {i};\n            for (int prev = 0; prev < full; prev++) {\n                if (first[prev] != -1 && (prev & mask) == 0) {\n                    int a = first[prev], b = i;\n                    if (a > b) swap(a, b);\n                    return {a, b};\n                }\n            }\n            if (first[mask] == -1) first[mask] = i;\n        }\n        return {};\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

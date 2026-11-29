@@ -1,0 +1,40 @@
+{
+  "slug": "count-no-zero-pairs-that-sum-to-n",
+  "title": "Count No-Zero Pairs That Sum to N",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit DP (carry + ended flags)",
+  "tc": "O(log n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- two fixed arrays dp[8], nd[8] of long long → O(1)\n- digit buffer dg[20] → O(1)\n- recursion depth: none (iterative)\n- not counted: input n, returned value",
+  "approach": "Adding a and b column by column, each column of n is fully determined by the two digits chosen for a and b plus the incoming carry. Do a digit DP over the digits of n (least significant first) with state = (carry, aHasEnded, bHasEnded), where \"ended\" means the number contributes no digit here or above. Active numbers contribute digits 1-9 (never 0); an ended number contributes 0 forever. The answer is the count of paths that finish with carry 0 and both numbers ended - this bijects with ordered no-zero pairs since every positive integer has a units digit and its higher \"missing\" digits are exactly the ended state.",
+  "hints": [
+    "If you add a and b by hand, column by column from the right, what is the only information from the previous columns you need in order to know what the current column of n must look like? And in a given column, what are all the possibilities for one of the two numbers - does it always have a digit there?\n(Constraint: n ≤ 10^15, so this column-by-column view has at most 16 columns.)",
+    "Use a digit DP whose state is (incoming carry, has a stopped, has b stopped); a number that has stopped contributes 0 in this and every higher column, while an active number must contribute 1-9. For n = 11, the units column forces digit_a + digit_b ≡ 1 (mod 10), which only happens with sum 11 - the 8 pairs (2,9)…(9,2) - and pushes a carry into the tens column.",
+    "extract digits of n least-significant first\ndp[(carry=0, a_active, b_active)] = 1\nfor each digit d of n:\n  for each state (carry, ea, eb) with count > 0:\n    da ranges over 1..9 if a active else exactly 0\n    db ranges over 1..9 if b active else exactly 0\n    if (da + db + carry) mod 10 == d:\n      new carry = (da + db + carry) / 10\n      new ea = ea if ended, else free choice {still active, stops here}\n      same for eb; add count to new state\nreturn count in state (carry = 0, a ended, b ended)",
+    "**Smallest input** - n = 2 is the minimum, and the units column is the only column.\n`Input: n = 2` → `Expected: 1`\n⚠️ Bug: forgetting to require carry 0 after the last column lets the sum-12 branch (da+db=12, carry 1) survive → returns 8.\n\n**Internal zeros forbidden** - an active number must place 1-9; only a stopped number contributes 0.\n`Input: n = 11` → `Expected: 8`\n⚠️ Bug: allowing digit 0 for a still-active number counts (1,10) and (10,1) → returns 10.\n\n**Different lengths** - one number may stop while the other keeps digits (e.g. 2 + 99 = 101).\n`Input: n = 101` → `Expected: 80`\n⚠️ Bug: forcing a and b to have the same number of digits (no independent \"stops here\" choice) → returns 64.\n\n**Ordered pairs** - (1,2) and (2,1) are two different pairs.\n`Input: n = 3` → `Expected: 2`\n⚠️ Bug: counting unordered pairs and halving at the end → returns 1.\n\n**Overflow** - for n near 10^15 the answer is on the order of 10^13, far past 2^31 − 1 (≈2.1·10^9).\n⚠️ Bug: storing DP counts in int instead of long long wraps on large n."
+  ],
+  "followUps": [
+    {
+      "q": "Count unordered pairs {a, b} with a + b = n, both no-zero.",
+      "a": "Run the same digit DP but require a ≤ b, or take the ordered answer, add 1 if n is even and n/2 is no-zero (the diagonal pair), then divide by 2. Still O(log n) time, O(1) space."
+    },
+    {
+      "q": "n is given as a decimal string of up to 10^5 digits; return the count modulo 1e9+7.",
+      "a": "The identical digit DP works digit by digit on the string; only the counts change (kept mod 1e9+7). Time O(L), space O(1)."
+    },
+    {
+      "q": "Count no-zero triples (a, b, c) with a + b + c = n.",
+      "a": "Extend the DP state to (carry ∈ {0,1,2}, ended flags for three numbers); each column now chooses three digits, 9^3 options. Time O(81 · 3 · 8 · L) = O(L), space O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countNoZeroPairs(long long n) {\n        int dg[20], L = 0;\n        while (n > 0) { dg[L++] = int(n % 10); n /= 10; }\n        // state index: carry*4 + aEnded*2 + bEnded\n        long long dp[8] = {1,0,0,0,0,0,0,0}, nd[8];\n        for (int p = 0; p < L; p++) {\n            for (int i = 0; i < 8; i++) nd[i] = 0;\n            for (int s = 0; s < 8; s++) {\n                if (!dp[s]) continue;\n                int carry = s >> 2, ea = (s >> 1) & 1, eb = s & 1;\n                // active number contributes 1..9; ended number contributes 0\n                for (int da = ea ? 0 : 1; da <= (ea ? 0 : 9); da++) {\n                    for (int db = eb ? 0 : 1; db <= (eb ? 0 : 9); db++) {\n                        int t = da + db + carry;\n                        if (t % 10 != dg[p]) continue;\n                        // an ended number stays ended; an active one may stop here or continue\n                        for (int na = ea; na <= 1; na++)\n                            for (int nb = eb; nb <= 1; nb++)\n                                nd[(t / 10) * 4 + na * 2 + nb] += dp[s];\n                    }\n                }\n            }\n            for (int i = 0; i < 8; i++) dp[i] = nd[i];\n        }\n        return dp[3]; // carry 0, both a and b ended\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

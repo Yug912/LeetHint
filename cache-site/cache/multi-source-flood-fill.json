@@ -1,0 +1,40 @@
+{
+  "slug": "multi-source-flood-fill",
+  "title": "Multi Source Flood Fill",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Multi-Source BFS",
+  "tc": "O(n·m)",
+  "sc": "O(n·m)",
+  "spaceBreakdown": "- vector<int> grid (n*m ints): O(n·m)\n- vector<int> dist (n*m ints): O(n·m)\n- BFS level vectors cur/nxt: at most O(n·m) total entries\n- returned result grid: not counted",
+  "approach": "Multi-source BFS: start the queue with all source cells at distance 0, then expand level by level. A cell is colored by the first wave that reaches it; if another cell from the same wave also reaches it, take the max of the two colors (tracked via the distance array). This is exactly the simultaneous-spread process, so the final grid is correct.",
+  "hints": [
+    "When two colors arrive at a cell during the same \"round\" of spreading, the cell ends up with the larger color - but a cell reached in a later round never changes. How would you process the whole grid round by round, given n·m ≤ 10^5?",
+    "Use multi-source BFS with a queue seeded by all sources. In Example 1, wave 1 colors (0,1),(1,0) with 1 and (1,2),(2,1) with 2; wave 2 reaches (1,1) from both sides, so it takes max(1,2)=2.",
+    "put all sources in queue with dist 0\nwhile queue not empty:\n    for each cell (r,c,color) in current level:\n        for each of 4 neighbors:\n            if neighbor unvisited:\n                set its color, dist = current+1, push to next level\n            else if neighbor's dist == current+1:\n                its color = max(its color, color)\n    advance to next level",
+    "Single source - every cell gets that one color, no ties occur.\n`Input: n = 2, m = 2, sources = [[1,1,5]]` → `Expected: [[5,5],[5,5]]`\n⚠️ Bug: recomputing colors with a plain queue without level tracking can overwrite an already-final cell → returns wrong values near the source.\n\nAdjacent sources - two sources next to each other must not overwrite one another.\n`Input: n = 1, m = 2, sources = [[0,0,7],[0,1,3]]` → `Expected: [[7,3]]`\n⚠️ Bug: blindly assigning color when the neighbor is already colored (ignoring dist) lets 3 overwrite 7 → returns [[3,3]] or [[7,7]].\n\nSame-time tie - two colors hit one cell in the same wave; the larger must win.\n`Input: n = 3, m = 3, sources = [[0,0,1],[2,2,2]]` → `Expected: [[1,1,2],[1,2,2],[2,2,2]]`\n⚠️ Bug: keeping the first color seen in the wave instead of max leaves (1,1) as 1 → returns [[1,1,1],[1,1,2],[2,2,2]].\n\n1×1 grid - the source cell itself, no spreading possible.\n`Input: n = 1, m = 1, sources = [[0,0,1000000]]` → `Expected: [[1000000]]`\n⚠️ Bug: neighbor loops without bounds check read out of range → undefined behavior/crash."
+  ],
+  "followUps": [
+    {
+      "q": "What if ties are broken by the source that spread first (leftmost source order) instead of max color?",
+      "a": "Seed the queue with sources in the given order and, on a same-wave tie, keep the color of the cell processed earlier in the level (only overwrite if strictly unvisited). Complexity stays O(n·m) time and space."
+    },
+    {
+      "q": "What if the grid is too large to store (streaming), e.g. n·m up to 10^12 but only ≤ 10^5 sources?",
+      "a": "Run BFS on the implicit grid, storing only reached cells in a hash map keyed by (r,c); the reached region is bounded by O(sources·waves) cells in the worst case but typically far smaller. Time and space become O(number of reached cells)."
+    },
+    {
+      "q": "What if colors also overwrite cells colored in an earlier wave when the new color is larger?",
+      "a": "Then a cell may be recolored multiple times; use a Dijkstra-like priority queue keyed by (time, -color) so each cell is finalized once with the best (earliest, then max) color. Time becomes O(n·m log(n·m)), space O(n·m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> colorGrid(int n, int m, vector<vector<int>>& sources) {\n        int total = n * m;\n        vector<int> grid(total, 0), dist(total, -1);\n        vector<int> cur, nxt;\n        cur.reserve(sources.size());\n        for (auto& s : sources) {\n            int id = s[0] * m + s[1];\n            grid[id] = s[2];\n            dist[id] = 0;\n            cur.push_back(id);\n        }\n        int d = 0;\n        int dr[4] = {-1, 1, 0, 0}, dc[4] = {0, 0, -1, 1};\n        while (!cur.empty()) {\n            ++d;\n            nxt.clear();\n            for (int id : cur) {\n                int r = id / m, c = id % m, col = grid[id];\n                for (int k = 0; k < 4; ++k) {\n                    int nr = r + dr[k], nc = c + dc[k];\n                    if (nr < 0 || nr >= n || nc < 0 || nc >= m) continue;\n                    int nid = nr * m + nc;\n                    if (dist[nid] < 0) {\n                        dist[nid] = d;\n                        grid[nid] = col;\n                        nxt.push_back(nid);\n                    } else if (dist[nid] == d) {\n                        if (col > grid[nid]) grid[nid] = col;\n                    }\n                }\n            }\n            swap(cur, nxt);\n        }\n        vector<vector<int>> res(n, vector<int>(m));\n        for (int i = 0; i < n; ++i)\n            for (int j = 0; j < m; ++j)\n                res[i][j] = grid[i * m + j];\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

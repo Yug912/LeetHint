@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-sum-with-at-most-k-elements",
+  "title": "Maximum Sum With at Most K Elements",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Top-K Selection",
+  "tc": "O(n·m)",
+  "sc": "O(n·m)",
+  "spaceBreakdown": "- vector<int> candidates: up to sum(limits) ≤ n·m entries → O(n·m)\n- nth_element internal stack: O(log m) per row + O(log(n·m)) global → O(log(n·m)), dominated above\n- recursion depth: none\n- not counted: input grid (modified in place), returned long long",
+  "approach": "For each row i, use `nth_element` to partition the row so the largest `limits[i]` elements sit at the front in O(m) time. Collect those elements into a single pool. Then run `nth_element` once more on the pool to bring the largest k elements to the front in O(pool_size) time, and sum them. Total time is O(n·m) with O(n·m) auxiliary space for the pool.",
+  "hints": [
+    "Given a row's cap on how many elements you can take, which elements in that row could possibly be part of the optimal selection? Each row has at most 500 elements and limits[i] ≤ m.",
+    "Use `nth_element` (C++ partial selection) to pull the top `limits[i]` from each row in O(m) time, then `nth_element` again on the combined pool for the top k. Example: row [5,3,7] with limit 2 → partition gives [7,5,…], take 7 and 5.",
+    "```\nfor each row i:\n    nth_element(row, pos = limits[i] - 1, descending)\n    collect first limits[i] elements into pool\nnth_element(pool, pos = k - 1, descending)\nreturn sum of first k elements in pool\n```",
+    "**k = 0** - No elements to select; the sum is 0.\n`Input: grid = [[1,2]], limits = [1], k = 0` → `Expected: 0`\n⚠️ Bug: calling nth_element with `begin + k - 1 = begin - 1` → undefined behavior, crash\n\n**Overflow** - k up to 250,000 elements × 10^5 each = 2.5×10^10, exceeds 2^31 - 1.\n`Input: grid = [[100000,…]×500], limits = [500,…], k = 250000` → `Expected: 25000000000`\n⚠️ Bug: accumulating sum in `int` → returns -769803776 (signed overflow wrap)\n\n**Full-row limit** - limits[i] equals the row length m.\n`Input: grid = [[1,2,3]], limits = [3], k = 2` → `Expected: 5`\n⚠️ Bug: passing `nth = begin + limits[i]` (= end) to nth_element instead of `begin + limits[i] - 1` → undefined behavior\n\n**Zero-limit rows** - Some rows have limits[i] = 0.\n`Input: grid = [[1,2],[3,4]], limits = [0,2], k = 2` → `Expected: 7`\n⚠️ Bug: not skipping rows with limit 0, calling nth_element with `nth = begin - 1` → undefined behavior"
+  ],
+  "followUps": [
+    {
+      "q": "What if rows arrive in a stream and you cannot store all candidates at once?",
+      "a": "Maintain a min-heap of size k. For each row, extract its top limits[i] elements with nth_element, then push each into the heap, evicting the smallest when size exceeds k. Time O(n·m·log k), space O(k)."
+    },
+    {
+      "q": "What if k is very close to n·m (e.g., k = n·m − 1)?",
+      "a": "Compute the total sum of all candidates, then use nth_element to find the smallest (pool_size − k) elements and subtract their sum. Same O(n·m) time but avoids selecting almost the entire pool as \"top k\"."
+    },
+    {
+      "q": "What if grid values could be negative?",
+      "a": "After selecting the top k candidates, sum only those that are positive - adding a negative element would decrease the total, and the problem allows \"at most k\" elements. Time and space unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxSum(vector<vector<int>>& grid, vector<int>& limits, int k) {\n        int n = grid.size();\n        int total = 0;\n        for (int l : limits) total += l;\n        vector<int> candidates;\n        candidates.reserve(total);\n        for (int i = 0; i < n; i++) {\n            int lim = limits[i];\n            if (lim > 0) {\n                nth_element(grid[i].begin(),\n                            grid[i].begin() + lim - 1,\n                            grid[i].end(),\n                            [](int a, int b) { return a > b; });\n                for (int j = 0; j < lim; j++) {\n                    candidates.push_back(grid[i][j]);\n                }\n            }\n        }\n        if (k == 0) return 0;\n        nth_element(candidates.begin(),\n                    candidates.begin() + k - 1,\n                    candidates.end(),\n                    [](int a, int b) { return a > b; });\n        long long sum = 0;\n        for (int j = 0; j < k; j++) {\n            sum += candidates[j];\n        }\n        return sum;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

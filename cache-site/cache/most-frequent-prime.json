@@ -1,0 +1,40 @@
+{
+  "slug": "most-frequent-prime",
+  "title": "Most Frequent Prime",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Sieve + Directional Enumeration",
+  "tc": "O(10^6 log log 10^6 + m·n·8·max(m,n))",
+  "sc": "O(10^6)",
+  "spaceBreakdown": "- vector<bool> isPrime: 10^6+1 entries → O(10^6)\n- unordered_map<int,int> cnt: at most ~1728 entries (bounded by numbers generated) → O(1) relative to sieve\n- recursion depth: none (iterative)\n- not counted: input matrix, returned int",
+  "approach": "With m, n ≤ 6, the longest path produces at most a 6-digit number (≤ 999999), so we can precompute all primes up to 10^6 with a Sieve of Eratosthenes. Then for each cell, walk all 8 directions, building numbers digit by digit; whenever the current number exceeds 10 and is prime, increment its count in a hash map. Finally, scan the map for the prime with the highest frequency, breaking ties by choosing the largest value, or return -1 if the map is empty.",
+  "hints": [
+    "Given m, n ≤ 6, what is the largest number any path through the matrix can produce?",
+    "Use a Sieve of Eratosthenes up to 10^6 to precompute primality, then for each cell walk all 8 directions building numbers digit by digit. E.g., from cell (0,0) in Example 1 going south produces 1 → 19 → 191, and 19 and 191 are looked up in the sieve.",
+    "```\nsieve primes up to 10^6\nfor each cell (i, j):\n    for each of 8 directions (dx, dy):\n        num = 0\n        x, y = i, j\n        while (x, y) in bounds:\n            num = num * 10 + mat[x][y]\n            if num > 10 and isPrime[num]:\n                count[num]++\n            x += dx; y += dy\nbest = -1, bestCnt = 0\nfor each (num, c) in count:\n    if c > bestCnt or (c == bestCnt and num > best):\n        best = num; bestCnt = c\nreturn best\n```",
+    "**Single cell** - only one digit can be formed, which is ≤ 9.\n`Input: [[7]]` → `Expected: -1`\n⚠️ Bug: checking `num >= 10` instead of `num > 10` → returns 7\n\n**No primes generated** - all numbers > 10 formed are composite.\n`Input: [[9,9],[9,9]]` → `Expected: -1`\n⚠️ Bug: returning the most frequent number > 10 without primality check → returns 99\n\n**Tie in frequency** - multiple primes appear equally often; the largest must win.\n`Input: [[2,3],[5,7]]` → `Expected: 73`\n⚠️ Bug: using `count > bestCnt` without a tie-break on value → returns 23 (or another arbitrary prime) instead of 73\n\n**All elements equal** - the same prime is generated from many cells and directions.\n`Input: [[1,1],[1,1]]` → `Expected: 11`\n⚠️ Bug: skipping the starting cell's digit before entering the walk loop → never forms 11, returns -1"
+  ],
+  "followUps": [
+    {
+      "q": "If the matrix could be up to 100×100, how would the approach change?",
+      "a": "Numbers could have up to 100 digits, far exceeding any sieve bound. Replace the sieve with a Miller-Rabin primality test on each generated number. The count of generated numbers grows to O(m·n·8·max(m,n)) ≈ 8·10^6, each tested in O(k·log²n) for k rounds. TC becomes O(m·n·max(m,n)·k·log²N), SC drops to O(distinct primes) with no sieve."
+    },
+    {
+      "q": "If you must return the top-k most frequent primes instead of just one, what changes?",
+      "a": "After building the count map, use a partial sort or a min-heap of size k keyed by (frequency, value) to extract the top-k in O(P log k) where P is the number of distinct primes. The sieve and enumeration phases stay identical."
+    },
+    {
+      "q": "If matrix digits could include 0, how does number formation change?",
+      "a": "A 0 in the middle of a path is fine (e.g., 101), but a path starting with 0 still produces valid numbers since the first digit is appended normally. The sieve bound stays at 10^6. No structural change is needed; just ensure `mat[i][j]` can be 0 and the digit-appending logic handles it."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int mostFrequentPrime(vector<vector<int>>& mat) {\n        int m = (int)mat.size();\n        int n = (int)mat[0].size();\n        const int MAXV = 1000000;\n        vector<bool> isPrime(MAXV + 1, true);\n        isPrime[0] = isPrime[1] = false;\n        for (int i = 2; (long long)i * i <= MAXV; i++) {\n            if (isPrime[i]) {\n                for (long long j = (long long)i * i; j <= MAXV; j += i) {\n                    isPrime[(int)j] = false;\n                }\n            }\n        }\n        int dx[8] = {0, 1, 1, 1, 0, -1, -1, -1};\n        int dy[8] = {1, 1, 0, -1, -1, -1, 0, 1};\n        unordered_map<int,int> cnt;\n        for (int i = 0; i < m; i++) {\n            for (int j = 0; j < n; j++) {\n                for (int d = 0; d < 8; d++) {\n                    int num = 0;\n                    int x = i, y = j;\n                    while (x >= 0 && x < m && y >= 0 && y < n) {\n                        num = num * 10 + mat[x][y];\n                        if (num > 10 && isPrime[num]) {\n                            cnt[num]++;\n                        }\n                        x += dx[d];\n                        y += dy[d];\n                    }\n                }\n            }\n        }\n        int best = -1, bestCnt = 0;\n        for (auto& p : cnt) {\n            if (p.second > bestCnt || (p.second == bestCnt && p.first > best)) {\n                bestCnt = p.second;\n                best = p.first;\n            }\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

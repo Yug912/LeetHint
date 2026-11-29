@@ -1,0 +1,40 @@
+{
+  "slug": "apply-discount-to-prices",
+  "title": "Apply Discount to Prices",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "String Parsing",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- result string: O(n) but not counted (returned output)\n- price, cents, dollars, remCents: O(1) each\n- to_string temporaries: O(log price) ≤ O(11) = O(1)\n- no recursion, no other containers",
+  "approach": "Parse the sentence word by word (splitting on spaces). For each word, check if it's a valid price: it must start with '$' and be followed by at least one digit with all remaining characters being digits. If valid, compute the discounted price in cents as `price * (100 - discount)`, then format as `\"$<dollars>.<cents>\"` with exactly 2 decimal places (padding cents with a leading zero if needed). Non-price words are copied unchanged. Use `long long` to handle prices up to 10 digits (up to ~10^10, and `price * 100` can reach ~10^12).",
+  "hints": [
+    "What distinguishes a word like \"$100\" from \"100\", \"$\", or \"$1e5\" in terms of its structure?",
+    "Use string parsing: split by spaces, then for each word check if it starts with '$' followed only by digits. For \"$1\" with 50% discount: 1 × (100−50) = 50 cents → \"$0.50\".",
+    "```\nfor each word in sentence:\n    if word[0] == '$' and word[1:] is all digits:\n        cents = parse(word[1:]) * (100 - discount)\n        replace word with \"$\" + (cents/100) + \".\" + pad(cents%100, 2)\n    else:\n        keep word unchanged\njoin words with spaces\n```",
+    "**Dollar sign only** - word is just \"$\" with no digits.\n`Input: sentence = \"$\", discount = 50` → `Expected: \"$\"`\n⚠️ Bug: not checking word length > 1 → treats \"$\" as price with value 0 → returns \"$0.00\"\n\n**Non-digit after dollar sign** - word like \"$10$\" has a non-digit character after the digits.\n`Input: sentence = \"$10$\", discount = 50` → `Expected: \"$10$\"`\n⚠️ Bug: only checking word[0] == '$' → parses \"10$\" as number → undefined behavior or wrong output\n\n**Large price overflow** - price has 10 digits, up to 9999999999; price × 100 reaches ~10^12.\n`Input: sentence = \"$9999999999\", discount = 0` → `Expected: \"$9999999999.00\"`\n⚠️ Bug: using int for price → 9999999999 > 2^31−1 → overflow → wrong output\n\n**Single digit cents** - discounted cents value is less than 10.\n`Input: sentence = \"$1\", discount = 95` → `Expected: \"$0.05\"`\n⚠️ Bug: not padding remCents with leading zero → returns \"$0.5\""
+  ],
+  "followUps": [
+    {
+      "q": "What if prices can be negative, like \"$-100\"?",
+      "a": "Extend the price validation to allow an optional '-' immediately after '$'. The parsing would handle the negative sign, and the discount calculation remains the same. TC stays O(n), SC stays O(1)."
+    },
+    {
+      "q": "What if the sentence is a continuous stream too large to fit in memory?",
+      "a": "Process the stream character by character, buffering until a space is encountered. Process each word and flush to output immediately. This reduces SC from O(n) to O(max_word_length). TC remains O(n)."
+    },
+    {
+      "q": "What if prices can have decimal places, like \"$100.50\"?",
+      "a": "Extend validation to allow exactly one '.' in the digit sequence. Parse the integer and fractional parts, convert to total cents, apply discount, and format back. TC stays O(n), SC stays O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string discountPrices(string sentence, int discount) {\n        string result;\n        int n = sentence.size();\n        int i = 0;\n        while (i < n) {\n            int j = i;\n            while (j < n && sentence[j] != ' ') j++;\n            \n            bool isPrice = (j - i > 1) && sentence[i] == '$';\n            if (isPrice) {\n                for (int k = i + 1; k < j; k++) {\n                    if (sentence[k] < '0' || sentence[k] > '9') {\n                        isPrice = false;\n                        break;\n                    }\n                }\n            }\n            \n            if (!result.empty()) result += ' ';\n            \n            if (isPrice) {\n                long long price = 0;\n                for (int k = i + 1; k < j; k++) {\n                    price = price * 10 + (sentence[k] - '0');\n                }\n                long long cents = price * (100 - discount);\n                long long dollars = cents / 100;\n                long long remCents = cents % 100;\n                result += '$';\n                result += to_string(dollars);\n                result += '.';\n                if (remCents < 10) result += '0';\n                result += to_string(remCents);\n            } else {\n                result.append(sentence.begin() + i, sentence.begin() + j);\n            }\n            \n            i = j + 1;\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

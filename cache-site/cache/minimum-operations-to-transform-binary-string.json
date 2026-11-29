@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-operations-to-transform-binary-string",
+  "title": "Minimum Operations to Transform Binary String",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prefix DP with carry bit",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- dp[2] / ndp[2]: two ints each, constant → O(1)\n- recursion depth: none\n- not counted: input strings s1, s2",
+  "approach": "A '1' can only be removed by the pair operation, which also zeroes a neighbor, so scan left to right with a DP whose single extra bit records whether position i was already zeroed by the pair operation (i-1, i). At each position, with current effective value v and target t, either fix it directly with set operations (out-state 0), or perform the pair operation (i, i+1): pay to make both i and i+1 equal to 1, pay 1 for the operation, plus 1 more if t_i = 1 (restore). This is optimal because every 1→0 change must be charged to exactly one pair operation, and any solution can be reordered into this left-to-right form without extra cost.",
+  "hints": [
+    "A '1' can only become '0' together with an adjacent '1' - so when you have finished deciding everything up to position i, what single fact about how position i was touched do you need to carry into position i+1? (With n up to 10^5, whatever you carry must be small.)",
+    "Use a left-to-right DP with state = \"was this position zeroed by the pair operation with its left neighbor?\" On s1=\"01\", s2=\"10\": at i=0 you may pay 1 to just set position 0 to '1', or pay 3 to set it, pair-operate, and restore - the DP keeps both options and position 1 resolves which was cheaper.",
+    "dp = [0, INF]   # dp[g]: g = position already zeroed by left pair-op\nfor i in 0..n-1:\n    v = (g ? 0 : s1[i]);  t = s2[i]\n    option A (end alone): allowed unless v=1,t=0; cost (v != t) → next state 0\n    option B (pair-op with i+1, needs i+1 < n):\n        cost = (v != 1) + 1 + (t == 1 ? 1 : 0) + (s1[i+1] == '0') → next state 1\nanswer = dp[0], or -1 if infinite",
+    "**n = 1** - the pair operation is unavailable, so any mismatch is impossible.\n`Input: s1 = \"1\", s2 = \"0\"` → `Expected: -1`\n⚠️ Bug: allowing a pair operation at the last index → returns 1 instead of -1.\n\n**Restore after pair-op** - a position with s1='1', s2='1' may still be sacrificed into a pair op and then set back.\n`Input: s1 = \"11\", s2 = \"10\"` → `Expected: 2`\n⚠️ Bug: forbidding the pair op when v == t → returns -1 instead of 2.\n\n**Zeroing via right neighbor's set** - the partner may need to be raised to '1' first.\n`Input: s1 = \"10\", s2 = \"01\"` → `Expected: 3`\n⚠️ Bug: charging the pair op without the cost of setting s1[i+1]='0' to '1' → returns 2 instead of 3.\n\n**Trailing '1' to remove** - a final position with s1='1', s2='0' must have been covered by the op with its left neighbor.\n`Input: s1 = \"10\", s2 = \"00\"` → `Expected: 2`\n⚠️ Bug: only considering the pair op (i, i+1) when zeroing position i → returns -1 instead of 2.\n\n**Already equal** - no operations needed.\n`Input: s1 = \"101\", s2 = \"101\"` → `Expected: 0`\n⚠️ Bug: forcing at least one operation or mis-initialising dp → returns 1 or more instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "Return the actual sequence of operations, not just the count.",
+      "a": "Store, for each position and state, which option (direct fix or pair-op) achieved the DP value, then walk the DP backwards to reconstruct the choices; emit the concrete operations in a valid order (sets before their pair op, restores after). Time and space become O(n)."
+    },
+    {
+      "q": "What if the pair operation zeroed k consecutive '1's instead of 2?",
+      "a": "The same left-to-right DP works with a carry state of \"how many of the next k-1 positions are already committed/zeroed\", so the state space grows to O(2^(k-1)) or O(k) with a bitmask-style transition; time becomes O(n · 2^(k-1))."
+    },
+    {
+      "q": "Solve it in a streaming setting where only O(1) characters are available at a time and s2 is revealed online.",
+      "a": "The DP above already uses O(1) memory and processes positions in order, so it streams directly: keep the two dp values, and only at the last index forbid the out-state 1; impossibility is still detected online. Time O(n), space O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minOperations(string s1, string s2) {\n        int n = s1.size();\n        const int INF = 1e9;\n        int dp[2] = {0, INF};\n        for (int i = 0; i < n; i++) {\n            int ndp[2] = {INF, INF};\n            for (int g = 0; g < 2; g++) {\n                if (dp[g] >= INF) continue;\n                int v = g ? 0 : (s1[i] - '0');\n                int t = s2[i] - '0';\n                if (!(v == 1 && t == 0))\n                    ndp[0] = min(ndp[0], dp[g] + (v != t));\n                if (i + 1 < n) {\n                    int c = dp[g] + (v != 1) + 1 + (t == 1 ? 1 : 0)\n                          + (s1[i + 1] == '0' ? 1 : 0);\n                    ndp[1] = min(ndp[1], c);\n                }\n            }\n            dp[0] = ndp[0];\n            dp[1] = ndp[1];\n        }\n        return dp[0] >= INF ? -1 : dp[0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

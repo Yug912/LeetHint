@@ -1,0 +1,40 @@
+{
+  "slug": "partition-array-to-minimize-xor",
+  "title": "Partition Array to Minimize XOR",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP on Subarrays",
+  "tc": "O(n²·k)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> pre: n+1 entries → O(n)\n- vector<int> prev: n+1 entries → O(n)\n- vector<int> cur: n+1 entries → O(n)\n- recursion depth: none\n- not counted: input vector, returned int",
+  "approach": "Precompute prefix XORs so any subarray XOR is pre[r] ^ pre[l] in O(1). Use DP where dp[i][j] = minimum possible max-XOR when splitting the first i elements into j parts. The transition is dp[i][j] = min over t < i of max(dp[t][j-1], pre[i] ^ pre[t]). Since each layer only reads the previous layer, a rolling array of two size-(n+1) vectors reduces space to O(n).",
+  "hints": [
+    "If you fix where the last subarray starts, what two quantities determine whether this split is better or worse than alternatives? The array has at most 250 elements.",
+    "Dynamic programming with a prefix XOR array. For nums = [1,2,3], k = 2: pre = [0,1,3,0], and the XOR of subarray [2,3] is pre[3] ^ pre[1] = 0 ^ 1 = 1.",
+    "```\npre[0] = 0; pre[i] = pre[i-1] ^ nums[i-1]\ndp[0] = 0; dp[i>0] = INF\nfor j = 1 to k:\n    for i = 1 to n:\n        cur[i] = min over t in [0, i) of max(dp[t], pre[i] ^ pre[t])\n    dp = cur\nreturn dp[n]\n```",
+    "**Single element** - only one possible partition.\n`Input: nums = [5], k = 1` → `Expected: 5`\n⚠️ Bug: initializing the base case dp[0] to INT_MAX instead of 0 → returns INT_MAX\n\n**k equals n** - every element is its own subarray, answer is the max element.\n`Input: nums = [3,1,2], k = 3` → `Expected: 3`\n⚠️ Bug: looping t from 1 to i-1 instead of 0 to i-1, skipping the base case → returns INT_MAX\n\n**k equals 1** - entire array is one subarray, answer is the total XOR.\n`Input: nums = [1,2,3], k = 1` → `Expected: 0`\n⚠️ Bug: computing prefix with addition (pre[i-1] + nums[i-1]) instead of XOR → returns 6\n\n**XOR cancellation** - pairs of equal values XOR to 0.\n`Input: nums = [5,5,5,5], k = 2` → `Expected: 0`\n⚠️ Bug: initializing cur[i] to 0 instead of INT_MAX before the inner loop → returns 0 here, but returns 0 for nums = [7], k = 1 instead of 7"
+  ],
+  "followUps": [
+    {
+      "q": "What if you need the answer for every k from 1 to n simultaneously?",
+      "a": "Run the outer loop j from 1 to n instead of stopping at k. After each layer, record dp[n] as the answer for that k. Time becomes O(n³), space stays O(n) with the rolling array."
+    },
+    {
+      "q": "What if nums[i] can be 0?",
+      "a": "No change needed. XOR with 0 is the identity, so the prefix XOR and DP handle zeros correctly without any modification."
+    },
+    {
+      "q": "What if n can be up to 10^5?",
+      "a": "The O(n²·k) DP is too slow. Binary search on the answer fails because XOR is not monotonic as a subarray grows. A trie on prefix XOR values can accelerate the inner transition to O(log V) per state, giving O(nk log V) total time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minXor(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<int> pre(n + 1, 0);\n        for (int i = 0; i < n; i++) pre[i + 1] = pre[i] ^ nums[i];\n        \n        const int INF = INT_MAX;\n        vector<int> prev(n + 1, INF), cur(n + 1, INF);\n        prev[0] = 0;\n        \n        for (int j = 1; j <= k; j++) {\n            fill(cur.begin(), cur.end(), INF);\n            for (int i = 1; i <= n; i++) {\n                for (int t = 0; t < i; t++) {\n                    if (prev[t] < INF) {\n                        int val = max(prev[t], pre[i] ^ pre[t]);\n                        if (val < cur[i]) cur[i] = val;\n                    }\n                }\n            }\n            swap(prev, cur);\n        }\n        \n        return prev[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

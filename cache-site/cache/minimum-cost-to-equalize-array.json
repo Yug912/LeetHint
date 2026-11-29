@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-to-equalize-array",
+  "title": "Minimum Cost to Equalize Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Enumeration over an analytical breakpoint (piecewise-linear cost in the target value)",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- a few scalar long longs (mx, mn, sum0, candidate targets, best): O(1)\n- candidate list: at most 6 fixed values → O(1)\n- lambda cost(): no allocations, no recursion\n- not counted: input vector nums",
+  "approach": "Only increases are allowed, so the final target T is at least mx = max(nums); for a fixed T with S = n·T − sum(nums) total needed units and M = T − min(nums) units needed by the smallest element, the optimal mix uses as many cost2-pairs as possible, forcing s = max(0, 2M − S) (parity-adjusted) single ops, because the minimum element can be in at most one pair per operation. The resulting cost is piecewise linear in T with a single breakpoint where 2M = S, i.e. T\\* = (sum − 2·mn)/(n − 2) for n ≥ 3 (for n = 2 the deficit term is constant, so cost increases from T = mx). Hence evaluating the exact (64-bit) cost at O(1) candidates - mx, mx+1, and ceil(T\\*)−1 / ceil(T\\*) (clamped to ≥ mx) - yields the optimum; if 2·cost1 ≤ cost2 the answer is simply (n·mx − sum)·cost1 at T = mx.",
+  "hints": [
+    "Every element can only go up, so the final common value T is at least the current maximum - but must T be exactly the maximum? If you raise T above it, which quantity grows with slope n and which grows with slope 1, and how could their race change what the cheapest mix of the two operations looks like?",
+    "Model the cost as a piecewise-linear function of T and find its single breakpoint. Example 2 (nums=[2,3,3,3,5], cost1=2, cost2=1): at T=5, S=9 units are needed, the smallest element needs M=3, so no single ops are forced except one for parity - 4 pairs + 1 single = 4·1 + 1·2 = 6.",
+    "mx = max, mn = min, sum = total\nif 2*cost1 <= cost2: return (n*mx − sum) * cost1\ncost(T):\n    S = n*T − sum, M = T − mn\n    s = max(0, 2M − S), fix parity of s against S\n    return ((S − s)/2)*cost2 + s*cost1\nt0 = max(mx, floor((sum − 2*mn)/(n − 2)))   # n ≥ 3\nanswer = min of cost over {mx, mx+1, t0−1, t0, t0+1, t0+2} clamped to ≥ mx",
+    "**Single element** - n = 1 means the array is already equal.\n`Input: nums = [7], cost1 = 5, cost2 = 3` → `Expected: 0`\n⚠️ Bug: computing S = n·T − sum with T = mx and dividing by 2 for pairs → returns 0 anyway here, but a version that loops T from mx and indexes mn on an empty deficit can crash; guard n == 1 → returns 0.\n\n**n = 2 pairs are impossible** - with two indices a pair operation would need i ≠ j but both deficits fall on the same smaller element, so 2M − S = 2(mx − mn) is constant and cost grows with slope cost2.\n`Input: nums = [1,3], cost1 = 3, cost2 = 1` → `Expected: 6`\n⚠️ Bug: allowing floor(S/2) = 1 pair at T = 3 → returns 1·1 + 0 = 1 instead of 6.\n\n**Parity of total units** - when S is odd one operation must be a single even in the all-pairs regime.\n`Input: nums = [2,3,3,3,5], cost1 = 2, cost2 = 1` → `Expected: 6`\n⚠️ Bug: computing (S/2)·cost2 = 4·1 = 4 without the forced extra single → returns 4 instead of 6.\n\n**64-bit overflow before the mod** - S can be ~10^11 and multiplied by cost1 up to 10^6 gives ~10^17.\n`Input: nums = [1,1000000] repeated to n = 100000, cost1 = 1000000, cost2 = 1999999` → `Expected: (n·10^6 − sum)·10^6 mod 10^9+7`\n⚠️ Bug: accumulating S or the cost in 32-bit int → wraps past 2^31 − 1 (e.g. 10^5 × 10^6 × 10^6 = 10^17) and returns a garbage residue.\n\n**All elements equal** - zero units needed at T = mx.\n`Input: nums = [5,5,5], cost1 = 1, cost2 = 1` → `Expected: 0`\n⚠️ Bug: a loop that starts T at mx + 1 or forces at least one operation → returns 1 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if decreases (cost1 to lower an element) were also allowed?",
+      "a": "Then the target is free and the pair-operation deficit constraint disappears in the other direction; you would enumerate the same piecewise-linear cost for targets between mn and mx, still O(1) candidates after O(n) preprocessing. Time stays O(n), space O(1)."
+    },
+    {
+      "q": "What if cost2 could be used on k ≥ 2 distinct indices per operation at a fixed price?",
+      "a": "The feasibility constraint becomes \"no element receives more than one unit per operation\", so with S units and n ≥ k the pair count is still bounded by the smallest deficit pattern; the cost stays piecewise linear in T with breakpoints where the sorted deficits cross S/k, solvable by the same O(1)-candidate analysis after sorting, O(n log n) time."
+    },
+    {
+      "q": "How would you answer many queries, each with different (cost1, cost2) but the same nums?",
+      "a": "Precompute mx, mn, sum once in O(n); each query is then O(1) - evaluate the closed-form piecewise-linear cost at the breakpoint candidates for the given costs. O(n) preprocessing, O(1) per query, O(1) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minCostToEqualizeArray(vector<int>& nums, int cost1, int cost2) {\n        const long long MOD = 1000000007LL;\n        int n = nums.size();\n        if (n == 1) return 0;\n        long long mx = *max_element(nums.begin(), nums.end());\n        long long mn = *min_element(nums.begin(), nums.end());\n        long long sum0 = 0;\n        for (int x : nums) sum0 += x;\n\n        // exact cost (fits in long long) for target T, optimal mix of ops\n        auto costOf = [&](long long T) -> long long {\n            long long S = (long long)n * T - sum0;   // total units needed\n            long long M = T - mn;                    // units needed by the minimum\n            long long s = 2 * M - S;                 // forced single ops\n            if (s < 0) s = 0;\n            if ((S - s) & 1LL) s++;                  // parity: 2p + s = S\n            long long p = (S - s) / 2;\n            return p * (long long)cost2 + s * (long long)cost1;\n        };\n\n        long long best;\n        if (2LL * cost1 <= cost2) {\n            // pairs never cheaper than two singles: raise everything to mx with singles\n            best = ((long long)n * mx - sum0) * (long long)cost1;\n        } else {\n            best = LLONG_MAX;\n            long long cand[6] = {mx, mx + 1, 0, 0, 0, 0};\n            int cnt = 2;\n            if (n >= 3) {\n                long long t0 = (sum0 - 2 * mn) / (n - 2); // breakpoint 2M = S\n                if (t0 < mx) t0 = mx;\n                cand[2] = t0 - 1; cand[3] = t0; cand[4] = t0 + 1; cand[5] = t0 + 2;\n                cnt = 6;\n            }\n            for (int i = 0; i < cnt; i++) {\n                long long T = cand[i];\n                if (T < mx) continue;\n                long long c = costOf(T);\n                if (c < best) best = c;\n            }\n        }\n        return (int)(best % MOD);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

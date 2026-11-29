@@ -1,0 +1,40 @@
+{
+  "slug": "k-th-nearest-obstacle-queries",
+  "title": "K-th Nearest Obstacle Queries",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Top-K with Max-Heap",
+  "tc": "O(n log k)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- priority_queue<int> maxHeap: up to k entries → O(k)\n- recursion depth: none\n- not counted: input queries, returned vector results",
+  "approach": "Maintain a max-heap of size at most k that holds the k smallest distances seen so far. The top of this heap is always the k-th nearest obstacle. For each new obstacle with distance d: if the heap has fewer than k elements, push d; otherwise, if d is smaller than the current top, pop the top and push d. After each query, if the heap has k elements the answer is the top, otherwise -1. This works because any obstacle beyond the k-th nearest can never become the answer once we already have k closer ones.",
+  "hints": [
+    "After you have placed more than k obstacles, can the (k+1)-th nearest one ever become the answer to a later query? The distance of an obstacle at (x, y) is |x| + |y|.",
+    "Use a max-heap capped at size k. After query [3,4] (distance 7) with k=2, the heap holds {7, 3} with 7 on top - that top is the 2nd nearest obstacle.",
+    "```\nfor each query (x, y):\n    d = |x| + |y|\n    if heap.size < k:\n        push d onto heap\n    else if d < heap.top:\n        pop heap\n        push d onto heap\n    if heap.size < k:\n        answer = -1\n    else:\n        answer = heap.top\n```",
+    "**k exceeds query count** - fewer than k obstacles are ever placed.\n`Input: queries = [[1,1],[2,2]], k = 3` → `Expected: [-1,-1]`\n⚠️ Bug: returning heap.top() without checking heap.size == k → returns 0 or stale value instead of -1.\n\n**k = 1** - heap holds at most one element; top is the single minimum.\n`Input: queries = [[5,5],[4,4],[3,3]], k = 1` → `Expected: [10,8,6]`\n⚠️ Bug: using `<=` instead of `<` in the size check before pushing → heap grows beyond k, top is no longer the k-th nearest, returns [10,8,6] initially but breaks on later queries with larger inputs.\n\n**Duplicate distances** - multiple obstacles share the same Manhattan distance.\n`Input: queries = [[1,0],[0,1],[-1,0],[0,-1]], k = 2` → `Expected: [-1,1,1,1]`\n⚠️ Bug: using a set (deduplicating distances) instead of a heap → returns [-1,-1,-1,-1] because the second distance-1 obstacle is discarded.\n\n**Large coordinates** - distance = 10^9 + 10^9 = 2×10^9, close to INT_MAX (2,147,483,647).\n`Input: queries = [[1000000000,1000000000]], k = 1` → `Expected: [2000000000]`\n⚠️ Bug: storing distance in a 32-bit signed int that was previously used for a product like x*y (up to 10^18) → undefined behavior or truncation."
+  ],
+  "followUps": [
+    {
+      "q": "What if each query specifies its own value of k (i.e., k varies per query)?",
+      "a": "Replace the fixed-size max-heap with a balanced BST (e.g., a multiset with order-statistics support). Insert each distance, then for query-specific k advance an iterator k positions from begin. TC becomes O(n log n) overall, SC O(n)."
+    },
+    {
+      "q": "What if obstacles can be removed (delete queries interleaved with insert queries)?",
+      "a": "Use a std::multiset to support both insertion and deletion in O(log n). On a delete, erase one instance of that distance. To answer the k-th nearest, advance an iterator from begin by k-1 positions. TC: O(n log n), SC: O(n)."
+    },
+    {
+      "q": "What if the stream has 10^12 queries but memory is limited to O(k)?",
+      "a": "The current max-heap of size k is already optimal - we only retain the k smallest distances and discard everything larger. Each query costs O(log k) and memory stays O(k) regardless of stream length."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> resultsArray(vector<vector<int>>& queries, int k) {\n        vector<int> results;\n        results.reserve(queries.size());\n        priority_queue<int> maxHeap;\n        for (auto& q : queries) {\n            int dist = abs(q[0]) + abs(q[1]);\n            if ((int)maxHeap.size() < k) {\n                maxHeap.push(dist);\n            } else if (dist < maxHeap.top()) {\n                maxHeap.pop();\n                maxHeap.push(dist);\n            }\n            if ((int)maxHeap.size() < k) {\n                results.push_back(-1);\n            } else {\n                results.push_back(maxHeap.top());\n            }\n        }\n        return results;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

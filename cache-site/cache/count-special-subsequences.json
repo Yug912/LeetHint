@@ -1,0 +1,40 @@
+{
+  "slug": "count-special-subsequences",
+  "title": "Count Special Subsequences",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Ratio Hashing Sweep (enumerate middle split with GCD-normalized keys)",
+  "tc": "O(n^2 log V)",
+  "sc": "O(n^2)",
+  "spaceBreakdown": "- unordered_map<long long,long long> cnt: up to O(n^2) distinct (p,q) ratio keys → O(n^2)\n- recursion depth: none\n- not counted: input vector, returned long long",
+  "approach": "Rewrite nums[p]*nums[r] == nums[q]*nums[s] as the ratio condition nums[p]/nums[q] == nums[s]/nums[r], reduced by GCD. Sweep r left to right: before processing r, insert every valid (p, q) pair with q = r-2 into a hash map keyed by the reduced ratio nums[p]/nums[q]; then for each s ≥ r+2 add the map count of ratio nums[s]/nums[r]. Each (p,q,r,s) is counted exactly once when its r is processed, giving O(n²) total.",
+  "hints": [
+    "The equation nums[p]*nums[r] == nums[q]*nums[s] ties the outer pair to the inner pair - what single quantity, computed from (p,q) and from (s,r), must match for the equation to hold? With n ≤ 1000, roughly how many (p,q) pairs are there in total?",
+    "Use a hash map keyed by the GCD-reduced ratio. In example 1, pair (p,q)=(0,2) gives 1/3; when r=4, s=6 gives nums[6]/nums[4] = 1/3 - the map lookup finds that stored pair and counts it.",
+    "for r from 2 to n-3:\n    q = r - 2\n    for p from 0 to q-2:\n        add reduced ratio nums[p]/nums[q] to map\n    for s from r+2 to n-1:\n        ans += map[reduced ratio nums[s]/nums[r]]\nreturn ans",
+    "**Minimum size** - n = 7 is the smallest allowed; only r=2..4 are processed and gaps must stay > 1.\n`Input: [1,2,3,4,3,6,1]` → `Expected: 1`\n⚠️ Bug: allowing q-p = 1 (looping p up to q-1) counts the invalid (0,1,4,6)-style tuples → returns 3 instead of 1.\n\n**All equal values** - every ratio reduces to 1/1, so counts multiply.\n`Input: [3,3,3,3,3,3,3]` → `Expected: 5`\n⚠️ Bug: storing ratios unreduced as raw fractions keyed by (a,b) pairs without GCD still works here, but mixing reduced and unreduced keys (e.g. keying nums[p]/nums[q] reduced but nums[s]/nums[r] unreduced) → returns 0.\n\n**Overflow** - nums[i] up to 1000 gives products up to 10^6, but packing a ratio key as a*1000+b collides since reduced values can equal 1000.\n`Input: [1000,1,1000,1,1000,1,1000]` → `Expected: 1`\n⚠️ Bug: packing key as a*1000+b → key 1000*1000+1 collides with a different ratio → returns 0 instead of 1 (use a 20-bit shift or 1001 multiplier).\n\n**Duplicate ratios from different values** - 1/2, 2/4, 3/6 all reduce to the same key and must be counted together.\n`Input: [1,2,4,2,4,8,4]` → `Expected: 2`\n⚠️ Bug: keying by the raw value pair (a,b) instead of the GCD-reduced ratio → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if n could be up to 10^5?",
+      "a": "O(n²) pair enumeration is too slow; you would need to split the ratio condition differently (e.g. fix q and r and count matching products via factorization of values ≤ 10^6), targeting roughly O(n·√V) or O(n·d(V)) where d is the divisor count. Space becomes O(V) for value-based counters."
+    },
+    {
+      "q": "What if the subsequence length were 6 (p,q,r,s,t,u with nums[p]*nums[r]*nums[t] == nums[q]*nums[s]*nums[u])?",
+      "a": "Split into a left triple ratio and right triple ratio and meet in the middle: enumerate the middle split point, hash reduced triple ratios on the left, and query on the right. This costs O(n³) time and space for the left triples, which is the natural generalization of the same sweep."
+    },
+    {
+      "q": "What if the array arrived as a stream and you could only use O(n) memory?",
+      "a": "You cannot store all (p,q) ratio counts (up to n²/4), so exact counting needs offline processing: sort queries by r and process with a smaller rolling structure, or accept an approximate count via sampling ratios. Exact O(n) space with exact counting is not achievable with this meet-in-the-middle decomposition."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long numberOfSubsequences(vector<int>& nums) {\n        int n = nums.size();\n        unordered_map<long long, long long> cnt;\n        long long ans = 0;\n        auto gcd = [](int a, int b) {\n            while (b) { int t = a % b; a = b; b = t; }\n            return a;\n        };\n        for (int r = 2; r + 2 < n; r++) {\n            int q = r - 2;\n            for (int p = 0; p + 2 <= q; p++) {\n                int g = gcd(nums[p], nums[q]);\n                cnt[((long long)(nums[p] / g) << 20) | (nums[q] / g)]++;\n            }\n            for (int s = r + 2; s < n; s++) {\n                int g = gcd(nums[s], nums[r]);\n                long long key = ((long long)(nums[s] / g) << 20) | (nums[r] / g);\n                auto it = cnt.find(key);\n                if (it != cnt.end()) ans += it->second;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

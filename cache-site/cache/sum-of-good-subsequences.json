@@ -1,0 +1,40 @@
+{
+  "slug": "sum-of-good-subsequences",
+  "title": "Sum of Good Subsequences",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "DP by Value",
+  "tc": "O(n)",
+  "sc": "O(V)",
+  "spaceBreakdown": "- vector<long long> cnt: 100002 entries → O(V)\n- vector<long long> sum: 100002 entries → O(V)\n- recursion depth: none\n- not counted: input vector, returned int",
+  "approach": "For each value `v`, track two quantities: `count[v]` = number of good subsequences ending with value `v`, and `sum[v]` = total sum of elements across all those subsequences. When processing `nums[i] = x`, a new subsequence ending at `x` can either be the singleton `[x]`, or extend any subsequence ending at `x-1` or `x+1` by appending `x`. The new count is `1 + count[x-1] + count[x+1]`; the new sum is `x * new_count + sum[x-1] + sum[x+1]` (each extended subsequence gains `x`). Add the new sum to the answer, then update `count[x]` and `sum[x]`. This works because only the last value matters for eligibility, not the position.",
+  "hints": [
+    "When you scan left to right and want to append `nums[i]` to existing good subsequences, which previous subsequences are eligible - and what single property of each one determines that?",
+    "Dynamic programming with two arrays indexed by value: `count[v]` and `sum[v]`. For `nums = [1,2,1]`, processing the second `1`: it extends the 2 subsequences ending in `2`, so the new sum is `1·(1+2) + 5 = 8`.",
+    "```\nfor each x in nums:\n    c = 1 + count[x-1] + count[x+1]\n    s = x * c + sum[x-1] + sum[x+1]\n    ans += s\n    count[x] += c\n    sum[x] += s\nreturn ans mod M\n```",
+    "**Single element** - only one good subsequence exists.\n`Input: nums = [5]` → `Expected: 5`\n⚠️ Bug: initializing `ans` to 1 instead of 0 → returns 6\n\n**All equal values** - no consecutive pair differs by 1, so only singletons qualify.\n`Input: nums = [3,3,3]` → `Expected: 9`\n⚠️ Bug: omitting the `+1` singleton term in `c` (using `c = count[x-1] + count[x+1]`) → returns 0\n\n**Value 0 at boundary** - accessing `count[-1]` is out of bounds.\n`Input: nums = [0,1]` → `Expected: 2`\n⚠️ Bug: not bounds-checking `x-1` when `x = 0`, reading `count[-1]` → undefined behavior\n\n**Large intermediate products** - `x * count[x]` reaches 10^5 × 10^9 = 10^14.\n`Input: nums = [100000,99999,100000,...]` → `Expected: (large value mod 10^9+7)`\n⚠️ Bug: using `int` instead of `long long` for `s` → overflow, wrong answer"
+  ],
+  "followUps": [
+    {
+      "q": "What if the good-subsequence condition allowed absolute difference ≤ k instead of exactly 1?",
+      "a": "Replace the two lookups at `x-1` and `x+1` with a range sum over `[x-k, x+k]` for both `count` and `sum`. Maintain prefix-sum arrays over the value domain so each range query is O(1). TC: O(n + V), SC: O(V)."
+    },
+    {
+      "q": "What if nums arrives as an unbounded stream and cannot be stored?",
+      "a": "The algorithm already processes one element at a time and never revisits earlier elements. Feed each incoming value through the same update; only the `count` and `sum` arrays persist. TC: O(n), SC: O(V)."
+    },
+    {
+      "q": "What if values can be negative up to ±10^9?",
+      "a": "Replace the fixed-size arrays with hash maps for `count` and `sum`, since the value domain is now sparse and huge. Each lookup and insert is O(1) amortized. TC: O(n) expected, SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int sumOfGoodSubsequences(vector<int>& nums) {\n        const int MOD = 1000000007;\n        const int MAXV = 100001;\n        vector<long long> cnt(MAXV + 1, 0), sum(MAXV + 1, 0);\n        long long ans = 0;\n        for (int x : nums) {\n            long long c = 1;\n            long long s = x;\n            if (x - 1 >= 0) {\n                c += cnt[x - 1];\n                s += sum[x - 1] + (long long)x * cnt[x - 1];\n            }\n            if (x + 1 <= MAXV) {\n                c += cnt[x + 1];\n                s += sum[x + 1] + (long long)x * cnt[x + 1];\n            }\n            c %= MOD;\n            s %= MOD;\n            ans = (ans + s) % MOD;\n            cnt[x] = (cnt[x] + c) % MOD;\n            sum[x] = (sum[x] + s) % MOD;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

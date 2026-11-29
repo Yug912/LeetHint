@@ -1,0 +1,40 @@
+{
+  "slug": "count-the-number-of-winning-sequences",
+  "title": "Count The Number of Winning Sequences",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Dynamic Programming (state: score difference + last move)",
+  "tc": "O(n²)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- dp: (2n+1) × 3 long longs → O(n)\n- ndp: (2n+1) × 3 long longs → O(n)\n- beats[3], locals: O(1)\n- recursion depth: none\n- not counted: input string s",
+  "approach": "Track the score difference (Bob's points − Alice's points) as the DP dimension, since it alone determines whether Bob wins. Define dp[j+off][k] = number of valid Bob sequences through the current round with score difference j and last move k ∈ {F,W,E}. Each round, the difference shifts by +1 (Bob's move beats Alice's), −1 (Alice's beats Bob's), or 0 (tie), and Bob's next move must differ from k. The answer sums all dp entries with j > 0 after round n−1.",
+  "hints": [
+    "What single quantity, computed round by round, fully determines whether Bob beats Alice, and by how much can it move in one round? The constraint n ≤ 1000 bounds how far this quantity can ever stray from zero.",
+    "Use 3D dynamic programming: dp[i][j][k] = count of valid Bob prefixes of length i+1 with score-difference j and last move k. For s = \"FFF\", after round 0 the states dp[0][F]=1, dp[+1][W]=1, dp[−1][E]=1 seed the recurrence.",
+    "```\noffset = n\nfor k in {F,W,E}:\n    dp[offset + delta(s[0], k)][k] = 1\nfor i in 1..n-1:\n    for j in -i..i:\n        for k in {F,W,E}:\n            for nk in {F,W,E}, nk != k:\n                nj = j + delta(s[i], nk)\n                ndp[nj][nk] += dp[j][k]\n    swap(dp, ndp); zero ndp\nreturn sum of dp[j][k] for all j > 0, all k\n```",
+    "**Single round** - only one round, so Bob wins iff his creature beats Alice's.\n`Input: \"F\"` → `Expected: 1`\n⚠️ Bug: skipping the i = 0 base case and starting the loop at i = 0 with an empty dp → returns `0`\n\n**Tie exclusion** - Bob must win strictly; ties (j = 0) are not wins.\n`Input: \"FW\"` → `Expected: 2`\n⚠️ Bug: summing `j >= offset` instead of `j > offset` in the final answer → returns `4`\n\n**Integer overflow** - dp entries are mod 10⁹+7; summing three of them before modding exceeds 2³¹−1 since 3 × (10⁹+7) = 3 000 000 021 > 2 147 483 647.\n`Input: \"F\"*1000` → `Expected: (large value mod 10⁹+7)`\n⚠️ Bug: storing dp as `int` and adding multiple unmodded terms → silent overflow, wrong residue\n\n**All-equal Alice sequence** - Alice repeats one creature every round.\n`Input: \"FFF\"` → `Expected: 3`\n⚠️ Bug: encoding the beats relation backwards (e.g., beats = {1,2,0}) → returns `0`"
+  ],
+  "followUps": [
+    {
+      "q": "What if Bob is allowed to repeat the same creature in consecutive rounds?",
+      "a": "Remove the `nk != k` check from the inner loop; every (j, k) transitions to all three moves. Time stays O(n²), space stays O(n), but the answer grows since more sequences are valid."
+    },
+    {
+      "q": "What if n can be up to 10⁵?",
+      "a": "The O(n²) DP is too slow. Since each round's transition is a shifted sum over the score axis, precompute row sums S[j] = Σ_k dp[j][k] so each cell updates in O(1), but the score range is still O(n), giving O(n²). Getting below O(n²) requires polynomial/NTT techniques on the generating function of the score distribution - a much harder problem."
+    },
+    {
+      "q": "What if there are c creatures in a generalised rock-paper-scissors cycle instead of 3?",
+      "a": "The state becomes (round, score, last move ∈ {0..c−1}); each step tries c−1 next moves. Time O(n²·c²), space O(n·c). The structure is identical, just with a larger move alphabet."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countWinningSequences(string s) {\n        const int MOD = 1000000007;\n        int n = s.size();\n        int off = n;\n        int sz = 2 * n + 1;\n        auto idx = [](char c) -> int {\n            if (c == 'F') return 0;\n            if (c == 'W') return 1;\n            return 2;\n        };\n        // beats[x] = index of creature that x defeats\n        // F(0) beats E(2), W(1) beats F(0), E(2) beats W(1)\n        int beats[3] = {2, 0, 1};\n\n        vector<vector<long long>> dp(sz, vector<long long>(3, 0));\n        vector<vector<long long>> ndp(sz, vector<long long>(3, 0));\n\n        int a0 = idx(s[0]);\n        for (int k = 0; k < 3; k++) {\n            int delta = (k == a0) ? 0 : (beats[k] == a0 ? 1 : -1);\n            dp[off + delta][k] = 1;\n        }\n\n        for (int i = 1; i < n; i++) {\n            int a = idx(s[i]);\n            for (int j = 0; j < sz; j++)\n                for (int k = 0; k < 3; k++)\n                    ndp[j][k] = 0;\n            for (int j = 0; j < sz; j++) {\n                for (int k = 0; k < 3; k++) {\n                    if (dp[j][k] == 0) continue;\n                    for (int nk = 0; nk < 3; nk++) {\n                        if (nk == k) continue;\n                        int delta = (nk == a) ? 0 : (beats[nk] == a ? 1 : -1);\n                        int nj = j + delta;\n                        if (nj < 0 || nj >= sz) continue;\n                        ndp[nj][nk] = (ndp[nj][nk] + dp[j][k]) % MOD;\n                    }\n                }\n            }\n            swap(dp, ndp);\n        }\n\n        long long ans = 0;\n        for (int j = off + 1; j < sz; j++)\n            for (int k = 0; k < 3; k++)\n                ans = (ans + dp[j][k]) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

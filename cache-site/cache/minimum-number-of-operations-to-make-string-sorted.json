@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-number-of-operations-to-make-string-sorted",
+  "title": "Minimum Number of Operations to Make String Sorted",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Combinatorics / Lexicographic Ranking with Modular Arithmetic",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> cnt(26): 26 entries → O(1)\n- vector<long long> fact(n+1): n+1 entries → O(n)\n- vector<long long> inv(n+1): n+1 entries → O(n)\n- vector<long long> invFact(n+1): n+1 entries → O(n)\n- recursion depth: none\n- not counted: input string, returned int",
+  "approach": "The operation described is exactly the \"previous permutation\" step, so the answer equals the lexicographic rank of `s` among its distinct permutations (0-indexed). For each position `i`, we sum the number of permutations that match the prefix `s[0..i-1]` but place a smaller character at `i`: for each candidate `c < s[i]` with remaining count `cnt[c] > 0`, the contribution is `(n-i-1)! * cnt[c] / ∏(cnt[d]!)`. We maintain `invP = 1/∏(cnt[d]!)` incrementally - when we consume `s[i]` (count drops from `k` to `k-1`), the denominator product shrinks by factor `k`, so `invP *= k`. Modular inverses of `1..n` are precomputed via the linear recurrence `inv[i] = MOD - (MOD/i)*inv[MOD%i] % MOD`, avoiding any `modpow` calls and giving overall O(n) time.",
+  "hints": [
+    "If you write out every string the operation produces starting from \"cba\", how do they relate to each other in lexicographic order? The string has length up to 3000 with only lowercase letters.",
+    "The operation computes the previous lexicographic permutation, so the answer is the count of distinct permutations smaller than s. For each position i, sum (n-i-1)! × freq[c] / ∏(freq!) over characters c < s[i] in the suffix. For \"cba\" at i=0: 'a' and 'b' each contribute 2!/1 = 2.",
+    "```\nprecompute fact[0..n], inv[0..n], invfact[0..n] via linear inverse recurrence\nfreq = character counts of s\ndenom_inv = product of invfact[freq[c]] for all c\nans = 0\nfor i in 0..n-1:\n    L = n - i\n    for each c < s[i] with freq[c] > 0:\n        ans += fact[L-1] * freq[c] * denom_inv   (mod MOD)\n    k = freq[s[i]]\n    denom_inv = denom_inv * k   (mod MOD)\n    freq[s[i]] -= 1\nreturn ans\n```",
+    "**Single character** - n=1, the string is trivially sorted.\n`Input: \"a\"` → `Expected: 0`\n⚠️ Bug: allocating arrays of size n instead of n+1 → inv[1] out of bounds, undefined behavior.\n\n**Already sorted** - no operation is needed.\n`Input: \"abc\"` → `Expected: 0`\n⚠️ Bug: returning rank(s) instead of rank(s)−1 → returns 1.\n\n**All identical** - only one distinct permutation exists.\n`Input: \"aaa\"` → `Expected: 0`\n⚠️ Bug: using `c <= s[i]-'a'` instead of `c < s[i]-'a'` in the inner loop → counts the character itself at each position, returns 3.\n\n**Wrong update order** - decrementing freq and updating denom_inv before the inner loop.\n`Input: \"bba\"` → `Expected: 2`\n⚠️ Bug: multiplying denom_inv by freq[s[i]] before computing counts → at i=0 count becomes 2 instead of 1, returns 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if the string could contain uppercase letters and digits (62 possible characters)?",
+      "a": "The algorithm is unchanged - extend the frequency array from 26 to 62 slots. Time and space complexity remain O(n)."
+    },
+    {
+      "q": "What if s can be up to 10^6 characters?",
+      "a": "The O(n) algorithm still works. The three O(n) arrays of long long use ~24 MB, which is acceptable. The inner loop over 62 (or 26) characters per position gives O(62n) = O(n). No structural change needed."
+    },
+    {
+      "q": "What if the modulus is a general prime p instead of 10^9+7?",
+      "a": "Replace MOD with p throughout. The linear inverse recurrence inv[i] = p − ⌊p/i⌋ × inv[p mod i] works for any prime p ≥ n. If p < n, some factorials are 0 mod p and the approach breaks; you would need Lucas theorem or prime-factor-based counting."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int makeStringSorted(string s) {\n        const long long MOD = 1000000007;\n        int n = s.size();\n\n        vector<int> cnt(26, 0);\n        for (char c : s) cnt[c - 'a']++;\n\n        vector<long long> fact(n + 1);\n        fact[0] = 1;\n        for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;\n\n        vector<long long> inv(n + 1);\n        inv[1] = 1;\n        for (int i = 2; i <= n; i++) {\n            inv[i] = (MOD - (MOD / i) * inv[MOD % i] % MOD) % MOD;\n        }\n\n        vector<long long> invFact(n + 1);\n        invFact[0] = 1;\n        for (int i = 1; i <= n; i++) invFact[i] = invFact[i - 1] * inv[i] % MOD;\n\n        long long invP = 1;\n        for (int c = 0; c < 26; c++) {\n            invP = invP * invFact[cnt[c]] % MOD;\n        }\n\n        long long ans = 0;\n        for (int i = 0; i < n; i++) {\n            int ch = s[i] - 'a';\n            for (int c = 0; c < ch; c++) {\n                if (cnt[c] > 0) {\n                    ans = (ans + fact[n - i - 1] * cnt[c] % MOD * invP) % MOD;\n                }\n            }\n            invP = invP * cnt[ch] % MOD;\n            cnt[ch]--;\n        }\n\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

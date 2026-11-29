@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-amount-of-damage-dealt-to-bob",
+  "title": "Minimum Amount of Damage Dealt to Bob",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy Scheduling with Exchange Argument",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> t(n): time-to-kill for each enemy → O(n)\n- vector<int> idx(n): index array for sorting → O(n)\n- sort(): C++ introsort uses O(log n) stack\n- not counted: input damage and health, returned long long",
+  "approach": "The key insight is that the order in which Bob kills enemies matters, and the optimal order is determined by each enemy's damage-per-second relative to its time-to-kill. Specifically, if enemy *i* takes `t[i] = ceil(health[i] / power)` seconds to kill, we should kill enemies in descending order of `damage[i] / t[i]` - an enemy that deals high damage but dies quickly should be eliminated early. We prove this via an exchange argument: swapping two adjacent enemies *i* then *j* vs *j* then *i* shows that *i* before *j* is better iff `damage[i] * t[j] > damage[j] * t[i]`. After sorting, we iterate in sorted order, tracking the cumulative damage-per-second of all still-alive enemies and multiplying by each enemy's kill time.",
+  "hints": [
+    "If two enemies deal different damage per second and take different numbers of seconds to kill, what single quantity captures the trade-off between killing the dangerous one first versus the quick one first?",
+    "Sort enemies by `damage[i] / t[i]` in descending order (use cross-multiplication `damage[a]*t[b]` vs `damage[b]*t[a]` to avoid floats), where `t[i] = ceil(health[i] / power)`. In Example 1, enemy 3 has damage 4 and t = 2 (ratio 2), the highest, so it's killed first.",
+    "```\nt[i] = ceil(health[i] / power) for each i\nsort enemies by damage[i] / t[i] descending (cross-multiply to compare)\nsumDamage = sum of all damage[i]\ntotal = 0\nfor each enemy i in sorted order:\n    total += sumDamage * t[i]\n    sumDamage -= damage[i]\nreturn total\n```",
+    "**Single enemy** - n = 1, only one enemy to kill.\n`Input: power = 8, damage = [40], health = [59]` → `Expected: 320`\n⚠️ Bug: returning 0 when the loop body is skipped → returns 0\n\n**Integer overflow** - n = 10^5, all damage = 10^4, all health = 10^4, power = 1. sumDamage = 10^9, total ≈ 5 × 10^17.\n`Input: power = 1, damage = [10000] × 10^5, health = [10000] × 10^5` → `Expected: 500005000000000000`\n⚠️ Bug: using int for total and sumDamage → overflow at sumDamage = 10^9, returns garbage\n\n**Integer division in comparator** - using damage[i] / t[i] with integer division loses precision.\n`Input: power = 2, damage = [3, 5], health = [4, 8]` → `Expected: 36`\n⚠️ Bug: using damage[i] / t[i] (integer division) in comparator → treats 1.5 and 1.25 as both 1, may sort 1 before 0, returns 38\n\n**Wrong sort direction** - enemies already in optimal descending order.\n`Input: power = 4, damage = [4, 3, 2, 1], health = [8, 6, 5, 4]` → `Expected: 39`\n⚠️ Bug: sorting ascending instead of descending → returns 50"
+  ],
+  "followUps": [
+    {
+      "q": "What if each enemy regenerates `regen[i]` health per second?",
+      "a": "The time to kill becomes `t[i] = ceil(health[i] / (power - regen[i]))` when `power > regen[i]`, otherwise the enemy is unkillable. The sorting criterion and total-damage computation remain identical with the adjusted `t[i]`. TC: O(n log n), SC: O(n)."
+    },
+    {
+      "q": "What if Bob's power changes each second according to a given array?",
+      "a": "The time to kill each enemy depends on which specific seconds Bob spends on it, making the problem a complex scheduling variant. A greedy ratio no longer applies directly; you would likely need DP over subsets or a more sophisticated scheduling analysis, potentially exponential in the worst case."
+    },
+    {
+      "q": "What if enemies arrive over time (streaming), each with a known arrival second?",
+      "a": "Maintain a max-heap keyed by `damage[i] / t[i]`. Each second, insert any newly arrived enemies, then attack the heap top. When an enemy's health reaches zero, remove it from the heap. TC: O((n + T) log n) where T is total seconds, SC: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minDamage(int power, vector<int>& damage, vector<int>& health) {\n        int n = (int)damage.size();\n        vector<long long> t(n);\n        for (int i = 0; i < n; i++) {\n            t[i] = (health[i] + power - 1) / power;\n        }\n        vector<int> idx(n);\n        for (int i = 0; i < n; i++) idx[i] = i;\n        sort(idx.begin(), idx.end(), [&](int a, int b) {\n            return (long long)damage[a] * t[b] > (long long)damage[b] * t[a];\n        });\n        long long total = 0;\n        long long sumDamage = 0;\n        for (int i = 0; i < n; i++) sumDamage += damage[i];\n        for (int k = 0; k < n; k++) {\n            int i = idx[k];\n            total += sumDamage * t[i];\n            sumDamage -= damage[i];\n        }\n        return total;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}
