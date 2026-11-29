@@ -1,0 +1,52 @@
+{
+  "slug": "design-sql",
+  "title": "Design SQL",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Map + Doubly Linked List (LRU-style)",
+  "tc": "O(R)",
+  "sc": "O(n + R·C)",
+  "spaceBreakdown": "- unordered_map<string, Table> tables: one entry per table → O(n)\n- per table: unordered_map<int, Node*> byId with one node per live row, each node storing ≤10 strings → O(total live rows × cols)\n- doubly linked list nodes: same nodes as byId (no extra asymptotic space)\n- exp output vector: not counted (returned)",
+  "approach": "Each table keeps a hash map from rowId to a node, plus a doubly linked list threading the rows in insertion (id) order - exactly the LRU pattern. Since ids auto-increment, insertion order equals sorted id order, so appending to the tail keeps exp ordered; rmv unlinks in O(1). ins/rmv/sel are O(1) hash lookups, exp walks the list in O(m).",
+  "hints": [
+    "When a row is removed, the next inserted row still gets the next id - so what ordering do the live ids of a table always have, and what does that suggest about how you could keep them?",
+    "Use a hash map per table (id → row) plus a doubly linked list threading live rows in insertion order, like an LRU cache. In example 1, after inserting ids 1 and 2 and removing id 1, the list contains only node 2, so exp walks it and yields \"2,fourth,fifth,sixth\".",
+    "for each table: create map id→node, empty list with sentinels, nextId = 1\nins(name, row):\n  if name unknown or size(row) ≠ cols: return false\n  id = nextId; nextId += 1\n  append node(id, row) to list tail; map[id] = node\n  return true\nrmv(name, id): if node exists, unlink from list, erase from map\nsel(name, id, col): if node exists and 1 ≤ col ≤ cols: return node.cells[col-1] else \"<null>\"\nexp(name): walk list head→tail, join id and cells with \",\"",
+    "**Invalid table name** - every operation can be called with a name never passed to the constructor.\n`Input: sel(\"four\",1,1)` → `Expected: \"<null>\"`\n⚠️ Bug: indexing the map with [] in sel/rmv inserts a default table → later ins(\"four\",...) wrongly returns true.\n\n**Wrong column count on ins** - row length must equal the table's column count exactly.\n`Input: ins(\"two\",[\"fourth\",\"fifth\"])` → `Expected: false`\n⚠️ Bug: checking row.size() ≤ cols instead of == → returns true and corrupts sel with missing cells.\n\n**sel after rmv** - a removed id must not be selectable, but the next insert reuses no id.\n`Input: ins(\"two\",[\"first\",\"second\",\"third\"]); rmv(\"two\",1); sel(\"two\",1,2)` → `Expected: \"<null>\"`\n⚠️ Bug: keeping rows in a plain array indexed by id without a live-check → returns \"second\".\n\n**columnId out of range** - columnId is 1-based and bounded by the table's column count.\n`Input: sel(\"two\",1,4)` (table \"two\" has 3 columns) → `Expected: \"<null>\"`\n⚠️ Bug: skipping the upper-bound check → out-of-bounds vector read.\n\n**Export after deletions** - exp must list only live rows, in id order, each starting with its id.\n`Input: ins(\"two\",[\"first\",\"second\",\"third\"]); ins(\"two\",[\"fourth\",\"fifth\",\"sixth\"]); rmv(\"two\",1); exp(\"two\")` → `Expected: [\"2,fourth,fifth,sixth\"]`\n⚠️ Bug: iterating an unordered_map directly → rows come out in arbitrary order, e.g. [\"2,fourth,fifth,sixth\"] may be misordered or, with array-based storage, include a stale \"1,...\" entry."
+  ],
+  "followUps": [
+    {
+      "q": "What if ids could be arbitrary (not auto-incrementing) and exp must return rows sorted by id?",
+      "a": "Replace the linked list with a std::map<int, row> keyed by id (or keep the hash map plus sort ids at exp time). ins/rmv/sel stay O(1) with the hash map, exp becomes O(m log m) if sorting on demand, or O(log m) per insert with std::map."
+    },
+    {
+      "q": "What if a table could hold millions of rows but exp is called rarely and memory is tight?",
+      "a": "Drop the linked list and store rows in an unordered_map only, materializing sorted order during exp by collecting and sorting live ids - O(m log m) per exp but O(1) memory overhead per row beyond the row itself. This trades exp speed for the constant factor of list pointers."
+    },
+    {
+      "q": "What if ins must also detect duplicate cell values within a table?",
+      "a": "Add a per-table hash set of serialized rows; on insert, serialize the row (O(row length)) and check membership before appending, keeping ins O(1) amortized (row length ≤ 10) and space O(total rows × cols)."
+    }
+  ],
+  "code": {
+    "cpp": "class SQL {\n    struct Node {\n        int id;\n        vector<string> cells;\n        Node* prev;\n        Node* next;\n        Node(int i, vector<string> c) : id(i), cells(move(c)), prev(nullptr), next(nullptr) {}\n    };\n    struct Table {\n        int cols;\n        int nextId;\n        Node* head;\n        Node* tail;\n        unordered_map<int, Node*> byId;\n        Table(int c) : cols(c), nextId(1) {\n            head = new Node(0, {});\n            tail = new Node(0, {});\n            head->next = tail;\n            tail->prev = head;\n        }\n    };\n    unordered_map<string, Table*> tables;\npublic:\n    SQL(vector<string>& names, vector<int>& columns) {\n        for (size_t i = 0; i < names.size(); i++)\n            tables[names[i]] = new Table(columns[i]);\n    }\n    \n    bool ins(string name, vector<string> row) {\n        auto it = tables.find(name);\n        if (it == tables.end() || (int)row.size() != it->second->cols) return false;\n        Table* t = it->second;\n        int id = t->nextId++;\n        Node* node = new Node(id, move(row));\n        node->prev = t->tail->prev;\n        node->next = t->tail;\n        t->tail->prev->next = node;\n        t->tail->prev = node;\n        t->byId[id] = node;\n        return true;\n    }\n    \n    void rmv(string name, int rowId) {\n        auto it = tables.find(name);\n        if (it == tables.end()) return;\n        Table* t = it->second;\n        auto jt = t->byId.find(rowId);\n        if (jt == t->byId.end()) return;\n        Node* node = jt->second;\n        node->prev->next = node->next;\n        node->next->prev = node->prev;\n        t->byId.erase(jt);\n        delete node;\n    }\n    \n    string sel(string name, int rowId, int columnId) {\n        auto it = tables.find(name);\n        if (it == tables.end()) return \"<null>\";\n        Table* t = it->second;\n        auto jt = t->byId.find(rowId);\n        if (jt == t->byId.end()) return \"<null>\";\n        if (columnId < 1 || columnId > t->cols) return \"<null>\";\n        return jt->second->cells[columnId - 1];\n    }\n    \n    vector<string> exp(string name) {\n        vector<string> res;\n        auto it = tables.find(name);\n        if (it == tables.end()) return res;\n        for (Node* cur = it->second->head->next; cur != it->second->tail; cur = cur->next) {\n            string s = to_string(cur->id);\n            for (auto& c : cur->cells) { s += ','; s += c; }\n            res.push_back(move(s));\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 1,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T15:45:19.999Z"
+    }
+  }
+}

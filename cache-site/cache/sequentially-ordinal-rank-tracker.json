@@ -1,0 +1,52 @@
+{
+  "slug": "sequentially-ordinal-rank-tracker",
+  "title": "Sequentially Ordinal Rank Tracker",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Two Heaps (running k-th element / median-style boundary)",
+  "tc": "O((A + G) log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- left priority_queue (vector-backed): up to n entries → O(n)\n- right priority_queue (vector-backed): up to n entries → O(n)\n- stored pair<int,string> copies: counted in the heaps above\n- no recursion\n- not counted: input arguments, returned string",
+  "approach": "Since get() always asks for the 1st, then 2nd, then 3rd best, maintain two heaps around a moving boundary: a max-heap (on \"badness\": lower score, then lexicographically larger name on top) holding the best k locations, and a min-heap (on badness) holding the rest. add() pushes into the left heap and evicts its worst element to the right heap if the left exceeds k; get() increments k, pulls the best element of the right heap into the left (and pushes back the worst if the left now overflows), then returns the left's top, which is exactly the k-th best. Each operation is O(log n) since at most one element crosses the boundary per call.",
+  "hints": [
+    "The queries arrive in a fixed order: the first get wants the best location, the second the 2nd best, the third the 3rd best - what does that suggest about how the \"boundary\" between already-answered ranks and future ranks moves over time? (At most 4×10^4 total calls, so per-call cost must stay small even as n grows.)",
+    "Use two heaps: a max-heap over \"badness\" (low score / large name on top) for the best k locations, and a min-heap over \"badness\" for the rest. E.g. after adds bradford(2), branford(3), alps(2) with k=2: left = {branford, alps} with top \"alps\", right = {bradford} - get returns \"alps\".",
+    "k = 0\nadd(name, score):\n    push (score, name) into left\n    while left.size > k: move left.top into right\n\nget():\n    k += 1\n    if right not empty: move right.top into left\n    while left.size > k: move left.top into right\n    return left.top.name\n\n(left.top = worst of the best group; right.top = best of the rest)",
+    "**Single element** - one add followed by one get must return that element.\n`add(\"a\",1); get()` → `Expected: \"a\"`\n⚠️ Bug: popping from an empty left heap in get without first pulling from right → crashes/returns garbage.\n\n**New item worse than everything** - the added location may belong to the right heap immediately.\n`add(\"a\",5); add(\"zzz\",1); get()` → `Expected: \"a\"`\n⚠️ Bug: get that only pulls from right without pushing the overflowed left top back → left = {a, zzz}, returns \"zzz\" instead of \"a\".\n\n**Tie on score** - equal scores ordered by name, smaller name is better.\n`add(\"b\",2); add(\"a\",2); get()` → `Expected: \"a\"`\n⚠️ Bug: comparator breaking ties by larger name on the right heap's top → returns \"b\".\n\n**Two gets in a row** - k advances without an intervening add; the boundary must still advance.\n`add(\"b\",2); add(\"a\",2); add(\"c\",1); get(); get()` → `Expected: \"a\"` then `\"b\"`\n⚠️ Bug: get that returns left.top without incrementing k / pulling from right → returns \"a\" twice.\n\n**Boundary k equals n** - every element sits in the left heap and the right heap is empty.\n`add(\"a\",1); get()` after exactly one add → right empty, must still return \"a\".\n⚠️ Bug: unconditionally calling right.top() in get → crash on empty heap."
+  ],
+  "followUps": [
+    {
+      "q": "What if get() could ask for an arbitrary rank i, not the sequential i-th?",
+      "a": "Replace the two heaps with an order-statistic structure such as a balanced BST / Policy tree or an indexed ordered set, supporting insert and select-by-rank in O(log n). Total O((A+G) log n) time, O(n) space."
+    },
+    {
+      "q": "What if memory is limited so we cannot store all names (streaming)?",
+      "a": "Keep the two-heap boundary but store only the best k locations exactly and, for the right side, keep counts/aggregates only if exact answers for future ranks are not required; otherwise exact answers need Ω(n) memory since any element can later become the k-th best. Time stays O(log n) per operation for the stored part."
+    },
+    {
+      "q": "What if scores can be updated after insertion (same name re-added with a new score)?",
+      "a": "Use an ordered set (balanced BST) keyed by (score, name) with a hash map from name to its current key: erase the old key, insert the new one, and readjust the two-heap boundary lazily by rebuilding the boundary element on demand. O(log n) per add/update/get, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class SORTracker {\n    struct WorseCmp {\n        bool operator()(const pair<int,string>& a, const pair<int,string>& b) const {\n            if (a.first != b.first) return a.first > b.first; // lower score = worse = \"smaller\"\n            return a.second < b.second;                       // larger name = worse\n        }\n    };\n    struct BetterCmp {\n        bool operator()(const pair<int,string>& a, const pair<int,string>& b) const {\n            if (a.first != b.first) return a.first < b.first; // higher score = better = \"smaller\"\n            return a.second > b.second;                       // smaller name = better\n        }\n    };\n    // left: top = worst of the best k; right: top = best of the rest\n    priority_queue<pair<int,string>, vector<pair<int,string>>, WorseCmp> left;\n    priority_queue<pair<int,string>, vector<pair<int,string>>, BetterCmp> right;\n    int k = 0;\npublic:\n    SORTracker() {}\n    \n    void add(string name, int score) {\n        left.push({score, name});\n        while ((int)left.size() > k) {\n            right.push(left.top());\n            left.pop();\n        }\n    }\n    \n    string get() {\n        k++;\n        if (!right.empty()) {\n            left.push(right.top());\n            right.pop();\n        }\n        while ((int)left.size() > k) {\n            right.push(left.top());\n            left.pop();\n        }\n        return left.top().second;\n    }\n};\n\n/**\n * Your SORTracker object will be instantiated and called as such:\n * SORTracker* obj = new SORTracker();\n * obj->add(name,score);\n * string param_2 = obj->get();\n */"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 2,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T12:31:45.787Z"
+    }
+  }
+}

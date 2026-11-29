@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-largest-palindrome-divisible-by-k",
+  "title": "Find the Largest Palindrome Divisible by K",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy digit-by-digit construction with suffix feasibility DP on remainders",
+  "tc": "O(n · k · 10)",
+  "sc": "O(n · k)",
+  "spaceBreakdown": "- vector<int> pw of size n (powers of 10 mod k): O(n)\n- vector<vector<char>> reach of (m+1) rows × k bools, m = (n+1)/2: O(n · k)\n- vector<int> w of size m: O(n)\n- result string of size n: not counted (returned output)\n- no recursion",
+  "approach": "A palindrome is fully determined by its first half, so pick the outermost digit-pairs first, greedily trying 9 down to 0. For each pair position i, the pair contributes d·(10^i + 10^(n-1-i)) mod k (or d·10^i for the exact middle). Precompute, for every suffix of pairs, the set of remainders mod k achievable by that suffix (k ≤ 9, so at most 9 residues); then a greedy digit choice is valid iff the needed complementary remainder is achievable by the remaining pairs. Total O(n·k·10) time, easily handling n = 10^5.",
+  "hints": [
+    "A palindrome's first half fixes the whole number - as you choose digit pairs from the outside in, what must still be true about the pairs you haven't chosen yet for the whole number to come out divisible by k? Given that k ≤ 9, how many distinct \"states\" can the not-yet-chosen part be in regarding its remainder mod k?",
+    "Suffix DP on remainders: for each pair position store which residues mod k the remaining pairs can produce. Example n=5, k=6: the outer pair has weight 10001 ≡ 5 (mod 6); trying d=9 leaves a needed remainder that the inner pairs can't supply, but d=8 does - so the answer starts with 8.",
+    "pw[i] = 10^i mod k for i in 0..n-1\nw[i] = (pw[i] + pw[n-1-i]) mod k, but w[i] = pw[i] if i == n-1-i (middle digit)\nreach[m] = {0}\nfor i from m-1 down to 0:\n    reach[i] = { (d*w[i] + r) mod k : d in 0..9, r in reach[i+1] }\ns = 0\nfor i from 0 to m-1:\n    for d from 9 down to (1 if i == 0 else 0):\n        if (-(s + d*w[i])) mod k is in reach[i+1]:\n            put d at positions i and n-1-i; s = (s + d*w[i]) mod k; break",
+    "**Single digit (n = 1)** - the only digit is the middle, weight 10^0 = 1, not a pair.\n`Input: n = 1, k = 2` → `Expected: \"8\"`\n⚠️ Bug: using the pair weight 2·10^0 = 2 for the middle digit makes every d feasible → returns \"9\" (odd, not divisible by 2).\n\n**Greedy without feasibility check** - the largest digit at the outer pair may make divisibility impossible.\n`Input: n = 2, k = 7` → `Expected: \"77\"`\n⚠️ Bug: picking d=9 at the outer pair because it looks best locally → returns \"99\" (99 mod 7 = 1).\n\n**Exact-exponent overflow** - n can be 10^5, so 10^(n-1) must be kept mod k.\n`Input: n = 100000, k = 9` → `Expected: a 10^5-digit string of 9s`\n⚠️ Bug: computing pow10 as an exact long long (10^99999 ≈ 10^100000 ≫ 2^31−1 and ≫ 2^63−1) → undefined overflow, wrong remainders, garbage output.\n\n**Mirroring both positions** - each chosen digit must be written at i and at n−1−i.\n`Input: n = 3, k = 2` → `Expected: \"898\"`\n⚠️ Bug: writing only res[i] and leaving res[n−1−i] as '0' → returns \"800\"-style garbage instead of \"898\".\n\n**All digits equal fallback** - k·repunit(n) is always a valid answer, so a solution always exists; a buggy \"no answer\" path is never correct.\n`Input: n = 1, k = 9` → `Expected: \"9\"`\n⚠️ Bug: a search that misses d = 9 because it stops the digit loop at 8 (or starts at 0 and returns early) → returns \"0\" or reports no solution."
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be up to 10^9?",
+      "a": "The per-suffix reachable-residue sets can no longer be boolean arrays of size k. Use DP with hash sets of reachable residues per suffix, merging as you go; worst-case set size is min(10^m, k), so in practice cap with a bitset of size k giving O(n·k/64) time, or fall back to a greedy-with-repair strategy. Existence is no longer guaranteed by the all-k-digits trick, so you must detect infeasibility and report it."
+    },
+    {
+      "q": "What if you must return the count of k-palindromic n-digit numbers instead of the largest?",
+      "a": "Replace the feasibility sets with counts: dp[i][r] = number of ways the pairs from i onward sum to r mod k, computed from the middle outward, then combine digit choices with the running remainder. Time O(n·k·10), space O(n·k), same skeleton as the feasibility DP."
+    },
+    {
+      "q": "What if n is given as a string of up to 10^18 (i.e., the length itself is astronomically large)?",
+      "a": "The weight sequence w[i] = 10^i + 10^(n-1-i) mod k is eventually periodic with period dividing something ≤ k·φ(k)-ish (at most a few dozen for k ≤ 9), and the reachability sets also become periodic. Detect the cycle in (position, reach-set) space with Floyd/tortoise-hare or a visited map, answer the huge-n case in O(period · k · 10) time and O(period · k) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string largestPalindrome(int n, int k) {\n        int m = (n + 1) / 2;\n        vector<int> pw(n);\n        pw[0] = 1 % k;\n        for (int i = 1; i < n; i++) pw[i] = (int)((long long)pw[i - 1] * 10 % k);\n        vector<int> w(m);\n        for (int i = 0; i < m; i++) {\n            if (i == n - 1 - i) w[i] = pw[i];\n            else w[i] = (pw[i] + pw[n - 1 - i]) % k;\n        }\n        vector<vector<char>> reach(m + 1, vector<char>(k, 0));\n        reach[m][0] = 1;\n        for (int i = m - 1; i >= 0; i--) {\n            for (int d = 0; d <= 9; d++) {\n                int dw = (int)((long long)d * w[i] % k);\n                for (int r = 0; r < k; r++) {\n                    if (reach[i + 1][r]) reach[i][(dw + r) % k] = 1;\n                }\n            }\n        }\n        string res(n, '0');\n        int s = 0;\n        for (int i = 0; i < m; i++) {\n            int lo = (i == 0) ? 1 : 0;\n            for (int d = 9; d >= lo; d--) {\n                int ns = (s + (int)((long long)d * w[i] % k)) % k;\n                int need = (k - ns) % k;\n                if (reach[i + 1][need]) {\n                    res[i] = '0' + d;\n                    res[n - 1 - i] = '0' + d;\n                    s = ns;\n                    break;\n                }\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

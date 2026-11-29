@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-subarray-sum-after-removing-all-occurrences-of-one-element",
+  "title": "Maximize Subarray Sum After Removing All Occurrences of One Element",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Segment Tree with Merge (Kadane statistics)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- segment tree arrays (sum/best/pref/suf): 4 × 4n long long → O(n)\n- unordered_map<int, vector<int>> of positions: n total indices → O(n)\n- recursion depth of build/query: O(log n)\n- not counted: input nums",
+  "approach": "The answer is either the plain Kadane max of the original array, or the best subarray after deleting all copies of some value x. Build a segment tree where each node stores (sum, best subarray, best prefix, best suffix); for each distinct value, the array without it is the concatenation of the segments between consecutive occurrences, so merge those segment nodes left-to-right in O(#occurrences log n) and take the merged best. Total O(n log n), correct because the merge operation exactly implements concatenation of arrays for these four statistics.",
+  "hints": [
+    "If you delete one value, the array splits into pieces - what is the best subarray of the glued result in terms of the best subarrays of the pieces and the sums at their joints? With n ≤ 10^5 and values up to 10^6 in magnitude, can you afford to recompute this from scratch for every distinct value?",
+    "Use a segment tree whose node stores (total sum, max subarray, max prefix, max suffix) and merges two children in O(1). For nums = [-3,2,-2,-1,3,-2,3] and x = -2, merge the nodes for [-3,2], [-1,3,3] and the joint gives 2 + (-1) + 3 + 3 = 7.",
+    "build tree over nums with merge(sum, best, pref, suf)\nanswer = root.best\ngroup positions by value\nfor each value v with count < n:\n    acc = empty node\n    for each gap between consecutive occurrences of v:\n        acc = merge(acc, query(gap))\n    answer = max(answer, acc.best)\nreturn answer",
+    "**Single element** - removing the only value would empty the array, so no operation is allowed.\n`Input: [5]` → `Expected: 5`\n⚠️ Bug: allowing x when count == n and treating the empty result as best 0 → returns 0.\n\n**All negative, duplicated** - every candidate is negative; the empty subarray is not allowed.\n`Input: [-1,-1]` → `Expected: -1`\n⚠️ Bug: initialising best to 0 instead of -infinity in the node merge → returns 0.\n\n**Value at both ends** - the first/last gap segments are empty and must act as identity in the merge.\n`Input: [2,-2,2]` → `Expected: 4`\n⚠️ Bug: identity node with sum = best = 0 instead of sum = 0, best/pref/suf = -inf → merging [-2] with empty gives 0 instead of -2, final answer 2.\n\n**Overflow** - 10^5 elements × 10^6 = 10^11 exceeds 2^31 - 1.\n`Input: [1000000 repeated 10^5 times]` → `Expected: 100000000000`\n⚠️ Bug: storing node sums in int → wraps around, wrong answer on large inputs."
+  ],
+  "followUps": [
+    {
+      "q": "What if you may remove occurrences of one value at most k times (k different values)?",
+      "a": "This becomes much harder; a segment-tree divide-and-conquer over values with the same merge still works per value, giving O(n log n) candidates, and you take the top k of them - still O(n log n) overall with O(n) space."
+    },
+    {
+      "q": "Can it be done without a segment tree?",
+      "a": "Yes: for each value, run Kadane over the sequence of gaps between occurrences, treating each gap's (sum, best, pref, suf) as an element merged in O(1); this is O(n) total plus hashing, O(n) space, since each position belongs to exactly one gap per its value."
+    },
+    {
+      "q": "What if the array arrives as a stream and you must answer after each prefix?",
+      "a": "Maintain the segment tree incrementally (point update per element) and the per-value gap merges lazily; each step is O(log n) amortized with careful per-value bookkeeping, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    typedef long long ll;\n    static const ll NEG = -(ll)1e18;\n    struct Node { ll s, b, p, q; };\n    Node mg(const Node& a, const Node& c) {\n        Node r;\n        r.s = a.s + c.s;\n        r.p = max(a.p, a.s + c.p);\n        r.q = max(c.q, c.s + a.q);\n        r.b = max(max(a.b, c.b), a.q + c.p);\n        return r;\n    }\n    vector<Node> t;\n    int n;\n    void build(int v, int lo, int hi, vector<int>& a) {\n        if (lo == hi) { t[v] = {a[lo], a[lo], a[lo], a[lo]}; return; }\n        int mid = (lo + hi) / 2;\n        build(2*v, lo, mid, a); build(2*v+1, mid+1, hi, a);\n        t[v] = mg(t[2*v], t[2*v+1]);\n    }\n    Node query(int v, int lo, int hi, int l, int r) {\n        if (l <= lo && hi <= r) return t[v];\n        int mid = (lo + hi) / 2;\n        if (r <= mid) return query(2*v, lo, mid, l, r);\n        if (l > mid) return query(2*v+1, mid+1, hi, l, r);\n        return mg(query(2*v, lo, mid, l, r), query(2*v+1, mid+1, hi, l, r));\n    }\npublic:\n    long long maxSubarraySum(vector<int>& nums) {\n        n = nums.size();\n        t.assign(4*n, {NEG, NEG, NEG, NEG});\n        build(1, 0, n-1, nums);\n        ll ans = t[1].b;\n        unordered_map<int, vector<int>> pos;\n        for (int i = 0; i < n; i++) pos[nums[i]].push_back(i);\n        Node empty{0, NEG, NEG, NEG};\n        for (auto& kv : pos) {\n            auto& p = kv.second;\n            if ((int)p.size() == n) continue;\n            Node acc = empty;\n            int prev = -1;\n            for (int i = 0; i <= (int)p.size(); i++) {\n                int l = prev + 1;\n                int r = (i < (int)p.size() ? p[i] - 1 : n - 1);\n                if (l <= r) acc = mg(acc, query(1, 0, n-1, l, r));\n                if (i < (int)p.size()) prev = p[i];\n            }\n            ans = max(ans, acc.b);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-moves-to-pick-k-ones",
+  "title": "Minimum Moves to Pick K Ones",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prefix Sum + Binary Search (median distance gathering with change operations)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> S (prefix sums of nums): n+1 entries → O(n)\n- vector<int> P (positions of ones): up to n entries → O(n)\n- binary search / lambda g: O(1) extra\n- recursion depth: none\n- not counted: input nums",
+  "approach": "For a fixed aliceIndex `a`, each needed one costs: 0 if nums[a]==1, 1 if it's an adjacent real one (one swap), 2 if created by a change (create adjacent + one swap), otherwise its distance `d` (≥2) as a real one. Since 2 ≤ d for all remaining ones, it is optimal to take the free/adjacent real ones first, then use as many changes as possible (cost 2 each), and finally bring the nearest remaining real ones (all at distance ≥2), whose minimal total distance is computed with prefix sums plus a binary search on the left/right split (the split cost is convex). Taking the minimum of this exact per-index cost over all aliceIndex candidates gives the answer in O(n log n).",
+  "hints": [
+    "If Alice stands at index i, what does a one that is already at distance d cost her in moves, and what does a freshly created one cost - and how does the per-index budget maxChanges change which ones she should walk toward her? With n up to 10^5, which positions are even worth considering as the ones she collects?",
+    "Use prefix sums over the sorted positions of ones. For nums=[1,1,0,0,0,1,1,0,0,1], k=3, maxChanges=1, standing at i=1: the two nearest ones (0 and 1) cost 1+0=1 moves, the remaining one is created for 2 moves → total 3.",
+    "pos ← sorted indices of ones; P ← prefix sums of pos\nrmin ← max(0, k − maxChanges); R ← min(k, |pos|)\nfor each i in 0..n−1:\n    c ← count of ones in [i−2, i+2]\n    r ← clamp(c, rmin, R)\n    find window of r consecutive ones minimizing sum |p − i|\n        (binary search the left/right split around lower_bound(i))\n    candidate ← windowCost + 2·(k − r)\nreturn min candidate",
+    "**All zeros with large maxChanges** - no real ones exist, so every one must be created.\n`Input: nums = [0,0,0,0], k = 2, maxChanges = 3` → `Expected: 4`\n⚠️ Bug: assuming at least one real one exists and indexing pos[0] → runtime error or wrong value instead of 4.\n\n**Changes cheaper than walking** - a one at distance 6 should be replaced by a created one (2 moves).\n`Input: nums = [1,0,0,0,0,0,1], k = 3, maxChanges = 2` → `Expected: 4`\n⚠️ Bug: always walking all real ones to the median (r = tot) → returns 8 instead of 4.\n\n**Forced far ones** - when maxChanges is too small, ones beyond distance 2 must be walked.\n`Input: nums = [1,0,0,0,0,1], k = 2, maxChanges = 0` → `Expected: 5`\n⚠️ Bug: capping every real one's cost at 2 (treating far ones like changes) → returns 4 instead of 5.\n\n**Overflow of distance sums** - k·n distances reach 10^5 × 10^5 = 10^10 > 2^31 − 1.\n`Input: nums = [1,0,...,0,1] (n = 10^5), k = 2, maxChanges = 0` → `Expected: 99998`\n⚠️ Bug: accumulating window cost in int → overflow, returns a negative/garbage value instead of 99998.\n\n**Boundary aliceIndex** - the split binary search must handle t = 0 (all ones to the right) and t = tot.\n`Input: nums = [1,1], k = 2, maxChanges = 0` → `Expected: 1`\n⚠️ Bug: allowing the split s to exceed the count of ones left of i → out-of-bounds read at pos[t−s]."
+  ],
+  "followUps": [
+    {
+      "q": "What if Alice could also teleport once to any index for free before collecting?",
+      "a": "Run the same O(n log n) evaluation but take the minimum over the best starting index already computed; a free teleport means the answer is simply the global minimum over all i, which is exactly what the loop already computes - so the answer is unchanged in structure and stays O(n log n) time, O(n) space."
+    },
+    {
+      "q": "What if maxChanges can be larger than k and you must stream nums (cannot store all positions)?",
+      "a": "You cannot precompute prefix sums over all ones, so the sliding-window/median evaluation over positions needs a different structure, e.g. two heaps or an order-statistic tree over a sliding band of positions, giving O(n log k) time and O(k) space for the active window of ones."
+    },
+    {
+      "q": "What if each created one costs 3 moves instead of 2 (create, then two swaps minimum)?",
+      "a": "Replace the marginal test d_{r+1} − 2 with d_{r+1} − 3: now real ones within distance ≤ 3 are worth walking, so the clamp uses the count of ones within distance 3 and rmin = max(0, k − maxChanges) still applies; time and space stay O(n log n) and O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minimumMoves(vector<int>& nums, int k, int maxChanges) {\n        int n = nums.size();\n        vector<int> P;\n        P.reserve(n);\n        for (int i = 0; i < n; i++) {\n            if (nums[i]) P.push_back(i);\n        }\n        int m = P.size();\n        vector<long long> PS(m + 1, 0);\n        for (int i = 0; i < m; i++) {\n            PS[i + 1] = PS[i] + P[i];\n        }\n        const long long INF = (long long)1e18;\n        long long ans = INF;\n        for (int a = 0; a < n; a++) {\n            int c0 = nums[a];\n            int c1 = (a > 0 ? nums[a - 1] : 0) + (a + 1 < n ? nums[a + 1] : 0);\n            long long cost = min((long long)c1, (long long)(k - c0));\n            int rem = k - min(c0 + c1, k);\n            int uc = min(rem, maxChanges);\n            cost += 2LL * uc;\n            int rem2 = rem - uc;\n            if (rem2 == 0) { ans = min(ans, cost); continue; }\n            int hi = int(lower_bound(P.begin(), P.end(), a - 1) - P.begin()) - 1;\n            int lo = int(lower_bound(P.begin(), P.end(), a + 2) - P.begin());\n            long long L = hi + 1, R = m - lo;\n            if (rem2 > L + R) continue;\n            auto g = [&](long long t) -> long long {\n                long long s = rem2 - t;\n                long long cr = (PS[lo + t] - PS[lo]) - (long long)t * a;\n                long long cl = (long long)s * a - (PS[hi + 1] - PS[hi + 1 - s]);\n                return cr + cl;\n            };\n            long long tlo = max(0LL, (long long)rem2 - L);\n            long long thi = min((long long)R, (long long)rem2);\n            while (tlo < thi) {\n                long long mid = (tlo + thi) / 2;\n                if (g(mid) <= g(mid + 1)) thi = mid; else tlo = mid + 1;\n            }\n            ans = min(ans, cost + g(tlo));\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

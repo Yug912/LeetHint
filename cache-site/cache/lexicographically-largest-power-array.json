@@ -1,0 +1,40 @@
+{
+  "slug": "lexicographically-largest-power-array",
+  "title": "Lexicographically Largest Power Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy Bit Partitioning",
+  "tc": "O(15n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<vector<int>> groups: holds all n elements across groups → O(n)\n- temporary next group list per bit: holds ≤ n elements → O(n)\n- returned power vector of size 15: O(1)\n- not counted: input nums (copied once into groups), returned vector",
+  "approach": "Process bits from 14 down to 0, greedily maximizing each power entry while keeping earlier (higher-bit) entries fixed. Maintain an ordered list of groups; within a group elements can be freely rearranged because they are identical in all already-processed higher bits. For the current bit, pass over groups that fully have the bit, then split the first group that doesn't (bit-set elements first) - this maximizes the current entry without violating earlier ones, giving O(15n) total.",
+  "hints": [
+    "When you fix the value of power[0] (bit 14) by choosing a permutation, which rearrangements of the array are still allowed when you later try to maximize power[1], power[2], …? Note each element is an integer in [0, 2^15).",
+    "Keep an ordered list of groups of elements that are interchangeable so far. For nums = [3,1,7] at bit 2: the single group {3,1,7} splits into {7} | {3,1}, giving power[12] = 1.",
+    "groups = [all elements]\nfor bit from 14 down to 0:\n    passed = 0\n    for each group in order:\n        if all elements have bit: passed += size, keep group\n        else if it is the first group not fully set:\n            split into with-bit then without-bit\n            power[bit] = passed + count(with-bit)\n            stop scanning this bit\n    if no group stopped us: power[bit] = n",
+    "**Single element** - n = 1, every entry is 0 or 1.\n`Input: nums = [0]` → `Expected: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]`\n⚠️ Bug: assuming power[bit] = n when every group passes but forgetting to write it (only writing power on a split) → returns all zeros for `nums = [1]` instead of [...,1] at bit 0.\n\n**All elements equal** - every group always fully passes or fully fails.\n`Input: nums = [3,3]` → `Expected: [0,0,0,0,0,0,0,0,0,0,0,0,2,2,2]`\n⚠️ Bug: splitting a group where all elements lack the bit and counting its \"with-bit\" part as blocking later groups → returns [..,2,0,0] instead of [..,2,2,2].\n\n**Zero values mixed in** - zeros never join any bit-set prefix.\n`Input: nums = [1,0]` → `Expected: [0,0,0,0,0,0,0,0,0,0,0,0,0,1,1]`\n⚠️ Bug: treating a group with no bit-set element as \"all pass\" → returns power[14] = 2 instead of 1.\n\n**Duplicate values across a split** - identical elements may end up in different groups after earlier bits.\n`Input: nums = [2,3]` → `Expected: [0,0,0,0,0,0,0,0,0,0,0,0,1,1,2]`\n⚠️ Bug: re-merging groups by value equality instead of keeping the split order → returns [..,2,2,2], which is unachievable since 2 lacks bit 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if elements could have up to 2^30 (30 bits)?",
+      "a": "The same group-splitting loop runs once per bit, so time becomes O(30n) and space stays O(n); no structural change is needed."
+    },
+    {
+      "q": "What if we only needed the sum of the power array instead of the array itself?",
+      "a": "The sum equals Σ over bits of the prefix count, which is maximized by the same greedy; you can compute it in O(15n) time and O(1) extra space by counting elements per bit without storing groups... actually groups are still needed to respect higher-bit ordering, so it stays O(n) space."
+    },
+    {
+      "q": "What if nums arrived as a stream and n could not fit in memory?",
+      "a": "Group splitting requires arbitrary access to reorder elements, so exact computation needs O(n) memory; a streaming setting would have to settle for an approximation or two-pass external sorting in O(n log n) I/O."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> largestPower(vector<int>& nums) {\n        int n = nums.size();\n        vector<vector<int>> groups;\n        groups.push_back(nums);\n        vector<int> power(15, 0);\n        for (int b = 14; b >= 0; --b) {\n            vector<vector<int>> next;\n            next.reserve(groups.size() + 2);\n            int passed = 0;\n            bool stopped = false;\n            for (auto& g : groups) {\n                if (stopped) { next.push_back(move(g)); continue; }\n                bool all = true, none = true;\n                for (int x : g) {\n                    if ((x >> b) & 1) none = false; else all = false;\n                }\n                if (all) {\n                    passed += (int)g.size();\n                    next.push_back(move(g));\n                } else if (none) {\n                    next.push_back(move(g));\n                    stopped = true;\n                } else {\n                    vector<int> s, u;\n                    for (int x : g) {\n                        if ((x >> b) & 1) s.push_back(x); else u.push_back(x);\n                    }\n                    passed += (int)s.size();\n                    power[14 - b] = passed;\n                    if (!s.empty()) next.push_back(move(s));\n                    if (!u.empty()) next.push_back(move(u));\n                    stopped = true;\n                }\n            }\n            if (!stopped) power[14 - b] = n;\n            groups = move(next);\n        }\n        return power;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

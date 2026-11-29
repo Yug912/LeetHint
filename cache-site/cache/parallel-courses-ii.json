@@ -1,0 +1,40 @@
+{
+  "slug": "parallel-courses-ii",
+  "title": "Parallel Courses II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask DP over subsets",
+  "tc": "O(3^n)",
+  "sc": "O(2^n)",
+  "spaceBreakdown": "- vector<int> dp: 2^n entries → O(2^n)\n- vector<int> need: n entries → O(n)\n- loop temporaries (avail, sub): O(1)\n- recursion depth: none (iterative DP)\n- not counted: input relations",
+  "approach": "Since n ≤ 15, encode taken courses as a bitmask and run DP over subsets: dp[mask] = minimum semesters to complete exactly the courses in mask. For each mask, compute the set of courses whose prerequisites are all inside mask; if it has ≤ k courses take them all in one semester, otherwise enumerate every k-sized submask of the available set as the semester's choice. Processing masks in increasing order guarantees prerequisites are taken before dependents, and exploring all k-subsets (not just one greedy pick) guarantees optimality.",
+  "hints": [
+    "With n up to only 15, what does that tiny bound suggest about how many distinct \"sets of courses already taken\" there are - and could the answer for one set be reused to build answers for larger sets?\nThe graph is a DAG, so a course becomes takeable exactly when every course pointing into it is already done.",
+    "Bitmask DP: dp[mask] = min semesters to finish the courses in mask. Example 1 (k=2): from mask={} the available set is {2,3}, so dp[0b0110] = 1; from there only course 1 is available, giving dp[0b0111] = 2, then dp[0b1111] = 3.",
+    "need[i] = bitmask of prerequisites of course i\ndp[empty] = 0\nfor each mask in increasing order:\n    avail = { i not in mask with need[i] is a subset of mask }\n    if size(avail) <= k:\n        relax dp[mask | avail] with dp[mask] + 1\n    else:\n        for each submask of avail with exactly k bits:\n            relax dp[mask | submask] with dp[mask] + 1\nreturn dp[full]",
+    "**Smallest input** - a single course with no relations.\n`Input: n = 1, relations = [], k = 1` → `Expected: 1`\n⚠️ Bug: returning 0 semesters when relations is empty (forgetting the courses themselves take a semester) → returns 0.\n\n**k equals n** - everything is takeable at once in a DAG with no chains.\n`Input: n = 3, relations = [], k = 3` → `Expected: 1`\n⚠️ Bug: a loop that always takes exactly k courses but never handles \"fewer than k remain\" → returns 2 instead of 1.\n\n**Available set larger than k** - must choose which k of several ready courses to take.\n`Input: n = 4, relations = [[2,1],[3,1],[4,1]], k = 2` → `Expected: 2`\n⚠️ Bug: greedily taking an arbitrary k-subset without trying all k-subsets (e.g. always the lowest-indexed) can strand a course and return 3.\n\n**Chain of length n with k = 1** - a skewed path forces one course per semester.\n`Input: n = 3, relations = [[1,2],[2,3]], k = 1` → `Expected: 3`\n⚠️ Bug: counting a semester even when no new course was taken (relaxing from unreachable masks) → returns 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if k = n (no per-semester limit)?",
+      "a": "The answer is just the length of the longest path in the DAG plus one level per layer, computable by topological DP in O(V + E). The bitmask DP still works but is unnecessary."
+    },
+    {
+      "q": "What if n could be up to 10^5?",
+      "a": "Bitmask DP is impossible; instead greedily take up to k zero-in-degree courses each semester (BFS layering), which is optimal when there is no benefit to taking fewer. That runs in O(V + E) time and space."
+    },
+    {
+      "q": "What if we must also minimize the number of courses taken per semester on ties, or report an actual schedule?",
+      "a": "Store a parent pointer (previous mask and chosen submask) alongside dp and backtrack from the full mask to reconstruct the semesters. Time and space stay O(3^n) / O(2^n), plus O(answer) for the schedule."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minNumberOfSemesters(int n, vector<vector<int>>& relations, int k) {\n        int full = (1 << n) - 1;\n        vector<int> need(n, 0);\n        for (auto& r : relations) {\n            need[r[1] - 1] |= 1 << (r[0] - 1);\n        }\n        const int INF = INT_MAX / 2;\n        vector<int> dp(full + 1, INF);\n        dp[0] = 0;\n        for (int mask = 0; mask <= full; mask++) {\n            if (dp[mask] >= INF) continue;\n            int avail = 0;\n            for (int i = 0; i < n; i++) {\n                if (!(mask & (1 << i)) && (need[i] & mask) == need[i]) {\n                    avail |= 1 << i;\n                }\n            }\n            if (__builtin_popcount(avail) <= k) {\n                int nxt = mask | avail;\n                if (dp[mask] + 1 < dp[nxt]) dp[nxt] = dp[mask] + 1;\n            } else {\n                for (int sub = avail; sub; sub = (sub - 1) & avail) {\n                    if (__builtin_popcount(sub) != k) continue;\n                    int nxt = mask | sub;\n                    if (dp[mask] + 1 < dp[nxt]) dp[nxt] = dp[mask] + 1;\n                }\n            }\n        }\n        return dp[full];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

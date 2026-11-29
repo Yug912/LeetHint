@@ -1,0 +1,40 @@
+{
+  "slug": "alternating-groups-iii",
+  "title": "Alternating Groups III",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Ordered Set of Breakpoints + Binary Indexed Tree over Run Lengths",
+  "tc": "O((n + q) log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- std::set<int> bad: up to n entries → O(n)\n- two BIT arrays bc, bs: size n+2 each → O(n)\n- temporary vector of bad positions at build: O(n)\n- no recursion\n- not counted: input colors, queries, returned answer vector",
+  "approach": "Mark every \"bad\" position p where colors[p]==colors[(p+1)%n]; these marks cut the circle into disjoint maximal alternating runs (gaps between consecutive marks), and every alternating group of size k lies inside exactly one gap, contributing L−k+1 groups to a gap of length L. Keep the mark positions in an ordered set and the multiset of gap lengths in two BITs (count and sum per length); then a size-k query is suffixSum(k) − (k−1)·suffixCount(k) over lengths ≥ k, with the special case of no marks (fully alternating circle) answering n. Flipping one tile toggles at most its two adjacent edges; an edge turning bad splits one gap into two, an edge turning good merges two gaps into one - each handled with O(log n) set + BIT updates.",
+  "hints": [
+    "An alternating group can never contain two neighboring tiles of the same color - so if you marked every adjacent equal-color pair on the circle, what would those marks tell you about where a size-k group can start and end?\nEach update query changes only one tile, so only the two pairs touching it can change status.",
+    "Keep an ordered set of equal-adjacency positions and a Fenwick tree indexed by \"gap length\" storing count and sum of gaps. Example: colors=[0,0,1,0,1,1] has marks at 0 and 4 → gaps 4 and 2; for k=3 the answer is 4 − (3−1)·1 = 2.",
+    "build: insert every p with colors[p]==colors[(p+1)%n] into set; insert each cyclic gap length into BIT (if set empty, insert length n)\nanswer(k):\n  if set empty: return n\n  c = number of gaps with length >= k, s = their total length\n  return s - (k-1)*c\nupdate(i, col):\n  for each of edges (i-1,i) and (i,i+1) whose equal/different status flipped:\n    if it became equal: split the gap containing it at that edge (remove one length, add two)\n    else: merge the two gaps around it (remove two lengths, add one)",
+    "**Fully alternating circle** - no equal-adjacent pair exists, so the gap formula must not be used.\n`Input: colors = [0,1,0,1], queries = [[1,3]]` → `Expected: [4]`\n⚠️ Bug: applying suffixSum − (k−1)·suffixCount on the single length-n gap → returns 2 instead of 4.\n\n**Update to the same color** - the write changes nothing, so no edge toggles.\n`Input: colors = [0,0,1,0,1,1], queries = [[2,3,0],[1,3]]` → `Expected: [2]`\n⚠️ Bug: running the split/merge logic unconditionally corrupts the gap multiset → returns a wrong count such as 1.\n\n**Single mark means a gap of length n** - with one mark p, the cyclic gap from p back to p is the whole circle.\n`Input: colors = [0,0,1,0,1], queries = [[1,4]]` → `Expected: [2]`\n⚠️ Bug: computing the gap as (p−p) mod n = 0 → returns 0 instead of 2.\n\n**Both neighboring edges flip at once** - one tile flip can turn both of its edges bad (or both good).\n`Input: colors = [0,1,0,1], queries = [[2,1,0],[1,3]]` → `Expected: [1]`\n⚠️ Bug: processing only one of the two toggled edges leaves the set/BIT inconsistent → returns 2 instead of 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if the circle were a line (tiles 0..n−1, no wrap-around)?",
+      "a": "The two ends are free boundaries, so scan once to get each maximal alternating run's length and load the same BIT; updates near an end just extend/trim the boundary run. Time stays O((n+q) log n) and the fully-alternating special case disappears."
+    },
+    {
+      "q": "What if a query asks for the total number of alternating groups of ALL sizes at once?",
+      "a": "Keep the same gap multiset; the total is Σ over gaps of L(L+1)/2 − (L−1), maintainable by also storing Σ L² in a second BIT dimension or recomputing per distinct length. Each query then costs O(log n) with the same O(n) space."
+    },
+    {
+      "q": "What if updates must be processed in a streaming setting with memory limited to O(number of marks) instead of O(n)?",
+      "a": "The ordered set of marks plus gap-length BIT is already O(#marks); when the circle is nearly fully alternating (#marks small) this is tiny, but you still need O(1) local color lookups, so store only tiles adjacent to marks plus the last-updated tile. Complexity becomes O((n + q) log m) time, O(m) space where m is the current mark count."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> numberOfAlternatingGroups(vector<int>& colors, vector<vector<int>>& queries) {\n        int n = colors.size();\n        set<int> bad;\n        for (int i = 0; i < n; i++)\n            if (colors[i] == colors[(i + 1) % n]) bad.insert(i);\n        vector<long long> bc(n + 2, 0), bs(n + 2, 0);\n        auto bitUp = [&](int i, long long dc, long long ds) {\n            for (; i <= n; i += i & (-i)) { bc[i] += dc; bs[i] += ds; }\n        };\n        auto bitPre = [&](int i) {\n            long long c = 0, s = 0;\n            for (; i > 0; i -= i & (-i)) { c += bc[i]; s += bs[i]; }\n            return make_pair(c, s);\n        };\n        auto addLen = [&](int L, int c) { bitUp(L, c, (long long)c * L); };\n        if (bad.empty()) {\n            addLen(n, 1);\n        } else {\n            vector<int> b(bad.begin(), bad.end());\n            int m = b.size();\n            for (int j = 0; j < m; j++) {\n                int nxt = (j + 1 < m) ? b[j + 1] : b[0] + n;\n                addLen(nxt - b[j], 1);\n            }\n        }\n        auto splitAt = [&](int p) {\n            if (bad.empty()) { bad.insert(p); return; }\n            auto it = bad.lower_bound(p);\n            int a = (it == bad.begin()) ? *bad.rbegin() : *prev(it);\n            auto it2 = bad.upper_bound(p);\n            int b = (it2 == bad.end()) ? *bad.begin() : *it2;\n            int oldLen = (a == b) ? n : (b - a + n) % n;\n            int l1 = (p - a + n) % n, l2 = (b - p + n) % n;\n            bad.insert(p);\n            addLen(oldLen, -1); addLen(l1, 1); addLen(l2, 1);\n        };\n        auto mergeAt = [&](int p) {\n            bad.erase(p);\n            if (bad.empty()) return;\n            auto it = bad.lower_bound(p);\n            int a = (it == bad.begin()) ? *bad.rbegin() : *prev(it);\n            auto it2 = bad.lower_bound(p);\n            int b = (it2 == bad.end()) ? *bad.begin() : *it2;\n            int l1 = (p - a + n) % n, l2 = (b - p + n) % n;\n            int mg = (a == b) ? n : (b - a + n) % n;\n            addLen(l1, -1); addLen(l2, -1); addLen(mg, 1);\n        };\n        vector<int> ans;\n        for (auto& q : queries) {\n            if (q[0] == 1) {\n                int k = q[1];\n                if (bad.empty()) { ans.push_back(n); continue; }\n                auto cn = bitPre(n), ck = bitPre(k - 1);\n                long long c = cn.first - ck.first;\n                long long s = cn.second - ck.second;\n                ans.push_back((int)(s - (long long)(k - 1) * c));\n            } else {\n                int i = q[1], col = q[2];\n                if (colors[i] == col) continue;\n                int e1 = (i - 1 + n) % n, e2 = (i + 1) % n;\n                bool o1 = colors[e1] == colors[i];\n                bool o2 = colors[i] == colors[e2];\n                colors[i] = col;\n                bool n1 = colors[e1] == colors[i];\n                bool n2 = colors[i] == colors[e2];\n                if (o1 != n1) { if (n1) splitAt(e1); else mergeAt(e1); }\n                if (o2 != n2) { if (n2) splitAt(i); else mergeAt(i); }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-closest-palindrome",
+  "title": "Find the Closest Palindrome",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Candidate Generation / Math Mirroring",
+  "tc": "O(L)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- fixed array of 5 long long candidates: O(1)\n- integer variables (half, mirrored value, loop temporaries): O(1)\n- not counted: input string n, returned string",
+  "approach": "The closest palindrome is always among a handful of candidates: the palindrome made by mirroring the first half, the same with the first half incremented/decremented by 1, and the boundary palindromes 10^(L-1)-1 (all 9s) and 10^L+1 (100...001). Any palindrome closer than these would require changing only the right half, which mirroring already covers. Generate these O(1) candidates, mirror the half arithmetically (repeatedly appending `t%10` to a growing integer, no string temporaries), exclude n itself, and pick the minimum absolute difference, breaking ties toward the smaller value.",
+  "hints": [
+    "A palindrome is fully determined by its left half - so how many *different* left halves could possibly produce a palindrome closer to n than the one built from n's own left half? The input has up to 18 digits, so checking every number is hopeless, but the answer's left half can differ from n's by at most one unit at the last digit of that half.",
+    "Generate a fixed set of candidate palindromes: mirror n's first half, and mirror (first half ± 1); plus 99...9 and 100...001. For n = \"123\", the half is 12, giving candidates 111, 121, 131, plus 99 and 1001 - the winner is 121.",
+    "```\nv = value(n), L = length(n)\ncands = { 10^(L-1)-1, 10^L+1 }\nhalf = first ceil(L/2) digits of n as integer\nfor d in {-1, 0, 1}:\n    h = half + d\n    p = h; t = h (drop middle digit if L is odd)\n    while t > 0: p = p*10 + t mod 10; t = t / 10\n    add p to cands\nbest = candidate != v with smallest |cand - v|, ties → smaller value\nreturn best as string\n```",
+    "**Single digit** - n = \"1\" must return \"0\", the smallest tie winner.\n`Input: \"1\"` → `Expected: \"0\"`\n⚠️ Bug: skipping the candidate 10^(L-1)-1 = 0 when L = 1 (treating it as invalid) → returns \"2\".\n\n**Tie goes smaller** - \"10\" is distance 1 from both 9 and 11.\n`Input: \"10\"` → `Expected: \"9\"`\n⚠️ Bug: using strict `<` when comparing a new candidate equal in distance to the current best, keeping the first/larger one → returns \"11\".\n\n**All-9s carry** - incrementing the half of \"999\" (half = 99) produces a longer number; the true answer comes from the all-9s boundary candidate.\n`Input: \"999\"` → `Expected: \"998\"`\n⚠️ Bug: only mirroring half and half+1 without the 10^(L-1)-1 candidate → returns \"1001\" (diff 2) instead of 998 (diff 1).\n\n**Exclude n itself** - \"121\" is already a palindrome; the answer must be a different one.\n`Input: \"121\"` → `Expected: \"111\"`\n⚠️ Bug: forgetting to skip the candidate equal to v (mirror of half with d = 0) → returns \"121\", the input itself.\n\n**Overflow past int** - n up to 10^18 - 1; e.g. \"999999999999999999\" needs 64-bit arithmetic for v and candidates like 10^18 + 1.\n`Input: \"999999999999999999\"` → `Expected: \"1000000000000000001\"`\n⚠️ Bug: parsing n or building candidates in 32-bit int → overflow, wrong comparison → returns \"999999999999999999\" or garbage."
+  ],
+  "followUps": [
+    {
+      "q": "What if n could have up to 10^5 digits?",
+      "a": "Values no longer fit in any integer type, so do the mirroring and ±1 increment on digit arrays/strings with manual carry propagation. Candidate generation and comparison become O(L) big-integer-style operations, total O(L) time and O(L) space."
+    },
+    {
+      "q": "Return the k closest palindromes instead of one?",
+      "a": "Generate candidates by walking the first half outward (half, half±1, half±2, ...) mirroring each; the k nearest palindromes come from the first O(k) distinct halves in either direction. Use a heap or sort the O(k) candidates: O((L + k)·k) time, O(k·L) space."
+    },
+    {
+      "q": "Count how many palindromes lie in [lo, hi] instead of finding the closest?",
+      "a": "A palindrome is identified by its first half, so count halves h such that mirror(h) is in range: for each length, the count is a closed-form interval intersection on h, computed in O(L) total. No enumeration of palindromes is needed."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long pow10(int e) {\n        long long p = 1;\n        while (e-- > 0) p *= 10;\n        return p;\n    }\npublic:\n    string nearestPalindromic(string n) {\n        long long v = 0;\n        for (char c : n) v = v * 10 + (c - '0');\n        int L = n.size();\n        long long cands[5];\n        int cnt = 0;\n        cands[cnt++] = pow10(L - 1) - 1;   // 99...9 (length L-1)\n        cands[cnt++] = pow10(L) + 1;       // 100...001\n        long long half = 0;\n        int hl = (L + 1) / 2;\n        for (int i = 0; i < hl; i++) half = half * 10 + (n[i] - '0');\n        for (long long d = -1; d <= 1; d++) {\n            long long h = half + d;\n            if (h <= 0) continue;\n            long long p = h;\n            long long t = (L % 2 == 1) ? h / 10 : h;\n            while (t > 0) { p = p * 10 + t % 10; t /= 10; }\n            cands[cnt++] = p;\n        }\n        long long best = -1;\n        for (int i = 0; i < cnt; i++) {\n            if (cands[i] == v) continue;\n            long long dc = cands[i] > v ? cands[i] - v : v - cands[i];\n            long long db = best > v ? best - v : v - best;\n            if (best == -1 || dc < db || (dc == db && cands[i] < best))\n                best = cands[i];\n        }\n        string res;\n        long long b = best;\n        if (b == 0) return \"0\";\n        while (b > 0) { res += char('0' + b % 10); b /= 10; }\n        for (int i = 0, j = res.size() - 1; i < j; i++, j--) {\n            char tmp = res[i]; res[i] = res[j]; res[j] = tmp;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "longest-duplicate-substring",
+  "title": "Longest Duplicate Substring",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Suffix Array + Kasai LCP",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- sa, r, nr, tmp, pos, c: six int arrays of size n (c is reassigned per round) → O(n)\n- Kasai LCP values stored implicitly (only best tracked) → O(1)\n- recursion depth: none (fully iterative)\n- not counted: input string s, returned substring",
+  "approach": "The longest duplicated substring equals the longest common prefix of two adjacent suffixes in the sorted suffix order. Build a suffix array in O(n log n) using rank-doubling with counting sort, then run Kasai's algorithm to get all adjacent LCPs; the maximum LCP is the answer length and its position gives the substring. Correctness: any duplicated substring is a common prefix of two suffixes, and the deepest such pair must be adjacent in sorted order.",
+  "hints": [
+    "Think of the string as its n suffixes, one starting at each index. If two suffixes begin with the same long block of characters, what does that block tell you about a duplicated substring - and which pairs of suffixes are actually worth comparing when n can be 3·10^4?",
+    "Build a suffix array (suffixes in sorted order) and compute LCPs of adjacent suffixes with Kasai's algorithm. For \"banana\" the sorted suffixes are a, ana, anana, banana, na, nana - the adjacent pair \"ana\"/\"anana\" has LCP 3, giving \"ana\".",
+    "build suffix array by rank doubling:\n  rank[i] = char code of s[i]\n  repeat with gap k = 1, 2, 4, ... while ranks are not all distinct:\n      order suffixes by (rank[i], rank[i+k]) using two counting sorts\n      recompute ranks\nscan suffix array with Kasai:\n  for each suffix in text order, extend common prefix with previous suffix in sorted order\n  track maximum LCP and its starting index\nreturn substring at that index with that length",
+    "**Smallest input** - n = 2 with a repeat.\n`Input: s = \"aa\"` → `Expected: \"a\"`\n⚠️ Bug: binary-search check that tests length k but returns s.substr(pos, k-1) → returns \"\".\n\n**No duplicate at all** - every character distinct.\n`Input: s = \"abcd\"` → `Expected: \"\"`\n⚠️ Bug: initialising bestLen to 1 instead of 0 → returns \"a\" (or \"b\"/\"c\"/\"d\") instead of \"\".\n\n**All characters equal** - maximum overlap, answer is n-1 long.\n`Input: s = \"aaaa\"` → `Expected: \"aaa\"`\n⚠️ Bug: Kasai loop that forgets `if (h) h--` (resets h to 0 each step) → returns \"a\".\n\n**Overlapping occurrences** - the two copies share characters.\n`Input: s = \"banana\"` → `Expected: \"ana\"`\n⚠️ Bug: comparing only non-overlapping start pairs (i + len ≤ j) → returns \"an\" or \"na\".\n\n**Periodic string** - many ties for the maximum LCP.\n`Input: s = \"abcabcabc\"` → `Expected: \"abcabc\"`\n⚠️ Bug: stopping the doubling loop one round early (ranks not yet all distinct) → wrong suffix order → returns \"abcabc\" only by luck or \"bcabc\"/\"cabc\" otherwise."
+  ],
+  "followUps": [
+    {
+      "q": "Solve it when n can be 10^6 and memory is capped at a few megabytes.",
+      "a": "Replace the sort-based doubling with an O(n) SA-IS suffix array, which needs only a few int arrays of size n (~4·10^6 bytes total). Kasai's LCP scan stays unchanged, so total time is O(n) and space O(n) ints."
+    },
+    {
+      "q": "Return the longest duplicated substring over a stream where you cannot store the whole string.",
+      "a": "A suffix array needs the full text, so switch to a suffix automaton built online: it uses O(n) states and the longest duplicated substring is the deepest state with endpos size ≥ 2, found by adding cnt propagation. Time O(n), space O(n) states - still needs the automaton kept in memory, so truly streaming answers require fixed-length rolling-hash windows with a known candidate length."
+    },
+    {
+      "q": "Return the longest substring that occurs at least k times (k given, k ≥ 2).",
+      "a": "Same suffix array + Kasai LCP, then slide a window of size k-1 over the LCP array and take the minimum LCP in each window (monotonic deque); the answer is the max of those minima. Time O(n log n) for the array plus O(n) for the scan, space O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string longestDupSubstring(string s) {\n        int n = s.size();\n        vector<int> sa(n), r(n), nr(n), tmp(n), c(256, 0);\n        for (int i = 0; i < n; i++) r[i] = s[i];\n        for (int i = 0; i < n; i++) c[r[i]]++;\n        for (int i = 1; i < 256; i++) c[i] += c[i - 1];\n        for (int i = n - 1; i >= 0; i--) sa[--c[r[i]]] = i;\n        nr[sa[0]] = 0;\n        for (int i = 1; i < n; i++)\n            nr[sa[i]] = nr[sa[i - 1]] + (r[sa[i]] != r[sa[i - 1]] ? 1 : 0);\n        r = nr;\n        for (int k = 1; r[sa[n - 1]] != n - 1; k <<= 1) {\n            int p = 0;\n            for (int i = n - k; i < n; i++) tmp[p++] = i;\n            for (int i = 0; i < n; i++) if (sa[i] >= k) tmp[p++] = sa[i] - k;\n            c.assign(n, 0);\n            for (int i = 0; i < n; i++) c[r[i]]++;\n            for (int i = 1; i < n; i++) c[i] += c[i - 1];\n            for (int i = n - 1; i >= 0; i--) sa[--c[r[tmp[i]]]] = tmp[i];\n            nr[sa[0]] = 0;\n            for (int i = 1; i < n; i++) {\n                int a = sa[i], b = sa[i - 1];\n                int ra = a + k < n ? r[a + k] : -1;\n                int rb = b + k < n ? r[b + k] : -1;\n                nr[a] = nr[b] + ((r[a] != r[b] || ra != rb) ? 1 : 0);\n            }\n            r = nr;\n        }\n        vector<int> pos(n);\n        for (int i = 0; i < n; i++) pos[sa[i]] = i;\n        int h = 0, best = 0, bp = 0;\n        for (int i = 0; i < n; i++) {\n            if (pos[i] > 0) {\n                int j = sa[pos[i] - 1];\n                while (i + h < n && j + h < n && s[i + h] == s[j + h]) h++;\n                if (h > best) { best = h; bp = i; }\n                if (h) h--;\n            } else {\n                h = 0;\n            }\n        }\n        return s.substr(bp, best);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-difference-between-even-and-odd-frequency-ii",
+  "title": "Maximum Difference Between Even and Odd Frequency II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prefix Parity States + Character Pair Enumeration",
+  "tc": "O(25 · n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- per-pair arrays cnt[4], mn[4], plus scalars: O(1)\n- no containers grow with n\n- not counted: input string",
+  "approach": "There are only 5 distinct digits, so enumerate all 20 ordered pairs (a, b). For a fixed pair, a substring s[l..r] is valid iff the prefix parities of a differ and the prefix parities of b match, plus l ≤ r+1−k and a b occurs in s[l..r] (making b's even count ≥ 2). Since the eligible left endpoints form a growing prefix range [0, min(lastB, r+1−k)], keep for each of the 4 parity states a running minimum of (cnt_a − cnt_b) over prefixes; the answer for the pair is (P_a−P_b at r+1) minus that minimum. Total O(20·n).",
+  "hints": [
+    "The string contains at most 5 distinct digits, and only the parity of each character's count matters for \"odd\"/\"even\" - how many (a, b) pairs could you afford to analyze separately if n = 3·10^4? Note a valid b must appear a nonzero, even number of times.",
+    "Use prefix counts with their parities as a 4-value status (parity of a, parity of b), and for each pair (a, b) keep the minimum of cnt_a − cnt_b over eligible left prefixes per status. Example: in s = \"1122211\", k = 3, at r = 4 the prefix j = 0 has status (even, even) and value 0, giving 3 − 2 = 1 for a='2', b='1'.",
+    "for each ordered pair (a, b), a ≠ b:\n    for r from 0 to n−1:\n        update parity of a, parity of b at prefix r+1; track last index of b\n        m = min(lastB_index, r+1−k)\n        while nextPrefix ≤ m:\n            add value cnt_a − cnt_b of prefix nextPrefix to its parity-state running min\n        st = state with a-parity flipped, b-parity same as current\n        if state st has an entry:\n            ans = max(ans, (cntA − cntB at r+1) − minSt)",
+    "**b count zero trap** - a prefix with equal b-parity can still give cnt_b = 0, which is invalid (b must be nonzero even).\n`Input: s = \"0001\", k = 3` → `Expected: -1`\n⚠️ Bug: skipping the \"b occurred in window\" check (using only parity match) lets substring \"000\" count b with 0 occurrences → returns 3.\n\n**Negative answer** - the best valid difference can be negative.\n`Input: s = \"12233\", k = 4` → `Expected: -1`\n⚠️ Bug: initializing ans to 0 instead of INT_MIN → returns 0.\n\n**k = n** - only the whole string is a candidate, so left endpoints beyond r+1−k must be excluded.\n`Input: s = \"110\", k = 3` → `Expected: -1`\n⚠️ Bug: forgetting the length ≥ k bound when collecting prefixes → returns 1 (using the shorter valid-looking window \"10\" logic).\n\n**k = 1** - every single character is a window; parity states flip every step.\n`Input: s = \"0011\", k = 1` → `Expected: 1`\n⚠️ Bug: requiring window length > k instead of ≥ k → returns -1."
+  ],
+  "followUps": [
+    {
+      "q": "What if the alphabet were all 26 lowercase letters instead of digits 0-4?",
+      "a": "Enumerating pairs becomes 26·26 = 676 pairs, giving O(676·n) time with the same O(1) space; the structure is unchanged, only the pair loop grows."
+    },
+    {
+      "q": "What if b were allowed to have frequency zero (only \"a odd\" required)?",
+      "a": "Drop the lastB tracking and use m = r+1−k only; the algorithm gets simpler and slightly faster, still O(26²·n) for a general alphabet, and answers can only increase."
+    },
+    {
+      "q": "Can this be done in a streaming setting where s arrives character by character and n is huge?",
+      "a": "Yes - the per-pair state (parities, running minima, lastB, prefix pointer) is O(1) per pair, so you process each character in O(25) time and O(1) extra memory beyond the pair table, never storing s."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxDifference(string s, int k) {\n        int n = s.size();\n        int ans = INT_MIN;\n        for (int a = 0; a < 5; a++) {\n            for (int b = 0; b < 5; b++) {\n                if (a == b) continue;\n                int cnt[4] = {0, 0, 0, 0};\n                int mn[4] = {INT_MAX, INT_MAX, INT_MAX, INT_MAX};\n                int ca = 0, cb = 0;      // counts in prefix jNext\n                int jNext = 0;           // next prefix index to add\n                int lastB = -1;          // last char index where s[i] == b\n                int paR = 0, pbR = 0;    // parities of prefix counts at r+1\n                int caR = 0, cbR = 0;    // counts at prefix r+1\n                for (int r = 0; r < n; r++) {\n                    int c = s[r] - '0';\n                    if (c == a) { paR ^= 1; caR++; }\n                    else if (c == b) { pbR ^= 1; cbR++; lastB = r; }\n                    int m = min(lastB, r + 1 - k);\n                    while (jNext <= m) {\n                        int st = (ca & 1) * 2 + (cb & 1);\n                        int v = ca - cb;\n                        cnt[st]++;\n                        if (v < mn[st]) mn[st] = v;\n                        int d = s[jNext] - '0';\n                        if (d == a) ca++;\n                        else if (d == b) cb++;\n                        jNext++;\n                    }\n                    int st2 = (1 - paR) * 2 + pbR;\n                    if (cnt[st2]) {\n                        int cand = (caR - cbR) - mn[st2];\n                        if (cand > ans) ans = cand;\n                    }\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

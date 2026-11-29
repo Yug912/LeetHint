@@ -1,0 +1,40 @@
+{
+  "slug": "find-servers-that-handled-most-number-of-requests",
+  "title": "Find Servers That Handled Most Number of Requests",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Simulation with Sorted Set and Heap",
+  "tc": "O(n log k)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- vector<int> count(k): O(k)\n- set<int> available: up to k entries → O(k)\n- priority_queue busy: up to k entries → O(k)\n- not counted: input arrays, returned vector",
+  "approach": "Maintain a sorted set of available server IDs and a min-heap of (end_time, server_id) for busy servers. For each request, first free all servers whose end time ≤ arrival time by moving them from the heap to the available set. Then find the smallest available server ID ≥ (i % k) using lower_bound; if none exists, wrap to the smallest available ID. Assign the request, increment that server's count, and push (arrival[i] + load[i], server) to the heap. Finally, return all servers with the maximum count.",
+  "hints": [
+    "With up to 10^5 servers and 10^5 requests, scanning linearly from position (i % k) to find the next free server is too slow. If the free server IDs were maintained in a particular order, what single operation would let you jump directly to the correct one?",
+    "Use a sorted set (std::set) of available server IDs and a min-heap of (end_time, server_id) for busy servers. In Example 1, when request 3 arrives at time 4, server 1's task ends at exactly time 4 - pop it from the heap, insert ID 1 into the available set, then find the first available ID ≥ 0.",
+    "```\navailable = {0, 1, ..., k-1}\nbusy = min-heap of (end_time, server_id)\nfor i in 0..n-1:\n    while busy not empty and busy.top.end_time <= arrival[i]:\n        insert busy.top.server_id into available\n        pop busy\n    if available is empty: continue  (dropped)\n    target = i % k\n    it = lower_bound(available, target)\n    if it == available.end: it = available.begin\n    server = *it\n    erase server from available\n    count[server] += 1\n    push (arrival[i] + load[i], server) onto busy\nreturn all servers where count == max(count)\n```",
+    "**Wraparound** - preferred position exceeds all available server IDs\n`Input: k=3, arrival=[1,2,3,4,5,6], load=[5,5,5,1,1,1]` → `Expected: [0]`\n⚠️ Bug: not wrapping `lower_bound` result to `begin()` when it returns `end()` → dereferences invalid iterator, crash\n\n**Exact end time** - server finishes at the exact moment a request arrives\n`Input: k=3, arrival=[1,2,3,4], load=[3,3,3,1]` → `Expected: [0]`\n⚠️ Bug: using `<` instead of `<=` when freeing busy servers → server 0 not freed at time 4, request dropped, returns [0,1,2]\n\n**All busy** - every server occupied, request must be dropped\n`Input: k=1, arrival=[1,2], load=[5,1]` → `Expected: [0]`\n⚠️ Bug: not checking `available.empty()` before calling `lower_bound` → undefined behavior, crash\n\n**Tie** - multiple servers share the maximum request count\n`Input: k=3, arrival=[1,2,3], load=[10,12,11]` → `Expected: [0,1,2]`\n⚠️ Bug: returning only the first server with max count → returns [0]"
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be up to 10^9 (but n ≤ 10^5)?",
+      "a": "Pre-filling a set with 10^9 servers is impossible. Instead, track only servers that are busy or have been used in a sorted structure, and treat any untracked ID as available. Find the next available ID ≥ target by checking the gap between target and the next tracked ID. TC: O(n log n), SC: O(n)."
+    },
+    {
+      "q": "What if requests arrive in an unbounded stream with no known total count?",
+      "a": "The algorithm already processes requests one at a time, so it works as-is for streaming. Keep the heap and available set persistent across requests. TC: O(n log k) amortized per n requests, SC: O(k)."
+    },
+    {
+      "q": "What if instead of round-robin starting position, you must assign to the available server with the fewest completed requests (ties broken by lowest ID)?",
+      "a": "Replace the sorted set of available IDs with a balanced BST keyed by (count, server_id). When a server becomes available, insert it with its current count. The minimum element is always the best choice. TC: O(n log k), SC: O(k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> busiestServers(int k, vector<int>& arrival, vector<int>& load) {\n        int n = arrival.size();\n        vector<int> count(k, 0);\n        set<int> available;\n        for (int i = 0; i < k; i++) available.insert(i);\n        priority_queue<pair<long long, int>, vector<pair<long long, int>>,\n                       greater<pair<long long, int>>> busy;\n        \n        for (int i = 0; i < n; i++) {\n            long long t = arrival[i];\n            while (!busy.empty() && busy.top().first <= t) {\n                available.insert(busy.top().second);\n                busy.pop();\n            }\n            if (available.empty()) continue;\n            int target = i % k;\n            auto it = available.lower_bound(target);\n            if (it == available.end()) it = available.begin();\n            int server = *it;\n            available.erase(it);\n            count[server]++;\n            busy.push({t + load[i], server});\n        }\n        \n        int maxCount = *max_element(count.begin(), count.end());\n        vector<int> result;\n        for (int i = 0; i < k; i++) {\n            if (count[i] == maxCount) result.push_back(i);\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "slug": "sum-of-perfect-square-ancestors",
+  "title": "Sum of Perfect Square Ancestors",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Number Theory (Square-Free Kernel) + DFS with Frequency Map Backtracking",
+  "tc": "O(V + n)",
+  "sc": "O(V + n)",
+  "spaceBreakdown": "- vector<int> spf: V+1 entries → O(V)\n- vector<int> primes: up to ~V/ln(V) entries → O(V)\n- vector<int> kernel: V+1 entries → O(V)\n- vector<vector<int>> adj: 2(n-1) ints → O(n)\n- unordered_map<int,int> freq: up to n distinct kernels → O(n)\n- vector<int> parent, idx, dfsStack: O(n) each\n- recursion depth: none (iterative DFS)\n- not counted: input edges/nums, returned long long",
+  "approach": "The product nums[i] * nums[ancestor] is a perfect square iff both numbers share the same square-free kernel (the product of primes appearing with odd exponent). We precompute the kernel of every integer up to max(nums) in O(V) using a linear sieve for the smallest prime factor (SPF) and the recurrence kernel[v] = kernel[v/p²] if p²|v else kernel[v/p]*p. Then a DFS from the root maintains a frequency map of ancestor kernels; for each non-root node we add freq[kernel[nums[node]]] to the answer, increment on entry, and decrement on exit (backtracking). Iterative DFS avoids stack overflow on skewed trees.",
+  "hints": [
+    "For two positive integers a and b, what must be true about their prime factorizations for a×b to be a perfect square? The constraints allow n up to 10^5 and nums[i] up to 10^5.",
+    "Use a frequency array indexed by each node's square-free kernel during a DFS from the root. In Example 1, all three nodes have kernel 2, so node 2 finds 2 matching ancestors on its path.",
+    "```\nDFS(node, parent):\n    k = kernel[nums[node]]\n    ans += count[k]\n    count[k] += 1\n    for child in adj[node]:\n        if child != parent:\n            DFS(child, node)\n    count[k] -= 1\n```",
+    "**Single node** - n=1, no non-root nodes exist.\n`n=1, edges=[], nums=[1]` → `Expected: 0`\n⚠️ Bug: adding root's own kernel count to ans before DFS starts → returns 1\n\n**All perfect squares** - every value is a perfect"
+  ],
+  "followUps": [],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long sumOfAncestors(int n, vector<vector<int>>& edges, vector<int>& nums) {\n        int maxVal = 0;\n        for (int i = 0; i < n; i++) maxVal = max(maxVal, nums[i]);\n        \n        // Linear sieve for smallest prime factor (SPF)\n        vector<int> spf(maxVal + 1, 0);\n        vector<int> primes;\n        primes.reserve(maxVal / 10 + 10);\n        for (int i = 2; i <= maxVal; i++) {\n            if (spf[i] == 0) {\n                spf[i] = i;\n                primes.push_back(i);\n            }\n            for (int p : primes) {\n                if (p > spf[i] || (long long)i * p > maxVal) break;\n                spf[i * p] = p;\n            }\n        }\n        \n        // Square-free kernel: kernel[v] = product of primes with odd exponent in v.\n        // kernel[1] = 1. For v>1 with p = spf[v], w = v/p:\n        //   if p | w  -> v = p^2 * (w/p), so kernel[v] = kernel[w/p]\n        //   else      -> p appears once, kernel[v] = kernel[w] * p\n        vector<int> kernel(maxVal + 1, 1);\n        for (int v = 2; v <= maxVal; v++) {\n            int p = spf[v];\n            int w = v / p;\n            if (w % p == 0) {\n                kernel[v] = kernel[w / p];\n            } else {\n                kernel[v] = kernel[w] * p;\n            }\n        }\n        \n        // Build adjacency list\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        \n        // Iterative DFS with enter/exit to maintain ancestor frequency map\n        unordered_map<int,int> freq;\n        long long result = 0;\n        vector<int> parent(n, -1);\n        vector<int> idx(n, 0);\n        vector<int> dfsStack;\n        dfsStack.reserve(n);\n        \n        parent[0] = -2; // mark root visited\n        dfsStack.push_back(0);\n        freq[kernel[nums[0]]] = 1; // root is an ancestor for its descendants\n        \n        while (!dfsStack.empty()) {\n            int u = dfsStack.back();\n            if (idx[u] < (int)adj[u].size()) {\n                int v = adj[u][idx[u]];\n                idx[u]++;\n                if (v == parent[u]) continue;\n                parent[v] = u;\n                int kv = kernel[nums[v]];\n                auto it = freq.find(kv);\n                if (it != freq.end()) result += it->second;\n                freq[kv]++;\n                dfsStack.push_back(v);\n            } else {\n                int ku = kernel[nums[u]];\n                auto it = freq.find(ku);\n                if (it != freq.end()) {\n                    it->second--;\n                    if (it->second == 0) freq.erase(it);\n                }\n                dfsStack.pop_back();\n            }\n        }\n        \n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

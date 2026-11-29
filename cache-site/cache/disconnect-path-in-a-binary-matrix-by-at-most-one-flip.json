@@ -1,0 +1,40 @@
+{
+  "slug": "disconnect-path-in-a-binary-matrix-by-at-most-one-flip",
+  "title": "Disconnect Path in a Binary Matrix by at Most One Flip",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Vertex-Disjoint Paths (Double DFS / Menger's cut on a DAG)",
+  "tc": "O(m·n)",
+  "sc": "O(m + n)",
+  "spaceBreakdown": "- grid modified in place (visited marking) → O(1) extra by convention\n- recursion call-stack depth: path length is at most (m-1)+(n-1) steps → O(m + n)\n- not counted: input grid",
+  "approach": "Find one monotone (down/right) path from (0,0) to (m-1,n-1) and erase it by setting its cells to 0. Then search again: if a second path still exists, two vertex-disjoint paths exist and one flip can never disconnect - return false; otherwise the first path was a bottleneck and flipping any of its internal cells cuts everything - return true. Each search visits each cell once, so it is linear in the grid size.",
+  "hints": [
+    "If you had to break every route from corner to corner by changing a single cell, what property would that one cell need to have with respect to all routes? Note moves only go down or right, and m·n ≤ 10^5.",
+    "Run a DFS that walks only down/right over 1s and zeroes out every cell it steps on. On [[1,1,1],[1,0,1],[1,1,1]] the first walk erases the top row and right column; a second walk then still succeeds through the bottom-left, so the answer is false.",
+    "search from start, moving only down/right onto 1-cells, zeroing each visited cell\nif search fails: return true\nrestore start and end cells to 1\nif search succeeds again: return false\nelse return true",
+    "**1x1 grid** - start equals end, no flip is allowed at all.\n`Input: [[1]]` → `Expected: false`\n⚠️ Bug: returning true when the first DFS \"fails\" without checking that start==end already succeeded → returns true.\n\n**Two disjoint corridors** - two independent L-shaped routes exist.\n`Input: [[1,1],[1,1]]` → `Expected: false`\n⚠️ Bug: erasing the end cell (m-1,n-1) during the first DFS so the second DFS can never succeed → returns true.\n\n**Single bottleneck path** - only one route exists.\n`Input: [[1,1,1],[1,0,0],[1,1,1]]` → `Expected: true`\n⚠️ Bug: forgetting to restore grid[0][0] to 1 before the second DFS → second DFS starts on a 0 and finds no path → returns true even when a second path exists (wrong on Example 2, expected false).\n\n**Blocked start neighbor** - both right and down neighbors of (0,0) are 0.\n`Input: [[1,0],[0,1]]` → `Expected: true`\n⚠️ Bug: assuming grid[0][0]==1 guarantees a path exists and skipping the first-DFS-failed check → crashes or returns false."
+  ],
+  "followUps": [
+    {
+      "q": "What if flips were allowed on (0,0) and (m-1,n-1) too?",
+      "a": "Then a 1x1 grid or any grid whose only route is a single path could be disconnected by flipping an endpoint, so the answer becomes true whenever at least one path exists. The check reduces to one DFS, O(m·n) time."
+    },
+    {
+      "q": "What if you could flip at most k cells instead of one?",
+      "a": "By Menger's theorem the answer is false exactly when there are k+1 vertex-disjoint monotone paths; you can greedily erase up to k+1 paths with repeated DFS in O((k+1)·m·n) time, or compute a max-flow with vertex splitting in O(m·n·√(m+n))."
+    },
+    {
+      "q": "Can this be done with O(1) extra space beyond the input?",
+      "a": "Yes - replace recursion with an iterative walk that always prefers one direction and backtracks using the grid itself as the visited marker, giving O(m·n) time and O(1) auxiliary space since the marking is in-place."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int m, n;\n    bool dfs(vector<vector<int>>& g, int i, int j) {\n        if (i == m - 1 && j == n - 1) return true;\n        g[i][j] = 0;\n        if (i + 1 < m && g[i + 1][j] && dfs(g, i + 1, j)) return true;\n        if (j + 1 < n && g[i][j + 1] && dfs(g, i, j + 1)) return true;\n        return false;\n    }\npublic:\n    bool isPossibleToCutPath(vector<vector<int>>& grid) {\n        m = grid.size();\n        n = grid[0].size();\n        if (!dfs(grid, 0, 0)) return true;\n        grid[0][0] = 1;\n        grid[m - 1][n - 1] = 1;\n        return !dfs(grid, 0, 0);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

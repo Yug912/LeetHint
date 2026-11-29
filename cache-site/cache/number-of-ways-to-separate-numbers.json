@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-ways-to-separate-numbers",
+  "title": "Number of Ways to Separate Numbers",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Prefix Sums",
+  "tc": "O(n²)",
+  "sc": "O(n²)",
+  "spaceBreakdown": "- lcp: (n+1)×(n+1) int matrix → O(n²)\n- ps (prefix sums of dp): (n+1)×(n+1) int matrix → O(n²)\n- recursion depth: none (iterative)\n- not counted: input string, return value",
+  "approach": "Let `dp[i][j]` = number of ways to split `num[0..i-1]` where the last number has length `j`. A shorter positive integer (no leading zeros) is always smaller than a longer one, so for previous lengths `k < j` we can sum unconditionally via a 2D prefix sum. For `k == j`, we compare the two equal-length substrings in O(1) using a precomputed longest-common-prefix table. This gives an O(n²) DP with O(1) transitions.",
+  "hints": [
+    "If the previous number in the sequence has fewer digits than the current one, can you determine the ordering without comparing any digits? The list is non-decreasing and no integer has leading zeros.",
+    "Dynamic programming with a 2D prefix-sum table and a precomputed longest-common-prefix (LCP) table for O(1) equal-length string comparisons. For `num = \"1234\"`, comparing previous `\"12\"` with current `\"34\"` uses `lcp[0][2] = 0`, then `'1' < '3'` confirms `\"12\" < \"34\"`.",
+    "```\nprecompute lcp[i][j] for all index pairs\nfor i in 1..n:\n  for j in 1..i:\n    if num[i-j] == '0': dp = 0\n    elif j == i: dp = 1\n    else:\n      dp = prefix_sum[i-j][min(j-1, i-j)]       # all shorter previous lengths\n      if j <= i-j and prev_str <= curr_str:     # equal-length compare via lcp\n        dp += dp_value[i-j][j]\n    prefix_sum[i][j] = prefix_sum[i][j-1] + dp\nreturn prefix_sum[n][n]\n```",
+    "**Single zero** - the entire string is \"0\", which is not a positive integer.\n`Input: \"0\"` → `Expected: 0`\n⚠️ Bug: treating \"0\" as a valid positive integer → returns 1\n\n**Leading zero in a split part** - the second number starts with '0'.\n`Input: \"10\"` → `Expected: 1`\n⚠️ Bug: not checking `num[start] == '0'` for non-first numbers → returns 2 (counts \"1,0\")\n\n**Equal-length comparison needed** - previous and current have the same length and previous is larger.\n`Input: \"21\"` → `Expected: 1`\n⚠️ Bug: assuming same-or-shorter length always satisfies non-decreasing → returns 2 (counts \"2,1\")\n\n**Prefix-sum index exceeds filled range** - when `j-1 > prev`, the prefix-sum cell was never written.\n`Input: \"1234\"` → `Expected: 5`\n⚠️ Bug: using `ps[prev][j-1]` without clamping to `prev` → returns 4 (reads 0 instead of `ps[prev][prev]`)\n\n**Modular overflow in subtraction** - `ps[prev][j] - ps[prev][j-1]` can be negative.\n`Input: \"999999999999\"` → `Expected: 55` (mod 10^9+7)\n⚠️ Bug: computing `ps[prev][j] - ps[prev][j-1]` without adding MOD → returns a negative/wrong value"
+  ],
+  "followUps": [
+    {
+      "q": "If `num.length` can be up to 10^5, how would you adapt the solution?",
+      "a": "The O(n²) DP table is too large. Replace the LCP table with a suffix array + RMQ for O(1) substring comparisons, and observe that for each position only O(√n) distinct previous lengths matter in practice - but a truly sub-quadratic solution likely requires a different decomposition. Realistically, this variant remains an open research-level challenge for exact O(n log n)."
+    },
+    {
+      "q": "What if the sequence must be strictly increasing instead of non-decreasing?",
+      "a": "Change the equal-length comparison: when `lcp >= j` (strings are equal), do NOT add `dp[i-j][j]` - equal numbers are now invalid. Everything else stays the same. Time and space complexity remain O(n²)."
+    },
+    {
+      "q": "If memory is limited to 16 MB, how can you reduce space?",
+      "a": "Replace the O(n²) LCP table with rolling hashes (O(n) preprocessing, O(1) comparison via binary search on the first differing position). The DP prefix-sum table is still O(n²), but you can reduce it to O(n) by processing row-by-row and keeping only the current and previous rows - though this requires careful index management since you need `ps[prev][k]` for all `k ≤ j`."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int numberOfCombinations(string num) {\n        int n = num.size();\n        const int MOD = 1e9 + 7;\n\n        // lcp[i][j] = longest common prefix of num[i..] and num[j..]\n        vector<vector<int>> lcp(n + 1, vector<int>(n + 1, 0));\n        for (int i = n - 1; i >= 0; i--) {\n            for (int j = n - 1; j >= 0; j--) {\n                if (num[i] == num[j])\n                    lcp[i][j] = 1 + lcp[i + 1][j + 1];\n            }\n        }\n\n        // ps[i][j] = sum of dp[i][k] for k = 1..j\n        // dp[i][j] = ways to split num[0..i-1] with last number of length j\n        vector<vector<int>> ps(n + 1, vector<int>(n + 1, 0));\n\n        for (int i = 1; i <= n; i++) {\n            for (int j = 1; j <= i; j++) {\n                int dp;\n                int start = i - j; // 0-based start index of current number\n                if (num[start] == '0') {\n                    dp = 0; // leading zero or \"0\" itself - invalid\n                } else if (j == i) {\n                    dp = 1; // entire prefix is one number\n                } else {\n                    int prev = i - j; // length of the prefix before current number\n                    // All previous lengths k < j are valid (shorter => smaller)\n                    int k = (j - 1 < prev) ? (j - 1) : prev;\n                    dp = ps[prev][k];\n                    // Previous length k == j: compare equal-length substrings\n                    if (j <= prev) {\n                        int common = lcp[prev - j][prev];\n                        if (common >= j || num[prev - j + common] < num[prev + common]) {\n                            int dp_prev_j = (ps[prev][j] - ps[prev][j - 1] + MOD) % MOD;\n                            dp = (dp + dp_prev_j) % MOD;\n                        }\n                    }\n                }\n                ps[i][j] = (ps[i][j - 1] + dp) % MOD;\n            }\n        }\n\n        return ps[n][n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

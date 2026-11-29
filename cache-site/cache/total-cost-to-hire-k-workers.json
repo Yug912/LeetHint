@@ -1,0 +1,40 @@
+{
+  "slug": "total-cost-to-hire-k-workers",
+  "title": "Total Cost to Hire K Workers",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Two Min-Heaps (Two Pointers + Priority Queue)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- two priority_queues of (cost,index): at most n entries total → O(n)\n- no recursion\n- not counted: input vector",
+  "approach": "Keep two min-heaps of the current first `candidates` and last `candidates` remaining workers, each entry storing (cost, index). Each of the k sessions, pop the smaller (cost, then index) top from the two heaps, add its cost, and refill that side from the next unclaimed worker (left pointer moves right, right pointer moves left). If the two windows overlap (2*candidates >= n), just use one heap over everything. Correct because each heap always contains exactly the eligible workers of its side, and ties are broken by index.",
+  "hints": [
+    "Each session you only ever pick from the two ends of the remaining workers - after a worker is removed, which positions can become newly eligible, and how could you find the cheapest eligible one quickly without rescanning the whole array every session? With n up to 10^5 and k up to 10^5, what per-session cost do you need?",
+    "Use two min-heaps (priority queues) keyed by (cost, index), one for the left end and one for the right end. Example 1, session 1: left heap holds (17,0),(12,1),(10,2),(2,3), right heap holds (7,4),(2,5),(11,6),(20,7),(8,8); tops are (2,3) and (2,5), so (2,3) wins and the left pointer advances to refill.",
+    "```\nleft = 0, right = n-1, total = 0\nfill leftHeap with first candidates workers, rightHeap with last candidates workers (no overlap)\nrepeat k times:\n    pick the smaller top of the two heaps (cost, then index); add its cost to total\n    if that side still has unclaimed workers, push the next one and move its pointer\n    else pop from the single remaining heap\nreturn total\n```",
+    "**Single worker** - n = 1 forces k = candidates = 1.\n`Input: costs = [5], k = 1, candidates = 1` → `Expected: 5`\n⚠️ Bug: pushing the same index into both heaps when left and right windows overlap → hires the worker twice, returns 10.\n\n**Overlapping windows** - 2*candidates > n means both heaps share workers.\n`Input: costs = [1,2,4,1], k = 3, candidates = 3` → `Expected: 4`\n⚠️ Bug: keeping two separate heaps without deduplication → picks (1,0) then (1,3) then (2,1), returns 4 here but double-hires in general; must merge into one heap when left > right.\n\n**Overflow** - k = 10^5 workers each costing 10^5.\n`Input: costs = [100000]*100000, k = 100000, candidates = 1` → `Expected: 10000000000`\n⚠️ Bug: accumulating in `int` → 10^5 × 10^5 = 10^10 exceeds 2^31 − 1, returns a wrapped negative value.\n\n**Ties by index** - equal costs must go to the smaller index even across the two sides.\n`Input: costs = [3,2,7,7,1,2], k = 2, candidates = 2` → `Expected: 3`\n⚠️ Bug: comparing only cost in the cross-heap comparison → picks (2,5) before (2,1), returns 4 instead of 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if candidates can change between sessions (stream of candidate values)?",
+      "a": "Rebuild or lazily refill the heaps only when a side's window size changes; each refill is O(log n) per pushed worker, so total stays O(n log n) with O(n) space. If candidates only shrinks, just stop refilling beyond the new bound."
+    },
+    {
+      "q": "Can you do it in O(n log k) instead of O(n log n)?",
+      "a": "Yes - the heaps never need more than 2*candidates entries, so cap refills at candidates per side; since candidates ≤ n the bound is O(n log(candidates)), which is O(n log k) when candidates ≈ k. Space drops to O(candidates)."
+    },
+    {
+      "q": "What if you must hire k workers but each hire's cost is the chosen worker's cost times its session number (1-indexed)?",
+      "a": "Same two-heap simulation works since the pick order is unchanged; just multiply each popped cost by the session counter before adding, still O(n log n) time and O(n) space. Greedy per-session choice remains optimal because the multiplier is fixed by session order, not by which worker is picked."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long totalCost(vector<int>& costs, int k, int candidates) {\n        int n = costs.size();\n        long long total = 0;\n        priority_queue<pair<int,int>, vector<pair<int,int>>, greater<pair<int,int>>> pq;\n        int left = 0, right = n - 1;\n        if (2 * candidates >= n || 2 * candidates >= k + (n - k)) {\n            // windows overlap or cover everything: single heap\n            for (int i = 0; i < n; i++) pq.push({costs[i], i});\n            for (int s = 0; s < k; s++) {\n                total += pq.top().first;\n                pq.pop();\n            }\n            return total;\n        }\n        priority_queue<pair<int,int>, vector<pair<int,int>>, greater<pair<int,int>>> leftHeap, rightHeap;\n        for (int i = 0; i < candidates; i++) {\n            leftHeap.push({costs[i], i});\n            rightHeap.push({costs[n - 1 - i], n - 1 - i});\n        }\n        left = candidates;\n        right = n - 1 - candidates;\n        for (int s = 0; s < k; s++) {\n            pair<int,int> lTop = leftHeap.empty() ? make_pair(INT_MAX, INT_MAX) : leftHeap.top();\n            pair<int,int> rTop = rightHeap.empty() ? make_pair(INT_MAX, INT_MAX) : rightHeap.top();\n            if (lTop <= rTop) {\n                total += lTop.first;\n                leftHeap.pop();\n                if (left <= right) {\n                    leftHeap.push({costs[left], left});\n                    left++;\n                }\n            } else {\n                total += rTop.first;\n                rightHeap.pop();\n                if (left <= right) {\n                    rightHeap.push({costs[right], right});\n                    right--;\n                }\n            }\n        }\n        return total;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

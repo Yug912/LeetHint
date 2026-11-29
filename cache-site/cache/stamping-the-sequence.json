@@ -1,0 +1,40 @@
+{
+  "slug": "stamping-the-sequence",
+  "title": "Stamping The Sequence",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Reverse Simulation with Queue",
+  "tc": "O(n·m)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- string s (copy of target, mutated in place): O(n)\n- vector<bool> done: O(n)\n- queue<int> of window start indices: up to O(n) entries\n- result vector res: up to n entries (not counted as output convention applies to returned value; res is the returned data)\n- not counted: input strings, returned vector",
+  "approach": "Work backwards: the last stamp placed must exactly match a window of target, so repeatedly find a window that fully matches target (later windows' letters become '?', which match anything), erase it to '?', and record its index. When a window is erased, only windows overlapping it can become fully matchable, so enqueue the affected start positions and process them. Reversing the erase order gives the stamping order; if any letter remains non-'?', return {}.",
+  "hints": [
+    "If you stamp last, that final stamp must land exactly on the target with no '?' left to fill - so which window of target could have been the very last stamp, and after \"undoing\" it, what does undoing it to all-'?' let you check next?",
+    "Process in reverse using a queue of window start positions: erase a window whose every non-'?' character matches stamp (set those chars to '?'), then enqueue the starts of all windows overlapping it. Example: stamp=\"abca\", target=\"aabcaca\" - window at 3 matches fully, erase to \"???a??a\", which unlocks windows 0-2.",
+    "for each start i: if window i fully matches target, erase it to '?' and enqueue starts of overlapping windows\nwhile queue not empty:\n    pop i\n    for each start j overlapping window i:\n        if window j fully matches (non-'?' chars equal stamp, at least one non-'?'):\n            erase to '?', record j, enqueue overlapping starts\nif any character is not '?': return empty\nreverse recorded order and return it",
+    "**Single character stamp** - stamp length 1 means every position is a window and order is trivial.\n`Input: stamp=\"a\", target=\"aaa\"` → `Expected: [0,1,2]`\n⚠️ Bug: skipping the \"at least one non-'?' character\" check lets an all-'?' window be \"erased\" repeatedly → returns [0,1,2,0,1,2] or loops forever.\n\n**Impossible target** - a letter pattern stamp can never produce stays unmatched.\n`Input: stamp=\"abc\", target=\"abcb\"` → `Expected: []`\n⚠️ Bug: forgetting the final scan for leftover non-'?' characters returns a partial order like [0] instead of [].\n\n**Overlapping unlocks** - erasing one window must re-check windows that only partially overlap it, not just adjacent ones.\n`Input: stamp=\"abca\", target=\"aabcaca\"` → `Expected: [3,0,1]`\n⚠️ Bug: enqueuing only i+1 and i-1 instead of the full overlap range [i-m+1, i] misses window 0 after erasing window 3 → returns [].\n\n**Stamp equals target** - the only window is at index 0, boundary of the overlap range.\n`Input: stamp=\"xy\", target=\"xy\"` → `Expected: [0]`\n⚠️ Bug: computing the overlap range as [i-m+1, i] without clamping to [0, n-m] indexes negative positions → out-of-bounds read or crash."
+  ],
+  "followUps": [
+    {
+      "q": "What if stamp length can be up to target length 10^5?",
+      "a": "The same reverse-BFS works, but each window check is O(m); use a Z-algorithm / KMP-style precomputation to find full matches of stamp in target in O(n) per pass, keeping overall time near O(n·m) with m up to 10^5 only when matches are rare. Space stays O(n)."
+    },
+    {
+      "q": "Can you return the lexicographically smallest sequence of stamp indices?",
+      "a": "Greedy forward stamping with a \"can stamp somewhere without contradicting target\" check doesn't directly give lexicographic minimality; instead run the reverse simulation but among all currently erasable windows always erase the largest index first, then reverse - this yields the lexicographically smallest forward order with the same O(n·m) time and O(n) space."
+    },
+    {
+      "q": "What if you only have streaming access to target (cannot store it all)?",
+      "a": "Reverse simulation needs random access to already-erased characters, so full streaming is impossible in general; you can, however, process target in blocks of size O(m) with O(m) working memory and O(m) overlap between blocks, at the cost of extra passes, keeping time O(n·m) and space O(m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> movesToStamp(string stamp, string target) {\n        int m = stamp.size(), n = target.size();\n        int w = n - m + 1;\n        string s = target;\n        vector<int> bad(w, 0), cnt(w, 0), res;\n        vector<bool> done(w, false);\n        queue<int> wq;\n\n        // bad[i] = #positions in window i whose char mismatches stamp (non-'?')\n        // cnt[i] = #positions in window i that match stamp (non-'?')\n        for (int i = 0; i < w; i++)\n            for (int j = 0; j < m; j++) {\n                if (s[i + j] == stamp[j]) cnt[i]++;\n                else bad[i]++;\n            }\n\n        for (int i = 0; i < w; i++)\n            if (bad[i] == 0 && cnt[i] > 0) {\n                done[i] = true;\n                res.push_back(i);\n                wq.push(i);\n            }\n\n        // Reverse BFS: un-stamping window i turns its chars into '?';\n        // each position turns '?' at most once, and each such event scans\n        // the <= m windows containing it in O(1) via bad/cnt counters.\n        auto unstamp = [&](int i) {\n            for (int j = 0; j < m; j++) {\n                int p = i + j;\n                if (s[p] == '?') continue;\n                char c = s[p];\n                s[p] = '?';\n                int lo = max(0, p - m + 1), hi = min(p, w - 1);\n                for (int k = lo; k <= hi; k++) {\n                    if (stamp[p - k] == c) cnt[k]--;\n                    else bad[k]--;\n                    if (!done[k] && bad[k] == 0 && cnt[k] > 0) {\n                        done[k] = true;\n                        res.push_back(k);\n                        wq.push(k);\n                    }\n                }\n            }\n        };\n\n        while (!wq.empty()) {\n            int i = wq.front(); wq.pop();\n            unstamp(i);\n        }\n\n        for (char c : s) if (c != '?') return {};\n        reverse(res.begin(), res.end());\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

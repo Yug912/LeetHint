@@ -1,0 +1,40 @@
+{
+  "slug": "insufficient-nodes-in-root-to-leaf-paths",
+  "title": "Insufficient Nodes in Root to Leaf Paths",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Post-order DFS (bottom-up pruning)",
+  "tc": "O(n)",
+  "sc": "O(h)",
+  "spaceBreakdown": "- recursion call stack: up to h = tree height frames, worst case n for a skewed tree → O(n)\n- no containers allocated\n- not counted: input tree, returned tree",
+  "approach": "Process the tree bottom-up (post-order): each recursive call returns whether the node survives, passing down the remaining budget `limit - val`. A leaf survives iff its root-to-leaf sum ≥ limit; an internal node survives iff at least one child survives (if both children are deleted, every path through the node was insufficient, so the node becomes an insufficient leaf and is deleted too). One DFS visit per node gives O(n).",
+  "hints": [
+    "When a node is deleted, what happens to the paths that used to pass through its children - and can a node that had children suddenly become a leaf itself? With n ≤ 5000, is visiting each node once enough to decide every node's fate?",
+    "Use a post-order DFS that carries the remaining budget down: `limit - node->val`. In Example 3 (limit = -1): leaf -5 is checked against -1-2 = -3, fails, is deleted - then its parent 2, now childless, is re-checked as a leaf.",
+    "solve(node, need):\n    if node has no children:\n        return node if node.val >= need else null\n    node.left  = solve(node.left,  need - node.val)\n    node.right = solve(node.right, need - node.val)\n    if both children are now null:\n        return null\n    return node\nanswer = solve(root, limit)",
+    "**Single node kept** - the root is a leaf and exactly meets the limit.\n`Input: root = [0], limit = 0` → `Expected: [0]`\n⚠️ Bug: using `<=` in the leaf check (`val <= need` deletes) → returns `[]`\n\n**Single node deleted** - the whole tree can vanish; the answer may be an empty tree.\n`Input: root = [-1], limit = 0` → `Expected: []`\n⚠️ Bug: always returning `root` for n = 1 without the leaf check → returns `[-1]`\n\n**Node becomes a leaf after children are pruned** - an internal node must be re-tested once both children are gone.\n`Input: root = [1,2,-3,-5,null,4,null], limit = -1` → `Expected: [1,null,-3,4]`\n⚠️ Bug: skipping the \"both children null → delete\" check → returns `[1,2,-3,4]` (keeps node 2 whose only path 1→2→-5 sums to -2 < -1)\n\n**Strict inequality with negatives** - sums exactly equal to limit survive.\n`Input: root = [1,2,3], limit = 3` → `Expected: [1,2,3]`\n⚠️ Bug: deleting leaves with `sum <= limit` → returns `[]`\n\n**Deep skewed tree** - recursion depth reaches n = 5000.\n`Input: root = [1,1,null,1,null,...] (5000-node left chain), limit = 5000` → `Expected: full chain kept`\n⚠️ Bug: an iterative solution re-walking from the root after each deletion → O(n²) = 2.5×10^7 node revisits, still fine here but fragile at larger n"
+  ],
+  "followUps": [
+    {
+      "q": "What if the tree can have up to 10^5 nodes and may be a skewed chain of depth 10^5?",
+      "a": "The same post-order pruning still works, but recursion risks stack overflow - convert it to an explicit-stack iterative post-order. Time stays O(n), space becomes O(n) for the explicit stack."
+    },
+    {
+      "q": "What if you must return, instead of the pruned tree, the number of nodes remaining?",
+      "a": "Do the identical DFS but return the maximum root-to-leaf sum from each subtree instead of the node pointer, and count a node as kept when its subtree max ≥ the remaining budget. Still O(n) time, O(h) space."
+    },
+    {
+      "q": "What if the tree is given as a parent array (nodes know only their parent) and you cannot build child pointers?",
+      "a": "Process nodes in reverse BFS/level order (children before parents): a leaf is insufficient iff its root-path sum < limit; mark it deleted and propagate \"all children deleted\" upward to delete parents. This is O(n) time and O(n) space for the ordering, replacing recursion entirely."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    TreeNode* sufficientSubset(TreeNode* root, int limit) {\n        if (!root) return nullptr;\n        if (!root->left && !root->right)\n            return root->val < limit ? nullptr : root;\n        root->left  = sufficientSubset(root->left,  limit - root->val);\n        root->right = sufficientSubset(root->right, limit - root->val);\n        if (!root->left && !root->right) return nullptr;\n        return root;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "count-distinct-ways-to-form-target-from-two-strings",
+  "title": "Count Distinct Ways to Form Target from Two Strings",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Rolling Layers + Usage Bitmask",
+  "tc": "O(m·n1·n2)",
+  "sc": "O(n1·n2)",
+  "spaceBreakdown": "- two rolling layers cur/nxt, each (n1+1)×(n2+1)×4 long long → O(n1·n2)\n- no recursion, no other containers\n- not counted: input strings",
+  "approach": "Process target left to right: at each position, the next unmatched character must come from the current front of word1 or word2 (indices only move forward). Track state (target index i, word1 index j, word2 index k, 2-bit mask of which strings have been used). Bottom-up DP over layers of i, keeping only two layers of size (n1+1)×(n2+1)×4, and sum states with mask 3 at i = m.",
+  "hints": [
+    "Each character of target must be taken from the *front* of one of the two strings - as you consume characters, what exactly determines which future choices remain open? And since the answer requires both strings to contribute at least once, what small piece of history must a partial assignment remember?",
+    "Use DP with state (i, j, k, mask) = ways to have built target[0..i) using word1[0..j) and word2[0..k), mask = which strings used. Example 1: after taking 'a' from word1[0], state (1,1,0,01) is live; from it 'b' can come from word1[1] or word2[0]. Keep only layers i and i+1.",
+    "cur[0][0][0] = 1\nfor i in 0..m-1:\n    clear nxt\n    for each (j, k, mask) with cur > 0:\n        if word1[j] == target[i]: nxt[j+1][k][mask|1] += cur\n        if word2[k] == target[i]: nxt[j][k+1][mask|2] += cur\n    cur = nxt\nanswer = sum of cur[j][k][3] over all j, k",
+    "**Single character, both required** - target of length 1 can never use both strings.\n`Input: word1 = \"a\", word2 = \"a\", target = \"a\"` → `Expected: 0`\n⚠️ Bug: ignoring the \"both strings used\" mask and counting all matches → returns 2\n\n**All-equal duplicates** - every assignment using both strings is valid, so the count is 2^3 − 2.\n`Input: word1 = \"aa\", word2 = \"aa\", target = \"aa\"` → `Expected: 6`\n⚠️ Bug: forgetting the mask (counting all 2^3 assignments) → returns 8\n\n**Impossible character** - a target letter missing from a string just yields no transitions.\n`Input: word1 = \"ab\", word2 = \"cd\", target = \"az\"` → `Expected: 0`\n⚠️ Bug: assuming at least one way exists when lengths allow it → returns 1\n\n**Overflow in accumulation** - with word1 = word2 = 100 × 'a' and target = 100 × 'a', the count vastly exceeds 2^31 − 1; adding two residues near 10^9+6 already exceeds 2^31 − 1 (≈ 2×10^9).\n`Input: word1 = \"aaa...a\"(100), word2 = \"aaa...a\"(100), target = \"aaa...a\"(100)` → `Expected: (2^100 − 2) mod 1000000007`\n⚠️ Bug: storing DP values in int and adding two residues → wraps to a wrong value"
+  ],
+  "followUps": [
+    {
+      "q": "What if target length can be 10^5 and word lengths 10^5?",
+      "a": "The O(m·n1·n2) state space is too large; instead precompute for each (i, j) the number of ways using only word1/word2 structure via per-character prefix counts, reducing to roughly O(m·(n1+n2)) with character-bucketed transitions. Space becomes O(n1 + n2)."
+    },
+    {
+      "q": "What if we must also return one actual valid assignment, not just the count?",
+      "a": "Keep the full DP table (O(m·n1·n2) space) or recompute layers on demand, then walk backward from any final state with mask 3, at each step checking which predecessor transition contributed nonzero count. Reconstruction adds O(m) time on top of the DP."
+    },
+    {
+      "q": "What if instead of \"at least one from each\" we need exactly p characters from word1 and the rest from word2?",
+      "a": "Replace the 2-bit mask with a count dimension tracking how many characters came from word1, making the state (i, j, k, c) and the answer the sum over states with c = p. Time and space grow by a factor of m (or use the rolling layers to keep space O(n1·n2·m))."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int interleaveCharacters(string word1, string word2, string target) {\n        const long long MOD = 1000000007LL;\n        int n1 = word1.size(), n2 = word2.size(), m = target.size();\n        static int nx1[105][26], nx2[105][26];\n        for (int c = 0; c < 26; c++) { nx1[n1][c] = -1; nx2[n2][c] = -1; }\n        for (int j = n1 - 1; j >= 0; j--) {\n            for (int c = 0; c < 26; c++) nx1[j][c] = nx1[j + 1][c];\n            nx1[j][word1[j] - 'a'] = j;\n        }\n        for (int k = n2 - 1; k >= 0; k--) {\n            for (int c = 0; c < 26; c++) nx2[k][c] = nx2[k + 1][c];\n            nx2[k][word2[k] - 'a'] = k;\n        }\n        int S = (n1 + 1) * (n2 + 1) * 4;\n        vector<long long> cur(S, 0), nxt(S, 0);\n        auto idx = [&](int j, int k, int mk) { return (j * (n2 + 1) + k) * 4 + mk; };\n        cur[idx(0, 0, 0)] = 1;\n        for (int i = 0; i < m; i++) {\n            fill(nxt.begin(), nxt.end(), 0LL);\n            int c = target[i] - 'a';\n            for (int j = 0; j <= n1; j++)\n                for (int k = 0; k <= n2; k++)\n                    for (int mk = 0; mk < 4; mk++) {\n                        long long v = cur[idx(j, k, mk)];\n                        if (!v) continue;\n                        int p = nx1[j][c];\n                        if (p >= 0) {\n                            long long &t = nxt[idx(p + 1, k, mk | 1)];\n                            t = (t + v) % MOD;\n                        }\n                        int q = nx2[k][c];\n                        if (q >= 0) {\n                            long long &t = nxt[idx(j, q + 1, mk | 2)];\n                            t = (t + v) % MOD;\n                        }\n                    }\n            swap(cur, nxt);\n        }\n        long long ans = 0;\n        for (int j = 0; j <= n1; j++)\n            for (int k = 0; k <= n2; k++)\n                ans = (ans + cur[idx(j, k, 3)]) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

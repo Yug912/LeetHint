@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-total-beauty-of-the-gardens",
+  "title": "Maximum Total Beauty of the Gardens",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sort + Prefix Sums + Enumeration with Binary Search",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pre (prefix sums): n+1 entries → O(n)\n- sort() introsort stack: O(log n)\n- not counted: input vector (sorted in place)",
+  "approach": "Sort flowers ascending. Enumerate k = number of gardens made complete (always the k largest, since they are cheapest to top up to target); precompute prefix sums so the cost of completing the k largest is O(1). With the leftover budget, binary search the maximum achievable minimum value v (≤ target−1) among the remaining n−k gardens, costing (number of gardens below v)·v − their prefix sum. Answer is the max of k·full + v·partial over all feasible k (partial term 0 when k = n).",
+  "hints": [
+    "The beauty has two competing parts: how many gardens reach `target`, and the smallest garden left below `target`. If you fix exactly how many gardens end up complete, what choices are left for spending the remaining planting budget, and which gardens should be the ones you push to `target`?",
+    "Sort the array and use prefix sums plus binary search. In Example 2 with k=3 complete gardens: completing the three largest ([3,4,5]→5) costs 3+1+0=... actually [2,3,4]→5 costs 3+2+1=6, leaving 10−6=4 flowers, which raise the last garden from 2 to 4, giving 3·2+4·6=30.",
+    "sort flowers ascending\npre[i] = sum of first i flowers\nj = first index with flowers[j] >= target\nfor k = 0..n:\n    m = n - k\n    cost = (j - m) * target - (pre[j] - pre[m])   # 0 if m >= j\n    if cost > newFlowers: break\n    rem = newFlowers - cost\n    v = max value in [flowers[0], target-1] with (count below v)*v - pre[count] <= rem   # binary search\n    ans = max(ans, k*full + (m == 0 ? 0 : v*partial))",
+    "**All gardens already complete** - every flowers[i] ≥ target, so no incomplete garden exists and the partial term must vanish.\n`Input: flowers = [5,5], newFlowers = 1, target = 5, full = 3, partial = 100` → `Expected: 6`\n⚠️ Bug: skipping the j==0 early return and adding partial·flowers[0] for k<n → returns 206.\n\n**k = n (no incomplete gardens)** - the partial term is defined as 0 when every garden is complete.\n`Input: flowers = [1,2], newFlowers = 100, target = 3, full = 5, partial = 7` → `Expected: 19`\n⚠️ Bug: for k = n still adding partial·v (e.g. partial·3 = 21) → returns 26 instead of 10 for that k and can beat the true answer wrongly.\n\n**Overflow past 2^31−1** - k·full reaches 10^5 × 10^5 = 10^10 and newFlowers reaches 10^10.\n`Input: flowers = [1], newFlowers = 10000000000, target = 100000, full = 100000, partial = 1` → `Expected: 100000`\n⚠️ Bug: computing k·full or cost in 32-bit int → returns 1410065408-style wrapped values instead of 100000.\n\n**Cost exceeds budget mid-enumeration** - the completion cost strictly grows with k, so the loop must stop at the first infeasible k.\n`Input: flowers = [1,1,1], newFlowers = 2, target = 5, full = 10, partial = 3` → `Expected: 9`\n⚠️ Bug: continuing past the break with the (negative) formula value as cost → rem becomes larger than the real budget and v is overestimated, e.g. returning 12 instead of 9."
+  ],
+  "followUps": [
+    {
+      "q": "What if flowers[i] could be up to 10^9 and n up to 10^6?",
+      "a": "The same algorithm works unchanged since we only touch sorted values and prefix sums; complexity stays O(n log n) time and O(n) space, with all arithmetic in 64-bit. No per-value arrays are needed, so memory scales linearly with n only."
+    },
+    {
+      "q": "What if you must also report which gardens receive flowers, not just the beauty?",
+      "a": "After fixing the optimal k and value v, replay the same greedy: top up the k largest to target, then raise every garden below v up to v, distributing any leftover flower arbitrarily. This reconstruction is O(n) extra time and space on top of the O(n log n) solve."
+    },
+    {
+      "q": "What if newFlowers arrives as a stream and you must answer online after each batch of plantings?",
+      "a": "Keep the sorted array in a balanced structure (or a Fenwick tree over compressed values) so prefix sums and the \"count below v\" query are O(log n); each query then costs O(log^2 n) instead of a full re-sort. Space becomes O(n) for the tree, same asymptotically as before."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximumBeauty(vector<int>& flowers, long long newFlowers, int target, int full, int partial) {\n        sort(flowers.begin(), flowers.end());\n        int n = flowers.size();\n        vector<long long> pre(n + 1, 0);\n        for (int i = 0; i < n; i++) pre[i + 1] = pre[i] + flowers[i];\n        int j = lower_bound(flowers.begin(), flowers.end(), target) - flowers.begin();\n        if (j == 0) return (long long)n * full;\n        long long ans = 0;\n        for (int k = 0; k <= n; k++) {\n            int m = n - k;\n            long long cost;\n            if (m >= j) cost = 0;\n            else cost = (long long)(j - m) * target - (pre[j] - pre[m]);\n            if (cost > newFlowers) break;\n            long long rem = newFlowers - cost;\n            long long beauty = (long long)k * full;\n            if (m == 0) { ans = max(ans, beauty); break; }\n            long long lo = flowers[0], hi = target - 1, best = flowers[0];\n            while (lo <= hi) {\n                long long v = (lo + hi) / 2;\n                int cnt = lower_bound(flowers.begin(), flowers.begin() + m, (int)v) - flowers.begin();\n                long long c = v * cnt - pre[cnt];\n                if (c <= rem) { best = v; lo = v + 1; }\n                else hi = v - 1;\n            }\n            ans = max(ans, beauty + best * partial);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

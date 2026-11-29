@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-operations-to-form-subsequence-with-target-sum",
+  "title": "Minimum Operations to Form Subsequence With Target Sum",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy Bit Manipulation",
+  "tc": "O(n + log V)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- int cnt[35]: fixed-size array of 35 ints → O(1)\n- long long total, pool: two scalars → O(1)\n- int ans: one scalar → O(1)\n- no recursion, no dynamic containers",
+  "approach": "Since all elements are powers of 2 and the operation splits one power into two halves, we process target's binary representation from LSB to MSB. We maintain a frequency array of each power of 2 in nums, and a \"pool\" of unused smaller powers (in units of the current bit). For each set bit of target, if the pool has enough value we consume from it; otherwise we find the smallest larger power and split it down, costing (j−b) operations. Leftover pool value carries to the next bit via integer division by 2 (since two 2^b units = one 2^(b+1) unit, and odd remainders are genuinely unusable for higher bits because we can only split, never merge). If total sum < target, return −1.",
+  "hints": [
+    "Every element is a power of 2, and the only operation breaks one power into two equal halves. What does the binary representation of target tell you about which powers you need to assemble?",
+    "Use a frequency array indexed by exponent (0-30) and scan target's bits from least to most significant, carrying surplus smaller powers upward. For example, with nums=[1,2,8] and target=7 (bits 0,1,2 set): bits 0 and 1 are covered by existing 1 and 2, but bit 2 needs splitting 8→4,4 (1 operation).",
+    "```\ncnt[power] = count of each 2^power in nums\npool = 0, ans = 0\nfor b = 0 to 30:\n    pool += cnt[b]\n    if target bit b is set:\n        if pool > 0: pool -= 1\n        else:\n            find smallest j > b with cnt[j] > 0\n            ans += j - b\n            cnt[j] -= 1\n            pool += 2^(j-b) - 1\n    pool /= 2\nreturn ans\n```",
+    "**No operation needed** - element already matches target\n`nums = [8], target = 8` → `0`\n⚠️ Bug: unconditionally splitting the largest element first → returns 1\n\n**Impossible sum** - total sum less than target\n`nums = [2, 4], target = 9` → `-1`\n⚠️ Bug: skipping the `total < target` guard → enters the main loop, `while (cnt[j]==0) j++` runs past the array bounds\n\n**Overflow** - 1000 elements of 2^30 sum to ~10^12, exceeding 2^31−1\n`nums = [1073741824 repeated 1000 times], target = 1073741824` → `0`\n⚠️ Bug: declaring `total` as `int` → overflow wraps negative, `total < target` is true, returns -1\n\n**Deep split** - single large element split many times\n`nums = [1024], target = 1` → `10`\n⚠️ Bug: computing split cost as `j - b - 1` instead of `j - b` → returns 9"
+  ],
+  "followUps": [
+    {
+      "q": "What if target can be up to 2^60?",
+      "a": "Extend the bit loop to 60 iterations and use `long long` for all bit masks and pool arithmetic. The algorithm structure is unchanged. TC stays O(n), SC stays O(1) (array of 61 ints)."
+    },
+    {
+      "q": "What if we want to maximize the number of elements in the subsequence instead of minimizing operations?",
+      "a": "Prefer consuming smaller powers first: when pool has surplus, use the smallest available units rather than carrying them upward. This inverts the greedy priority at each bit but keeps the same LSB-to-MSB scan. TC unchanged."
+    },
+    {
+      "q": "What if nums arrives as a stream too large to store?",
+      "a": "We only need 31 frequency counters (one per power of 2). Process each element as it arrives by incrementing `cnt[__builtin_ctz(x)]`, then run the bit-scan phase after the stream ends. SC is O(1) regardless of stream length."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minOperations(vector<int>& nums, int target) {\n        long long total = 0;\n        for (int x : nums) total += x;\n        if (total < target) return -1;\n\n        int cnt[35] = {0};\n        for (int x : nums) cnt[__builtin_ctz(x)]++;\n\n        long long pool = 0;\n        int ans = 0;\n\n        for (int b = 0; b < 31; b++) {\n            pool += cnt[b];\n            if (target & (1 << b)) {\n                if (pool > 0) {\n                    pool--;\n                } else {\n                    int j = b + 1;\n                    while (cnt[j] == 0) j++;\n                    ans += j - b;\n                    cnt[j]--;\n                    pool += (1LL << (j - b)) - 1;\n                }\n            }\n            pool /= 2;\n        }\n\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

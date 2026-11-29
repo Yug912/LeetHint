@@ -1,0 +1,40 @@
+{
+  "slug": "find-all-good-strings",
+  "title": "Find All Good Strings",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit DP with KMP automaton",
+  "tc": "O(n · m · 26)",
+  "sc": "O(n · m)",
+  "spaceBreakdown": "- nxt[51][26] transition table: O(m · 26) = O(m)\n- memo[501][51][2][2] int array: O(n · m)\n- recursion depth: n = 500 → O(n)\n- fail array: O(m)\n- not counted: input strings",
+  "approach": "Count strings in [s1, s2] avoiding `evil` with digit DP over positions, tracking how many trailing characters match a prefix of `evil` (KMP failure function), plus two tight flags (equal-to-s1, equal-to-s2). Precompute the full KMP transition table `nxt[evilMatchLen][char]` so each character branch is O(1), giving O(n·m·26) total. A branch that completes `evil` contributes 0; correctness follows because the KMP state is exactly the longest suffix of the built string that is a prefix of `evil`.",
+  "hints": [
+    "When building the answer character by character from the left, what is the only information about the characters already placed that matters for deciding whether `evil` will ever appear later? Note `evil.length ≤ 50` while `n ≤ 500`.",
+    "Use digit DP with tight bounds plus a KMP automaton: state = (position, longest suffix matching a prefix of evil, tightLow, tightHigh). For n=2, s1=\"aa\", s2=\"da\", evil=\"b\": at position 0, choosing 'a' or 'c' keeps evil-state 0 and frees both bounds (25 strings each), choosing 'd' stays tight on s2 (1 string), choosing 'b' moves the evil-state to 1 = |evil| and dies.",
+    "```\nbuild fail[] for evil\nbuild nxt[i][c] = next evil-match length from state i on char c\ndfs(pos, em, lo, hi):\n    if em == m: return 0\n    if pos == n: return 1\n    if memoized: return it\n    for c from (lo ? s1[pos] : 'a') to (hi ? s2[pos] : 'z'):\n        nem = nxt[em][c]\n        if nem == m: skip this c\n        res += dfs(pos+1, nem, lo && c==s1[pos], hi && c==s2[pos])\n    memoize and return res mod 1e9+7\nanswer = dfs(0, 0, true, true)\n```",
+    "**Smallest input** - n = 1 with evil of length 1.\n`Input: n=1, s1=\"a\", s2=\"b\", evil=\"b\"` → `Expected: 1`\n⚠️ Bug: forgetting to prune the branch where the evil-state reaches m (counting \"b\" as good) → returns 2.\n\n**evil equals a bound prefix** - every string in range shares evil as a prefix.\n`Input: n=8, s1=\"leetcode\", s2=\"leetgoes\", evil=\"leet\"` → `Expected: 0`\n⚠️ Bug: only checking the full string at the end instead of pruning when the state hits m → returns 26^4 = 456976 mod 1e9+7 = 456976 instead of 0.\n\n**Tight on both bounds** - s1 == s2, exactly one candidate string.\n`Input: n=2, s1=\"aa\", s2=\"aa\", evil=\"ab\"` → `Expected: 1`\n⚠️ Bug: using strict `<` for the lower bound (excluding s1 itself) → returns 0.\n\n**State reuse across bounds** - same evil-state must be memoized per (lo, hi) pair, not globally.\n`Input: n=2, s1=\"ba\", s2=\"bb\", evil=\"ab\"` → `Expected: 2`\n⚠️ Bug: memoizing without the lo/hi flags in the key → the tight path reuses a free-path value → returns 1.\n\n**Overflow** - the count can reach 26^500 before the modulo.\n`Input: n=500, s1=\"a\"*500, s2=\"z\"*500, evil=\"a\"` → `Expected: 25 * (26^499 mod 1e9+7) mod 1e9+7`\n⚠️ Bug: accumulating in `int` and taking mod only at return → intermediate sums exceed 2^31−1 (26 branches × values up to 10^9 ≈ 2.6×10^10) → wrong answer."
+  ],
+  "followUps": [
+    {
+      "q": "How would you handle n up to 10^9?",
+      "a": "The digit DP has a fixed set of (evil-state, lo, hi) states, so it is a linear map applied n times; use matrix exponentiation over the m×m evil-state transition matrix, giving O(m^3 log n) time and O(m^2) space. The tight flags only affect the first few and last few positions, handled separately."
+    },
+    {
+      "q": "What if evil can appear at most once being acceptable - i.e., count strings containing evil exactly once?",
+      "a": "Add a \"seen\" boolean dimension to the DP state (doubling states) and instead of pruning at state m, transition to seen=true and continue with state reset via the automaton. Time becomes O(n · 2m · 26), space O(n · 2m)."
+    },
+    {
+      "q": "What if the alphabet were uppercase+digits (62 characters) instead of 26?",
+      "a": "Nothing structural changes; the per-state branching factor becomes 62, so time is O(n · m · 62) and the transition table is O(m · 62) space. Precomputing the table keeps each transition O(1) regardless of alphabet size."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n, m;\n    string s1, s2, ev;\n    int nxt[51][26];\n    int fail[51];\n    int memo[501][51][2][2];\n    static const long long MOD = 1000000007LL;\n\n    long long dfs(int pos, int em, int lo, int hi) {\n        if (em == m) return 0;\n        if (pos == n) return 1;\n        int &r = memo[pos][em][lo][hi];\n        if (r != -1) return r;\n        long long res = 0;\n        int a = lo ? s1[pos] - 'a' : 0;\n        int b = hi ? s2[pos] - 'a' : 25;\n        for (int c = a; c <= b; ++c) {\n            int nem = nxt[em][c];\n            if (nem == m) continue;\n            int nlo = (lo && c == a) ? 1 : 0;\n            int nhi = (hi && c == b) ? 1 : 0;\n            res += dfs(pos + 1, nem, nlo, nhi);\n        }\n        res %= MOD;\n        r = (int)res;\n        return r;\n    }\n\npublic:\n    int findGoodStrings(int n, string s1, string s2, string evil) {\n        this->n = n; this->m = (int)evil.size();\n        this->s1 = s1; this->s2 = s2; this->ev = evil;\n        if (m > n) {\n            // evil longer than n can never appear; still handled by automaton, but fine\n        }\n        // KMP failure function\n        fail[0] = 0;\n        for (int i = 1; i < m; ++i) {\n            int k = fail[i - 1];\n            while (k > 0 && ev[k] != ev[i]) k = fail[k - 1];\n            fail[i] = (ev[k] == ev[i]) ? k + 1 : 0;\n        }\n        // full transition table\n        for (int i = 0; i < m; ++i) {\n            for (int c = 0; c < 26; ++c) {\n                int k = i;\n                while (k > 0 && ev[k] != 'a' + c) k = fail[k - 1];\n                nxt[i][c] = (ev[k] == 'a' + c) ? k + 1 : 0;\n            }\n        }\n        for (int p = 0; p <= n; ++p)\n            for (int e = 0; e < m; ++e)\n                for (int a = 0; a < 2; ++a)\n                    for (int b = 0; b < 2; ++b)\n                        memo[p][e][a][b] = -1;\n        return (int)dfs(0, 0, 1, 1);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "k-similar-strings",
+  "title": "K-Similar Strings",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "BFS on String States with Mismatch Pruning",
+  "tc": "O(S·n^2)",
+  "sc": "O(S·n)",
+  "spaceBreakdown": "- unordered_set<string> vis: up to S strings of length n → O(S·n)\n- queue<string> q: up to O(S) strings → O(S·n)\n- temporary string copies per expansion: O(n)\n- not counted: inputs s1, s2",
+  "approach": "BFS over string states, but only swap at the first mismatch position i, and only with positions j>i where s1[j]==s2[i] and s2[j]!=s1[j]. Any optimal swap sequence can be reordered so its first swap fixes the first mismatch, and swapping with an already-correct position j is never useful - so this branching is safe. A visited set of strings deduplicates states; BFS level count is the answer.",
+  "hints": [
+    "When s1 and s2 first differ at position i, some swaps starting at i help and some are wasted. Which letters in s1 are even candidates to move into position i, and which candidate positions should be left alone?",
+    "Explore states level by level with a queue plus a visited set of strings. For \"abc\"→\"bca\": level 1 generates \"bac\" (swap positions 0,1), level 2 generates \"bca\" - answer 2.",
+    "if s1 == s2: return 0\nput s1 in queue and visited\nwhile queue not empty:\n    for each state in current level:\n        i = first index where state[i] != s2[i]\n        for j > i with state[j] == s2[i] and state[j] != s2[j]:\n            next = state with i,j swapped\n            if next == s2: return level+1\n            if next unseen: mark and enqueue\n    level += 1",
+    "**Already equal strings** - no swaps needed at all\n`Input: s1 = \"a\", s2 = \"a\"` → `Expected: 0`\n⚠️ Bug: BFS that counts levels before checking equality (or starts res at 1) → returns 1\n\n**No perfect swap available** - at the first mismatch no j has s2[j]==s1[i]\n`Input: s1 = \"abc\", s2 = \"bca\"` → `Expected: 2`\n⚠️ Bug: only trying swaps j where s2[j]==s1[i] (two-birds swaps) finds no move at i=0 since s2[1]='c'≠'a' → returns -1 or wrong value\n\n**Duplicate letters** - same letter appears in several mismatched spots\n`Input: s1 = \"aabb\", s2 = \"bbaa\"` → `Expected: 2`\n⚠️ Bug: expanding swaps with j that already matches s2[j] (e.g. swapping position 0 with a correct 'b') breaks a fixed position and blows up the state count → TLE on n=20 duplicates\n\n**Single character** - smallest allowed input\n`Input: s1 = \"a\", s2 = \"a\"` → `Expected: 0`\n⚠️ Bug: loop starting j at i instead of i+1 swaps i with itself, loops forever on the mismatch\n\n**Missing visited set** - identical strings reachable via different swap orders\n`Input: s1 = \"abab\", s2 = \"baba\"` → `Expected: 2`\n⚠️ Bug: no visited set re-enqueues \"baab\" from multiple parents → exponential blowup → TLE"
+  ],
+  "followUps": [
+    {
+      "q": "What if strings could be up to length 10^5?",
+      "a": "BFS over whole strings is infeasible; instead decompose the mismatch positions into permutation cycles and answer (number of mismatched positions) − (number of non-trivial cycles merged optimally), computed greedily in O(n) per cycle decomposition. The k-similarity then equals mismatches minus maximum cycle merging savings."
+    },
+    {
+      "q": "What if we must return one actual optimal swap sequence, not just k?",
+      "a": "Store a parent pointer (previous string + swap (i,j)) with each visited state during the same BFS; walk back from s2 to s1 to recover the sequence. Time and space stay O(n · S), plus O(k) for the output sequence."
+    },
+    {
+      "q": "What if only m ≤ 3 positions are mismatched but the string is huge?",
+      "a": "Extract only the mismatched characters into a length-m string (keeping letter multiset consistent) and run the same pruned BFS on it; each swap is O(m) instead of O(n). Total time O(m · S_m) with S_m tiny for m ≤ 3, independent of n beyond the O(n) scan to extract mismatches."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int kSimilarity(string s1, string s2) {\n        if (s1 == s2) return 0;\n        unordered_set<string> vis;\n        queue<string> q;\n        q.push(s1);\n        vis.insert(s1);\n        int res = 0;\n        int n = s1.size();\n        while (!q.empty()) {\n            int sz = q.size();\n            res++;\n            while (sz--) {\n                string cur = q.front();\n                q.pop();\n                int i = 0;\n                while (cur[i] == s2[i]) i++;\n                for (int j = i + 1; j < n; j++) {\n                    if (cur[j] == s2[i] && cur[j] != s2[j]) {\n                        string nxt = cur;\n                        swap(nxt[i], nxt[j]);\n                        if (nxt == s2) return res;\n                        if (vis.insert(nxt).second) q.push(nxt);\n                    }\n                }\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

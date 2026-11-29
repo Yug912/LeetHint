@@ -1,0 +1,40 @@
+{
+  "slug": "minimize-result-by-adding-parentheses-to-expression",
+  "title": "Minimize Result by Adding Parentheses to Expression",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Enumeration with Prefix/Suffix Precomputation",
+  "tc": "O(n²)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- prefL, suffL: each p+1 ≤ 6 longs → O(n)\n- prefR, suffR: each q+1 ≤ 6 longs → O(n)\n- pow10[12]: fixed 12 entries → O(1)\n- result string: O(n) but not counted (returned output)\n- not counted: input expression, returned string",
+  "approach": "After adding parentheses around the '+', the expression becomes a*(b+c)*d where a is a prefix of the left number, b is the remaining suffix, c is a prefix of the right number, and d is the remaining suffix (empty a or d means 1). Precompute prefix and suffix numeric values for both sides of '+' so each candidate split is evaluated in O(1). Enumerate all O(n²) split-point pairs, track the minimum, then reconstruct the string from the best pair.",
+  "hints": [
+    "After placing the parentheses around '+', the expression takes the form X(Y+Z)W - which positions in the original string determine where X ends and W begins? The expression length is at most 10.",
+    "Precompute prefix and suffix numeric values on each side of '+', then enumerate all O(n²) split-point pairs in O(1) each. For \"247+38\" with '(' after index 1 and ')' after the '8': a=prefL[1]=2, b=suffL[1]=47, c=prefR[2]=38, d=1 → 2*(47+38)=170.",
+    "```\nsplit expression at '+' into L (len p) and R (len q)\nprecompute prefL, suffL, prefR, suffR\nfor i in 0..p-1:          # '(' position in L\n  for j in 1..q:          # ')' position in R\n    a = (i==0) ? 1 : prefL[i]\n    b = suffL[i]\n    c = prefR[j]\n    d = (j==q) ? 1 : suffR[j]\n    val = a * (b + c) * d\n    track minimum (bestI, bestJ)\nbuild result: L[0:bestI] + '(' + L[bestI:p] + '+' + R[0:bestJ] + ')' + R[bestJ:q]\n```",
+    "**Smallest input** - both sides are single digits, only one valid placement\n`Input: \"1+1\"` → `Expected: \"(1+1)\"`\n⚠️ Bug: looping i in [0, p] instead of [0, p-1] lets b be empty (0), giving value 1*(0+1)*1=1 < 2, returns \"1(+1)\"\n\n**Empty prefix treated as 0** - a must be 1 when '(' is at the very start\n`Input: \"12+34\"` → `Expected: \"1(2+3)4\"`\n⚠️ Bug: setting a=0 when i=0 instead of a=1 → value 0 for \"(12+34)\", returns \"(12+34)\" instead of \"1(2+3)4\"\n\n**Empty suffix treated as 0** - d must be 1 when ')' is at the very end\n`Input: \"247+38\"` → `Expected: \"2(47+38)\"`\n⚠️ Bug: setting d=0 when j=q instead of d=1 → value 0 for \"(247+38)\", returns \"(247+38)\" instead of \"2(47+38)\"\n\n**Boundary excluded** - '(' at start and ')' at end is a valid placement\n`Input: \"999+999\"` → `Expected: \"(999+999)\"`\n⚠️ Bug: skipping i=0 or j=q as invalid → misses value 1998, returns \"9(99+9)9\" (value 8748)"
+  ],
+  "followUps": [
+    {
+      "q": "What if the expression can contain multiple '+' and '*' operators and you add one pair of parentheses?",
+      "a": "Use interval DP: define dpMin[l][r] and dpMax[l][r] as the min/max achievable values of substring [l..r]. Split at each operator, combine left and right sub-results with the operator. Time O(n³), space O(n²)."
+    },
+    {
+      "q": "What if numbers can be up to 10^100 digits long?",
+      "a": "Replace long long with a big-integer type. The split-point enumeration and precomputation structure stay identical; only arithmetic becomes O(digits) per add and O(digits²) per multiply. Time O(n² · digits²), space O(n · digits)."
+    },
+    {
+      "q": "What if you want the lexicographically smallest expression among all that achieve the minimum value?",
+      "a": "During enumeration, when val == best, compare the candidate string lexicographically and keep the smaller. Building each candidate is O(n), so total time becomes O(n³), space O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string minimizeResult(string expression) {\n        int plusPos = (int)expression.find('+');\n        int p = plusPos;\n        int q = (int)expression.size() - plusPos - 1;\n\n        long long pow10[12];\n        pow10[0] = 1;\n        for (int i = 1; i < 12; i++) pow10[i] = pow10[i - 1] * 10;\n\n        vector<long long> prefL(p + 1, 0), suffL(p + 1, 0);\n        vector<long long> prefR(q + 1, 0), suffR(q + 1, 0);\n\n        for (int i = 0; i < p; i++)\n            prefL[i + 1] = prefL[i] * 10 + (expression[i] - '0');\n        for (int i = p - 1; i >= 0; i--)\n            suffL[i] = suffL[i + 1] + (expression[i] - '0') * pow10[p - 1 - i];\n\n        for (int i = 0; i < q; i++)\n            prefR[i + 1] = prefR[i] * 10 + (expression[plusPos + 1 + i] - '0');\n        for (int i = q - 1; i >= 0; i--)\n            suffR[i] = suffR[i + 1] + (expression[plusPos + 1 + i] - '0') * pow10[q - 1 - i];\n\n        long long best = (1LL << 62);\n        int bestI = 0, bestJ = q;\n        for (int i = 0; i < p; i++) {\n            for (int j = 1; j <= q; j++) {\n                long long a = (i == 0) ? 1 : prefL[i];\n                long long b = suffL[i];\n                long long c = prefR[j];\n                long long d = (j == q) ? 1 : suffR[j];\n                long long val = a * (b + c) * d;\n                if (val < best) {\n                    best = val;\n                    bestI = i;\n                    bestJ = j;\n                }\n            }\n        }\n\n        string result;\n        result += expression.substr(0, bestI);\n        result += '(';\n        result += expression.substr(bestI, p - bestI);\n        result += '+';\n        result += expression.substr(plusPos + 1, bestJ);\n        result += ')';\n        result += expression.substr(plusPos + 1 + bestJ);\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

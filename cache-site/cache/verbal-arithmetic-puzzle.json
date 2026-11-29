@@ -1,0 +1,40 @@
+{
+  "slug": "verbal-arithmetic-puzzle",
+  "title": "Verbal Arithmetic Puzzle",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Column-wise Backtracking with Carry",
+  "tc": "O(10^D * D)",
+  "sc": "O(maxlen)",
+  "spaceBreakdown": "- cols: ≤ 7 columns × ≤ 6 letters → O(L)\n- val array of 26 ints, used[10], leadMask[26] → O(1)\n- recursion depth: ≤ 7 columns × ≤ 6 assignments per column → O(L)\n- not counted: input words/result",
+  "approach": "Process the addition column by column from the rightmost digit, backtracking over which digit each still-unassigned letter gets, and carry the remainder to the next column. When a column's letters are all assigned, the column sum plus incoming carry must end in the result's digit (or 0 if the result has no digit there), which prunes almost everything. Leading letters may never be 0, and the final carry must be 0. With ≤10 letters this search is tiny.",
+  "hints": [
+    "If you knew the digits of the rightmost column of every word, what single piece of information would you need to carry into the next column to the left?\nThe statement caps the whole puzzle at 10 distinct letters, each mapping to a distinct digit 0-9.",
+    "Use backtracking over columns (right to left) with a carry, assigning digits to letters the first time they appear. In SEND+MORE, column 0 forces D+E ≡ Y (mod 10) with some carry, which then constrains N+R+carry ≡ E in column 1.",
+    "for each column c from rightmost to leftmost:\n    collect letters appearing in this column (words, then result's letter if any)\nsearch(c, carry):\n    if c == numColumns: return carry == 0\n    assign digits to unassigned letters of column c (skip used digits, skip 0 for leading letters)\n    s = carry + sum of word-letter digits in column\n    if result has a digit here: require its letter's value == s % 10\n    else: require s % 10 == 0\n    recurse search(c+1, s / 10); backtrack on failure",
+    "**Duplicate letters across words**\nThe same letter appears in several words and must reuse one digit.\n`Input: words = [\"BB\",\"BB\"], result = \"AA\"` → `Expected: true` (11+11=22, B=1, A=2)\n⚠️ Bug: assigning a fresh digit per word occurrence instead of per letter → 11+11 can never equal 22, returns false.\n\n**Leading zero on a repeated letter**\nA letter that starts a word can never be 0, even when the arithmetic wants it.\n`Input: words = [\"A\",\"A\"], result = \"A\"` → `Expected: false` (A+A=A forces A=0)\n⚠️ Bug: skipping the leading-zero check → A=0 \"solves\" it, returns true.\n\n**Result longer than every word**\nThe result has a column where no word contributes a letter.\n`Input: words = [\"A\",\"B\"], result = \"CD\"` → `Expected: true` (8+9=17, A=8, B=9, C=1, D=7)\n⚠️ Bug: assuming every column has word letters and indexing a nonexistent word digit → crashes or returns false.\n\n**Result shorter than some word**\nTop columns of a word have no result digit; the sum digit there must be 0.\n`Input: words = [\"AB\",\"CD\"], result = \"E\"` → `Expected: false` (min 10+10=20 > 9)\n⚠️ Bug: reading result[R-1-c] with c ≥ result length → out-of-bounds read instead of returning false."
+  ],
+  "followUps": [
+    {
+      "q": "How would you count the number of valid mappings instead of returning one?",
+      "a": "Keep the same column-wise backtracking but return 1/0 sums from recursion instead of short-circuiting on the first success, and never stop at the first solution. The time bound stays O(10! × L) since the search tree is unchanged."
+    },
+    {
+      "q": "What if there can be more than 10 distinct letters (e.g., longer words)?",
+      "a": "Column-wise backtracking still works but the digit pool must exceed 10, so switch the leaf check to full arithmetic: evaluate each word and the result as numbers once all letters are assigned, pruning only by column sums. Complexity becomes exponential in the letter count, so add stronger pruning like weighted column sums."
+    },
+    {
+      "q": "How would you handle subtraction or multiplication (e.g., WORD × LETTER = PUZZLE)?",
+      "a": "Keep the same assign-letters-then-verify-per-column skeleton, but the per-column constraint changes: for multiplication, each partial product and its shifted sum generate their own carry chains. The search space grows sharply, so prune by bounding partial products between the min and max values achievable by the remaining free letters."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<vector<int>> cols;   // word letters per column (right to left)\n    vector<int> val, resL;      // resL[c] = result letter at column c (or -1)\n    bool used[10];\n    int leadMask[26];\n    int R, maxlen;\n\n    bool dfs(int c, int carry) {\n        if (c == maxlen) return carry == 0;\n        return assign(c, 0, carry);\n    }\n\n    bool assign(int c, int i, int carry) {\n        if (i == (int)cols[c].size()) {\n            // leading-zero check for every letter whose top digit this column is\n            for (int L : cols[c])\n                if (((leadMask[L] >> c) & 1) && val[L] == 0) return false;\n            int s = carry;\n            for (int L : cols[c]) s += val[L];\n            if (c >= R) return s % 10 == 0 && dfs(c + 1, s / 10);\n            int r = resL[c];\n            if (((leadMask[r] >> c) & 1) && val[r] == 0) return false;\n            if (val[r] != -1) return val[r] == s % 10 && dfs(c + 1, s / 10);\n            int d = s % 10;\n            if (used[d]) return false;\n            val[r] = d; used[d] = true;\n            if (dfs(c + 1, s / 10)) return true;\n            val[r] = -1; used[d] = false;\n            return false;\n        }\n        int L = cols[c][i];\n        if (val[L] != -1) return assign(c, i + 1, carry);\n        for (int d = 0; d < 10; d++) {\n            if (used[d]) continue;\n            if (d == 0 && ((leadMask[L] >> c) & 1)) continue;\n            val[L] = d; used[d] = true;\n            if (assign(c, i + 1, carry)) return true;\n            val[L] = -1; used[d] = false;\n        }\n        return false;\n    }\n\npublic:\n    bool isSolvable(vector<string>& words, string result) {\n        memset(used, 0, sizeof used);\n        memset(leadMask, 0, sizeof leadMask);\n        val.assign(26, -1);\n        R = result.size();\n        maxlen = R;\n        for (auto& w : words) maxlen = max(maxlen, (int)w.size());\n        cols.assign(maxlen, {});\n        resL.assign(maxlen, -1);\n        for (auto& w : words)\n            for (int c = 0; c < (int)w.size(); c++)\n                cols[c].push_back(w[w.size() - 1 - c] - 'A');\n        for (int c = 0; c < R; c++) resL[c] = result[R - 1 - c] - 'A';\n        for (auto& w : words) leadMask[w[0] - 'A'] |= 1 << (w.size() - 1);\n        leadMask[result[0] - 'A'] |= 1 << (R - 1);\n        return dfs(0, 0);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "slug": "throne-inheritance",
+  "title": "Throne Inheritance",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Pre-order DFS",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<string, vector<string>> children: up to n entries with n-1 total child names → O(n)\n- unordered_set<string> dead: up to n entries → O(n)\n- string king: one string of length ≤ 15 → O(1)\n- vector<string> st (inside getInheritanceOrder): up to n entries in worst case → O(n)\n- vector<string> result: O(n) but not counted (returned output)",
+  "approach": "The inheritance order is exactly a pre-order traversal of the family tree: visit the person, then recursively visit each child from oldest to youngest. Store the tree as a hash map from parent name to list of children (in birth order), and maintain a hash set of dead people. For getInheritanceOrder, perform an iterative pre-order DFS from the king, skipping dead people in the output but still traversing their subtrees.",
+  "hints": [
+    "In the example, the order goes king → Alice → Jack → Bob, where Jack is Alice's child, not Bob's sibling. What does this tell you about how the inheritance order moves through the family tree?",
+    "Use a hash map mapping each parent to their list of children (in birth order) plus a hash set for dead people. The inheritance order is a pre-order DFS: from king with children [andy, bob, catherine], visit king first, then recurse into andy before visiting bob.",
+    "```\nbirth(parent, child): children[parent].append(child)\ndeath(name): dead.add(name)\ngetInheritanceOrder():\n    result = []; stack = [king]\n    while stack:\n        cur = stack.pop()\n        if cur not in dead: result.append(cur)\n        for child in reverse(children[cur]): stack.push(child)\n    return result\n```",
+    "**King only** - no births or deaths, just the king\n`Input: [\"ThroneInheritance\",\"getInheritanceOrder\"], [[\"king\"],[null]]` → `Expected: [\"king\"]`\n⚠️ Bug: not pushing king onto the stack initially → returns `[]`\n\n**King dies** - king is marked dead, no other family members\n`Input: [\"ThroneInheritance\",\"death\",\"getInheritanceOrder\"], [[\"king\"],[\"king\"],[null]]` → `Expected: []`\n⚠️ Bug: appending to result before checking the dead set → returns `[\"king\"]`\n\n**Skewed tree** - chain of 10^5 people, each the only child of the previous one\n⚠️ Bug: using recursive DFS → stack overflow at depth 10^5, runtime error\n\n**Multiple children** - king has children andy, bob, catherine in birth order, no grandchildren\n`Input: [\"ThroneInheritance\",\"birth\",\"birth\",\"birth\",\"getInheritanceOrder\"], [[\"king\"],[\"king\",\"andy\"],[\"king\",\"bob\"],[\"king\",\"catherine\"],[null]]` → `Expected: [\"king\",\"andy\",\"bob\",\"catherine\"]`\n⚠️ Bug: pushing children in forward order onto the stack → returns `[\"king\",\"catherine\",\"bob\",\"andy\"]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if a dead person can be resurrected (brought back to life)?",
+      "a": "Remove their name from the dead hash set. The tree structure is unchanged, so the next getInheritanceOrder call naturally includes them again. TC: O(1) for resurrect, O(n) for getInheritanceOrder. SC: O(n) unchanged."
+    },
+    {
+      "q": "What if getInheritanceOrder is called up to 10^5 times instead of 10?",
+      "a": "Cache the result vector and use a dirty flag set by birth and death. getInheritanceOrder returns the cached vector in O(1) when clean, recomputes in O(n) only when dirty. Amortized TC drops to O(1) per query when calls are clustered. SC: O(n) for the cache."
+    },
+    {
+      "q": "What if we need to find the k-th alive person in the inheritance order without computing the full list?",
+      "a": "Store subtree sizes at each node. During the pre-order walk, skip dead nodes but still count their alive descendants. Descend into the correct child by comparing accumulated counts against k. TC: O(h) per query where h is tree height. SC: O(n) for subtree sizes."
+    }
+  ],
+  "code": {
+    "cpp": "class ThroneInheritance {\n    unordered_map<string, vector<string>> children;\n    unordered_set<string> dead;\n    string king;\npublic:\n    ThroneInheritance(string kingName) : king(kingName) {\n    }\n    \n    void birth(string parentName, string childName) {\n        children[parentName].push_back(childName);\n    }\n    \n    void death(string name) {\n        dead.insert(name);\n    }\n    \n    vector<string> getInheritanceOrder() {\n        vector<string> result;\n        vector<string> st;\n        st.push_back(king);\n        while (!st.empty()) {\n            string cur = st.back();\n            st.pop_back();\n            if (!dead.count(cur)) {\n                result.push_back(cur);\n            }\n            auto it = children.find(cur);\n            if (it != children.end()) {\n                const vector<string>& kids = it->second;\n                for (int i = (int)kids.size() - 1; i >= 0; i--) {\n                    st.push_back(kids[i]);\n                }\n            }\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 6,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T13:19:59.735Z"
+    }
+  }
+}

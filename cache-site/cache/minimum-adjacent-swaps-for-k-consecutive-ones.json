@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-adjacent-swaps-for-k-consecutive-ones",
+  "title": "Minimum Adjacent Swaps for K Consecutive Ones",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window + Prefix Sum + Median Cost",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> b (transformed positions): up to n entries → O(n)\n- vector<long long> pre (prefix sums of b): n+1 entries → O(n)\n- recursion depth: none\n- not counted: input nums",
+  "approach": "Collect positions of the 1s and transform them to b[i] = pos[i] - i; then grouping k ones into consecutive positions costs the sum of |b[j] - median| over a window of k consecutive b-values (the -i shift removes the \"gaps between chosen ones\" cost). The optimal window is found by sliding a fixed-size-k window over b, using prefix sums to evaluate the cost around the median in O(1). This is optimal because any optimal group uses k consecutive 1s (in transformed space), and for a fixed window the median minimizes the sum of absolute deviations.",
+  "hints": [
+    "If you pick which k ones will form the final block, what does the distance between the i-th chosen one and its starting index tell you about how many swaps the gaps between them already force? With n up to 10^5, how might the cost of one candidate group be recomputed quickly when you swap out only one 1 for the next?",
+    "Use prefix sums over the transformed array b[i] = pos[i] - i, evaluating each window's cost at its median element. Example 2: pos = [0,6,7] → b = [0,5,5]; with k = 3 the median is 5, cost = |0−5|+|5−5|+|5−5| = 5.",
+    "pos = indices of all 1s\nb[i] = pos[i] - i\npre = prefix sums of b\nfor each window start i from 0 to len(b) - k:\n    m = i + k / 2\n    left  = b[m] * (m - i) - (pre[m] - pre[i])\n    right = (pre[i+k] - pre[m+1]) - b[m] * (i + k - 1 - m)\n    answer = min(answer, left + right)\nreturn answer",
+    "**k = 1** - a single 1 is already a block of length 1.\n`Input: nums = [0,0,0,1], k = 1` → `Expected: 0`\n⚠️ Bug: computing the median index as i + k/2 = i and then also adding a right-side term with (i+k−1−m) = 0 is fine, but a version that reads b[m+1] without guarding the window end reads out of bounds → runtime error.\n\n**All ones already grouped** - no moves needed even for large k.\n`Input: nums = [1,1,1,1], k = 4` → `Expected: 0`\n⚠️ Bug: forgetting the −i shift (using raw positions [0,1,2,3]) gives cost 0+1+2+3 = 6 → returns 6.\n\n**Ones at both ends** - boundary positions exercise both sides of the median formula.\n`Input: nums = [1,0,0,0,0,0,1,1], k = 3` → `Expected: 5`\n⚠️ Bug: writing pos[2] − 2 as 7 − 2 = 5 but miscomputing b[1] as 6 (pos − (i−1)) gives cost |0−6|+|6−6|+|5−6| = 7 → returns 7.\n\n**Overflow** - b values reach ~10^5 and a window sum reaches k·10^5 ≈ 10^10.\n`Input: nums = 50000 ones separated by one zero each, k = 50000` → `Expected: 0` (already consecutive after shift: b is all equal)\n⚠️ Bug: accumulating the cost in int overflows past 2^31 − 1 (10^10 > 2.1·10^9) → returns a wrapped negative value."
+  ],
+  "followUps": [
+    {
+      "q": "What if you must return the actual final arrangement, not just the count?",
+      "a": "Track the argmin window and its median target t = b[m]; place the chosen ones at positions t, t+1, ..., t+k−1 shifted back by their indices, then reconstruct by moving the actual 1s accordingly. Time and space stay O(n)."
+    },
+    {
+      "q": "What if the array is given as a stream and n is too large to store all positions?",
+      "a": "You still need the last k positions of 1s plus running prefix sums of the current window, so keep a deque of the k most recent b-values and a rolling sum - the median cost can be maintained with two heaps or an indexed structure, giving O(n log k) time and O(k) space."
+    },
+    {
+      "q": "What if instead of 0/1 you have at most one swap per pair allowed, or moves cost differently (e.g., moving a 1 costs its weight)?",
+      "a": "With weights, the weighted median replaces the plain median and the same prefix-sum window works in O(n); if each adjacent swap has a cost depending on the pair, the greedy median argument breaks and you generally need a DP over group placements, typically O(n·k) or O(n log n) with convexity tricks."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minMoves(vector<int>& nums, int k) {\n        vector<long long> b;\n        for (int i = 0; i < (int)nums.size(); ++i)\n            if (nums[i] == 1) b.push_back((long long)i - (long long)b.size());\n        int m = b.size();\n        vector<long long> pre(m + 1, 0);\n        for (int i = 0; i < m; ++i) pre[i + 1] = pre[i] + b[i];\n        long long ans = LLONG_MAX;\n        for (int i = 0; i + k <= m; ++i) {\n            int mid = i + k / 2;\n            long long left = b[mid] * (long long)(mid - i) - (pre[mid] - pre[i]);\n            long long right = (pre[i + k] - pre[mid + 1]) - b[mid] * (long long)(i + k - 1 - mid);\n            ans = min(ans, left + right);\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

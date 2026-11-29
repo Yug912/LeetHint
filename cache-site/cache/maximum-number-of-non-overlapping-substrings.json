@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-non-overlapping-substrings",
+  "title": "Maximum Number of Non-Overlapping Substrings",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy Interval Scheduling with Interval Closure",
+  "tc": "O(n)",
+  "sc": "O(26)",
+  "spaceBreakdown": "- first[26], last[26]: O(26) → O(1)\n- vector of intervals: at most 26 entries → O(1)\n- sort of ≤26 intervals: O(log 26) stack → O(1)\n- result strings: not counted (returned output)",
+  "approach": "For each letter compute its first/last occurrence, then repeatedly expand each interval until it contains every occurrence of every letter inside it (fixed-point closure); only these closed intervals can be valid substrings, and no two valid substrings partially overlap - one contains the other or they're disjoint. Sorting the closed intervals by right endpoint and greedily taking an interval whenever its start is past the last taken end yields the maximum count, and because each taken interval is the earliest-ending (hence shortest-compatible) choice, the total length is minimal. Complexity is O(26n) for closure plus O(26 log 26) sort and one linear greedy pass.",
+  "hints": [
+    "When can two valid substrings overlap at all - must one always sit entirely inside the other? With n up to 10^5, checking all O(n²) substring pairs is hopeless.",
+    "Compute each character's first/last index, then close intervals: in \"adefaddaccc\", a's range [0,7] already swallows d,e,f, while d's [1,6] must grow to [0,7] because it contains the a at index 0. Sort the final intervals by right endpoint and sweep.",
+    "for each letter c: l = first[c], r = last[c]\nrepeat until no change:\n    scan i in [l, r]: extend l to first[s[i]], r to last[s[i]]\ncollect all closed intervals\nsort intervals by right endpoint\nsweep: if interval.left > lastTakenRight: take it, update lastTakenRight\nreturn taken substrings",
+    "**Single character** - smallest allowed input.\n`Input: \"a\"` → `Expected: [\"a\"]`\n⚠️ Bug: initialising the sweep's lastTaken end to 0 instead of -1 → interval [0,0] has left 0 which is not > 0 → returns [].\n\n**Closure needed** - a letter's range contains another letter whose occurrences stick out.\n`Input: \"abab\"` → `Expected: [\"abab\"]`\n⚠️ Bug: skipping the fixed-point expansion, intervals a=[0,2], b=[1,3] overlap; greedy by end takes \"aba\", which contains b at index 1 but not the b at index 3 → returns invalid [\"aba\"].\n\n**Tie on count, shorter wins** - two disjoint-set choices both give the max count.\n`Input: \"abbaccd\"` → `Expected: [\"d\",\"bb\",\"cc\"]`\n⚠️ Bug: greedy by left endpoint instead of right endpoint takes \"abba\" first → returns [\"abba\",\"cc\",\"d\"], same count 3 but total length 8 > 6.\n\n**Duplicate closed intervals** - two letters can collapse to the identical range.\n`Input: \"adefaddaccc\"` → `Expected: [\"e\",\"f\",\"ccc\"]`\n⚠️ Bug: after closure both a and d give [0,7]; if the sweep uses `>=` instead of `>` on the left endpoint against the last taken end, a second copy of an identical interval can still be taken when ends coincide → overlapping duplicates in the answer."
+  ],
+  "followUps": [
+    {
+      "q": "Return only the maximum count for a string too large to store (streamed character by character)?",
+      "a": "The closure of the current letter ranges can be maintained incrementally as characters arrive, but the final greedy needs all closed intervals, so keep at most 26 active ranges (O(1) memory) and run the sweep once at the end. Time stays O(n), space O(26)."
+    },
+    {
+      "q": "What if we want the maximum count but ties broken by lexicographically smallest concatenation instead of minimum total length?",
+      "a": "The greedy by right endpoint still fixes the count; among equal-count solutions, at each take step choose between the earliest-ending interval and alternatives covering the same span by comparing substrings, adding an O(n) comparison per step. Overall still O(n) time with O(n) space for comparisons."
+    },
+    {
+      "q": "What if each substring must have length at least k?",
+      "a": "Filter closed intervals shorter than k before the sweep; the greedy by right endpoint on the remaining intervals still gives the maximum count, since dropping short intervals only removes candidates. Time remains O(n + 26 log 26), space O(26)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<string> maxNumOfSubstrings(string s) {\n        int n = s.size();\n        vector<int> first(26, -1), last(26, -1);\n        for (int i = 0; i < n; i++) {\n            int c = s[i] - 'a';\n            if (first[c] < 0) first[c] = i;\n            last[c] = i;\n        }\n        vector<pair<int,int>> iv;\n        for (int c = 0; c < 26; c++) {\n            if (first[c] < 0) continue;\n            int l = first[c], r = last[c];\n            bool changed = true;\n            while (changed) {\n                changed = false;\n                for (int i = l; i <= r; i++) {\n                    int d = s[i] - 'a';\n                    if (first[d] < l) { l = first[d]; changed = true; }\n                    if (last[d] > r)  { r = last[d];  changed = true; }\n                }\n            }\n            iv.push_back({l, r});\n        }\n        sort(iv.begin(), iv.end(),\n             [](const pair<int,int>& a, const pair<int,int>& b) {\n                 return a.second < b.second;\n             });\n        vector<string> res;\n        int end = -1;\n        for (auto& p : iv) {\n            if (p.first > end) {\n                res.push_back(s.substr(p.first, p.second - p.first + 1));\n                end = p.second;\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

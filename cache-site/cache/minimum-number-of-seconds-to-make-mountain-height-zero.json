@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-number-of-seconds-to-make-mountain-height-zero",
+  "title": "Minimum Number of Seconds to Make Mountain Height Zero",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer",
+  "tc": "O(n log(maxW · h²))",
+  "sc": "O(1)",
+  "spaceBreakdown": "- no containers allocated; only scalar variables → O(1)\n- not counted: input array",
+  "approach": "Binary search on the answer T (seconds). For a fixed T, worker i can remove x units where w_i·x(x+1)/2 ≤ T, solvable via the quadratic formula; sum these x over all workers and check ≥ mountainHeight. Feasibility is monotone in T, so binary search finds the minimum T.",
+  "hints": [
+    "If you fix a total time budget T, what decides how many height units each worker can remove - and as T grows, does that number only go up? With mountainHeight up to 10^5 and workerTimes[i] up to 10^6, the answer can reach ~5·10^15, far past a 32-bit int.",
+    "Binary search on T; for each candidate T compute each worker's capacity by solving w·x(x+1)/2 ≤ T. Example 1 with T=3: worker with w=1 removes x=2 (cost 1+2=3), the other w=1 also 2, w=2 removes 1 - total 5 ≥ 4, feasible.",
+    "lo = 1, hi = maxW * h*(h+1)/2\nwhile lo < hi:\n    mid = (lo + hi) / 2\n    total = 0\n    for each w in workerTimes:\n        x = floor((sqrt(8*mid/w + 1) - 1) / 2)\n        total += x\n    if total >= h: hi = mid\n    else: lo = mid + 1\nreturn lo",
+    "**Overflow** - with h=10^5 and w=10^6 the answer reaches 10^6 · 10^5·(10^5+1)/2 ≈ 5·10^15, far past 2^31−1.\n`Input: mountainHeight = 100000, workerTimes = [1000000]` → `Expected: 5000050000000`\n⚠️ Bug: using int for hi/mid/total overflows → returns a wrong truncated value.\n\n**Single worker** - all units fall on one worker, cost is w·h(h+1)/2.\n`Input: mountainHeight = 5, workerTimes = [1]` → `Expected: 15`\n⚠️ Bug: binary search starting hi at max(workerTimes)·h instead of ·h(h+1)/2 → returns 5.\n\n**All equal workers** - capacity splits evenly; ties are fine but the check must be ≥.\n`Input: mountainHeight = 4, workerTimes = [1, 1]` → `Expected: 3`\n⚠️ Bug: using > instead of ≥ in the feasibility check keeps lo above the true answer when total == h exactly → returns 4.\n\n**Minimum input** - one worker, one unit.\n`Input: mountainHeight = 1, workerTimes = [7]` → `Expected: 7`\n⚠️ Bug: starting lo at 0 and returning lo when the loop condition is written as lo ≤ hi with hi = lo−1 update can return 0 → wrong."
+  ],
+  "followUps": [
+    {
+      "q": "What if each worker also has a startup delay d_i before starting work?",
+      "a": "Add d_i to the worker's total time: feasibility becomes d_i + w_i·x(x+1)/2 ≤ T, so x = floor((sqrt(8(T−d_i)/w_i+1)−1)/2) when T ≥ d_i, else 0. Same binary search, still O(n log T)."
+    },
+    {
+      "q": "What if instead of minimizing time you must minimize the number of workers used subject to a fixed deadline T?",
+      "a": "Greedily count how many workers are needed: each worker's capacity is floor((sqrt(8T/w+1)−1)/2); take workers in decreasing capacity order until the sum reaches mountainHeight. Sort O(n log n), or O(n) with counting since capacities are bounded."
+    },
+    {
+      "q": "What if workerTimes arrives as a stream too large for memory?",
+      "a": "Binary search still works in O(1) extra space: for each candidate T, stream the values once, accumulating the total capacity, never storing the array. TC stays O(n log T), SC drops to O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minNumberOfSeconds(int mountainHeight, vector<int>& workerTimes) {\n        long long h = mountainHeight;\n        long long maxW = *max_element(workerTimes.begin(), workerTimes.end());\n        long long lo = 1, hi = maxW * (h * (h + 1) / 2);\n        while (lo < hi) {\n            long long mid = lo + (hi - lo) / 2;\n            long long total = 0;\n            for (int w : workerTimes) {\n                long long ww = w;\n                // largest x with ww * x*(x+1)/2 <= mid\n                long long x = (long long)((sqrt(8.0 * mid / ww + 1.0) - 1.0) / 2.0);\n                while (ww * (x + 1) * (x + 2) / 2 <= mid) ++x;\n                while (x > 0 && ww * x * (x + 1) / 2 > mid) --x;\n                total += x;\n                if (total >= h) break;\n            }\n            if (total >= h) hi = mid;\n            else lo = mid + 1;\n        }\n        return lo;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

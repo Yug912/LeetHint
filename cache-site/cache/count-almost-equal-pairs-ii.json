@@ -1,0 +1,40 @@
+{
+  "slug": "count-almost-equal-pairs-ii",
+  "title": "Count Almost Equal Pairs II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Hash Map + Bounded Enumeration (neighborhood generation)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,int> seen: up to n entries → O(n)\n- per-number unordered_set<int> vals: ≤ ~440 ints, freed each iteration → O(1)\n- temporary strings of ≤ 7 chars → O(1)\n- not counted: input vector",
+  "approach": "Two numbers are almost equal iff one can be transformed into the other by at most two digit swaps (swaps are involutions, so reachability is symmetric). For each number, enumerate every value reachable with ≤2 swaps (itself, all single swaps, and all swaps applied to each single-swap result - at most ~440 candidates for 7 digits), and match against a hash map of previously seen numbers. Counting each distinct reachable value against the map counts every valid pair exactly once, when its later element is processed.",
+  "hints": [
+    "With up to two swaps allowed on either number, what does the pair of numbers x and y really boil down to, in terms of which number can turn into which? And given nums[i] < 10^7, how many digits can a number have - and thus how many distinct swap results could one number produce?",
+    "Use a hash map of counts of already-processed numbers. For 1023, one single swap gives 2013, 0123, 1032, 1203, 3021, 3201… and a second swap on 0123 gives 0213 = 213 - so when 213 arrives later, it matches via value 213.",
+    "for each x in nums:\n    vals = set of all values reachable from x with 0, 1, or 2 swaps\n           (insert x; for each single swap t of x, insert t and every single swap of t)\n    for each v in vals: answer += seen[v]\n    seen[x] += 1",
+    "**Duplicates** - equal numbers are almost equal to each other with zero swaps.\n`Input: [5,5]` → `Expected: 1`\n⚠️ Bug: skipping the number itself from its reachable set (only counting actual swaps) → returns 0.\n\n**Leading zeros change the value's length** - a swap can create a leading zero, matching a shorter number.\n`Input: [1023,213]` → `Expected: 1`\n⚠️ Bug: generating swap results as fixed-width integers without allowing leading zeros (e.g. rejecting \"0213\") → returns 0.\n\n**All elements equal, larger n** - every pair counts, answer is n(n-1)/2.\n`Input: [7,7,7,7]` → `Expected: 6`\n⚠️ Bug: counting a reachable value twice for the same x (not deduplicating vals) → returns 12.\n\n**Symmetry of reachability** - two swaps on x reaching y implies two swaps on y reach x, so counting only against earlier elements is exact.\n`Input: [1234,4321]` → `Expected: 0`\n⚠️ Bug: assuming any permutation of digits is reachable with ≤2 swaps and matching 1234 with 4321 (which needs 4 transpositions) → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if up to k swaps are allowed instead of 2?",
+      "a": "Generate the reachable set by BFS over swap operations up to depth k; the branching factor is d(d-1)/2 per level, so cost grows roughly O(d^(2k)) per number, still matched against the same hash map. For k = 3 and d = 7 this is already ~10^4 candidates per number, still feasible for n = 5000."
+    },
+    {
+      "q": "What if nums[i] can have up to 18 digits (use 64-bit)?",
+      "a": "Full permutation enumeration becomes impossible (18! states), so instead compare canonical signatures: two numbers are almost equal only if they share the same digit multiset, and for equal multisets check reachability with a bounded bidirectional swap search per candidate pair. Group by sorted-digit signature first, then only test pairs within a group."
+    },
+    {
+      "q": "Can you solve it in a streaming setting where nums arrives one element at a time and you must output the running count?",
+      "a": "Yes - the algorithm is already streaming-friendly: maintain the hash map of counts, and for each arriving x add the map lookups of its reachable set to the answer before inserting x. Time per element is O(d⁴·d) and space stays O(n) for the map."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countPairs(vector<int>& nums) {\n        unordered_map<int,int> seen;\n        int ans = 0;\n        for (int x : nums) {\n            // pad to fixed 7-digit string so leading-zero swaps (e.g. 213 <-> 0213) are handled\n            string s(7, '0');\n            string t = to_string(x);\n            int len = t.size();\n            for (int i = 0; i < len; i++) s[7 - len + i] = t[i];\n            unordered_set<int> vals;\n            vals.insert(x);\n            for (int i = 0; i < 7; i++) {\n                for (int j = i + 1; j < 7; j++) {\n                    string a = s;\n                    swap(a[i], a[j]);\n                    if (vals.insert(stoi(a)).second) {\n                        for (int p = 0; p < 7; p++) {\n                            for (int q = p + 1; q < 7; q++) {\n                                string b = a;\n                                swap(b[p], b[q]);\n                                vals.insert(stoi(b));\n                            }\n                        }\n                    }\n                }\n            }\n            for (int v : vals) ans += seen[v];\n            seen[x]++;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

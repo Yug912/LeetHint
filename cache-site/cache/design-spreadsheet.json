@@ -1,0 +1,52 @@
+{
+  "slug": "design-spreadsheet",
+  "title": "Design Spreadsheet",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Table Design",
+  "tc": "O(L)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<string,int> cells: up to 10^4 entries → O(n)\n- temporary strings x, y in getValue: O(1) each, not persistent\n- recursion depth: none\n- not counted: input strings, returned int",
+  "approach": "Use an unordered_map<string, int> to store only cells that have been explicitly set. For getValue, strip the leading '=', split on '+' to get two operands, and for each operand check whether its first character is a letter (A-Z): if so, look it up in the map (defaulting to 0 if absent); otherwise parse it as an integer with stoi. The sum of the two resolved values is returned. This is correct because every cell reference starts with a capital letter and every integer operand starts with a digit, so the first character unambiguously distinguishes the two cases.",
+  "hints": [
+    "In the formula \"=X+Y\", what single property of an operand's first character tells you whether it is a cell reference or a plain integer?",
+    "Use an unordered_map<string, int> mapping cell references like \"A1\" to their values. For getValue(\"=A1+6\"), split on '+' to get \"A1\" and \"6\"; \"A1\" starts with a letter so look it up (value 10), \"6\" is parsed as an integer; return 16.",
+    "```\nsetCell(cell, value):\n    map[cell] = value\n\nresetCell(cell):\n    map[cell] = 0\n\ngetValue(formula):\n    split formula[1..] on '+' into X, Y\n    return resolve(X) + resolve(Y)\n\nresolve(token):\n    if token[0] is a letter:\n        return map[token] if present else 0\n    return int(token)\n```",
+    "**Unset cell referenced** - getValue references a cell that was never explicitly set\n`Input: getValue(\"=A1+5\")` → `Expected: 5`\n⚠️ Bug: using cells.at(token) without checking existence → throws std::out_of_range\n\n**Both operands integers** - formula has no cell references at all\n`Input: getValue(\"=5+7\")` → `Expected: 12`\n⚠️ Bug: always treating operands as cell references, looking up \"5\" in the map → returns 0+0=0\n\n**Multi-digit row** - cell reference has a multi-digit row number like \"A10\"\n`Input: setCell(\"A10\", 42), getValue(\"=A10+0\")` → `Expected: 42`\n⚠️ Bug: parsing only the first character after the column letter as the row → treats \"A10\" as \"A1\" → returns 0\n\n**Reset then reference** - cell is set, then reset, then referenced\n`Input: setCell(\"A1\", 10), resetCell(\"A1\"), getValue(\"=A1+0\")` → `Expected: 0`\n⚠️ Bug: resetCell left as a no-op → returns 10"
+  ],
+  "followUps": [
+    {
+      "q": "What if formulas could reference cells that themselves contain formulas (nested references like Excel)?",
+      "a": "Store formulas as strings in the map instead of integers, then resolve recursively. Use a \"visiting\" set to detect circular references and throw or return an error. Memoize computed results so repeated lookups are O(1). TC becomes O(V + E) per evaluation where V is the number of distinct cells referenced and E is the number of dependency edges; SC is O(V) for the recursion stack and visiting set."
+    },
+    {
+      "q": "What if there are 10^6 rows and 10^6 columns and memory is tightly limited?",
+      "a": "Encode each cell as a single 64-bit key (row * 10^6 + col) and use an unordered_map<long long, int> to store only non-zero cells. This avoids allocating a full 10^12-entry grid. TC per operation stays O(1) amortized; SC is O(number of non-zero cells)."
+    },
+    {
+      "q": "What if formulas could have arbitrarily many operands, like \"=A1+B2+C3+5\"?",
+      "a": "Split the substring after '=' on '+' into a list of tokens and sum all resolved values in a single pass. TC becomes O(L) per getValue where L is the formula length; SC is O(1) additional (sum iteratively instead of storing all tokens)."
+    }
+  ],
+  "code": {
+    "cpp": "class Spreadsheet {\n    unordered_map<string, int> cells;\n\n    int resolve(const string& token) {\n        if (token[0] >= 'A' && token[0] <= 'Z') {\n            auto it = cells.find(token);\n            return it != cells.end() ? it->second : 0;\n        }\n        return stoi(token);\n    }\n\npublic:\n    Spreadsheet(int rows) {\n    }\n\n    void setCell(string cell, int value) {\n        cells[cell] = value;\n    }\n\n    void resetCell(string cell) {\n        cells[cell] = 0;\n    }\n\n    int getValue(string formula) {\n        int plusPos = formula.find('+');\n        string x = formula.substr(1, plusPos - 1);\n        string y = formula.substr(plusPos + 1);\n        return resolve(x) + resolve(y);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T04:33:19.598Z"
+    }
+  }
+}

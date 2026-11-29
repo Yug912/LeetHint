@@ -1,0 +1,40 @@
+{
+  "slug": "total-characters-in-string-after-transformations-i",
+  "title": "Total Characters in String After Transformations I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Matrix Exponentiation on a Count Vector",
+  "tc": "O(n + 26³ log t)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- transition matrix M, result matrix R, temp matrix in mul: each fixed 26×26 long long → O(1)\n- count array cnt[26]: O(1)\n- no recursion, no containers sized by n\n- not counted: input string s",
+  "approach": "Each transformation is a fixed linear map on the 26-letter count vector: every non-'z' count shifts one letter up, and 'z' splits into 'a' and 'b'. So the answer is (M^t · v) summed over letters, where M is the 26×26 transition matrix and v the initial counts. Fast exponentiation of M gives O(26³ log t) after an O(n) counting pass - far below the O(t·26) simulation budget and well within limits.",
+  "hints": [
+    "With t up to 10^5, simulating step by step is 10^5 passes - but what single piece of information about the string actually determines the final length, and how does the fate of a character depend only on its letter, not its position?",
+    "Represent the letter counts as a 26-vector and the transformation as a 26×26 matrix; raise the matrix to the t-th power. For \"abcyy\", t=2: counts (a:1,b:1,c:1,y:2) → after two applications, a,b,c land on c,d,e (3 chars) and each y becomes 2 chars → 3+4=7.",
+    "build M: M[i][j] = 1 if char j maps to char i (j+1 for j<25; 0 and 1 for j=25)\nR = identity\nR = R * M^(t) by binary exponentiation (square-and-multiply)\ncount initial letters of s into v\nanswer = sum over i,j of R[i][j] * v[j], mod 1e9+7",
+    "**Single 'z', t=1** - the only letter that produces two characters.\n`Input: s = \"z\", t = 1` → `Expected: 2`\n⚠️ Bug: treating 'z' like any other letter (shift to 'a' only) → returns 1.\n\n**Largest t with all 'z'** - counts grow exponentially before the modulus.\n`Input: s = \"zzzzz\", t = 100000` → `Expected: 500000` (each z doubles per step past the first, 5·2^100000 mod 1e9+7 · ... - computed mod 1e9+7)\n⚠️ Bug: keeping raw counts in int/long long without taking mod each multiply → overflow past 2^31−1 almost immediately (counts reach 2^t).\n\n**t = 1, no 'z'** - pure shift, sanity check of matrix orientation.\n`Input: s = \"azbk\", t = 1` → `Expected: 5`\n⚠️ Bug: transposing M (writing M[j][i] instead of M[i][j]) → returns 4, losing the 'z' split.\n\n**All same letter** - every count concentrated in one bucket.\n`Input: s = \"aaa\", t = 3` → `Expected: 3` (a→b→c→d, length never grows)\n⚠️ Bug: applying the 'z' split to every letter or mis-indexing 'a' at 1 instead of 0 → wrong length like 6."
+  ],
+  "followUps": [
+    {
+      "q": "What if t can be up to 10^18?",
+      "a": "Nothing changes - binary exponentiation already runs in O(log t) matrix multiplications, so the same code handles 10^18 directly. Total time stays O(n + 26³ log t)."
+    },
+    {
+      "q": "What if the rules differ per character (a general rewrite map, e.g. 'z'→\"abc\")?",
+      "a": "Just change the transition matrix columns: M[i][j] = number of times letter i appears in the rewrite of letter j. Matrix exponentiation still applies since the map stays linear in the counts."
+    },
+    {
+      "q": "What if we must return the actual final string, not just its length?",
+      "a": "Lengths can be aggregated with the same matrix, but materializing the string is exponential (up to n·2^t chars), so it's infeasible in general; you'd need a compressed representation (e.g. a run-length/grammar of expansions), building it in O(n + t) steps with big-integer lengths."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    static const long long MOD = 1000000007LL;\n\n    struct Mat {\n        long long a[26][26];\n    };\n\n    Mat mul(const Mat& x, const Mat& y) {\n        Mat c;\n        for (int i = 0; i < 26; i++)\n            for (int j = 0; j < 26; j++)\n                c.a[i][j] = 0;\n        for (int i = 0; i < 26; i++) {\n            for (int k = 0; k < 26; k++) {\n                if (!x.a[i][k]) continue;\n                long long xik = x.a[i][k];\n                for (int j = 0; j < 26; j++)\n                    c.a[i][j] = (c.a[i][j] + xik * y.a[k][j]) % MOD;\n            }\n        }\n        return c;\n    }\n\npublic:\n    int lengthAfterTransformations(string s, int t) {\n        Mat M;\n        for (int i = 0; i < 26; i++)\n            for (int j = 0; j < 26; j++)\n                M.a[i][j] = 0;\n        for (int j = 0; j < 25; j++) M.a[j + 1][j] = 1;\n        M.a[0][25] = 1;\n        M.a[1][25] = 1;\n\n        Mat R;\n        for (int i = 0; i < 26; i++)\n            for (int j = 0; j < 26; j++)\n                R.a[i][j] = (i == j) ? 1 : 0;\n\n        long long e = t;\n        while (e > 0) {\n            if (e & 1) R = mul(R, M);\n            M = mul(M, M);\n            e >>= 1;\n        }\n\n        long long cnt[26] = {0};\n        for (char ch : s) cnt[ch - 'a']++;\n\n        long long ans = 0;\n        for (int i = 0; i < 26; i++)\n            for (int j = 0; j < 26; j++)\n                ans = (ans + R.a[i][j] * cnt[j]) % MOD;\n\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

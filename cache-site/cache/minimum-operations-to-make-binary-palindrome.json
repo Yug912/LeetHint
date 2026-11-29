@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-operations-to-make-binary-palindrome",
+  "title": "Minimum Operations to Make Binary Palindrome",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Candidate Generation by Half-Mirroring",
+  "tc": "O(n log V)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- candidate construction: a few long long scalars per iteration → O(1)\n- output vector ans: not counted (returned)\n- no precomputed table, no recursion, no auxiliary containers",
+  "approach": "The nearest binary palindrome to x has almost the same bit-length and its first half differs from x's first half by at most 1 (mirroring the half fixes the second half), plus at most the two cross-length boundaries (all-ones one bit shorter, 10…01 one bit longer). Generate these ≤5 candidates per query and take the minimum absolute difference. This is O(n log V) time with O(1) extra space - no precomputation table needed.",
+  "hints": [
+    "The answer for a number is the distance to some palindrome whose binary string looks very similar to the number's own binary string - how many bits of that palindrome can actually differ from the number's bits before another palindrome becomes closer?\nGiven nums[i] ≤ 5000, each value has at most 13 binary digits.",
+    "Build each candidate palindrome by taking the first ⌈L/2⌉ bits of x, trying that half, the half minus 1, and the half plus 1, then mirroring the half to complete the string (for odd lengths the middle bit is shared). For x = 12 = 1100, half = 11 → mirror to 1111 = 15, giving |15 − 12| = 3.",
+    "for each x:\n  L = bit length of x, h = ceil(L/2), t = top h bits of x\n  best = infinity\n  for v in {t-1, t, t+1} with 2^(h-1) <= v < 2^h:\n      p = v followed by reverse of v's lower (L-h) bits (skip v's last bit if L is odd)\n      best = min(best, abs(p - x))\n  also compare all-ones of length L-1 and 10...01 of length L+1\n  answer x's best",
+    "**Smallest input** - x = 1 is already a palindrome and the L−1 all-ones candidate must be skipped (it would be 0).\n`Input: [1]` → `Expected: [0]`\n⚠️ Bug: including (1<<(L-1))-1 = 0 when L = 1 → returns 1 instead of 0.\n\n**Power of two** - x = 4 = 100: half t = 10, and t−1 = 01 has a leading zero, so that candidate must be rejected; the answer comes from the all-ones candidate 11.\n`Input: [4]` → `Expected: [1]`\n⚠️ Bug: mirroring t−1 = 1 without the width check produces \"010\" = 2 → returns 2 instead of 1.\n\n**Even length needing the lower mirror** - x = 2 = 10: the only valid same-length half is 1, giving 11 = 3.\n`Input: [2]` → `Expected: [1]`\n⚠️ Bug: appending the full reverse for odd/even lengths interchangeably builds 1001 = 9 → returns 7 instead of 1.\n\n**Half at all-ones boundary** - x = 7 = 111: half t = 11, t+1 = 100 has h+1 bits and must be excluded (it would build a non-palindromic or wrong-length string); the exact answer comes from v = t itself.\n`Input: [7]` → `Expected: [0]`\n⚠️ Bug: accepting v = t+1 = 4 unmirrored-width → returns a nonzero value instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10^18?",
+      "a": "The same half-mirroring works unchanged on 64-bit values: each query still examines O(1) candidates built in O(log V) bit operations, so total time is O(n log V) with O(1) space. No precomputation is possible anyway since the palindrome set is exponential in bit length."
+    },
+    {
+      "q": "What if you must answer many queries offline with a precomputed table instead?",
+      "a": "Precompute all binary palindromes up to the max value (there are O(√V) of them, since a palindrome is determined by its first half), sort them, and binary search each query - O(√V log √V) precomputation and O(log √V) per query. This beats per-query work only when the number of queries is huge relative to V."
+    },
+    {
+      "q": "What if instead of ±1 increments you may flip a single bit per operation?",
+      "a": "The distance becomes the Hamming distance to the nearest binary palindrome of the same bit length (plus considering length changes); generate the same O(1) mirrored candidates and count differing bits instead of absolute difference. Time stays O(n log V), space O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long makePal(long long v, int L, int h, bool odd) {\n        long long p = v;\n        int low = L - h;\n        for (int i = 0; i < low; i++) {\n            int bit = (int)((v >> (odd ? i + 1 : i)) & 1LL);\n            p = (p << 1) | bit;\n        }\n        return p;\n    }\npublic:\n    vector<int> minOperations(vector<int>& nums) {\n        vector<int> ans;\n        ans.reserve(nums.size());\n        for (int x : nums) {\n            int L = 32 - __builtin_clz(x);\n            int h = (L + 1) / 2;\n            long long t = x >> (L - h);\n            long long best = LLONG_MAX;\n            for (long long v = t - 1; v <= t + 1; v++) {\n                if (v < 1 || v >= (1LL << h)) continue;\n                long long p = makePal(v, L, h, L & 1);\n                long long d = p - x;\n                if (d < 0) d = -d;\n                if (d < best) best = d;\n            }\n            if (L > 1) {\n                long long p = (1LL << (L - 1)) - 1;\n                long long d = p - x;\n                if (d < 0) d = -d;\n                if (d < best) best = d;\n            }\n            long long p2 = (1LL << (L + 1)) + 1;\n            long long d = p2 - x;\n            if (d < 0) d = -d;\n            if (d < best) best = d;\n            ans.push_back((int)best);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

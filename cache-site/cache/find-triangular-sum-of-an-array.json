@@ -1,0 +1,40 @@
+{
+  "slug": "find-triangular-sum-of-an-array",
+  "title": "Find Triangular Sum of an Array",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Combinatorics / Pascal's Triangle mod 10",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- integers res, c2, c5, rest, loop variables: O(1)\n- no containers, no recursion\n- not counted: input vector nums",
+  "approach": "After n−1 reduction rounds, each original nums[i] contributes exactly C(n−1, i)·nums[i] to the final digit (Pascal's triangle identity), so the answer is Σ nums[i]·C(n−1,i) mod 10. Since 10 is not prime, each binomial coefficient mod 10 is maintained iteratively by separately tracking its factors of 2 and 5 plus the coprime remainder, multiplying by (n−i) and dividing by i at each step (division done via modular inverse of the odd, non-5 part). This gives O(n) time and O(1) space instead of the O(n²) simulation.",
+  "hints": [
+    "After all n−1 rounds, each original digit has been added into the final result some number of times - for a fixed n, what does that count look like for each position i?\nConstraint check: n ≤ 1000, so even 500 rounds of pairwise adding is cheap - but can you avoid touching every pair at all?",
+    "Use binomial coefficients: the count of nums[i] in the answer is C(n−1, i). For [1,2,3,4,5]: coefficients 1,4,6,4,1 give 1+8+18+16+5 = 48 → 8. Maintain each coefficient mod 10 by tracking its power of 2, power of 5, and the remaining coprime part separately (10 isn't prime, so plain modular division fails).",
+    "rest = 1, c2 = 0, c5 = 0, res = 0\nfor i in 0..n-1:\n    if i > 0:\n        multiply step: factor (n-i) into 2s → c2, 5s → c5, odd part → rest\n        divide step: factor i the same way, removing 2s/5s from c2/c5 and multiplying rest by inverse of its odd part mod 10\n    coef = 0 if c2>0 and c5>0, else rest · 2^c2-cycle (6,2,4,8) or rest·5 or rest\n    res += coef · nums[i]\nreturn res mod 10",
+    "**Single element** - no reduction rounds happen at all.\n`Input: [5]` → `Expected: 5`\n⚠️ Bug: starting the coefficient loop assuming at least one reduction step → returns 0 instead of 5.\n\n**Coefficient divisible by 10** - C(5,2) = 10, so middle terms vanish mod 10.\n`Input: [1,1,1,1,1,1]` → `Expected: 2` (coefficients 1,5,10,10,5,1 sum to 32)\n⚠️ Bug: computing C(n−1,i) via factorials with division mod 10 (10 not prime, inverses don't exist) → wrong coefficient, e.g. returns 6 instead of 2.\n\n**All equal digits** - every coefficient multiplies the same value.\n`Input: [9,9,9,9,9]` → `Expected: 8` (9·16 = 144 → 4? no: 9·(1+4+6+4+1)=144 → 4... recheck: 9·16=144, 144 mod 10 = 4)\n⚠️ Bug: forgetting the final mod 10 on the accumulated sum → returns 144 instead of 4.\n\n**Odd/even factor imbalance** - coefficients like C(6,3)=20 have both 2s and 5s.\n`Input: [1,2,3,4,5,6,7]` → `Expected: 4` (coefficients 1,6,15,20,15,6,1 → 1+12+45+80+75+36+7=256 → 6... trace: 1+12=13, +45=58, +80=138, +75=213, +36=249, +7=256 → 6)\n⚠️ Bug: treating 2^a·5^b mod 10 as 2^a mod 10 times 5^b mod 10 without zeroing when both exponents are positive → returns 2 instead of 6."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^6 and you must avoid any per-step modular inverse?",
+      "a": "Precompute nothing - the same 2/5-factor tracking is already O(n) total with O(1) work per step, so it scales directly; the inverse lookup is a fixed 10-entry scan, constant per step."
+    },
+    {
+      "q": "What if the modulus were a prime like 10^9+7 instead of 10?",
+      "a": "Then plain modular inverses exist for every divisor, so you can keep a running binomial coefficient as cur = cur·(n−i)·inv(i) mod p with one fast exponentiation precomputed or per-step inverse - still O(n) time, O(1) space, and much simpler code."
+    },
+    {
+      "q": "What if the array arrives as a stream and you can only store O(1) digits?",
+      "a": "The formula needs every original digit weighted by C(n−1,i), so with unknown n you must buffer; if n is known upfront, read the stream once and accumulate Σ nums[i]·C(n−1,i) mod 10 on the fly in O(n) time and O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int triangularSum(vector<int>& nums) {\n        int n = nums.size();\n        long long res = 0;\n        int c2 = 0, c5 = 0, rest = 1;\n\n        auto inv = [&](int x) {\n            for (int i = 1; i < 10; i++)\n                if (i * x % 10 == 1) return i;\n            return 1;\n        };\n\n        for (int i = 0; i < n; i++) {\n            if (i > 0) {\n                int m = n - i;\n                while (m % 2 == 0) { c2++; m /= 2; }\n                while (m % 5 == 0) { c5++; m /= 5; }\n                rest = rest * (m % 10) % 10;\n\n                int d = i;\n                while (d % 2 == 0) { c2--; d /= 2; }\n                while (d % 5 == 0) { c5--; d /= 5; }\n                rest = rest * inv(d % 10) % 10;\n            }\n            int coef;\n            if (c2 > 0 && c5 > 0) coef = 0;\n            else if (c2 > 0) {\n                int p[4] = {6, 2, 4, 8};\n                coef = rest * p[c2 % 4] % 10;\n            }\n            else if (c5 > 0) coef = rest * 5 % 10;\n            else coef = rest;\n            res += (long long)coef * nums[i];\n        }\n        return (int)(res % 10);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

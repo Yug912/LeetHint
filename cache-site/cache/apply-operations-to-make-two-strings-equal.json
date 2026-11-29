@@ -1,0 +1,40 @@
+{
+  "slug": "apply-operations-to-make-two-strings-equal",
+  "title": "Apply Operations to Make Two Strings Equal",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Streaming DP over mismatch positions",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- scalars a (g[i-2]), b (g[i-1]), prev (last mismatch index), counter m: O(1)\n- no containers, no recursion\n- not counted: input strings s1, s2",
+  "approach": "Only the mismatch positions matter; if their count is odd, return -1. Any crossing matching of mismatches can be uncrossed into a sequential one without increasing cost (each pair costs min(x, distance), and shorter intervals never cost more), so a left-to-right DP over sorted mismatch indices suffices: g[i] = min(g[i-1] + x, g[i-2] + min(x, p[i]-p[i-1])). Processing mismatches on the fly, keeping only the last mismatch index and the last two DP values, gives O(n) time and O(1) extra space.",
+  "hints": [
+    "If you list the indices where s1 and s2 disagree, what does the length of that list tell you about whether success is even possible - and what does each entry of the list really \"need\" from another entry?\n(Constraints: n, x ≤ 500, so even a quadratic pass over such a list would fit - but something linear exists.)",
+    "Dynamic programming over the sorted mismatch indices, where each state = \"best cost having resolved the first i mismatches\". In Example 1 the mismatches are 0, 3, 5, 8: resolving (0,3) then (5,8) costs min(2,3) + min(2,3) = 2 + 2 = 4, the expected answer.",
+    "```\ncollect indices where s1[i] != s2[i]\nif count is odd: return -1\nprev2 ← 0          # best cost with 0 mismatches resolved\nprev1 ← x          # best cost with 1 mismatch resolved\nprevIdx ← first mismatch index\nfor each subsequent mismatch at index i:\n    cur ← min(prev1 + x, prev2 + min(x, i - prevIdx))\n    prev2 ← prev1\n    prev1 ← cur\n    prevIdx ← i\nreturn prev1\n```",
+    "**Single character** - n = 1 with one mismatch is infeasible since a pair is needed.\n`Input: s1 = \"0\", s2 = \"1\", x = 3` → `Expected: -1`\n⚠️ Bug: treating a lone mismatch as fixable and returning 3 instead of checking odd count → returns 3.\n\n**Already equal** - zero mismatches must return 0 without any operation.\n`Input: s1 = \"010\", s2 = \"010\", x = 2` → `Expected: 0`\n⚠️ Bug: skipping the zero-mismatch case and forcing a pairing path → returns a nonzero cost.\n\n**Odd number of mismatches** - one position can never be fixed alone.\n`Input: s1 = \"100\", s2 = \"011\", x = 1` → `Expected: -1`\n⚠️ Bug: pairing the first two mismatches and ignoring the third → returns 2.\n\n**x cheaper than the distance** - a far pair should use the x-operation, not a chain of adjacent flips.\n`Input: s1 = \"10000001\", s2 = \"01111110\", x = 3` → `Expected: 3`\n⚠️ Bug: always chaining adjacent flips (cost = distance 7) → returns 7.\n\n**Adjacent mismatches with huge x** - adjacent pairs should use the cheap flip, never x.\n`Input: s1 = \"0110\", s2 = \"1001\", x = 500` → `Expected: 2`\n⚠️ Bug: always paying x per pair → returns 1000."
+  ],
+  "followUps": [
+    {
+      "q": "How would you also output an actual sequence of operations achieving the minimum cost?",
+      "a": "Keep the full DP table (O(n) space) and store which transition (x-pair vs adjacent chain) was chosen at each step, then backtrack from the final state. Time stays O(n), space becomes O(n)."
+    },
+    {
+      "q": "What if the adjacent flip costs c instead of 1?",
+      "a": "Replace min(x, gap) with min(x, c·gap) in the transition - a chain of adjacent flips over a gap of length d costs c·d. The DP structure and O(n) time / O(1) space are unchanged."
+    },
+    {
+      "q": "Can this be solved if n is up to 10^7 in a streaming setting where the strings arrive character by character?",
+      "a": "Yes - this solution already processes mismatches on the fly with O(1) memory and O(n) time, needing only the previous mismatch index and the last two DP values, so it works directly in a single streaming pass."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minOperations(string s1, string s2, int x) {\n        int m = 0;              // number of mismatches seen so far\n        int prev = -1;          // index of previous mismatch\n        long long a = 0;        // g[i-2]: best cost with i-2 mismatches resolved\n        long long b = 0;        // g[i-1]: best cost with i-1 mismatches resolved\n        int n = s1.size();\n        for (int i = 0; i < n; ++i) {\n            if (s1[i] == s2[i]) continue;\n            ++m;\n            if (m == 1) {\n                b = x;          // g[1] = g[0] + x\n                prev = i;\n            } else {\n                long long gap = i - prev;\n                long long viaChain = (gap < x) ? gap : x;\n                long long nb = b + x;\n                if (a + viaChain < nb) nb = a + viaChain;\n                a = b;\n                b = nb;\n                prev = i;\n            }\n        }\n        if (m % 2 == 1) return -1;\n        return (int)b;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

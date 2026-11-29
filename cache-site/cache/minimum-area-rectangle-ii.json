@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-area-rectangle-ii",
+  "title": "Minimum Area Rectangle II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Hash Map on Geometric Properties",
+  "tc": "O(n² log n)",
+  "sc": "O(n²)",
+  "spaceBreakdown": "- map<tuple, vector<pair<int,int>>> mp: up to C(n,2) = O(n²) entries → O(n²)\n- no recursion, no other containers\n- not counted: input points, returned double",
+  "approach": "A rectangle's two diagonals always share the same midpoint and have equal length. So we group all pairs of points by (midpoint, squared diagonal length); any two pairs in the same group form a rectangle. For each such pair-of-pairs, the area equals the absolute cross product of the two adjacent side vectors from one corner. We track the minimum positive area, returning 0 if none found.",
+  "hints": [
+    "What geometric property do the two diagonals of any rectangle always share, regardless of the rectangle's orientation?\nThe problem allows up to 50 points, so checking every pair of points is feasible.",
+    "Group point pairs by (midpoint, squared distance) using a map. Two pairs sharing the same key form a rectangle. In Example 1, pairs ([1,2],[1,0]) and ([2,1],[0,1]) both have midpoint (1,1) and squared distance 4.",
+    "```\nfor each pair (i, j) with i < j:\n    key = (midpoint_x, midpoint_y, squared_distance)\n    map[key].append((i, j))\nfor each group with ≥ 2 pairs:\n    for each two pairs (i,j) and (k,l) in group:\n        area = |cross(p[k]-p[i], p[l]-p[i])|\n        if area > 0: ans = min(ans, area)\nreturn ans if found else 0\n```",
+    "**Too few points** - fewer than 4 points cannot form any rectangle\n`Input: [[0,0],[1,1]]` → `Expected: 0.00000`\n⚠️ Bug: returning `ans` without checking if it was ever updated → returns `1000000000000000000.00000`\n\n**No valid rectangle** - five points with no rectangle among them\n`Input: [[0,3],[1,2],[3,1],[1,3],[2,1]]` → `Expected: 0.00000`\n⚠️ Bug: not checking whether any group had ≥ 2 pairs → returns `1e18` instead of `0`\n\n**Overflow in squared distance** - coordinates up to 4×10⁴, so d2 can reach 2×(8×10⁴)² ≈ 1.28×10¹⁰, exceeding INT_MAX (≈2.1×10⁹)\n`Input: [[0,0],[40000,40000],[0,40000],[40000,0]]` → `Expected: 1600000000.00000`\n⚠️ Bug: using `int` for `d2` → overflow corrupts the map key → rectangle not found → returns `0.00000`\n\n**Degenerate zero-area** - four collinear points could theoretically share a midpoint/distance key, producing area 0\n`Input: [[0,0],[2,2],[1,1],[3,3]]` → `Expected: 0.00000`\n⚠️ Bug: initializing `ans = 0` and using `area < ans` → never updates, returns `0.00000` even when a real rectangle exists elsewhere"
+  ],
+  "followUps": [
+    {
+      "q": "What if points.length can be up to 10⁵?",
+      "a": "The O(n²) pairing becomes too slow. We would need to exploit the bounded coordinate range (0 to 4×10⁴) - for each possible midpoint, only O(range) pairs can share it, reducing the work. Time becomes O(n · range) or O(range²) depending on the approach, space O(n)."
+    },
+    {
+      "q": "What if we must count all rectangles instead of finding the minimum area?",
+      "a": "Use the same grouping by (midpoint, squared distance). For each group of size g, add C(g, 2) to the total count - no need to compute areas. Time O(n² log n), space O(n²)."
+    },
+    {
+      "q": "What if the same point can appear multiple times in the input?",
+      "a": "A rectangle still requires four distinct point instances. Use a frequency map and, when forming pairs, ensure the four selected indices are distinct. The grouping logic stays the same but we must skip pairs-of-pairs that reuse the same point index. Time O(n² log n), space O(n²)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    double minAreaFreeRect(vector<vector<int>>& points) {\n        int n = points.size();\n        double ans = 1e18;\n        map<tuple<long long, long long, long long>, vector<pair<int,int>>> mp;\n        for (int i = 0; i < n; i++) {\n            for (int j = i + 1; j < n; j++) {\n                long long mx = (long long)points[i][0] + points[j][0];\n                long long my = (long long)points[i][1] + points[j][1];\n                long long dx = (long long)points[i][0] - points[j][0];\n                long long dy = (long long)points[i][1] - points[j][1];\n                long long d2 = dx * dx + dy * dy;\n                mp[{mx, my, d2}].push_back({i, j});\n            }\n        }\n        for (auto& [key, vec] : mp) {\n            int sz = vec.size();\n            for (int a = 0; a < sz; a++) {\n                for (int b = a + 1; b < sz; b++) {\n                    int i = vec[a].first, j = vec[a].second;\n                    int k = vec[b].first, l = vec[b].second;\n                    long long v1x = points[k][0] - points[i][0];\n                    long long v1y = points[k][1] - points[i][1];\n                    long long v2x = points[l][0] - points[i][0];\n                    long long v2y = points[l][1] - points[i][1];\n                    long long cross = v1x * v2y - v1y * v2x;\n                    double area = abs((double)cross);\n                    if (area > 0 && area < ans) ans = area;\n                }\n            }\n        }\n        return ans == 1e18 ? 0.0 : ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

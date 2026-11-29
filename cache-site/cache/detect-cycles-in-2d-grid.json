@@ -1,0 +1,40 @@
+{
+  "slug": "detect-cycles-in-2d-grid",
+  "title": "Detect Cycles in 2D Grid",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "BFS Cycle Detection with Parent Tracking",
+  "tc": "O(m·n)",
+  "sc": "O(m·n)",
+  "spaceBreakdown": "- visited: vector<vector<bool>> of m×n → O(m·n)\n- BFS queue: up to O(m·n) entries (each stores 4 ints)\n- not counted: input grid",
+  "approach": "A cycle of equal characters exists iff, while exploring the connected component of same-valued cells, we reach an already-visited cell that is not the cell we just came from. BFS from every unvisited cell, carrying the parent coordinates; if a neighbor is visited and is not the parent, return true. This is correct because any second arrival at a visited cell via a different edge closes a path of length ≥ 4 (the immediate back-edge of length 2 is excluded by the parent check).",
+  "hints": [
+    "When you walk through same-letter cells, what does it mean if you arrive at a cell you have already stepped on during this walk - and when does that arrival NOT count as a cycle?",
+    "Use BFS over the grid, storing each cell's parent (the cell it was reached from). In Example 1, starting BFS at (0,0)='a', the wave of 'a' cells wraps around the ring and a cell gets reached from two different parents → cycle.",
+    "```\nfor each cell (r,c) not visited:\n    BFS from (r,c) with parent = none\n    for each neighbor with same char:\n        if neighbor unvisited: mark visited, record parent, enqueue\n        else if neighbor != parent: return true\nreturn false\n```",
+    "**Single cell** - 1×1 grid has no moves, so no cycle.\n`Input: [[\"a\"]]` → `Expected: false`\n⚠️ Bug: treating \"neighbor already visited\" as a cycle without the parent check → returns true.\n\n**Two equal cells** - a back-and-forth pair is not a cycle (length < 4).\n`Input: [[\"a\",\"a\"]]` → `Expected: false`\n⚠️ Bug: counting the immediate revisit of the parent as a cycle → returns true.\n\n**All cells equal** - 500×500 grid of 'a' forms one huge component; deep recursion can overflow the call stack.\n`Input: 500×500 all 'a'` → `Expected: true`\n⚠️ Bug: recursive DFS with depth up to 250000 → stack overflow (use iterative BFS/DFS).\n\n**Snake path with no cycle** - a long path of equal letters that never branches.\n`Input: [[\"a\",\"a\",\"a\"],[\"b\",\"b\",\"a\"],[\"b\",\"a\",\"a\"]]` → `Expected: false`\n⚠️ Bug: marking visited globally before checking and reusing it across components without resetting per-component logic errors - or forgetting the parent check → returns true on the 2-cell back edge."
+  ],
+  "followUps": [
+    {
+      "q": "What if the cycle must have length at least k instead of 4?",
+      "a": "BFS with parent tracking no longer suffices alone; track the BFS depth of each cell and require that a revisit via a non-parent edge satisfies depth[u] + depth[v] + 1 ≥ k (or run DFS tracking path length). Time stays O(m·n), space O(m·n)."
+    },
+    {
+      "q": "What if cells can be revisited and you need the actual cycle cells, not just existence?",
+      "a": "During BFS/DFS, when a non-parent visited neighbor is found, reconstruct the two paths from the common ancestor using stored parent pointers and output the cycle. Still O(m·n) time and space."
+    },
+    {
+      "q": "What if the grid is given as a stream and is too large for memory?",
+      "a": "Cycle detection needs global connectivity information, so exact detection requires O(min(m,n)) space with a union-find over rows processed one at a time (sliding window of two rows), merging same-valued adjacent cells; a union that connects two already-connected cells of the same row-window reveals a cycle. Time O(m·n·α), space O(min(m,n))."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool containsCycle(vector<vector<char>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        vector<vector<bool>> vis(m, vector<bool>(n, false));\n        int dr[4] = {1, -1, 0, 0}, dc[4] = {0, 0, 1, -1};\n        for (int i = 0; i < m; ++i) {\n            for (int j = 0; j < n; ++j) {\n                if (vis[i][j]) continue;\n                queue<array<int,4>> q;\n                q.push({i, j, -1, -1});\n                vis[i][j] = true;\n                while (!q.empty()) {\n                    auto cur = q.front(); q.pop();\n                    int r = cur[0], c = cur[1], pr = cur[2], pc = cur[3];\n                    for (int d = 0; d < 4; ++d) {\n                        int nr = r + dr[d], nc = c + dc[d];\n                        if (nr < 0 || nr >= m || nc < 0 || nc >= n) continue;\n                        if (grid[nr][nc] != grid[r][c]) continue;\n                        if (!vis[nr][nc]) {\n                            vis[nr][nc] = true;\n                            q.push({nr, nc, r, c});\n                        } else if (!(nr == pr && nc == pc)) {\n                            return true;\n                        }\n                    }\n                }\n            }\n        }\n        return false;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

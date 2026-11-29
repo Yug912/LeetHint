@@ -1,0 +1,40 @@
+{
+  "slug": "add-edges-to-make-degrees-of-all-nodes-even",
+  "title": "Add Edges to Make Degrees of All Nodes Even",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Parity Analysis with Hash Set Lookup",
+  "tc": "O(n + E)",
+  "sc": "O(n + E)",
+  "spaceBreakdown": "- vector<int> deg(n+1): up to n+1 ints → O(n)\n- unordered_set<long long> es: up to E entries → O(E)\n- vector<int> odd: up to n entries → O(n)\n- recursion depth: none\n- not counted: input edges, returned bool",
+  "approach": "Each added edge flips the parity of exactly two nodes, so with at most two edges we can fix at most four odd-degree nodes. By the handshaking lemma the odd count is always even, so only 0, 2, or 4 odd nodes can work. For 0: already done. For 2 (u,v): add edge u-v if it doesn't exist, otherwise find any hub w (≠ u,v) such that neither u-w nor v-w exists (adding both keeps w even). For 4 (a,b,c,d): the two edges must form a perfect matching on the four odd nodes, so check the three possible pairings; if any pairing has both edges absent, return true. Store existing edges in a hash set for O(1) lookup.",
+  "hints": [
+    "Each edge you add changes the degree of exactly two nodes. With at most two edges allowed, how many nodes can have an odd degree in the original graph for a solution to exist?",
+    "Use a hash set of existing edges (encode each pair as a single integer). Count odd-degree nodes; if there are exactly two, either connect them directly (if the edge is absent) or route both through a common node w whose edges to both are absent. Example 1 has odd nodes {4,5} and edge 4-5 is absent, so one edge suffices.",
+    "```\ndeg[] from edges;  es = set of existing edges\nO = list of nodes with odd degree\nif |O| == 0: return true\nif |O| == 2 (u,v):\n    if edge(u,v) absent: return true\n    for each w in 1..n, w != u,v:\n        if edge(u,w) absent and edge(v,w) absent: return true\n    return false\nif |O| == 4 (a,b,c,d):\n    if edge(a,b) absent and edge(c,d) absent: return true\n    if edge(a,c) absent and edge(b,d) absent: return true\n    if edge(a,d) absent and edge(b,c) absent: return true\n    return false\nreturn false\n```",
+    "**All even degrees** - no edges need to be added.\n`n=3, edges=[[1,2],[2,3],[1,3]]` → `Expected: true`\n⚠️ Bug: not handling k==0, falling through to the final return → returns false\n\n**Two odd nodes, direct edge exists, hub available** - must search for a hub node w.\n`n=5, edges=[[1,5],[1,2],[1,3],[4,2],[4,3]]` → `Expected: true`\n⚠️ Bug: for k==2, only checking the direct edge u-v and skipping the hub search → returns false\n\n**Six odd nodes** - impossible with only two edges.\n`n=6, edges=[[1,2],[3,4],[5,6]]` → `Expected: false`\n⚠️ Bug: not bounding k ≤ 4, attempting to pair six nodes → returns true or crashes\n\n**Four odd nodes, only one of three pairings works** - must check all three.\n`n=5, edges=[[1,2],[3,4]]` → `Expected: true`\n⚠️ Bug: only checking pairing (1,2)+(3,4) and not trying (1,3)+(2,4) → returns false"
+  ],
+  "followUps": [
+    {
+      "q": "What if you could add at most k edges instead of 2?",
+      "a": "The odd count must be ≤ 2k. For 2m odd nodes you need a perfect matching of m non-existing edges among them. For small m, brute-force all pairings; for large m, run maximum matching on the complement graph restricted to odd nodes. TC becomes O(m²) or O(m·E') where E' is complement edges among odd nodes."
+    },
+    {
+      "q": "What if self-loops were allowed (each contributing 2 to a node's degree)?",
+      "a": "A self-loop adds 2 to one node's degree, so it never changes parity. The answer is identical to the original problem; no code change is needed."
+    },
+    {
+      "q": "What if you must return the minimum number of edges to add (0, 1, or 2) rather than a boolean?",
+      "a": "Return 0 when all degrees are even, 1 when exactly two odd nodes have no existing edge between them, and 2 when two odd nodes need a hub or four odd nodes have a valid pairing. Otherwise return -1. Same logic, just track the count."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool isPossible(int n, vector<vector<int>>& edges) {\n        vector<int> deg(n + 1, 0);\n        unordered_set<long long> es;\n        for (auto& e : edges) {\n            int a = e[0], b = e[1];\n            deg[a]++; deg[b]++;\n            int x = min(a, b), y = max(a, b);\n            es.insert((long long)x * (n + 1) + y);\n        }\n        vector<int> odd;\n        for (int i = 1; i <= n; i++)\n            if (deg[i] & 1) odd.push_back(i);\n        int k = odd.size();\n        auto has = [&](int u, int v) -> bool {\n            int x = min(u, v), y = max(u, v);\n            return es.count((long long)x * (n + 1) + y);\n        };\n        if (k == 0) return true;\n        if (k == 2) {\n            int u = odd[0], v = odd[1];\n            if (!has(u, v)) return true;\n            for (int w = 1; w <= n; w++) {\n                if (w == u || w == v) continue;\n                if (!has(u, w) && !has(v, w)) return true;\n            }\n            return false;\n        }\n        if (k == 4) {\n            int a = odd[0], b = odd[1], c = odd[2], d = odd[3];\n            if (!has(a, b) && !has(c, d)) return true;\n            if (!has(a, c) && !has(b, d)) return true;\n            if (!has(a, d) && !has(b, c)) return true;\n            return false;\n        }\n        return false;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

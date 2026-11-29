@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-ways-to-reorder-array-to-get-same-bst",
+  "title": "Number of Ways to Reorder Array to Get Same BST",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Divide and Conquer + Combinatorics (binomial interleaving)",
+  "tc": "O(n^2)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- factorial and inv_factorial arrays: n+1 entries each → O(n)\n- recursion depth: worst case skewed tree → O(n) stack frames\n- per-call partition vectors: O(n) at any time along one recursion path (freed on return), bounded by O(n) live at once on a skewed chain\n- not counted: input nums",
+  "approach": "The first element is always the root; the rest split into the subsequence of smaller values (left subtree) and larger values (right subtree), and interleaving the two subsequences in any order that keeps each one's internal order gives the same BST. So ways(T) = C(L+R, L) × ways(left) × ways(right), and the answer is ways(nums) − 1 (excluding the original order). Precompute factorials and inverse factorials (Fermat's little theorem) so each binomial is O(1), giving O(n²) total time and O(n) extra space.",
+  "hints": [
+    "Once the first element is fixed as the root, what freedom remains in the order of the remaining elements - and how many ways can two fixed internal orders be woven together?\n(Constraint: n ≤ 1000, so an O(n²) counting scheme is affordable.)",
+    "Use divide and conquer with binomial coefficients: for nums = [3,4,5,1,2], the root 3 splits the rest into left [1,2] and right [4,5], contributing C(4,2)=6 interleavings times each subtree's count.",
+    "precompute fact[i] and inv_fact[i] mod 1e9+7\nways(a):\n    if size(a) <= 2: return 1\n    L = elements of a[1:] smaller than a[0]\n    R = elements of a[1:] larger than a[0]\n    return C(size(a)-1, size(L)) * ways(L) * ways(R)\nanswer = ways(nums) - 1",
+    "**Single element** - the recursion must not count the original ordering.\n`Input: nums = [1]` → `Expected: 0`\n⚠️ Bug: forgetting to subtract 1 at the end → returns 1.\n\n**Sorted increasing** - every node has only a left subtree, so each level contributes C(k,0)=1.\n`Input: nums = [1,2,3]` → `Expected: 0`\n⚠️ Bug: using C(n, L) with L = right-subtree size instead of left → returns 0 here by luck but 5 instead of 5 elsewhere; on [3,4,5,1,2] it returns 5 only if L is the smaller-list size - mixing up L/R gives C(4,2)→ same here, but on [2,1,3] swapping gives C(2,1)=2 still; the real failure is on [2,3,1]-shaped inputs where C(2,0)=1 vs C(2,2)=1 - instead, a buggy version that returns ways(nums) without −1 returns 1.\n\n**Skewed tree depth** - a strictly increasing array makes recursion n levels deep.\n`Input: nums = [1,2,...,1000]` → `Expected: 0`\n⚠️ Bug: building both partition vectors fresh at every level without reuse is fine, but computing C(n,k) by a loop multiplying k terms per query → O(n³) ≈ 10⁹ ops → TLE.\n\n**Overflow in binomial** - C(999,499) is astronomically large.\n`Input: nums = [500,1,2,...,999,1000]` → `Expected: (ways−1) mod 1e9+7`\n⚠️ Bug: computing factorials in `int` or `long long` without taking mod at each step → wrong answer (e.g. 21! overflows unsigned 64-bit).\n\n**Empty subtree side** - a root with all values on one side.\n`Input: nums = [1,2,3,4]` → `Expected: 0`\n⚠️ Bug: calling C(n, 0) with an inverse-factorial path that divides by 0 instead of using inv_fact precomputed via Fermat → runtime error or wrong value."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums can have up to 10⁵ elements?",
+      "a": "The recursion still visits each element once per level of the tree, so worst case stays O(n²); to do better you'd need to count interleavings without materializing partitions, e.g. by processing values in sorted index order, still O(n²) time but with O(n) space and no vector copies. A truly subquadratic solution is not known for this exact counting problem."
+    },
+    {
+      "q": "What if the array is a permutation of 1..n but you must return the count of distinct BST shapes instead of orderings?",
+      "a": "That becomes the classic Catalan-number count: C(2n, n)/(n+1), computable in O(n) with the same precomputed factorials. No recursion over the array is needed."
+    },
+    {
+      "q": "What if memory is limited to O(1) extra beyond the input?",
+      "a": "You can compute each needed binomial on the fly with Fermat inverses via fast exponentiation in O(log n) per query, keeping only the recursion stack; total time becomes O(n² log n) worst case with O(h) = O(n) stack space (the stack itself is unavoidable without an explicit iterative rewrite)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    static const long long MOD = 1000000007LL;\n    vector<long long> fact, invFact;\n\n    long long power(long long b, long long e) {\n        long long r = 1;\n        b %= MOD;\n        while (e > 0) {\n            if (e & 1) r = r * b % MOD;\n            b = b * b % MOD;\n            e >>= 1;\n        }\n        return r;\n    }\n\n    long long C(int n, int k) {\n        if (k < 0 || k > n) return 0;\n        return fact[n] * invFact[k] % MOD * invFact[n - k] % MOD;\n    }\n\n    long long ways(vector<int>& a) {\n        int len = (int)a.size();\n        if (len <= 2) return 1;\n        int root = a[0];\n        vector<int> left, right;\n        left.reserve(len - 1);\n        right.reserve(len - 1);\n        for (int i = 1; i < len; i++) {\n            if (a[i] < root) left.push_back(a[i]);\n            else right.push_back(a[i]);\n        }\n        long long res = C(len - 1, (int)left.size());\n        res = res * ways(left) % MOD;\n        res = res * ways(right) % MOD;\n        return res;\n    }\n\npublic:\n    int numOfWays(vector<int>& nums) {\n        int n = (int)nums.size();\n        fact.resize(n + 1);\n        invFact.resize(n + 1);\n        fact[0] = 1;\n        for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;\n        invFact[n] = power(fact[n], MOD - 2);\n        for (int i = n; i >= 1; i--) invFact[i - 1] = invFact[i] * i % MOD;\n\n        long long ans = ways(nums) - 1;\n        return (int)((ans % MOD + MOD) % MOD);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

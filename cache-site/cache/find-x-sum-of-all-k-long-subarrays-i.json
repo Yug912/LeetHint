@@ -1,0 +1,40 @@
+{
+  "slug": "find-x-sum-of-all-k-long-subarrays-i",
+  "title": "Find X-Sum of All K-Long Subarrays I",
+  "difficulty": "Easy",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window with Two Multisets",
+  "tc": "O(n log k)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- cnt[51]: fixed 51 ints → O(1)\n- top multiset: up to x entries → O(k)\n- bot multiset: up to k entries → O(k)\n- recursion depth: none\n- not counted: input vector, returned answer vector",
+  "approach": "Maintain a sliding window of size k. For each window, track element frequencies and keep the top-x elements (by frequency desc, then value desc) in one multiset (`top`) and the rest in another (`bot`), with a running `topSum`. When an element's frequency changes, remove its old key from whichever multiset holds it, insert the updated key into `bot`, then rebalance: overflow from `top` to `bot`, promote from `bot` to fill `top`, and swap any inverted pairs. Each add/remove does O(log k) multiset work with O(1) amortized rebalancing, giving O(n log k) total.",
+  "hints": [
+    "When the window slides one position to the right, how many elements actually enter or leave the frequency table?\nThe constraints allow n up to 50 here, but the same structure scales to n = 10^5.",
+    "Use two multisets (balanced BSTs): `top` holds the x most-frequent entries keyed by (−count, −value), `bot` holds the rest, and a running `topSum` tracks the sum of value×count in `top`. For subarray [1,1,2,2,3,4] with x=2, `top` = {(−2,−2), (−2,−1)} and `topSum` = 6.",
+    "```\nfor each window position:\n    add new element: remove old key, insert updated key into bot\n    remove old element: remove old key, insert updated key into bot\n    rebalance:\n        while top.size > x: move top's worst to bot\n        while top.size < x and bot not empty: move bot's best to top\n        while bot.best < top.worst: swap them\n    record topSum\n```",
+    "**Single element** - only one window and one distinct value\n`Input: nums = [7], k = 1, x = 1` → `Expected: [7]`\n⚠️ Bug: pushing topSum to answer before building the first window → returns `[0]`\n\n**Tie-breaking by value** - two elements with equal frequency, larger value wins\n`Input: nums = [1,2,1,2], k = 4, x = 1` → `Expected: [4]`\n⚠️ Bug: breaking ties by smaller value (keying on (count, value) ascending) → returns `[2]`\n\n**x exceeds distinct count** - fewer than x distinct elements, keep all\n`Input: nums = [1,1,2], k = 3, x = 5` → `Expected: [4]`\n⚠️ Bug: not promoting remaining elements from bot when top.size < x → returns `[2]`\n\n**All elements equal** - single distinct value repeated\n`Input: nums = [5,5,5], k = 2, x = 1` → `Expected: [10,10]`\n⚠️ Bug: summing count instead of count×value → returns `[2,2]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10^9 instead of 50?",
+      "a": "Replace the fixed-size count array with an unordered_map<int,int>. The two-multiset logic is unchanged. Time stays O(n log k), space becomes O(k) for the map plus O(k) for the multisets."
+    },
+    {
+      "q": "What if the array is an unbounded stream and you need the x-sum of the last k elements at each step?",
+      "a": "Maintain a FIFO queue of the last k elements alongside the two multisets. When the queue exceeds size k, dequeue the oldest element and remove it from the multisets. Each step is O(log k) amortized, space O(k)."
+    },
+    {
+      "q": "What if there are q queries, each specifying a different x for the same array and k?",
+      "a": "For each query, run the sliding window with two multisets tuned to that x. Total time is O(q · n log k). If q is large, consider processing queries offline grouped by x to reuse partial frequency data."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> findXSum(vector<int>& nums, int k, int x) {\n        int n = nums.size();\n        vector<int> answer;\n        answer.reserve(n - k + 1);\n        \n        int cnt[51] = {0};\n        // key = {-count, -value}; smaller key = higher priority\n        multiset<pair<int,int>> top, bot;\n        long long topSum = 0;\n        \n        auto rebalance = [&](){\n            while ((int)top.size() > x) {\n                auto it = top.end(); --it;\n                auto p = *it;\n                topSum -= (long long)p.first * p.second;\n                top.erase(it);\n                bot.insert(p);\n            }\n            while ((int)top.size() < x && !bot.empty()) {\n                auto it = bot.begin();\n                auto p = *it;\n                bot.erase(it);\n                top.insert(p);\n                topSum += (long long)p.first * p.second;\n            }\n            while (!top.empty() && !bot.empty()) {\n                auto itT = top.end(); --itT;\n                auto itB = bot.begin();\n                if (*itB < *itT) {\n                    auto pT = *itT, pB = *itB;\n                    topSum -= (long long)pT.first * pT.second;\n                    top.erase(itT);\n                    bot.erase(itB);\n                    top.insert(pB);\n                    topSum += (long long)pB.first * pB.second;\n                    bot.insert(pT);\n                } else {\n                    break;\n                }\n            }\n        };\n        \n        auto addValue = [&](int v){\n            int c = cnt[v];\n            if (c > 0) {\n                pair<int,int> key = {-c, -v};\n                auto it = top.find(key);\n                if (it != top.end()) {\n                    topSum -= (long long)key.first * key.second;\n                    top.erase(it);\n                } else {\n                    bot.erase(bot.find(key));\n                }\n            }\n            cnt[v] = c + 1;\n            bot.insert({-(c + 1), -v});\n            rebalance();\n        };\n        \n        auto removeValue = [&](int v){\n            int c = cnt[v];\n            pair<int,int> key = {-c, -v};\n            auto it = top.find(key);\n            if (it != top.end()) {\n                topSum -= (long long)key.first * key.second;\n                top.erase(it);\n            } else {\n                bot.erase(bot.find(key));\n            }\n            cnt[v] = c - 1;\n            if (c - 1 > 0) {\n                bot.insert({-(c - 1), -v});\n            }\n            rebalance();\n        };\n        \n        for (int i = 0; i < k; i++) addValue(nums[i]);\n        answer.push_back((int)topSum);\n        \n        for (int i = k; i < n; i++) {\n            addValue(nums[i]);\n            removeValue(nums[i - k]);\n            answer.push_back((int)topSum);\n        }\n        \n        return answer;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "longest-special-path-ii",
+  "title": "Longest Special Path II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DFS with backtracking (path + last-occurrence map)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- CSR adjacency arrays head/nxt/to/ww: O(n) total entries\n- dist (long long per node): O(n)\n- path, prevOcc, oldStart vectors: O(n) each\n- unordered_map lastOcc: up to n entries → O(n)\n- recursion depth: O(h), worst O(n) on a skewed tree\n- not counted: input edges/nums, returned vector",
+  "approach": "Every special path is a suffix of a root-to-node path, so one DFS maintaining the current root-to-node path suffices. Keep prefix distances from the root, and a hash map giving the last path-index of each value; when the current node's value already occurs at index ≥ start, the path must start just after that occurrence. Update the answer with (dist[cur] − dist[path[start]], node count), and undo the map entry and start pointer when backtracking, giving O(n) expected time total.",
+  "hints": [
+    "Every special path goes straight down the tree, so it is a suffix of the walk from the root to some node. For a fixed bottom node, which of its ancestors are allowed to be that suffix's first node?",
+    "Do one DFS keeping the current root-to-node path, prefix distances, and a hash map from value → last index on the path. In example 2, reaching node 3 (dist 5) with path [0,3] starting at node 0 gives length 5 with 2 nodes.",
+    "dfs(u, parent):\n    for each child v:\n        dist[v] = dist[u] + edge weight\n        x = nums[v]; remember old start and old lastOcc[x]\n        if lastOcc[x] exists at index >= start: start = that index + 1\n        push v onto path; lastOcc[x] = path index of v\n        len = dist[v] - dist[path[start]]; nodes = path size - start\n        update best (max len, then min nodes)\n        dfs(v, u)\n        restore lastOcc[x], start, pop path",
+    "**Single edge, duplicate values** - parent and child share a value; one duplicate is allowed.\n`Input: edges = [[0,1,2]], nums = [7,7]` → `Expected: [2,2]`\n⚠️ Bug: a check that rejects any repeated value returns [0,1].\n\n**Two duplicates on one path** - three equal values make the full path invalid.\n`Input: edges = [[0,1,5],[1,2,5]], nums = [1,1,1]` → `Expected: [5,2]`\n⚠️ Bug: allowing unlimited duplicates returns [10,3].\n\n**Length tie** - two longest paths of equal length, one shorter in node count.\n`Input: edges = [[0,1,3],[1,2,0],[0,3,3]], nums = [1,2,3,4]` → `Expected: [3,2]`\n⚠️ Bug: updating best only on strict `len > bestLen` (no node-count tiebreak) returns [3,3].\n\n**Skewed tree** - a 5·10^4-node chain; recursion depth is O(n), and start must be restored when backtracking to a sibling or later answers get a wrong start index."
+  ],
+  "followUps": [
+    {
+      "q": "What if at most k values may appear twice?",
+      "a": "Keep, for each value, a stack of occurrence indices; the window start is constrained by the (k+1)-th most recent duplicate. With a pointer per value this stays O(n) expected time, O(n) space."
+    },
+    {
+      "q": "What if the path may go anywhere (not only downward)?",
+      "a": "Then it is a path between two nodes; use centroid decomposition or edge-based DP with the same last-occurrence window trick, raising time to roughly O(n log n)."
+    },
+    {
+      "q": "What if lengths must be reported under edge updates?",
+      "a": "Static DFS prefix sums break; use heavy-light decomposition with a segment tree per chain, making each update/query O(log n) and the whole algorithm O((n + q) log n) time, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> head, nxt, to, ww, numsVal, savedStart, savedDup;\n    vector<long long> dist;\n    vector<int> path;\n    unordered_map<int,int> lastOcc;\n    long long bestLen;\n    int bestNodes, start, dup;\n\n    void dfs(int u, int p) {\n        for (int e = head[u]; e != -1; e = nxt[e]) {\n            int v = to[e];\n            if (v == p) continue;\n            dist[v] = dist[u] + ww[e];\n            int idx = path.size();\n            int x = numsVal[v];\n            int pv = -1;\n            auto it = lastOcc.find(x);\n            if (it != lastOcc.end()) pv = it->second;\n            savedStart[idx] = start;\n            savedDup[idx] = dup;\n            if (pv >= start) {\n                if (dup == -1) {\n                    dup = pv;               // allow this one duplicate pair\n                } else {\n                    start = max(start, dup + 1); // second duplicate: shrink window\n                    dup = pv;\n                }\n            }\n            lastOcc[x] = idx;\n            path.push_back(v);\n            long long len = dist[v] - dist[path[start]];\n            int nodes = idx - start + 1;\n            if (len > bestLen || (len == bestLen && nodes < bestNodes)) {\n                bestLen = len;\n                bestNodes = nodes;\n            }\n            dfs(v, u);\n            path.pop_back();\n            if (pv == -1) lastOcc.erase(x); else lastOcc[x] = pv;\n            start = savedStart[idx];\n            dup = savedDup[idx];\n        }\n    }\n\npublic:\n    vector<int> longestSpecialPath(vector<vector<int>>& edges, vector<int>& nums) {\n        int n = nums.size();\n        numsVal = nums;\n        head.assign(n, -1);\n        int m = edges.size();\n        nxt.resize(2 * m); to.resize(2 * m); ww.resize(2 * m);\n        int idx = 0;\n        for (auto& e : edges) {\n            int u = e[0], v = e[1], l = e[2];\n            to[idx] = v; ww[idx] = l; nxt[idx] = head[u]; head[u] = idx++;\n            to[idx] = u; ww[idx] = l; nxt[idx] = head[v]; head[v] = idx++;\n        }\n        dist.assign(n, 0);\n        savedStart.assign(n, 0);\n        savedDup.assign(n, 0);\n        path.reserve(n);\n        lastOcc.reserve(2 * n);\n        bestLen = -1; bestNodes = 0; start = 0; dup = -1;\n        path.push_back(0);\n        lastOcc[nums[0]] = 0;\n        if (bestLen < 0) { bestLen = 0; bestNodes = 1; }\n        dfs(0, -1);\n        return {(int)bestLen, bestNodes};\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

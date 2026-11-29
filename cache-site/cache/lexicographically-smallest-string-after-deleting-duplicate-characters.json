@@ -1,0 +1,40 @@
+{
+  "slug": "lexicographically-smallest-string-after-deleting-duplicate-characters",
+  "title": "Lexicographically Smallest String After Deleting Duplicate Characters",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy with Per-Character Position Queues",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector of 26 position arrays storing all indices: n ints total → O(n)\n- head pointers + chosen flags + counters: 26-sized arrays → O(1)\n- result string: not counted (returned output)\n- recursion: none",
+  "approach": "The answer is the lexicographically smallest subsequence of s that still contains every distinct letter at least once (deleting is only forbidden when it would remove a letter's last occurrence, and keeping duplicates can help, e.g. \"aab\" → \"aab\"). Build the result one character at a time: keep for each letter a sorted queue of its remaining positions, and repeatedly pick the smallest letter c whose earliest remaining position p is safe - safe means every not-yet-kept letter still has an occurrence after p (equivalently p < min of the others' last positions, or c itself owns that minimum). Taking the earliest occurrence of the chosen letter is optimal (same character, maximal freedom afterwards), then consume all positions ≤ p and repeat until every distinct letter has been kept once.",
+  "hints": [
+    "Every distinct letter must survive at least one deletion, so the final string is some subsequence of s - but is the best subsequence always the one with the fewest characters? When you decide which occurrence of a character to keep next, what must still exist *after* that position for the string to remain completable?",
+    "Keep a sorted queue of positions per letter. Each round, try letters 'a'..'z' and take the first whose front position p leaves every not-yet-kept letter an occurrence after p (a letter that owns the global minimum \"last position\" is always safe). On \"aaccb\": a@0, a@1, c@2, c@3, b@4 → \"aacb\".",
+    "for each letter: queue of its positions\nchosen = empty set\nwhile some letter not yet chosen:\n    m1 = min over unchosen letters of last position\n    for c from 'a' to 'z' with nonempty queue:\n        p = front(c)\n        if (p < m1) or (c unchosen and last(c) == m1):\n            append c; mark c chosen\n            drop all positions ≤ p from every queue\n            break\nreturn built string",
+    "**Single character** - no operation is possible at all.\n`Input: s = \"z\"` → `Expected: \"z\"`\n⚠️ Bug: a solution that always tries to delete something returns \"\" on this input.\n\n**Duplicate beats shorter** - keeping an extra 'a' gives a smaller string than the deduplicated one.\n`Input: s = \"aab\"` → `Expected: \"aab\"`\n⚠️ Bug: the classic \"remove duplicate letters\" monotonic-stack skips seen characters → returns \"ab\", which is larger than \"aab\".\n\n**Forced order** - letters whose only occurrences are in decreasing order must all be kept.\n`Input: s = \"cba\"` → `Expected: \"cba\"`\n⚠️ Bug: popping a stack top when a smaller character arrives without checking it reappears later returns \"abc\"-style output, which is not even a subsequence here.\n\n**Stop once complete** - appending after every letter is kept only makes the string larger.\n`Input: s = \"aba\"` → `Expected: \"ab\"`\n⚠️ Bug: continuing to consume remaining occurrences after all letters are kept returns \"aba\".\n\n**Small char blocked by a later-only letter** - an early occurrence is unsafe if some letter exists only after it.\n`Input: s = \"ba\"` → `Expected: \"ba\"`\n⚠️ Bug: taking the smallest available character 'a' first is impossible; a greedy without the safety check returns \"ab\" or crashes on the empty choice."
+  ],
+  "followUps": [
+    {
+      "q": "What if each letter must be kept exactly once (the classic variant)?",
+      "a": "Then the standard monotonic-stack \"smallest subsequence of distinct characters\" applies: pop the stack top when a smaller character arrives and the top occurs later, skipping characters already in the stack. It runs in O(n) time and O(26) extra space."
+    },
+    {
+      "q": "What if we may delete at most k characters total?",
+      "a": "Do the same greedy, but stop early once k deletions have been made - equivalently, cap the number of removed occurrences; a priority-based variant over \"deletion savings\" keeps it O(n log 26) ≈ O(n). Space stays O(n) for the position queues."
+    },
+    {
+      "q": "What if the string arrives as a stream and n is too large to store all positions?",
+      "a": "Positions per letter cannot be stored, but only counts of remaining occurrences matter for feasibility; a two-pass approach (first pass counts total occurrences per letter, second pass runs the stack greedy with those counts) uses O(26) memory and O(n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string lexSmallestAfterDeletion(string s) {\n        int n = s.size();\n        vector<vector<int>> pos(26);\n        for (int i = 0; i < n; i++) pos[s[i] - 'a'].push_back(i);\n\n        int cntDistinct = 0;\n        for (int c = 0; c < 26; c++) if (!pos[c].empty()) cntDistinct++;\n\n        vector<int> head(26, 0);\n        vector<bool> chosen(26, false);\n        string res;\n        int picked = 0;\n\n        while (picked < cntDistinct) {\n            // m1 = minimum last remaining position among unchosen letters\n            int m1 = INT_MAX;\n            for (int c = 0; c < 26; c++)\n                if (!chosen[c] && head[c] < (int)pos[c].size())\n                    m1 = min(m1, pos[c].back());\n\n            for (int c = 0; c < 26; c++) {\n                if (head[c] >= (int)pos[c].size()) continue;\n                int p = pos[c][head[c]];\n                bool ok;\n                if (chosen[c]) ok = (p < m1);\n                else ok = (p < m1) || (pos[c].back() == m1);\n                if (ok) {\n                    res.push_back('a' + c);\n                    if (!chosen[c]) { chosen[c] = true; picked++; }\n                    for (int d = 0; d < 26; d++)\n                        while (head[d] < (int)pos[d].size() && pos[d][head[d]] <= p)\n                            head[d]++;\n                    break;\n                }\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "longest-subarray-divisible-by-k-with-at-most-one-negation-ii",
+  "title": "Longest Subarray Divisible by K with At Most One Negation II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prefix Remainders + Boundary Pair Enumeration",
+  "tc": "O(n + k^2)",
+  "sc": "O(n + k)",
+  "spaceBreakdown": "- prefix array P: n+1 ints → O(n)\n- pos[d] position lists: n ints total across k vectors → O(n)\n- first/last/ptr arrays: 3k ints → O(k)\n- order list: ≤ k+1 ints → O(k)\n- not counted: input nums",
+  "approach": "Reduce validity to boundary prefix remainders: a subarray (l..r) is valid iff P[l]==P[r+1] (mod k), or some element t inside satisfies 2*nums[t] ≡ P[r+1]-P[l] (mod k). Extending a valid subarray to the first occurrence of its left remainder and the last occurrence of its right remainder keeps it valid and only makes it longer, so only pairs (first[q], last[c]) matter - at most k^2 pairs. For each left remainder q (in order of first occurrence) sweep running pointers over the position lists of each doubled element remainder d, giving the earliest element position ≥ first[q]; then each right remainder c is checked in O(1).",
+  "hints": [
+    "Two subarrays whose left and right endpoint sums leave the same pair of remainders mod k - how does their validity compare, and which one would you rather report as the answer?\nNote the asymmetry in the constraints: n can reach 10^5 but k never exceeds 3000.",
+    "Use prefix sums mod k, and remember only the first and last index of each remainder value. In Example 1, P = [0,1,2,1]; the pair (left remainder 0, right remainder 1) spans the whole array, and it works because nums[2]=2 satisfies 2*2 ≡ 1 (mod 3).",
+    "compute P[0..n] = prefix sums mod k\nfirst[r], last[r] = earliest / latest index with remainder r\npos[d] = sorted list of indices t with (2*nums[t]) mod k == d\nfor each remainder q in order of first[q]:\n    l = first[q]\n    candidate last[q] - l            # q == c, sum already divisible\n    for each remainder c with last[c] > l:\n        d = (c - q) mod k\n        advance d's pointer to the earliest pos[d] >= l\n        if that position <= last[c] - 1: candidate last[c] - l\nreturn the best candidate (0 if none)",
+    "**Single element, divisible** - a length-1 subarray can be valid with no negation.\n`Input: nums = [3], k = 3` → `Expected: 1`\n⚠️ Bug: only iterating pairs with c ≠ q and never checking equal boundary remainders → returns 0.\n\n**Endpoint negation** - the negated element may be the first or last element of the subarray.\n`Input: nums = [2,1,1], k = 3` → `Expected: 3`\n⚠️ Bug: searching for the negated element only in (l, r) exclusive, i.e. indices l+1..r-1 → returns 2.\n\n**Negative values, unnormalized mod** - C++ % keeps the sign of the dividend.\n`Input: nums = [-1,-1], k = 3` → `Expected: 2`\n⚠️ Bug: storing 2*nums[t] % k as -2 instead of normalizing with ((x % k) + k) % k → no pair ever matches → returns 0.\n\n**Overflow** - unmodded prefix sums reach 10^5 × 10^5 = 10^10 > 2^31 − 1.\n`Input: nums = [100000 repeated 100000 times], k = 7` → `Expected: 99997`\n⚠️ Bug: keeping raw prefix sums in int instead of reducing mod k at each step → overflow corrupts the remainders → wrong length."
+  ],
+  "followUps": [
+    {
+      "q": "What if you may negate at most B elements (B ≥ 2)?",
+      "a": "Keep, for every remainder, the earliest prefix index for each negation budget 0..B used so far; a boundary transition then consumes a negation when the doubled remainder matches. This raises the time to roughly O(n·B + k^2·B) and space to O(k·B)."
+    },
+    {
+      "q": "Can this be solved in a single streaming pass with O(k) memory?",
+      "a": "First/last occurrences of each remainder fit in O(k), but matching an element's doubled remainder against future right boundaries needs the per-q \"earliest position ≥ first[q]\" table, which is O(k^2). Pure O(k) space is not enough in general; O(k^2) precomputed tables restore a streaming-friendly O(n + k^2) pass."
+    },
+    {
+      "q": "How would you return the actual subarray, not just its length?",
+      "a": "While taking the maximum, record the winning pair (q, c) and the matched element index t; reconstruct as [first[q], last[c]-1] and report t as the negated position. Reconstruction is O(1) extra after the same O(n + k^2) computation."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestSubarray(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<int> P(n + 1, 0);\n        for (int i = 0; i < n; i++)\n            P[i + 1] = (int)(((P[i] + (long long)nums[i]) % k + k) % k);\n\n        vector<int> first(k, -1), last(k, -1);\n        for (int i = 0; i <= n; i++) {\n            int r = P[i];\n            if (first[r] == -1) first[r] = i;\n            last[r] = i;\n        }\n\n        vector<vector<int>> pos(k);\n        for (int t = 0; t < n; t++) {\n            int d = (int)(((2LL * nums[t]) % k + k) % k);\n            pos[d].push_back(t);\n        }\n\n        vector<int> order;\n        order.reserve(k + 1);\n        for (int i = 0; i <= n; i++) {\n            int r = P[i];\n            if (first[r] == i) order.push_back(r);\n        }\n\n        int ans = 0;\n        vector<int> ptr(k, 0);\n        for (int q : order) {\n            int l = first[q];\n            for (int d = 0; d < k; d++)\n                while (ptr[d] < (int)pos[d].size() && pos[d][ptr[d]] < l) ptr[d]++;\n\n            if (last[q] > l) ans = max(ans, last[q] - l);\n\n            for (int c = 0; c < k; c++) {\n                if (last[c] == -1 || last[c] <= l || c == q) continue;\n                int d = (c - q + k) % k;\n                if (ptr[d] < (int)pos[d].size() && pos[d][ptr[d]] <= last[c] - 1)\n                    ans = max(ans, last[c] - l);\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

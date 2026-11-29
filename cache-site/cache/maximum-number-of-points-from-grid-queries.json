@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-points-from-grid-queries",
+  "title": "Maximum Number of Points From Grid Queries",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Offline Queries + Min-Heap BFS (growing frontier)",
+  "tc": "O(mn log(mn) + k log k)",
+  "sc": "O(mn + k)",
+  "spaceBreakdown": "- visited array vis: m*n ints → O(mn)\n- min-heap: up to m*n entries → O(mn)\n- sorted query index array ord: k ints → O(k)\n- sort(): O(log k) stack\n- not counted: input grid, queries, returned answer vector",
+  "approach": "Answer queries offline in increasing order: a query q can reach exactly the cells reachable from (0,0) whose values are all < q, and this reachable set only grows as q grows. Run one BFS with a min-heap seeded at (0,0); for each query (sorted), pop every frontier cell with value < q, count it, and push its unvisited neighbors. Each cell is pushed/popped once, so total work is O(mn log(mn) + k log k).",
+  "hints": [
+    "If you answered the queries in increasing order, how does the set of cells you can collect change from one query to the next? (k ≤ 10^4 while m·n ≤ 10^5, so re-running a full search per query is too slow.)",
+    "Sort the queries with their original indices and expand a min-heap BFS frontier: for grid=[[1,2,3],[2,5,7],[3,5,1]], query 5 pops cells 1,2,2,3,5,5 → answer 5, and the heap keeps cells 7 and 1 for larger queries.",
+    "```\nsort queries with original indices ascending\nmark start visited, push (grid[0][0], start) into min-heap, cnt = 0\nfor each query q in sorted order:\n    while heap not empty and heap.top.value < q:\n        pop cell, cnt += 1\n        for each unvisited 4-neighbor: mark visited, push into heap\n    answer[original index] = cnt\n```",
+    "**Start cell blocks everything** - if grid[0][0] ≥ query, no points at all.\n`Input: grid = [[5,2,1],[1,1,2]], queries = [3]` → `Expected: [0]`\n⚠️ Bug: counting the start cell before checking its value → returns 1.\n\n**Duplicate values across the grid** - equal values appear in different cells and must each be counted once.\n`Input: grid = [[1,2,3],[2,5,7],[3,5,1]], queries = [6]` → `Expected: [8]`\n⚠️ Bug: marking neighbors visited only when popped (not when pushed) → the cell with value 1 at (2,2) gets pushed twice and counted twice → returns 9.\n\n**Query equal to a cell value** - the condition is strictly greater, so a cell equal to the query is not collectable.\n`Input: grid = [[1,2],[2,1]], queries = [2]` → `Expected: [1]`\n⚠️ Bug: using `<=` in the pop condition → pops both 2-valued cells → returns 3.\n\n**Largest k with repeated queries** - k = 10^4 queries over the same grid must reuse the frontier, not restart.\n`Input: grid = [[1,1],[1,1]], queries = [1,1,1,...,1] (10^4 times)` → `Expected: [0,0,...,0]`\n⚠️ Bug: running a fresh BFS per query → O(k·mn) = 10^9 ops → TLE."
+  ],
+  "followUps": [
+    {
+      "q": "What if queries arrived one at a time (streaming) and you must answer before seeing the next?",
+      "a": "Precompute for every distinct threshold the reachable count by sorting all cell values and running the same heap expansion once, storing counts in a sorted array; then each query is a binary search. TC O((mn + k) log(mn)), SC O(mn + k)."
+    },
+    {
+      "q": "What if moves were allowed only right and down?",
+      "a": "Reachability becomes a DAG prefix; process queries sorted and do a heap/DFS expansion limited to two directions - the same growing-frontier trick still works with the same O(mn log(mn) + k log k) bound, since each cell is still processed once."
+    },
+    {
+      "q": "What if you needed the answer for every possible query value 1..10^6, not just the k given?",
+      "a": "During the single sorted expansion, record cnt at each distinct cell value popped, then fill a value→count table (or prefix over sorted unique values) so any query is O(1) or O(log mn) lookup. TC O(mn log(mn) + k), SC O(mn)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> maxPoints(vector<vector<int>>& grid, vector<int>& queries) {\n        int m = grid.size(), n = grid[0].size(), k = queries.size();\n        vector<int> ord(k);\n        for (int i = 0; i < k; i++) ord[i] = i;\n        sort(ord.begin(), ord.end(), [&](int a, int b){ return queries[a] < queries[b]; });\n        vector<int> ans(k), vis(m * n, 0);\n        priority_queue<pair<int,int>, vector<pair<int,int>>, greater<pair<int,int>>> pq;\n        vis[0] = 1;\n        pq.push({grid[0][0], 0});\n        int cnt = 0;\n        int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};\n        for (int idx : ord) {\n            int q = queries[idx];\n            while (!pq.empty() && pq.top().first < q) {\n                pair<int,int> top = pq.top(); pq.pop();\n                cnt++;\n                int r = top.second / n, c = top.second % n;\n                for (int d = 0; d < 4; d++) {\n                    int nr = r + dx[d], nc = c + dy[d];\n                    if (nr >= 0 && nr < m && nc >= 0 && nc < n && !vis[nr * n + nc]) {\n                        vis[nr * n + nc] = 1;\n                        pq.push({grid[nr][nc], nr * n + nc});\n                    }\n                }\n            }\n            ans[idx] = cnt;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

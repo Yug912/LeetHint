@@ -1,0 +1,52 @@
+{
+  "slug": "rle-iterator",
+  "title": "RLE Iterator",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Index-Based Iterator",
+  "tc": "O(L + Q)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- vector<int>& enc: reference to input, no copy → O(1)\n- int idx: single integer → O(1)\n- long long used: single integer → O(1)\n- not counted: input encoding vector",
+  "approach": "Store a reference to the encoding array (no copy) and track progress with an index `idx` pointing to the current run's count and a `used` counter for how many elements of the current run have been consumed. On each `next(n)` call, if n fits within the current run's remaining count, consume and return the value; otherwise skip the entire run, subtract its remaining count from n, and continue. The index only moves forward, so total work across all calls is O(L + Q).",
+  "hints": [
+    "Between consecutive next calls, what is the smallest set of values you need to remember to know exactly where to resume in the encoded array? The encoding has at most 1000 elements and at most 1000 next calls are made.",
+    "Track an index into the encoding (pointing at a count) and how many of that count have already been consumed. For next(2) on [3,8,0,9,2,5] starting at index 0 with 0 consumed: 2 ≤ 3, so consume 2 of the 8s and return 8.",
+    "```\nnext(n):\n    while n > 0 and index < length:\n        remaining = encoding[index] - used\n        if n <= remaining:\n            used += n\n            return encoding[index + 1]\n        n -= remaining\n        index += 2\n        used = 0\n    return -1\n```",
+    "**Zero-count run** - a run with count 0 must be skipped over\n`Input: [\"RLEIterator\",\"next\"], [[[0,9,1,5]],[1]]` → `Expected: [null,5]`\n⚠️ Bug: returning `encoding[i+1]` when `remaining == 0` without advancing the index → returns 9 instead of 5\n\n**Exact exhaustion** - n exactly equals the remaining count of the current run\n`Input: [\"RLEIterator\",\"next\",\"next\"], [[[2,5]],[2],[1]]` → `Expected: [null,5,-1]`\n⚠️ Bug: using `n < remaining` instead of `n <= remaining` → returns -1 instead of 5 on the first next call\n\n**Beyond the end** - n exceeds the total remaining elements\n`Input: [\"RLEIterator\",\"next\",\"next\"], [[[2,5]],[1],[2]]` → `Expected: [null,5,-1]`\n⚠️ Bug: returning the last seen value instead of -1 when the loop exits with n still positive → returns 5 instead of -1 on the second next call\n\n**Reset on advance** - the consumed counter must reset when moving to the next run\n`Input: [\"RLEIterator\",\"next\",\"next\"], [[[3,8,2,5]],[3],[1]]` → `Expected: [null,8,5]`\n⚠️ Bug: not resetting `used` to 0 when advancing `idx` past a run → returns -1 instead of 5 on the second next call"
+  ],
+  "followUps": [
+    {
+      "q": "What if the encoding is not known upfront but arrives as a stream of (count, value) pairs?",
+      "a": "Buffer incoming runs in a queue. next() consumes from the front, returning -1 if the queue is empty. Each next call is O(1) amortized, and space is O(L) for the buffered runs not yet consumed."
+    },
+    {
+      "q": "What if we need to support undo(n) that puts back the last n exhausted elements?",
+      "a": "Maintain a stack of (run_index, consumed_before) snapshots for each next call. undo(n) reverses consumption by restoring snapshots. Time per undo is O(run boundaries crossed), space is O(Q) for the snapshot stack."
+    },
+    {
+      "q": "What if next() must return all exhausted elements as a list, not just the last one?",
+      "a": "Collect elements as we cross run boundaries, appending the value for each consumed element. The return list size equals n (or fewer if exhausted). Time is O(n) per call (output size), space is O(n) for the returned list, plus O(1) for the iterator state."
+    }
+  ],
+  "code": {
+    "cpp": "class RLEIterator {\n    vector<int>& enc;\n    int idx;\n    long long used;\npublic:\n    RLEIterator(vector<int>& encoding) : enc(encoding), idx(0), used(0) {\n        \n    }\n    \n    int next(int n) {\n        long long need = n;\n        while (need > 0 && idx < (int)enc.size()) {\n            long long remaining = (long long)enc[idx] - used;\n            if (need <= remaining) {\n                used += need;\n                return enc[idx + 1];\n            }\n            need -= remaining;\n            idx += 2;\n            used = 0;\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T17:29:37.573Z"
+    }
+  }
+}

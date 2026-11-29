@@ -1,0 +1,40 @@
+{
+  "slug": "most-profitable-path-in-a-tree",
+  "title": "Most Profitable Path in a Tree",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Tree Traversal",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<vector<int>> adj: 2(n−1) edge entries → O(n)\n- vector<int> parent, depth, bobTime: n entries each → O(n)\n- vector<char> visited: n entries → O(n)\n- queue<int> q: up to n entries → O(n)\n- vector<tuple<int,int,long long>> stk: up to n entries → O(n)\n- not counted: input edges, amount, returned int",
+  "approach": "Bob's path from `bob` to node 0 is unique in a tree. Compute Alice's arrival time (depth) at every node via BFS from 0, and Bob's arrival time at each node by walking his path to 0 via parent pointers. For each node, if Alice arrives strictly before Bob she gets the full amount; if simultaneously she gets half; if Bob arrives first she gets nothing. DFS from 0 accumulating income along each root-to-leaf path and return the maximum over all leaves.",
+  "hints": [
+    "Since both Alice and Bob move exactly one edge per second, what single quantity at each node determines whether Alice pays full price, half, or nothing?",
+    "Use BFS from node 0 to get Alice's arrival time (depth) at every node, then walk Bob's unique path to 0 via parent pointers for his arrival times. In Example 1, both reach node 1 at time 1, so Alice gets 4/2 = 2 from that gate.",
+    "```\nBFS from 0 → parent[], depth[]\nwalk bob → 0 via parent → bobTime[node]\nDFS from 0 with running income:\n  at node u:\n    if depth[u] < bobTime[u]: income += amount[u]\n    elif depth[u] == bobTime[u]: income += amount[u] / 2\n    else: income unchanged\n  if u is leaf: update max income\nreturn max income\n```",
+    "**Smallest input** - n=2, single edge, Bob starts at the only leaf.\n`edges = [[0,1]], bob = 1, amount = [-7280,2350]` → `-7280`\n⚠️ Bug: always adding amount[u] to Alice's income without checking Bob's arrival time → returns `-4630`\n\n**All negative amounts** - every gate costs money, Alice must minimize loss.\n`edges = [[0,1],[0,2]], bob = 1, amount = [-10,-20,-30]` → `-10`\n⚠️ Bug: initializing the answer to 0 instead of a very small value → returns `0`\n\n**Simultaneous arrival** - Alice and Bob reach the same node at the same time.\n`edges = [[0,1],[1,2]], bob = 2, amount = [0,4,0]` → `2`\n⚠️ Bug: adding the full amount instead of half when arrival times are equal → returns `4`\n\n**Skewed tree** - linked-list-shaped tree with 10^5 nodes.\n`edges = [[0,1],[1,2],...,[99998,99999]], bob = 99999, amount = [0,...,0]` → `0`\n⚠️ Bug: recursive DFS → stack overflow on 10^5-deep recursion"
+  ],
+  "followUps": [
+    {
+      "q": "What if Bob could choose any path (not necessarily toward 0) to minimize Alice's maximum income?",
+      "a": "This becomes a two-player minimax game on the tree. Bob's optimal strategy interacts with Alice's, so you evaluate game states with a tree DP where each node tracks the best outcome for the current player. Complexity stays O(n) if both players move along simple paths, but the state space grows if they can revisit nodes."
+    },
+    {
+      "q": "What if each edge has a weight representing travel time, so arrival times are no longer just depth?",
+      "a": "Replace BFS with Dijkstra's algorithm from node 0 for Alice and from node `bob` for Bob to get weighted shortest-path arrival times. The comparison logic at each node stays identical. Time complexity becomes O(n log n)."
+    },
+    {
+      "q": "What if there are multiple Bobs starting at different nodes, all moving toward 0?",
+      "a": "For each Bob, trace their path to 0 and record arrival times. At each node, Alice's income depends on the earliest Bob arrival, so take the minimum bobTime across all Bobs per node. Each path is O(n) to trace, giving O(k·n) for k Bobs, or O(n) total if all paths are processed in a single pass."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int mostProfitablePath(vector<vector<int>>& edges, int bob, vector<int>& amount) {\n        int n = amount.size();\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        vector<int> parent(n, -1), depth(n, 0);\n        vector<char> visited(n, 0);\n        queue<int> q;\n        q.push(0);\n        visited[0] = 1;\n        while (!q.empty()) {\n            int u = q.front(); q.pop();\n            for (int v : adj[u]) {\n                if (!visited[v]) {\n                    visited[v] = 1;\n                    parent[v] = u;\n                    depth[v] = depth[u] + 1;\n                    q.push(v);\n                }\n            }\n        }\n        vector<int> bobTime(n, INT_MAX);\n        int cur = bob, t = 0;\n        while (cur != -1) {\n            bobTime[cur] = t;\n            t++;\n            cur = parent[cur];\n        }\n        long long ans = LLONG_MIN;\n        vector<tuple<int,int,long long>> stk;\n        stk.push_back({0, -1, 0});\n        while (!stk.empty()) {\n            auto [u, p, income] = stk.back(); stk.pop_back();\n            if (bobTime[u] == INT_MAX) {\n                income += amount[u];\n            } else if (depth[u] < bobTime[u]) {\n                income += amount[u];\n            } else if (depth[u] == bobTime[u]) {\n                income += amount[u] / 2;\n            }\n            bool isLeaf = true;\n            for (int v : adj[u]) {\n                if (v != p) {\n                    isLeaf = false;\n                    stk.push_back({v, u, income});\n                }\n            }\n            if (isLeaf) {\n                ans = max(ans, income);\n            }\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "queue-reconstruction-by-height",
+  "title": "Queue Reconstruction by Height",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Fenwick Tree (BIT) k-th Empty Slot",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> bit (Fenwick array): n+1 ints → O(n)\n- sort() introsort stack: O(log n)\n- returned vector res: not counted (output)\n- not counted: input people",
+  "approach": "Process people from shortest to tallest (ties: larger k first). When placing a person, everyone still unplaced is taller or equal, so they will all end up in front; therefore the person's final position is exactly the (k+1)-th still-empty slot. A Fenwick tree (BIT) over \"empty = 1\" slots finds the (k+1)-th empty position in O(log n) via binary lifting, giving O(n log n) total instead of O(n²) list insertion.",
+  "hints": [
+    "The shortest person has nobody taller-or-equal who could ever stand behind them that matters - where must they end up relative to the k_i people counted in front of them? With n ≤ 2000 but a tag list mentioning Binary Indexed Tree, what quantity would you want a prefix-sum structure to compute about the slots that are still vacant?",
+    "Use a Fenwick tree over slots (empty = 1) and binary-lift to the (k+1)-th empty slot. Example 1, ascending order [4,4],[5,2],[5,0],[6,1],[7,1],[7,0]: [4,4] takes the 5th empty slot (index 4), then [5,2] takes the 3rd remaining empty (index 2).",
+    "sort people by (h ascending, k descending)\nbuild BIT with 1 in every slot\nfor each person p in sorted order:\n    pos = binary-lift search for the (k+1)-th empty slot in BIT\n    res[pos] = p\n    subtract 1 from BIT at pos (slot becomes occupied)\nreturn res",
+    "**Single person** - n = 1, only [h,0] is valid.\n`Input: [[5,0]]` → `Expected: [[5,0]]`\n⚠️ Bug: starting the binary-lift jump at 1<<LOG where LOG makes 1<<LOG > n without the pos+j<=n guard → reads bit[2] out of bounds or returns wrong index.\n\n**All equal heights** - every h identical, ties on k must break correctly.\n`Input: [[7,0],[7,1],[7,0],[7,1]]` → `Expected: [[7,0],[7,0],[7,1],[7,1]]`\n⚠️ Bug: sorting ties by k ascending instead of k descending → produces [[7,0],[7,1],[7,0],[7,1]], wrong at indices 1-2.\n\n**All k = 0** - everyone claims the first empty slot.\n`Input: [[6,0],[5,0],[4,0]]` → `Expected: [[4,0],[5,0],[6,0]]`\n⚠️ Bug: searching for the k-th (instead of (k+1)-th) empty slot → places [6,0] at index 0, yielding [[6,0],[4,0],[5,0]].\n\n**Duplicates with mixed k** - equal heights count each other in front.\n`Input: [[5,1],[5,0],[4,0]]` → `Expected: [[4,0],[5,0],[5,1]]`\n⚠️ Bug: processing equal heights in arbitrary order (e.g. [5,0] before [5,1] with k-ascending ties) → [5,1] lands at index 1, giving [[4,0],[5,1],[5,0]].\n\n**Largest input** - n = 2000, all heights 10^6.\n`Input: 2000 copies of [[1000000,0]]` → `Expected: 2000 copies of [1000000,0]`\n⚠️ Bug: O(n²) vector insert-at-index (shifts n/2 elements each step) → ~2·10^6 shifts still passes here, but the same habit TLEs the O(n log n) expectation on tighter variants; no int overflow occurs since values ≤ 10^6."
+  ],
+  "followUps": [
+    {
+      "q": "What if the queue must be reconstructed online, with people arriving one at a time and the full queue printed after each arrival?",
+      "a": "You can't fix shortest-first globally until all arrive; instead keep the current answer and re-insert each new person at their (k+1)-th valid position using an order-statistics tree over current members, O(log n) per insertion. Total O(n log n) with O(n) space, but intermediate answers may need rebuilding since later arrivals can shift earlier ones."
+    },
+    {
+      "q": "What if heights can be up to 10^9 and n up to 10^5?",
+      "a": "Nothing changes structurally - the BIT indexes slots (1..n), not height values, so no coordinate compression is needed. Sorting still dominates at O(n log n) time, O(n) space."
+    },
+    {
+      "q": "Can you do it with O(1) auxiliary space beyond the output?",
+      "a": "Sort in place (O(log n) stack), then do the insertion phase with a plain vector and memmove-style shifting: O(n²) worst-case time (n = 2000 → ~4·10^6 element moves, still fast). This trades time for the O(n) BIT array."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> reconstructQueue(vector<vector<int>>& people) {\n        int n = people.size();\n        sort(people.begin(), people.end(), [](const vector<int>& a, const vector<int>& b) {\n            return a[0] < b[0] || (a[0] == b[0] && a[1] > b[1]);\n        });\n        vector<int> bit(n + 1, 0);\n        for (int i = 1; i <= n; i++) bit[i] += 1;\n        for (int i = 1; i <= n; i++) {\n            int j = i + (i & -i);\n            if (j <= n) bit[j] += bit[i];\n        }\n        vector<vector<int>> res(n);\n        int LOG = 1;\n        while ((1 << (LOG + 1)) <= n) LOG++;\n        for (auto& p : people) {\n            int rem = p[1] + 1, pos = 0;\n            for (int j = 1 << LOG; j; j >>= 1) {\n                int np = pos + j;\n                if (np <= n && bit[np] < rem) {\n                    pos = np;\n                    rem -= bit[np];\n                }\n            }\n            res[pos] = p;\n            for (int i = pos + 1; i <= n; i += i & -i) bit[i]--;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

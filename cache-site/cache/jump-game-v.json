@@ -1,0 +1,40 @@
+{
+  "slug": "jump-game-v",
+  "title": "Jump Game V",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Topological Ordering",
+  "tc": "O(n log n + n·d)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> idx: n entries → O(n)\n- vector<int> dp: n entries → O(n)\n- sort(): introsort uses O(log n) stack\n- recursion: none\n- not counted: input arr, returned int",
+  "approach": "Since every valid jump goes from a taller bar to a strictly shorter one, the dependency graph is a DAG: dp[i] depends only on dp[j] where arr[j] < arr[i]. By processing indices in increasing order of arr value, every dp[j] needed is already computed when we reach index i. For each index i, we scan up to d steps left and right, stopping at the first bar ≥ arr[i] (it blocks further jumps), and take dp[i] = 1 + max(dp[j]) over all reachable j. The answer is max(dp[i]).",
+  "hints": [
+    "Since every jump goes from a taller bar to a strictly shorter one, what ordering of indices guarantees that every result you depend on is already computed when you reach it? The constraint n ≤ 1000 allows O(n²) work.",
+    "Dynamic programming with memoization: dp[i] = 1 + max(dp[j]) over all j reachable from i. Process indices in increasing order of arr value. For arr = [6,4,14,6,8,13,9,7,10,6,12], index 1 (value 4) is processed first → dp[1]=1; later index 0 (value 6) reads dp[1] → dp[0]=2.",
+    "```\nsort indices by arr value ascending\ndp[i] = 1 for all i\nfor each i in sorted order:\n    for x = 1..d going right from i:\n        if i+x out of bounds or arr[i+x] >= arr[i]: break\n        dp[i] = max(dp[i], 1 + dp[i+x])\n    for x = 1..d going left from i:\n        if i-x out of bounds or arr[i-x] >= arr[i]: break\n        dp[i] = max(dp[i], 1 + dp[i-x])\nreturn max(dp)\n```",
+    "**All equal** - No bar is strictly taller than another, so no jump is possible.\n`Input: arr = [3,3,3,3,3], d = 3` → `Expected: 1`\n⚠️ Bug: using `>` instead of `>=` in the break condition → allows jumping between equal values → returns `5`\n\n**Single element** - Only one index exists; no jump is possible.\n`Input: arr = [5], d = 1` → `Expected: 1`\n⚠️ Bug: initializing dp to 0 instead of 1 → returns `0`\n\n**Plateau blocks path** - An equal-height bar between two indices blocks the jump over it.\n`Input: arr = [5,5,1], d = 2` → `Expected: 2` (index 1 → index 2; index 0 is blocked by index 1)\n⚠️ Bug: only checking arr[j] < arr[i] without checking intermediate bars → index 0 jumps to index 2 → returns `3`\n\n**Off-by-one in distance** - d = 1 means exactly one step; the loop must include x = d.\n`Input: arr = [10,1], d = 1` → `Expected: 2` (index 0 → index 1)\n⚠️ Bug: writing `x < d` instead of `x <= d` → loop body never runs when d = 1 → returns `1`"
+  ],
+  "followUps": [
+    {
+      "q": "If n can be up to 10^5, how would you avoid the O(n·d) inner loop?",
+      "a": "Precompute for each index the nearest bar to the left and right with arr value ≥ arr[i] using a monotonic stack (O(n)). Then the reachable range from i is bounded by those two barriers and distance d. Use a segment tree to query the maximum dp value in each reachable subrange, giving O(n log n) total time and O(n) space."
+    },
+    {
+      "q": "If you must also return the actual sequence of indices visited (not just the count), how would you modify the solution?",
+      "a": "Store a parent pointer next[i] = the j that achieved max(dp[j]) when computing dp[i]. After finding the index with maximum dp, follow the parent chain to reconstruct the path. Time and space complexity remain O(n·d) and O(n) respectively."
+    },
+    {
+      "q": "If d is unbounded (you can jump any distance), what changes?",
+      "a": "The reachable set from i becomes all indices between the nearest greater-or-equal bars on each side. Use the same monotonic-stack boundaries but without the d-clamp, then a segment tree for range-max dp queries. Time becomes O(n log n), space O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxJumps(vector<int>& arr, int d) {\n        int n = arr.size();\n        vector<int> idx(n);\n        for (int i = 0; i < n; i++) idx[i] = i;\n        sort(idx.begin(), idx.end(), [&](int a, int b) {\n            return arr[a] < arr[b];\n        });\n        vector<int> dp(n, 1);\n        for (int t = 0; t < n; t++) {\n            int i = idx[t];\n            for (int x = 1; x <= d && i + x < n; x++) {\n                if (arr[i + x] >= arr[i]) break;\n                dp[i] = max(dp[i], 1 + dp[i + x]);\n            }\n            for (int x = 1; x <= d && i - x >= 0; x++) {\n                if (arr[i - x] >= arr[i]) break;\n                dp[i] = max(dp[i], 1 + dp[i - x]);\n            }\n        }\n        return *max_element(dp.begin(), dp.end());\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

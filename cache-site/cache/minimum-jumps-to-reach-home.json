@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-jumps-to-reach-home",
+  "title": "Minimum Jumps to Reach Home",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "BFS on State Graph (position + last-jump-direction)",
+  "tc": "O(max(x, max(forbidden)) + a + b)",
+  "sc": "O(max(x, max(forbidden)) + a + b)",
+  "spaceBreakdown": "- visited array of size 6001 × 2 booleans → O(maxPos)\n- BFS queue: at most 2 × maxPos entries → O(maxPos)\n- forbidden hash set: up to 1000 entries → O(n)\n- not counted: input vector",
+  "approach": "Model each position with a state bit: whether the last jump was backward. BFS from (0, forward-allowed); each state expands to pos+a (always) and pos-b (only if last jump wasn't backward), skipping forbidden and negative positions. The state bit is essential because reaching a position after a backward jump restricts the next move. An upper bound of x + b (positions beyond that can never come back usefully) keeps the search finite and correct.",
+  "hints": [
+    "Since the bug can overshoot home and come back, how far right might it ever need to go before every useful move is behind it? Note a, b, and x are each at most 2000.",
+    "Use BFS over states (position, lastJumpWasBackward). Example 3: start (0,F) → (16,F) → (16→7, B) reaches x=7 in 2 jumps.",
+    "mark forbidden positions\nqueue = [(0, false)], steps = 0\nwhile queue not empty:\n  for each state (pos, back) in current level:\n    if pos == x: return steps\n    try (pos + a, false) if in bounds and not forbidden and unvisited\n    try (pos - b, true) if pos - b >= 0 and not back and not forbidden and unvisited\n  steps = steps + 1\nreturn -1",
+    "**Single forward jump** - smallest meaningful case, one move reaches home.\n`Input: forbidden = [5], a = 3, b = 2, x = 3` → `Expected: 1`\n⚠️ Bug: marking the start position (0) as visited only for one state or forgetting to enqueue it → returns -1 instead of 1.\n\n**Backward jump required** - home is only reachable by overshooting then jumping back.\n`Input: forbidden = [1,6,2,14,5,17,4], a = 16, b = 9, x = 7` → `Expected: 2`\n⚠️ Bug: BFS state without the last-jump bit prunes (16, can't go back) incorrectly or revisits 16 and misses the path → returns -1.\n\n**No double back** - two consecutive backward jumps are illegal even if the landing spot is free.\n`Input: forbidden = [], a = 1, b = 2, x = 3` → `Expected: 3`\n⚠️ Bug: allowing back after back gives 0→... reaching 3 via 4→2→3 in 3 but also explores invalid shorter-looking states; a greedy \"jump back whenever closer\" from 4 does 4→2 then 2→0, never reaching 3 → wrong answer.\n\n**Unreachable home** - parity/gcd obstruction makes x impossible.\n`Input: forbidden = [8,3,16,6,12,20], a = 15, b = 13, x = 11` → `Expected: -1`\n⚠️ Bug: unbounded search without a position cap (e.g. limit 6000) loops forever or explores states past the useful range → TLE instead of -1.\n\n**Forbidden blocks the direct path** - must route around a forbidden cell.\n`Input: forbidden = [14,4,18,1,15], a = 3, b = 15, x = 9` → `Expected: 3`\n⚠️ Bug: forgetting to check forbidden when landing from a backward jump (e.g. landing on 4) walks through blocked cells → returns 2 instead of 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if the bug could jump backward twice in a row?",
+      "a": "Drop the state bit and BFS over positions only; each position has one state. Time and space become O(maxPos), simpler and slightly faster."
+    },
+    {
+      "q": "What if positions could be up to 10^9 and forbidden up to 10^5?",
+      "a": "Replace the visited array with a hash set of (pos, back) states and cap exploration at x + b; only O(2·(x+b)) states are ever useful, so it stays O(x + b) time and space regardless of coordinate magnitude."
+    },
+    {
+      "q": "What if we want the actual jump sequence, not just the count?",
+      "a": "Store a parent pointer (previous state + move type) with each BFS state and backtrack from x once found. Time stays O(maxPos), space grows to O(maxPos) for the parent map."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumJumps(vector<int>& forbidden, int a, int b, int x) {\n        const int LIMIT = 6000;\n        vector<char> blocked(LIMIT + 1, 0);\n        for (int f : forbidden) blocked[f] = 1;\n        // visited[pos][0]: visited with last jump forward, [1]: last jump backward\n        vector<array<char,2>> vis(LIMIT + 1, {0, 0});\n        queue<pair<int,int>> q;\n        q.push({0, 0});\n        vis[0][0] = 1;\n        int steps = 0;\n        while (!q.empty()) {\n            int sz = q.size();\n            while (sz--) {\n                auto [pos, back] = q.front(); q.pop();\n                if (pos == x) return steps;\n                int fwd = pos + a;\n                if (fwd <= LIMIT && !blocked[fwd] && !vis[fwd][0]) {\n                    vis[fwd][0] = 1;\n                    q.push({fwd, 0});\n                }\n                if (!back) {\n                    int bk = pos - b;\n                    if (bk >= 0 && !blocked[bk] && !vis[bk][1]) {\n                        vis[bk][1] = 1;\n                        q.push({bk, 1});\n                    }\n                }\n            }\n            steps++;\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

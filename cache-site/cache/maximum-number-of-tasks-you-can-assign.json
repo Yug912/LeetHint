@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-tasks-you-can-assign",
+  "title": "Maximum Number of Tasks You Can Assign",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer + Greedy Two Pointers",
+  "tc": "O((n+m) log(n+m))",
+  "sc": "O(log n + log m)",
+  "spaceBreakdown": "- in-place sort of tasks and workers: O(log n + log m) introsort stack, often quoted as O(1) auxiliary\n- two index variables f, b, pills counter, binary search lo/hi: O(1)\n- no deque/vector is allocated per check (two pointers replace it)\n- not counted: input arrays (sorted in place)",
+  "approach": "The answer is monotone: if k tasks can be completed, so can k-1, so binary search on k. For a fixed k, only the k easiest tasks and the k strongest workers matter; process those tasks from hardest to easiest, giving each hardest task to the strongest remaining worker if it fits without a pill, otherwise spending a pill on the weakest remaining worker (two pointers f/b into the sorted workers array replace the deque). This greedy is optimal by an exchange argument, and each check is O(k).",
+  "hints": [
+    "If you already knew that some set of k tasks can all be completed, why must every smaller number of tasks also be completable? (Constraints: n, m ≤ 5·10^4 - testing every assignment of workers to tasks is far too slow.)",
+    "Binary search the count k; for each candidate k greedily match the k hardest of the easiest tasks against the k strongest workers, using two end-pointers into the sorted workers instead of a queue. Example 3, k=2: task 15 fails without a pill, so the weakest worker who can reach 15 with a pill (strength 10) takes it, then task 10 goes to a plain 10.",
+    "sort tasks, sort workers\nlo = 0, hi = min(n, m)\nwhile lo < hi:\n    mid = (lo + hi + 1) / 2\n    if canDo(mid): lo = mid\n    else: hi = mid - 1\nreturn lo\n\ncanDo(k):\n    f = m - k, b = m - 1          # weakest/strongest of the top-k window\n    for i = k-1 down to 0:\n        if workers[b] >= tasks[i]: b--\n        else if pills left and workers[f] + strength >= tasks[i]: f--, pills--\n        else return false\n    return true",
+    "**Single task, single worker, pill required**\n`tasks = [5], workers = [3], pills = 1, strength = 2` → `Expected: 1`\n⚠️ Bug: checking `workers[f] + strength >= t` with 32-bit int when strength is near 10^9 overflows; compare `workers[f] >= t - strength` instead → returns 0 on `tasks=[2000000000], workers=[1000000000], pills=1, strength=1000000000`.\n\n**Pill must go to a mid-strength worker, not the weakest**\n`tasks = [10,15], workers = [0,10,10,10,10], pills = 3, strength = 10` → `Expected: 2`\n⚠️ Bug: pilling the absolute weakest worker (0+10=10 < 15) instead of the weakest worker that reaches the task → returns 1.\n\n**Strongest worker already covers hardest task - never waste a pill**\n`tasks = [10,9], workers = [9,10], pills = 1, strength = 1` → `Expected: 2`\n⚠️ Bug: spending a pill before trying the no-pill assignment exhausts the budget on k=2 variants → returns 1.\n\n**k limited by fewer workers than tasks**\n`tasks = [1,1,1], workers = [1], pills = 5, strength = 1` → `Expected: 1`\n⚠️ Bug: setting binary-search hi to n instead of min(n, m) reads out-of-range worker indices → crashes/wrong answer.\n\n**Zero-strength tasks and zero strength pills**\n`tasks = [0,0], workers = [0,0], pills = 2, strength = 0` → `Expected: 2`\n⚠️ Bug: requiring strength > 0 or mishandling `t - strength = 0` in the pill branch → returns 0 or 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if each pill has its own strength value (array of pill powers, each usable once)?",
+      "a": "Sort pills descending and, in the check, when a pill is needed take the largest remaining pill that lifts the weakest feasible worker over the task; the check becomes O(k log p) with a pointer/heap over pills, total O((n+m) log(n+m) + k log p) per the same binary search."
+    },
+    {
+      "q": "What if workers arrive in a stream and you must answer online after each worker, with O(1) amortized memory beyond the sorted tasks?",
+      "a": "Keep a multiset-free two-pointer structure is hard offline-style; instead binary-search k per query using a order-statistic/heap of seen workers, giving O(log m) per worker plus O(log min(n,m) · k) per answer, or precompute nothing and accept O((n+m) log(n+m)) once at the end."
+    },
+    {
+      "q": "What if each task also has a profit and you must maximize total profit rather than task count?",
+      "a": "Binary search no longer applies directly; instead sort tasks descending and greedily match each task to the cheapest capable worker (strongest unpilled, else cheapest pill-boosted worker that fits), using a multiset of workers - O((n+m) log(n+m)) time, O(m) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxTaskAssign(vector<int>& tasks, vector<int>& workers, int pills, int strength) {\n        sort(tasks.begin(), tasks.end());\n        sort(workers.begin(), workers.end());\n        int n = tasks.size(), m = workers.size();\n        int lo = 0, hi = min(n, m);\n        while (lo < hi) {\n            int mid = lo + (hi - lo + 1) / 2;\n            if (feasible(mid, tasks, workers, pills, strength)) lo = mid;\n            else hi = mid - 1;\n        }\n        return lo;\n    }\nprivate:\n    bool feasible(int k, vector<int>& tasks, vector<int>& workers, int pills, int strength) {\n        int m = workers.size();\n        int f = m - k;   // weakest of the top-k workers window\n        int b = m - 1;   // strongest of the top-k workers window\n        for (int i = k - 1; i >= 0; --i) {\n            int t = tasks[i];\n            if (workers[b] >= t) {\n                --b;\n            } else if (pills > 0 && workers[f] >= t - strength) {\n                --pills;\n                ++f;\n            } else {\n                return false;\n            }\n        }\n        return true;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-area-of-two-non-overlapping-square-submatrices",
+  "title": "Maximum Area of Two Non-Overlapping Square Submatrices",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Max-Square DP + Line-Sweep Separation",
+  "tc": "O(m·n)",
+  "sc": "O(m + n)",
+  "spaceBreakdown": "- horizontal pass: prev/cur rows of DP, size n each → O(n)\n- horizontal bucket + sufB + rowMax: size m (+1) each → O(m)\n- vertical pass: prev/cur columns, size m each → O(m)\n- vertical bucket + sufB + colMax: size n (+1) each → O(n)\n- recursion: none\n- not counted: input mat",
+  "approach": "Two disjoint axis-aligned squares can always be separated by one horizontal or one vertical grid line. So compute the classic max-square DP (best[i][j] = largest square with bottom-right corner at (i,j)), then for each horizontal split r the best square fully above is the prefix max of row maxima, and the best square fully below is the max over cells whose top row is > r (bucket each square by t = i − side, take suffix maxima). Answer = max over splits of min(above, below), squared; do the same for vertical splits. This is exact because any valid pair is captured by its separating line, and smaller squares always exist when larger ones do.",
+  "hints": [
+    "When two same-sized squares share no cell, what must be true about their row ranges or their column ranges?\nThe grid is at most 500 × 500, so an O(m·n) pass is affordable but per-length rescans are not.",
+    "Use the max-square DP (best[i][j] = side of largest all-ones square with bottom-right (i,j)), then prefix/suffix maxima over rows and columns. In Example 1, the square with bottom-right (2,3) has side 2 and lies entirely right of the line between columns 1 and 2, while the square with bottom-right (1,1) lies entirely left - combine the two maxima at that split.",
+    "best[i][j] = 1 + min(best[i-1][j], best[i][j-1], best[i-1][j-1]) if cell is 1, else 0\nfor each horizontal split r:\n    above[r] = prefix max of rowMax[0..r]\n    below[r] = max side among squares with top row > r  (bucket by i - side, suffix max)\n    candidate = min(above[r], below[r])\nrepeat symmetrically for vertical splits\nanswer = max candidate, squared",
+    "**Single row** - no horizontal split exists, only the vertical pass can find the pair.\n`Input: [[1,1]]` → `Expected: 1`\n⚠️ Bug: only checking horizontal splits → returns 0.\n\n**Single cell with a one** - a second square can never exist.\n`Input: [[1]]` → `Expected: 0`\n⚠️ Bug: answering k² for the single largest square found → returns 1.\n\n**Full 2×2 of ones** - the largest square has side 2 but only two 1×1 squares fit disjointly.\n`Input: [[1,1],[1,1]]` → `Expected: 1`\n⚠️ Bug: returning (global max square side)² = 4 → returns 4.\n\n**All zeros** - no square exists at all.\n`Input: [[0,0],[0,0]]` → `Expected: 0`\n⚠️ Bug: initialising the answer or maxima to 1 instead of 0 → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "Return the maximum total area of three equal non-overlapping squares?",
+      "a": "A line no longer suffices; sweep two split lines (or DP over row/column bands) keeping the top-2 square sizes on each side of every split. This raises time to roughly O(m·n + (m+n)·log) with the same DP table idea."
+    },
+    {
+      "q": "The two squares may have different side lengths - maximize the sum of areas?",
+      "a": "Keep prefix/suffix arrays of the maximum square size on each side of every line, then for each split combine the best size above and below as s1² + s2². Still O(m·n) time; store the full best table or re-run the DP per axis for O(m+n) space."
+    },
+    {
+      "q": "The matrix is given as a stream (one row at a time) and m·n cannot be stored?",
+      "a": "Run the horizontal pass streaming row by row (O(n) memory), then a second streaming pass column-wise for the vertical split, re-reading the stream. Time stays O(m·n) with two passes and O(m+n) working memory."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxArea(vector<vector<int>>& mat) {\n        int m = mat.size(), n = mat[0].size();\n        int ans = 0;\n        // Horizontal split line between rows r and r+1\n        {\n            vector<int> prev(n, 0), cur(n, 0), bucket(m + 1, 0), rowMax(m, 0), sufB(m + 1, 0);\n            for (int i = 0; i < m; i++) {\n                for (int j = 0; j < n; j++) {\n                    if (mat[i][j]) {\n                        int s = 1;\n                        if (i > 0 && j > 0) s += min(prev[j], min(cur[j - 1], prev[j - 1]));\n                        cur[j] = s;\n                        int t = i - s;              // square fits below split r iff r <= t\n                        if (t >= 0 && s > bucket[t]) bucket[t] = s;\n                        if (s > rowMax[i]) rowMax[i] = s;\n                    } else cur[j] = 0;\n                }\n                swap(prev, cur);\n            }\n            for (int r = m - 1; r >= 0; r--) sufB[r] = max(sufB[r + 1], bucket[r]);\n            int above = 0;\n            for (int r = 0; r + 1 < m; r++) {\n                if (rowMax[r] > above) above = rowMax[r];\n                ans = max(ans, min(above, sufB[r]));\n            }\n        }\n        // Vertical split line between columns c and c+1\n        {\n            vector<int> prev(m, 0), cur(m, 0), bucket(n + 1, 0), colMax(n, 0), sufB(n + 1, 0);\n            for (int j = 0; j < n; j++) {\n                for (int i = 0; i < m; i++) {\n                    if (mat[i][j]) {\n                        int s = 1;\n                        if (i > 0 && j > 0) s += min(prev[i], min(cur[i - 1], prev[i - 1]));\n                        cur[i] = s;\n                        int t = j - s;              // square fits right of split c iff c <= t\n                        if (t >= 0 && s > bucket[t]) bucket[t] = s;\n                        if (s > colMax[j]) colMax[j] = s;\n                    } else cur[i] = 0;\n                }\n                swap(prev, cur);\n            }\n            for (int c = n - 1; c >= 0; c--) sufB[c] = max(sufB[c + 1], bucket[c]);\n            int above = 0;\n            for (int c = 0; c + 1 < n; c++) {\n                if (colMax[c] > above) above = colMax[c];\n                ans = max(ans, min(above, sufB[c]));\n            }\n        }\n        return ans * ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

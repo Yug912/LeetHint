@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-moves-to-clean-the-classroom",
+  "title": "Minimum Moves to Clean the Classroom",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "BFS on Expanded State Space (Dijkstra-like pruning on (position, bitmask, energy))",
+  "tc": "O(m·n·2^L·E)",
+  "sc": "O(m·n·2^L·E)",
+  "spaceBreakdown": "- best[x][y][mask] (signed char): m·n·2^L = 400·1024 ≈ 4·10^5 bytes → O(m·n·2^L)\n- BFS queue: at most one entry per (x,y,mask,energy) state, bounded by m·n·2^L·energy → O(m·n·2^L·energy) worst case, practically far less\n- not counted: input grid (modified in place: 'L' cells overwritten by their bit index, O(1) extra)",
+  "approach": "BFS over expanded states (x, y, litterMask, energyLeft): each move costs 1 energy, stepping on 'R' refills to full, stepping on an uncollected 'L' sets its bit. Since only the *maximum* remaining energy matters for a given (cell, mask), keep bestEnergy[x][y][mask] and enqueue a state only if its energy strictly improves that entry. The answer is the BFS layer at which the full mask first appears; if the queue empties first, return -1.",
+  "hints": [
+    "The student may cross the same cell many times with different amounts of leftover energy and different litter already collected - when is visiting a cell \"the same visit\" and when is it genuinely a new situation? Note the statement caps litter at 10 and energy at 50.",
+    "Run BFS where each state carries (row, col, litter bitmask, energy left); e.g. in Example 2, after move 2 the state is (1,0, mask={L(0,0)}, energy=4) because 'R' refilled to 4. Prune a new state if the same (cell, mask) was already reached with ≥ energy.",
+    "label each L with a bit index, full = all bits set\nif no litter: return 0\npush (start, mask=0, energy), record best[start][mask]=energy\nwhile queue not empty:\n    steps += 1\n    for each state in current layer:\n        for each neighbor:\n            if obstacle: skip\n            energy' = full if neighbor is R else energy-1\n            if energy' < 0: skip\n            mask' = mask | bit if neighbor is uncollected L\n            if mask' == full: return steps\n            if energy' > best[neighbor][mask']: update and push\nreturn -1",
+    "**No litter at all** - grid with only 'S' and empty/obstacle cells.\n`Input: classroom = [\"S.\"], energy = 1` → `Expected: 0`\n⚠️ Bug: waiting until the BFS finds the full mask (empty mask = 0 bits is already full) and never special-casing it → returns -1 instead of 0.\n\n**Energy hits 0 off a reset tile** - moving with 0 energy onto a non-'R' cell is illegal, but onto 'R' it refills.\n`Input: classroom = [\"SR\"], energy = 1` → `Expected: 1` (move onto R is legal even though energy would drop to 0)\n⚠️ Bug: rejecting any move that leaves energy at 0 before checking whether the target is 'R' → returns -1.\n\n**Revisiting a cell with less energy** - same cell and same collected set but lower energy is strictly worse.\n`Input: classroom = [\"LS\",\"RL\"], energy = 4` → `Expected: 3`\n⚠️ Bug: a plain visited[x][y] boolean (ignoring mask/energy) marks (0,0) visited after the first pickup and blocks the cheaper return route → returns 5 instead of 3.\n\n**Litter behind an obstacle ring** - some 'L' can be reachable only one way, or not at all.\n`Input: classroom = [\"L.S\",\"RXL\"], energy = 3` → `Expected: -1`\n⚠️ Bug: assuming connectivity of the grid implies feasibility (ignoring that the energy budget can't bridge the detour) → returns a positive number instead of -1."
+  ],
+  "followUps": [
+    {
+      "q": "What if there could be up to 20 litter items instead of 10?",
+      "a": "The bitmask state space doubles per litter (2^20 · 400 · 51 states ≈ 2·10^10), so plain BFS over masks no longer fits. Switch to computing pairwise BFS distances between S, all L, and all R, then solve a TSP-style DP over (litter subset, last litter) with reset points folded into edge weights - O(2^k·k^2) states after O((m·n)^2) preprocessing."
+    },
+    {
+      "q": "What if energy never resets and 'R' tiles are removed?",
+      "a": "Then the state collapses to (x, y, mask) with a single global energy budget, and the problem becomes collecting all litter within total steps ≤ energy - minimize steps, which is again TSP over pairwise BFS distances, infeasible only when the optimal tour exceeds energy."
+    },
+    {
+      "q": "What if the grid is huge (10^5 × 10^5) but has at most 10 litter and 10 reset tiles?",
+      "a": "You cannot grid-BFS the whole board; instead run one BFS per landmark (S, each L, each R) over the sparse grid to get all-pairs landmark distances in O(10·m·n), then solve the layered TSP-with-refuels DP on just ~21 landmarks."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minMoves(vector<string>& classroom, int energy) {\n        int m = classroom.size(), n = classroom[0].size();\n        int sx = 0, sy = 0, full = 0;\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++) {\n                char c = classroom[i][j];\n                if (c == 'S') { sx = i; sy = j; }\n                else if (c == 'L') { classroom[i][j] = (char)full; full++; }\n            }\n        if (full == 0) return 0;\n        int fullMask = (1 << full) - 1;\n\n        vector<vector<vector<signed char>>> best(\n            m, vector<vector<signed char>>(n, vector<signed char>(1 << full, -1)));\n\n        queue<array<int,4>> q;\n        best[sx][sy][0] = energy;\n        q.push({sx, sy, 0, energy});\n\n        int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};\n        int steps = 0;\n\n        while (!q.empty()) {\n            steps++;\n            int sz = q.size();\n            while (sz--) {\n                auto cur = q.front(); q.pop();\n                int x = cur[0], y = cur[1], mask = cur[2], e = cur[3];\n                for (int d = 0; d < 4; d++) {\n                    int nx = x + dx[d], ny = y + dy[d];\n                    if (nx < 0 || ny < 0 || nx >= m || ny >= n) continue;\n                    char c = classroom[nx][ny];\n                    if (c == 'X') continue;\n                    int ne, nm = mask;\n                    if (c == 'R') ne = energy;\n                    else {\n                        ne = e - 1;\n                        if (ne < 0) continue;\n                        if (c < 10) nm = mask | (1 << c);\n                    }\n                    if (nm == fullMask) return steps;\n                    if (ne <= best[nx][ny][nm]) continue;\n                    best[nx][ny][nm] = (signed char)ne;\n                    q.push({nx, ny, nm, ne});\n                }\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

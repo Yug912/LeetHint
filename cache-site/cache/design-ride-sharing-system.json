@@ -1,0 +1,52 @@
+{
+  "slug": "design-ride-sharing-system",
+  "title": "Design Ride Sharing System",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Linked List + Hash Map",
+  "tc": "O(1)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- list<int> riderQueue: up to n entries → O(n)\n- unordered_map<int, list<int>::iterator> riderPos: up to n entries → O(n)\n- queue<int> driverQueue: up to n entries → O(n)\n- recursion depth: none\n- not counted: input, returned vector",
+  "approach": "Maintain riders in a doubly linked list (`std::list`) to preserve FIFO order, paired with a hash map (`unordered_map`) from riderId to the list iterator for O(1) cancellation. Drivers use a simple queue since they cannot be cancelled. `matchDriverWithRider` pops the front of both structures and removes the matched rider from the map. `cancelRider` looks up the rider's iterator in the map and erases the node from the list in O(1). All four operations are O(1) amortized.",
+  "hints": [
+    "If riders arrive in order 3, 1, 2 and rider 3 cancels before any driver arrives, which rider should be paired with the next driver?",
+    "Use a doubly linked list for riders with a hash map storing each riderId's list iterator for O(1) removal. In Example 2, after `addRider(2)`, `cancelRider(2)` looks up rider 2's iterator in the map and erases that node from the list in one step.",
+    "```\naddRider(id):\n    append id to riderList\n    store riderList iterator in riderMap[id]\n\naddDriver(id):\n    push id to driverQueue\n\nmatchDriverWithRider():\n    if riderList or driverQueue empty: return [-1, -1]\n    riderId = front of riderList\n    driverId = front of driverQueue\n    pop front of riderList, erase riderId from riderMap\n    pop driverQueue\n    return [driverId, riderId]\n\ncancelRider(id):\n    if id in riderMap:\n        erase riderMap[id] from riderList\n        erase id from riderMap\n```",
+    "**Empty system match** - match called when both queues are empty\n`Input: [\"RideSharingSystem\",\"matchDriverWithRider\"], [[],[]]` → `Expected: [null, [-1,-1]]`\n⚠️ Bug: accessing `front()` without checking `empty()` first → crash\n\n**Cancel already matched rider** - rider was matched, then cancel is called on same ID\n`Input: [\"RideSharingSystem\",\"addRider\",\"addDriver\",\"matchDriverWithRider\",\"cancelRider\"], [[],[1],[1],[],[1]]` → `Expected: [null, null, null, [1,1], null]`\n⚠️ Bug: not erasing riderId from riderMap after matching → `cancelRider` uses dangling iterator → crash\n\n**Cancel front rider then match** - earliest rider cancelled, next rider must be matched\n`Input: [\"RideSharingSystem\",\"addRider\",\"cancelRider\",\"addRider\",\"addDriver\",\"matchDriverWithRider\"], [[],[1],[1],[2],[5],[]]` → `Expected: [null, null, null, null, null, [5,2]]`\n⚠️ Bug: lazy deletion with a cancelled-set but not skipping cancelled riders in match → returns `[5,1]`\n\n**Drivers only, no riders** - drivers available but no riders waiting\n`Input: [\"RideSharingSystem\",\"addDriver\",\"matchDriverWithRider\"], [[],[1],[]]` → `Expected: [null, null, [-1,-1]]`\n⚠️ Bug: only checking `driverQueue.empty()` but not `riderQueue.empty()` → accessing `front()` on empty riderList → crash"
+  ],
+  "followUps": [
+    {
+      "q": "What if drivers could also cancel their availability?",
+      "a": "Apply the same doubly linked list plus hash map structure to drivers. `cancelDriver` looks up the iterator and erases the node in O(1). Time stays O(1) per operation; space becomes O(n + m) for n riders and m drivers."
+    },
+    {
+      "q": "What if riders had priority levels and higher-priority riders should be matched first, FIFO within each level?",
+      "a": "Maintain one linked list per priority level, each with its own hash map for cancellation. `matchDriverWithRider` scans levels from highest to lowest, taking the front rider from the first non-empty list. Time is O(p) per match where p is the number of priority levels; space is O(n)."
+    },
+    {
+      "q": "What if IDs could be up to 10^9 and the system needed to handle 10^6 operations?",
+      "a": "The hash map already handles arbitrary integer keys with average O(1) operations. Reserve hash map capacity upfront to avoid rehashing overhead. Time stays O(1) amortized; space is O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class RideSharingSystem {\n    list<int> riderQueue;\n    unordered_map<int, list<int>::iterator> riderPos;\n    queue<int> driverQueue;\npublic:\n    RideSharingSystem() {\n        \n    }\n    \n    void addRider(int riderId) {\n        auto it = riderQueue.insert(riderQueue.end(), riderId);\n        riderPos[riderId] = it;\n    }\n    \n    void addDriver(int driverId) {\n        driverQueue.push(driverId);\n    }\n    \n    vector<int> matchDriverWithRider() {\n        if (riderQueue.empty() || driverQueue.empty()) {\n            return {-1, -1};\n        }\n        int riderId = riderQueue.front();\n        int driverId = driverQueue.front();\n        riderQueue.pop_front();\n        riderPos.erase(riderId);\n        driverQueue.pop();\n        return {driverId, riderId};\n    }\n    \n    void cancelRider(int riderId) {\n        auto it = riderPos.find(riderId);\n        if (it != riderPos.end()) {\n            riderQueue.erase(it->second);\n            riderPos.erase(it);\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:gemma-4-31b-it",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T04:26:46.940Z"
+    }
+  }
+}

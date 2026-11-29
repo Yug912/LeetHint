@@ -1,0 +1,40 @@
+{
+  "slug": "allocate-mailboxes",
+  "title": "Allocate Mailboxes",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP on Intervals (rolling 1D)",
+  "tc": "O(n^2 * k)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pre: n+1 entries → O(n)\n- two rolling DP vectors dp, ndp: n+1 entries each → O(n)\n- sort(): O(log n) stack\n- not counted: input houses, returned int",
+  "approach": "Sort the houses; an optimal set of mailboxes partitions the sorted array into k contiguous blocks, and one mailbox per block goes at the block's median. Precompute the cost of serving any segment from its median using prefix sums, then run a DP over \"first i houses covered with j mailboxes\", keeping only the previous layer (rolling 1D array). Correctness follows because splitting sorted houses into contiguous intervals is never worse than any other assignment, and the median minimizes each interval's sum of absolute deviations.",
+  "hints": [
+    "After sorting the house positions, what does the set of houses served by any single mailbox look like along the street - and how many ways are there to split 100 sorted houses into groups?",
+    "Interval DP with a rolling 1D array: cost(l,r) = distance sum if one mailbox serves houses l..r (placed at the median). For houses = [2,3,5,12,18], k=2: cost(0,2) with median 3 is 1+0+2 = 3, and cost(3,4) with median 12 is 6, giving 3+6 = 9.",
+    "sort houses\nbuild prefix sums pre\ncost(l, r): median = houses[(l+r)/2]; sum of |h - median| via pre\ndp[0] = 0, dp[i] = INF otherwise\nrepeat k times:\n    ndp[i] = min over p < i of dp[p] + cost(p, i-1)\n    dp = ndp\nanswer = dp[n]",
+    "**Single house** - n = 1 forces k = 1 and the mailbox sits on the house.\n`Input: houses = [7], k = 1` → `Expected: 0`\n⚠️ Bug: looping p from 1 instead of 0 (never allowing an empty previous prefix) → returns a wrong value or no answer at all.\n\n**k equals n** - every house gets its own mailbox, total distance 0.\n`Input: houses = [1,4,8,10,20], k = 5` → `Expected: 0`\n⚠️ Bug: requiring each block to have length ≥ 2 (starting the inner loop at p ≤ i-2) → returns 21 instead of 0.\n\n**Unsorted input** - houses are not guaranteed sorted; the median/interval logic only works on sorted order.\n`Input: houses = [20,8,4,1,10], k = 3` → `Expected: 5`\n⚠️ Bug: skipping sort() → returns 23 instead of 5.\n\n**Large spread** - distances up to 10^4 per house, 100 houses, so a segment cost can reach ~10^6 and totals ~10^8.\n`Input: houses = [1,10000], k = 1` → `Expected: 9999`\n⚠️ Bug: accumulating many segment costs in int is safe here (≤ 10^8 < 2^31-1), but mixing int with INF = INT_MAX and adding cost causes signed overflow → garbage result; use long long with INF = 1e18."
+  ],
+  "followUps": [
+    {
+      "q": "What if mailboxes may serve any houses, not necessarily forming contiguous blocks after sorting?",
+      "a": "Contiguity is already optimal: swapping two out-of-order assignments never increases total distance (exchange argument), so the interval DP stays valid. No change to O(n^2·k) time."
+    },
+    {
+      "q": "What if k can be up to n = 10^5 (much larger n)?",
+      "a": "The O(n^2·k) DP is too slow; use the divide-and-conquer optimization (cost satisfies the quadrangle inequality) to get O(k·n·log n) time, still O(n) space with a rolling array."
+    },
+    {
+      "q": "What if houses arrive as a stream and you must answer after each new house with fixed k?",
+      "a": "Rebuilding the DP each step costs O(n^2·k) per query; instead maintain the DP incrementally - appending one house only extends the last block's cost, giving amortized O(n·k) per update and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minDistance(vector<int>& houses, int k) {\n        sort(houses.begin(), houses.end());\n        int n = houses.size();\n        vector<long long> pre(n + 1, 0);\n        for (int i = 0; i < n; i++) pre[i + 1] = pre[i] + houses[i];\n        auto cost = [&](int l, int r) -> long long {\n            int m = (l + r) / 2;\n            long long med = houses[m];\n            long long right = (pre[r + 1] - pre[m + 1]) - (long long)(r - m) * med;\n            long long left = (long long)(m - l) * med - (pre[m] - pre[l]);\n            return left + right;\n        };\n        const long long INF = (long long)1e18;\n        vector<long long> dp(n + 1, INF), ndp(n + 1, INF);\n        dp[0] = 0;\n        for (int j = 1; j <= k; j++) {\n            fill(ndp.begin(), ndp.end(), INF);\n            for (int i = 1; i <= n; i++) {\n                for (int p = 0; p < i; p++) {\n                    if (dp[p] < INF) {\n                        long long c = dp[p] + cost(p, i - 1);\n                        if (c < ndp[i]) ndp[i] = c;\n                    }\n                }\n            }\n            swap(dp, ndp);\n        }\n        return (int)dp[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

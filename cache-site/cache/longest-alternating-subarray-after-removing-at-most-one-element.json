@@ -1,0 +1,40 @@
+{
+  "slug": "longest-alternating-subarray-after-removing-at-most-one-element",
+  "title": "Longest Alternating Subarray After Removing At Most One Element",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Single-Pass DP with O(1) State",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- eight int scalars (a0,a1,b0,b1,pa0,pa1 + two temporaries per iteration): O(1)\n- recursion depth: none\n- containers: none\n- not counted: input vector",
+  "approach": "Keep four rolling numbers: the longest alternating subarray ending at the current index with last comparison \"<\" or \">\", both without any deletion (a0, a1) and with at most one deletion already used (b0, b1), plus the no-deletion values from two steps back. A chain extends across a normal gap by flipping direction; the one deletion can only be \"spent\" at the last gap, where nums[i-2] and nums[i] must form the required strict comparison and the prefix must be deletion-free. The answer is the maximum over all states and 1; everything is a length ≤ n, so no overflow. This is correct because any optimal subarray with one deletion either uses no deletion (covered by a), deletes an interior element with the last gap normal (covered by extending b), or deletes nums[i-1] (covered by the i-2 bridge).",
+  "hints": [
+    "When one element is erased, which adjacent pair in the surviving array becomes newly compared, and what must be true about the elements on both sides of the erased position for the chain to continue? With n up to 10^5, scanning the array once while remembering only a handful of running lengths - what would you need to remember about how each alternating chain ends?",
+    "Use DP with a constant-size state: for each position keep the best alternating run ending there, per last-comparison direction, in a \"no deletion yet\" and \"one deletion used\" flavor. In [3,2,1,2,3,2,1], at index 5 the run [2,1,3,2] (length 4) is the \"one deletion used, ends with >\" state extended by one normal gap.",
+    "for i from 1 to n-1:\n    c = sign(nums[i-1], nums[i])   # 0 for <, 1 for >, none if equal\n    na[c] = a[1-c] ? a[1-c]+1 : 2 ; na[1-c] = 0\n    nb[c] = b[1-c] ? b[1-c]+1 : 2\n    if i >= 2 and sign(nums[i-2], nums[i]) == d for d in {0,1} and a_old[1-d] > 0:\n        nb[d] = max(nb[d], a_old[1-d] + 1)\n    answer = max(answer, all na, all nb)\n    shift: a_old <- a, a <- na, b <- nb",
+    "All elements equal - no strict comparison ever exists, so no chain longer than 1 forms.\n`Input: nums = [100000,100000]` → `Expected: 1`\n⚠️ Bug: initialising the answer variable to 0 instead of 1 → returns 0 on this input.\n\nEqual neighbors must break the chain - a tie is not \"<\" nor \">\".\n`Input: nums = [1,2,2,1]` → `Expected: 3` (remove one 2, take [1,2,1])\n⚠️ Bug: only extending chains across normal gaps and never bridging over the removed element (skipping the i-2 vs i comparison) → returns 2.\n\nDeletion is what makes the answer exceed the no-deletion optimum.\n`Input: nums = [3,2,1,2,3,2,1]` → `Expected: 4`\n⚠️ Bug: computing only deletion-free runs (best is [2,1,2] or [2,3,2], length 3) → returns 3.\n\nSmallest input, n = 2 - the i-2 bridge must be guarded.\n`Input: nums = [1,2]` → `Expected: 2`\n⚠️ Bug: reading nums[i-2] at i = 1 without the i ≥ 2 check → out-of-bounds read / wrong value.\n\nBridge comparison must be checked against actual values, not assumed.\n`Input: nums = [2,1,2,3]` → `Expected: 3` (best is [2,1,2]; bridging 1 over index 2 gives nums[1]=1 vs nums[3]=3, valid, but [2,1,2,3] has 1<2<3 invalid)\n⚠️ Bug: bridging without verifying sign(nums[i-2], nums[i]) equals the needed direction → returns 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if you may remove at most k elements?",
+      "a": "Extend the state to b[d][j] = best run ending here with last direction d and j deletions used, for j = 0..k; a deletion at the last gap now bridges from a deletion-free prefix but extensions carry their j forward. Time becomes O(nk) with O(k) space."
+    },
+    {
+      "q": "Return the actual subarray (indices after removal) instead of the length?",
+      "a": "Store, alongside each of the four states, the start index and (for b) the removed position; when a transition improves a state, copy the predecessor's metadata. Still O(n) time and O(1) space, just wider state records."
+    },
+    {
+      "q": "The array arrives as a stream and cannot be stored?",
+      "a": "The O(1)-state DP only ever reads nums[i-2], nums[i-1], nums[i], so it runs directly on the stream: keep a two-element lookahead buffer and emit the answer after the last element. O(n) time, O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestAlternating(vector<int>& nums) {\n        int n = nums.size();\n        // a0/a1: longest alternating subarray ending at previous index,\n        //        last comparison \"<\" / \">\", no deletion used.\n        // pa0/pa1: same, two indices back (needed for the bridge).\n        // b0/b1: same but with at most one deletion already used.\n        int a0 = 0, a1 = 0, pa0 = 0, pa1 = 0, b0 = 0, b1 = 0;\n        int ans = 1;\n        for (int i = 1; i < n; ++i) {\n            int c = nums[i - 1] < nums[i] ? 0 : (nums[i - 1] > nums[i] ? 1 : -1);\n            int na0 = 0, na1 = 0, nb0 = 0, nb1 = 0;\n            if (c == 0) {\n                na0 = a1 ? a1 + 1 : 2;\n                nb0 = b1 ? b1 + 1 : 2;\n            } else if (c == 1) {\n                na1 = a0 ? a0 + 1 : 2;\n                nb1 = b0 ? b0 + 1 : 2;\n            }\n            if (i >= 2) {\n                int c2 = nums[i - 2] < nums[i] ? 0 : (nums[i - 2] > nums[i] ? 1 : -1);\n                if (c2 == 0 && pa1 > 0) nb0 = max(nb0, pa1 + 1);\n                if (c2 == 1 && pa0 > 0) nb1 = max(nb1, pa0 + 1);\n            }\n            ans = max(ans, max(max(na0, na1), max(nb0, nb1)));\n            pa0 = a0; pa1 = a1;\n            a0 = na0; a1 = na1;\n            b0 = nb0; b1 = nb1;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

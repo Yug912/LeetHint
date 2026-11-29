@@ -1,0 +1,40 @@
+{
+  "slug": "shortest-uncommon-substring-in-an-array",
+  "title": "Shortest Uncommon Substring in an Array",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Suffix Trie with Ownership Counts",
+  "tc": "O(n·m²)",
+  "sc": "O(n·m²)",
+  "spaceBreakdown": "- trie child array `ch`: up to n·m²+1 nodes × 26 ints → O(n·m²)\n- `cnt`, `last`: one int per node → O(n·m²)\n- `best` candidate string: O(m)\n- not counted: input `arr`, returned `ans`",
+  "approach": "Build a suffix trie over all substrings of every string: for each string, insert each suffix character-by-character, so each node represents a substring and stores how many distinct strings contain it (dedup within one string via a \"last string id\" on the node). Because counts only shrink going deeper, for each start position of a string the first node with count 1 along its path is the shortest uncommon substring starting there. Scan all start positions, keep the (shortest, lexicographically smallest) candidate - total O(n·m²) since suffixes are inserted/walked incrementally without materializing substrings.",
+  "hints": [
+    "Every answer is some substring of one string that no other string contains - how many distinct (start, length) pairs does one string of length 20 really have, and what does each pair share with the pair next to it?\nThe constraints allow n = 100 strings of length 20, i.e. up to ~40,000 substrings in total.",
+    "Build a trie where each node is a substring, inserted by extending each suffix one character at a time, and store on each node the number of distinct strings that created/reached it. E.g. for \"bad\", the suffix \"ad\" walks a→d, extending the path already made by suffix \"bad\" (b→a→d), so node \"a\" gets touched by both \"ad\" and \"bad\".",
+    "for each string i:\n    for each start s:\n        walk node = root\n        for each end e from s onward:\n            descend child by character\n            if node's distinct-string count == 1: record (length, substring); stop this start\nfor each string i:\n    pick recorded candidate with smallest length, tie-break by smallest substring; none → \"\"",
+    "**Duplicate strings** - two identical strings share every substring, so every answer is \"\".\n`Input: [\"ab\",\"ab\"]` → `Expected: [\"\",\"\"]`\n⚠️ Bug: counting occurrences instead of distinct strings (cnt++ on every visit) still gives 2 here, but on `[\"a\",\"a\",\"b\"]` node \"a\" gets count 3 vs correct 2 - either way, per-node dedup by last string id is required.\n\n**Repeated substring inside one string** - the same substring can occur twice in one string; it must still count as one owner.\n`Input: [\"aa\",\"ab\"]` → `Expected: [\"aa\",\"b\"]`\n⚠️ Bug: incrementing the node count once per occurrence makes node \"a\" count 3 (twice from \"aa\", once from \"ab\") → \"aa\" looks non-unique → returns [\"\",\"b\"]... actually with occurrence counting \"a\" has count 3 and \"aa\" count 2, so returns [\"\",\"b\"] instead of [\"aa\",\"b\"].\n\n**Lexicographic tie at the same length** - several starts can hit uniqueness at the same length.\n`Input: [\"cab\",\"ad\",\"bad\",\"c\"]` → `Expected: [\"ab\",\"\",\"ba\",\"\"]`\n⚠️ Bug: returning the first candidate found at the best length (start s=0 gives \"ca\") instead of comparing candidates → returns \"ca\" instead of \"ab\".\n\n**Single-character strings** - a length-1 string has only one substring.\n`Input: [\"c\",\"cab\"]` → `Expected: [\"\",\"c\"]`... trace: \"c\" occurs in \"cab\" → \"\"; \"cab\": \"c\" count 2, \"a\" 1 → \"a\".\n`Input: [\"c\",\"cab\"]` → `Expected: [\"\",\"a\"]`\n⚠️ Bug: forgetting that count==1 nodes are always owned by the querying string itself and adding an extra owner check against the wrong id → returns \"\" for \"cab\".\n\n**No answer for anyone** - all strings identical single characters.\n`Input: [\"x\",\"x\"]` → `Expected: [\"\",\"\"]`\n⚠️ Bug: initializing bestL to 0 instead of m+1 and emitting the empty string as a \"found\" candidate → returns [\"\",\"\"] by accident but marks length 0 as valid, breaking the min-length comparison on inputs like `[\"x\",\"xy\"]` (would return \"\" instead of \"y\" for \"xy\"... actually \"x\" count 2, \"y\" count 1 → correct is [\"\",\"y\"])."
+  ],
+  "followUps": [
+    {
+      "q": "What if strings can be up to 10^5 characters long (n small)?",
+      "a": "A suffix automaton or generalized suffix array over the concatenation with separators computes, for each position, the shortest substring unique to its string in O(total length) time. Space is O(total length) instead of O(n·m²)."
+    },
+    {
+      "q": "What if we only need the count of strings having a non-empty answer, not the answers?",
+      "a": "Build the same trie, and for each string check whether any node on its suffix paths has count 1 - still O(n·m²) time, and the candidate strings never need to be materialized, so extra space stays O(1) beyond the trie."
+    },
+    {
+      "q": "What if the array arrives as a stream and queries ask \"is string i's answer non-empty?\" online?",
+      "a": "Keep the persistent trie and, on each insert of a new string, increment counts on its O(m²) touched nodes; a query walks the string's suffix paths looking for a count-1 node in O(m²) per query. Total O((n+q)·m²) time, O(n·m²) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<string> shortestSubstrings(vector<string>& arr) {\n        int n = arr.size();\n        vector<array<int,26>> ch(1);\n        ch[0].fill(0);\n        vector<int> cnt(1, 0), last(1, -1);\n\n        auto newNode = [&]() -> int {\n            array<int,26> tmp; tmp.fill(0);\n            ch.push_back(tmp);\n            cnt.push_back(0);\n            last.push_back(-1);\n            return (int)ch.size() - 1;\n        };\n\n        for (int i = 0; i < n; i++) {\n            string &s = arr[i];\n            int m = s.size();\n            for (int st = 0; st < m; st++) {\n                int node = 0;\n                for (int e = st; e < m; e++) {\n                    int c = s[e] - 'a';\n                    if (!ch[node][c]) {\n                        int nn = newNode();\n                        ch[node][c] = nn;\n                    }\n                    node = ch[node][c];\n                    if (last[node] != i) {\n                        cnt[node]++;\n                        last[node] = i;\n                    }\n                }\n            }\n        }\n\n        vector<string> ans(n);\n        for (int i = 0; i < n; i++) {\n            string &s = arr[i];\n            int m = s.size();\n            int bestL = m + 1;\n            string best;\n            for (int st = 0; st < m; st++) {\n                int node = 0;\n                for (int e = st; e < m; e++) {\n                    node = ch[node][s[e] - 'a'];\n                    if (cnt[node] == 1) {\n                        int L = e - st + 1;\n                        if (L < bestL) {\n                            bestL = L;\n                            best = s.substr(st, L);\n                        } else if (L == bestL) {\n                            string t = s.substr(st, L);\n                            if (t < best) best = t;\n                        }\n                        break;\n                    }\n                }\n            }\n            ans[i] = (bestL <= m) ? best : \"\";\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

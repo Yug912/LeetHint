@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-visible-points",
+  "title": "Maximum Number of Visible Points",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window on Sorted Angles (circular, via doubling)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<double> angles: up to n entries, doubled to 2n after appending the shifted copy → O(n)\n- sort(): O(log n) stack\n- not counted: input points, returned int",
+  "approach": "Convert each point (not at your location) to its polar angle in degrees from your position using atan2. Sort these angles, append a copy shifted by +360° to handle wrap-around, and use two pointers to find the largest window of angles spanning ≤ angle degrees; add the count of points exactly at your location, which are always visible.",
+  "hints": [
+    "If you stand at your location and turn around once, in what order do the points enter and leave your view? With n up to 10^5, what does that order suggest about which points can be seen together at any rotation?",
+    "Sort the polar angles (atan2 in degrees) and use a sliding window over the sorted list doubled with +360 copies. Example 1: angles of [2,1],[2,2],[3,3] from [1,1] are 45°, 45°, 90° - a 90° window covers all 3.",
+    "for each point not at location: compute angle = atan2(dy, dx) in degrees\nsort angles\nappend each angle + 360 to the list\nj = 0\nfor i in 0..n-1:\n    while angles[j] - angles[i] <= angle: j++\n    best = max(best, j - i)\nreturn best + count_of_points_at_location",
+    "**Point at your location** - a point equal to location has undefined angle but is always visible.\n`Input: points = [[2,1],[2,2],[3,4],[1,1]], angle = 90, location = [1,1]` → `Expected: 4`\n⚠️ Bug: computing atan2(0,0) for the point at location and treating it as an angle → returns 3 or garbage instead of 4.\n\n**angle = 0** - the view is a single ray; only points at the exact same angle count.\n`Input: points = [[2,1],[3,1]], angle = 0, location = [1,1]` → `Expected: 2`\n⚠️ Bug: using a strict `<` comparison in the window (a[j]-a[i] < angle) → returns 1 instead of 2.\n\n**Wrap-around across 0°** - a window like [350°, 10°] spans the 360°→0° boundary.\n`Input: points = [[2,0],[0,2]], angle = 30, location = [0,0]` → `Expected: 2`\n⚠️ Bug: not appending angles + 360 (no circular doubling) → returns 1 instead of 2.\n\n**Duplicate angles** - many points on the same ray must all be counted.\n`Input: points = [[2,1],[4,2],[6,3]], angle = 5, location = [0,0]` → `Expected: 3`\n⚠️ Bug: storing points in a set keyed by angle (deduplication) → returns 1 instead of 3.\n\n**Single point** - smallest input, n = 1.\n`Input: points = [[5,5]], angle = 0, location = [0,0]` → `Expected: 1`\n⚠️ Bug: assuming at least two points when initializing the window → returns 0 instead of 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if coordinates could be up to 10^9 instead of 100?",
+      "a": "atan2 in double still has enough precision for sorting distinct directions at these magnitudes, but for exactness you can sort by quadrant then by integer cross product (dy1*dx2 vs dy2*dx1) using long long. Time stays O(n log n), space O(n)."
+    },
+    {
+      "q": "What if you must answer many queries, each with a different angle, on the same points?",
+      "a": "Sort the angles once (O(n log n)), then for each query binary search the farthest angle ≤ angles[i] + q for each i, giving O(n log n) per query. Preprocessing O(n log n), space O(n)."
+    },
+    {
+      "q": "What if the points arrive as a stream and memory is limited to O(1) beyond the input?",
+      "a": "Exact answers need all angles, so a single pass cannot give the exact maximum; you can keep an approximate answer by sampling angles into fixed 1° buckets and sliding over the 360 buckets in O(360) space. This gives a 1°-granularity approximation in O(n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int visiblePoints(vector<vector<int>>& points, int angle, vector<int>& location) {\n        int lx = location[0], ly = location[1];\n        int at = 0;\n        vector<double> a;\n        a.reserve(points.size());\n        for (auto& p : points) {\n            int dx = p[0] - lx, dy = p[1] - ly;\n            if (dx == 0 && dy == 0) { at++; continue; }\n            a.push_back(atan2((double)dy, (double)dx) * 180.0 / M_PI);\n        }\n        sort(a.begin(), a.end());\n        int n = a.size();\n        for (int i = 0; i < n; i++) a.push_back(a[i] + 360.0);\n        int best = 0, j = 0;\n        for (int i = 0; i < n; i++) {\n            while (j < 2 * n && a[j] - a[i] <= angle + 1e-9) j++;\n            best = max(best, j - i);\n        }\n        return best + at;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

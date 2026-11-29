@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-partition-score",
+  "title": "Minimum Partition Score",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Divide-and-Conquer Optimization (Monge / quadrangle inequality)",
+  "tc": "O(k · n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- prefix sums P: n+1 entries → O(n)\n- two dp layers (prv, dp): n+1 entries each → O(n)\n- D&C recursion stack: depth O(log n)\n- not counted: input nums, returned value",
+  "approach": "The value f(S)=S(S+1)/2 is convex and superadditive, so the cost w(j,i)=f(prefix[i]−prefix[j]) satisfies the Monge/quadrangle inequality (w(a,c)+w(b,d) ≤ w(a,d)+w(b,c) for a≤b≤c≤d, difference = −S(a,b)·S(c,d) ≤ 0). Hence the optimal split point is monotone in i, and dp over layers k=1..K can be computed with divide-and-conquer optimization: for each layer, recursively compute dp for the middle index while linearly scanning only a shrinking window of candidate split points. Total O(k·n·log n) ≈ 10^7, well within budget; all arithmetic in long long since f(sum) reaches ~5·10^13.",
+  "hints": [
+    "The value of a subarray grows faster than linearly in its sum (e.g., sum 4 → 10, but sum 2 twice → 3+3=6). With n up to 1000 and k up to n, what does the way the total sum should be distributed tell you about how the best last-cut position for the first i elements moves as i grows?",
+    "Use layered DP (dp[t][i] = best score for first i elements in t subarrays) with divide-and-conquer optimization: the Monge property of the cost makes the optimal split point nondecreasing, so each layer is solved by recursing on the middle index. For nums=[5,1,2,1], layer 2 at i=4 scans splits j∈{1,2,3} and picks j=1: 15 + f(4) = 25.",
+    "P = prefix sums\ndp1[i] = f(P[i]) for i = 1..n\nfor t = 2..k:\n    solve(lo, hi, optLo, optHi):\n        mid = (lo+hi)/2\n        best = min over j in [optLo, min(mid-1, optHi)] of prv[j] + f(P[mid]-P[j]), track argmin bo\n        dp[mid] = best\n        recurse (lo, mid-1, optLo, bo) and (mid+1, hi, bo, optHi)\n    solve(t, n, t-1, n-1); prv = dp\nreturn prv[n]",
+    "**k = 1** - no splitting allowed, whole array is one subarray.\n`Input: nums = [1,2,3,4], k = 1` → `Expected: 55`\n⚠️ Bug: looping layers from t=2 but returning dp[n] of an uninitialized layer when k=1 → returns garbage instead of 55.\n\n**k = n** - every element alone, answer is n·f(1) = n.\n`Input: nums = [1,1,1], k = 3` → `Expected: 3`\n⚠️ Bug: allowing split point j < t-1 (fewer than t-1 elements before it) reads an uninitialized dp entry → wrong value like 0 or garbage.\n\n**Overflow** - max sum = 1000·10^4 = 10^7, one value f(10^7) = (10^7·(10^7+1))/2 ≈ 5·10^13, and the score sums up to k of these ≈ 5·10^16 > 2^31−1.\n`Input: nums = [10000]*1000, k = 1` → `Expected: 50005000000000`\n⚠️ Bug: computing f(S) or the dp table in int → overflow, returns a wrapped-around small value.\n\n**All elements equal** - many ties in the optimal split point; the argmin must still be carried correctly to shrink the recursion windows.\n`Input: nums = [2,2,2], k = 2` → `Expected: 9`\n⚠️ Bug: on ties taking the rightmost argmin and passing it as optHi for the left half can exclude the true optimum → returns 13 instead of 9.\n\n**Single element** - smallest allowed input, k must equal 1.\n`Input: nums = [5], k = 1` → `Expected: 15`\n⚠️ Bug: D&C called with lo > hi or an empty candidate window crashes or returns a sentinel value instead of 15."
+  ],
+  "followUps": [
+    {
+      "q": "What if the array must be split into at most k subarrays instead of exactly k?",
+      "a": "Since f is superadditive (f(a+b) ≥ f(a)+f(b)), more splits never hurt, so \"at most k\" gives the same answer as \"exactly min(k,n)\" - just cap k at n and the same DP works unchanged, still O(k·n·log n)."
+    },
+    {
+      "q": "What if nums can contain negative numbers?",
+      "a": "The Monge property breaks (the −S(a,b)·S(c,d) difference is no longer ≤ 0), so divide-and-conquer optimization is invalid; fall back to the O(k·n²) DP, or use the Lagrangian (Aliens) trick with binary search on a per-segment penalty if the value function stays convex."
+    },
+    {
+      "q": "What if n is 10^5 and only O(n) memory is allowed?",
+      "a": "Keep only two rolling dp layers (already O(n) space) and use the Aliens trick: binary search the penalty λ, solving dp[i] = min_j dp[j] + f(S(j,i)) + λ in O(n log(sum)) per check with a monotone argmin, for O(n·log(sum)·log(n)) total time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long P[1005];\n    long long f(long long s) { return s * (s + 1) / 2; }\n\n    void solve(int lo, int hi, int optLo, int optHi,\n               vector<long long>& prv, vector<long long>& dp) {\n        if (lo > hi) return;\n        int mid = (lo + hi) / 2;\n        long long best = -1;\n        int bo = optLo;\n        int jmax = mid - 1 < optHi ? mid - 1 : optHi;\n        for (int j = optLo; j <= jmax; j++) {\n            long long v = prv[j] + f(P[mid] - P[j]);\n            if (best < 0 || v < best) { best = v; bo = j; }\n        }\n        dp[mid] = best;\n        solve(lo, mid - 1, optLo, bo, prv, dp);\n        solve(mid + 1, hi, bo, optHi, prv, dp);\n    }\n\npublic:\n    long long minPartitionScore(vector<int>& nums, int k) {\n        int n = nums.size();\n        P[0] = 0;\n        for (int i = 0; i < n; i++) P[i + 1] = P[i] + nums[i];\n        vector<long long> prv(n + 1, 0), dp(n + 1, 0);\n        for (int i = 1; i <= n; i++) prv[i] = f(P[i]);\n        for (int t = 2; t <= k; t++) {\n            solve(t, n, t - 1, n - 1, prv, dp);\n            swap(prv, dp);\n        }\n        return prv[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

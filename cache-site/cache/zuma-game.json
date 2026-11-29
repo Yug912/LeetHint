@@ -1,0 +1,40 @@
+{
+  "slug": "zuma-game",
+  "title": "Zuma Game",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Memoized DFS (State-Space Search)",
+  "tc": "O(S·n·(n+h))",
+  "sc": "O(S·(n+h))",
+  "spaceBreakdown": "- unordered_map<string,int> memo: each key is board (≤16) + \"#\" + hand (≤5) → O(S · n) total\n- recursion depth: at most h = 5 insertions deep → O(h)\n- temporary strings per call: O(n)\n- not counted: input strings",
+  "approach": "The key insight is that the only useful insertions are balls placed into an existing run of the same color, and after each insertion the board must be \"cleaned\" by repeatedly removing runs of length ≥ 3. Since board ≤ 16 and hand ≤ 5, we do DFS over (board, hand-multiset) states with memoization, trying for every maximal run the insertion of 1..need same-colored hand balls (need = 3 − run length). Memoizing on the (board, cleaned, sorted hand) pair makes the search tiny; answer > hand size means impossible.",
+  "hints": [
+    "The board never has a run of 3+ initially, and every removal starts from a run of length 1 or 2 - so what is the only place a hand ball can go that eventually triggers a removal? With board ≤ 16 and hand ≤ 5, how many distinct (board, remaining hand) situations can the game really pass through?",
+    "Memoized DFS over (board string, sorted hand string). Example 3: board \"G\", hand \"GGGGG\" - the single run of length 1 needs 2 G's; inserting them gives \"GGG\" → empty, cost 2.",
+    "dfs(board, hand):\n  board = clean(board)   # repeatedly delete runs of length >= 3\n  if board is empty: return 0\n  if (board, hand) seen: return stored value\n  best = infinity\n  for each maximal run (color c, length L) in board:\n    need = 3 - L\n    for t in 1..min(need, count of c in hand):\n      remove t copies of c from hand\n      newBoard = insert t copies of c into the run\n      best = min(best, t + dfs(newBoard, hand'))\n  store and return best (infinity → -1)",
+    "**Impossible case** - no run can ever be completed with the given hand.\n`Input: board = \"WRRBBW\", hand = \"RB\"` → `Expected: -1`\n⚠️ Bug: returning 0 or the partial count when the DFS exhausts all moves instead of a sentinel → returns 2 instead of -1.\n\n**Single ball on board** - smallest board, run of length 1 needs two identical hand balls.\n`Input: board = \"G\", hand = \"GGGGG\"` → `Expected: 2`\n⚠️ Bug: assuming one inserted ball clears a run of length 1 (need = 3 − L computed as 1) → returns 1.\n\n**Cascade removals** - one insertion triggers a chain of removals, not just one.\n`Input: board = \"WWRRBBWW\", hand = \"WRBRW\"` → `Expected: 2`\n⚠️ Bug: cleaning the board only once after insertion instead of repeatedly until stable → returns -1.\n\n**Duplicate hand balls** - hand multiset matters, not hand order.\n`Input: board = \"G\", hand = \"GGGGG\"` → `Expected: 2`\n⚠️ Bug: iterating over hand positions instead of distinct colors, trying the same color insertion redundantly at every index of the run → still correct answer but exponential blowup; forgetting to erase used balls from hand → wrong counts on later branches."
+  ],
+  "followUps": [
+    {
+      "q": "What if the hand could have up to 5 balls but the board up to 100?",
+      "a": "The state space explodes, so memoization on raw strings becomes too costly; you would switch to BFS over cleaned board states with a visited set and still only expand run-completing insertions, pruning states whose remaining hand cannot finish. Complexity grows to roughly O(B · H) states where B is reachable boards, so heavy pruning is required."
+    },
+    {
+      "q": "What if you must also return the actual sequence of insertions, not just the count?",
+      "a": "Store, alongside each memoized value, the (position, color) move that achieved it and reconstruct by walking the memo from the initial state. Space grows by O(answer) per stored state, still O(S · n) overall."
+    },
+    {
+      "q": "What if balls could also be removed from the board (a \"zap\" costing one move) instead of only inserted?",
+      "a": "Add a branch in the same DFS: for each run, either complete it with hand balls or pay 1 move to delete it entirely, then clean and recurse. The recurrence becomes min over both options; time and space stay within the same memoized state space with a constant factor more branches."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    unordered_map<string,int> memo;\n\n    int findMinStep(string board, string hand) {\n        sort(hand.begin(), hand.end());\n        int r = dfs(board, hand);\n        return r == -1 ? -1 : r;\n    }\n\n    string clean(const string& b) {\n        for (int i = 0; i < (int)b.size(); ) {\n            int j = i;\n            while (j < (int)b.size() && b[j] == b[i]) j++;\n            if (j - i >= 3) return clean(b.substr(0, i) + b.substr(j));\n            i = j;\n        }\n        return b;\n    }\n\n    int dfs(string b, string h) {\n        b = clean(b);\n        if (b.empty()) return 0;\n        string key = b + \"#\" + h;\n        auto it = memo.find(key);\n        if (it != memo.end()) return it->second;\n        int res = 6; // hand.size() <= 5, so 6 means impossible\n        for (int i = 0; i < (int)b.size(); ) {\n            int j = i;\n            while (j < (int)b.size() && b[j] == b[i]) j++;\n            int need = 3 - (j - i);\n            int cnt = 0;\n            for (char c : h) if (c == b[i]) cnt++;\n            for (int t = 1; t <= min(need, cnt); t++) {\n                string h2 = h;\n                int removed = 0;\n                for (int k = 0; k < (int)h2.size() && removed < t; ) {\n                    if (h2[k] == b[i]) { h2.erase(k, 1); removed++; }\n                    else k++;\n                }\n                string b2 = b.substr(0, i) + string(t, b[i]) + b.substr(i);\n                int sub = dfs(b2, h2);\n                if (sub != -1 && sub + t < res) res = sub + t;\n            }\n            i = j;\n        }\n        int ans = (res == 6) ? -1 : res;\n        memo[key] = ans;\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

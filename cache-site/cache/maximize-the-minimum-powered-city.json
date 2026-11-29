@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-the-minimum-powered-city",
+  "title": "Maximize the Minimum Powered City",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer + Greedy Sweep with Difference Array",
+  "tc": "O(n log(sum + k))",
+  "sc": "O(n)",
+  "spaceBreakdown": "- prefix sum array pre: n+1 long longs → O(n)\n- difference array diff (allocated per feasibility check): n+1 long longs → O(n)\n- no recursion, no heap/queue\n- not counted: input stations, returned value",
+  "approach": "Binary search the answer m: feasibility is monotone (if m works, any smaller m works). For a fixed m, sweep cities left to right computing each city's power via prefix sums plus a running sum of stations added so far; whenever a city falls short, greedily place all needed stations at the rightmost allowed position (i+r), which also helps future cities, tracked with a difference array. Feasible iff total added ≤ k.",
+  "hints": [
+    "If you fix a target minimum power m, how does the total number of extra stations needed change as m grows - and what does that suggest about how to search for the best m?\n(With k up to 10^9 and n up to 10^5, trying every placement combination is hopeless.)",
+    "Binary search on m; for each candidate m, check feasibility greedily in one left-to-right pass. Example 1 with m=5: city 0 has power 3, so you must add 2 stations - placing them at city 1 (the rightmost spot still covering city 0) also boosts cities 1 and 2, and total used = 2 ≤ k, so m=5 is feasible.",
+    "precompute prefix sums of stations\nlo = 0, hi = total stations + k\nwhile lo < hi:\n    mid = (lo + hi + 1) / 2\n    if feasible(mid): lo = mid\n    else: hi = mid - 1\nreturn lo\n\nfeasible(m):\n    diff = array of zeros, add = 0, used = 0\n    for i in 0..n-1:\n        add += diff[i]\n        p = prefix power of city i + add\n        if p < m:\n            need = m - p\n            used += need; if used > k: return false\n            add += need\n            diff[i + 2r + 1] -= need   (stations placed at min(i+r, n-1))\n    return true",
+    "**Single city, huge k** - n = 1 with r = 0 means the answer is exactly stations[0] + k.\n`Input: stations = [0], r = 0, k = 1000000000` → `Expected: 1000000000`\n⚠️ Bug: binary search upper bound set to 10^9 instead of total + k → returns 0.\n\n**Overflow in the target** - sum of stations can be 10^5 × 10^5 = 10^10, plus k = 10^9 gives ~1.1×10^10 > 2^31 − 1.\n`Input: stations = [100000]*100000, r = 100000, k = 1000000000` → `Expected: 11000000000`\n⚠️ Bug: using int for m, need, or used → wrong answer from silent overflow.\n\n**Greedy placement position** - a shortfall at city i must be covered by stations placed at min(i+r, n−1), covering cities i..i+2r.\n`Input: stations = [0,0,0], r = 1, k = 1` → `Expected: 1`\n⚠️ Bug: placing the station at city i instead of i+r → city 2 stays at 0, feasibility check wrongly fails for m = 1, returns 0.\n\n**k = 0** - no additions allowed; answer is the minimum initial power.\n`Input: stations = [1,2,4,5,0], r = 1, k = 0` → `Expected: 3`\n⚠️ Bug: forgetting the used > k early-exit and letting used grow unbounded → may return a value above 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if each new station must be built in a distinct city?",
+      "a": "The greedy still works: track how many stations were placed at each position with the difference array, and cap additions per city at 1 by spreading overflow to the next positions within range - feasibility checking becomes a slightly more careful sweep, still O(n) per check. Total complexity stays O(n log(sum + k))."
+    },
+    {
+      "q": "What if stations must be built online, i.e., you must decide each placement before seeing future shortfalls?",
+      "a": "The rightmost-placement greedy is already online-optimal for a fixed target m, since a station at i+r covers the maximal suffix of cities while still covering city i. You can process cities left to right and commit placements immediately, still O(n) per feasibility check."
+    },
+    {
+      "q": "Can you solve it with O(1) extra space beyond the input?",
+      "a": "Yes - compute each city's initial power with a running sliding-window sum instead of a prefix array, and keep only a small circular buffer of size 2r+1 for the difference array of added stations. Time stays O(n log(sum + k)), space drops to O(r) (or O(1) when r is treated as part of the window scan)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxPower(vector<int>& stations, int r, int k) {\n        int n = stations.size();\n        vector<long long> pre(n + 1, 0);\n        for (int i = 0; i < n; i++) pre[i + 1] = pre[i] + stations[i];\n\n        auto feasible = [&](long long m) -> bool {\n            vector<long long> diff(n + 1, 0);\n            long long add = 0, used = 0;\n            for (int i = 0; i < n; i++) {\n                add += diff[i];\n                long long p = pre[min(n, i + r + 1)] - pre[max(0, i - r)] + add;\n                if (p < m) {\n                    long long need = m - p;\n                    used += need;\n                    if (used > k) return false;\n                    add += need;\n                    long long end = (long long)i + 2 * r + 1;\n                    if (end <= n) diff[end] -= need;\n                }\n            }\n            return true;\n        };\n\n        long long lo = 0, hi = pre[n] + k;\n        while (lo < hi) {\n            long long mid = lo + (hi - lo + 1) / 2;\n            if (feasible(mid)) lo = mid;\n            else hi = mid - 1;\n        }\n        return lo;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

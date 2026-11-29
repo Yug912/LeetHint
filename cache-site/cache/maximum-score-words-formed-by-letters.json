@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-score-words-formed-by-letters",
+  "title": "Maximum Score Words Formed by Letters",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Backtracking / Subset Enumeration via DFS",
+  "tc": "O(2^n · L)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- cnt[26]: fixed-size letter count array → O(1)\n- need[26]: fixed-size per-call array → O(1)\n- recursion call stack: depth up to n (one frame per word index) → O(n)\n- std::function object: constant size → O(1)",
+  "approach": "With at most 14 words, we can enumerate all 2^14 subsets via backtracking. At each word index we branch into two paths: skip the word, or include it (only if enough letters remain). A fixed 26-element count array tracks available letters; we subtract the word's letters before recursing into the include branch and restore them afterward. The maximum score seen at any leaf (idx == n) is the answer. Each recursion node processes exactly one word in O(L) time, giving O(2^n · L) total.",
+  "hints": [
+    "With at most 14 words where each is used at most once, how many distinct selections of words could you form? The constraint words.length ≤ 14 is the key here.",
+    "Backtracking/DFS over word indices, maintaining a 26-element letter-count array. For Example 1, at word \"dad\" (index 2): try including it (subtract d,d,a from counts, recurse with +11 score), then try skipping it - restore counts between branches.",
+    "```\ndfs(idx, score):\n    if idx == n: best = max(best, score); return\n    dfs(idx + 1, score)                    # skip word idx\n    if word[idx] formable from counts:\n        subtract word[idx] letters\n        dfs(idx + 1, score + word_score)\n        restore letters\n```",
+    "**No word formable** - the empty set (score 0) is the only valid answer\n`Input: words=[\"zz\"], letters=[\"a\"], score=[1,0,0,...,0]` → `Expected: 0`\n⚠️ Bug: initializing ans to INT_MIN instead of 0 → returns INT_MIN\n\n**Repeated letters exceed supply** - a word needs more copies of one letter than available\n`Input: words=[\"aaa\"], letters=[\"a\",\"a\"], score=[5,0,...,0]` → `Expected: 0`\n⚠️ Bug: using `need[i] >= avail[i]` instead of `need[i] > avail[i]` → returns 15\n\n**Greedy by word score fails** - the highest-scoring single word blocks a better pair\n`Input: words=[\"abc\",\"ab\",\"bc\"], letters=[\"a\",\"b\",\"b\",\"c\"], score=[1,1,1,...,0]` → `Expected: 4`\n⚠️ Bug: sorting words by score descending and greedily including → picks \"abc\"=3, blocks \"ab\"+\"bc\"=4 → returns 3\n\n**Skip path holds the optimum** - including an early word consumes letters needed by a better later word\n`Input: words=[\"ab\",\"ade\"], letters=[\"a\",\"b\",\"d\",\"e\"], score=[1,1,1,1,...,0]` → `Expected: 3`\n⚠️ Bug: not restoring letter counts after the recursive include call → \"ade\" fails in the skip-\"ab\" branch because counts are still depleted → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "What if words.length could be up to 100?",
+      "a": "The 2^n enumeration becomes infeasible. The problem turns into a 26-dimensional knapsack (each letter count is a capacity dimension), which is NP-hard. You would need integer linear programming or a heuristic/approximation approach. No polynomial exact solution is known for the general case."
+    },
+    {
+      "q": "What if each word could be used multiple times (unlimited copies)?",
+      "a": "At each word index, instead of skip/include-once, try including it 0, 1, 2, … times until letters run out. The branching factor per word becomes min(available[i] / need[i]) across all letters. The backtracking structure stays the same; TC grows to O(∏(max_copies_per_word)) in the worst case."
+    },
+    {
+      "q": "What if letters arrive as a stream too large to store?",
+      "a": "Since we only need 26 integer counts, process the stream once to populate the count array, then run the same backtracking. Space stays O(1) for counts plus O(n) recursion depth. The algorithm is unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxScoreWords(vector<string>& words, vector<char>& letters, vector<int>& score) {\n        int cnt[26] = {0};\n        for (char c : letters) cnt[c - 'a']++;\n        int n = (int)words.size();\n        int ans = 0;\n\n        function<void(int, int)> dfs = [&](int idx, int curScore) {\n            if (idx == n) {\n                if (curScore > ans) ans = curScore;\n                return;\n            }\n            // Branch 1: skip word idx\n            dfs(idx + 1, curScore);\n            // Branch 2: include word idx (if possible)\n            int need[26] = {0};\n            for (char c : words[idx]) need[c - 'a']++;\n            bool ok = true;\n            int wScore = 0;\n            for (int i = 0; i < 26; i++) {\n                if (need[i] > cnt[i]) { ok = false; break; }\n                wScore += need[i] * score[i];\n            }\n            if (ok) {\n                for (int i = 0; i < 26; i++) cnt[i] -= need[i];\n                dfs(idx + 1, curScore + wScore);\n                for (int i = 0; i < 26; i++) cnt[i] += need[i];\n            }\n        };\n\n        dfs(0, 0);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

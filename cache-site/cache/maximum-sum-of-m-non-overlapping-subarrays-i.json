@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-sum-of-m-non-overlapping-subarrays-i",
+  "title": "Maximum Sum of M Non-Overlapping Subarrays I",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Monotonic Queue (Sliding Window Maximum)",
+  "tc": "O(m * n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- prefix array: n+1 long longs → O(n)\n- two rolling DP arrays cur/next: n+1 long longs each → O(n)\n- monotonic deque of indices: at most n entries → O(n)\n- recursion depth: none\n- not counted: input nums",
+  "approach": "Let f[c][i] be the best total using at most c subarrays within the first i elements. A subarray ending at i starting at j (l ≤ i−j ≤ r) adds prefix[i]−prefix[j], so the transition needs max over a sliding window of j of f[c−1][j]−prefix[j], maintained with a monotonic deque. Carrying \"at most c−1\" into \"at most c\" (f[c][i] ≥ f[c−1][i]) automatically enforces \"at least one subarray\". Total O(m·n) with O(n) rolling arrays.",
+  "hints": [
+    "If you fix where the last chosen subarray ends, what earlier position could it have started at, and how would you find the best start without checking every one? With n up to 1000 and m up to n, trying every (count, end, start) triple is up to 10^9 checks - what structure does the valid range of starts have as the end moves right by one?",
+    "Use a DP over \"at most c subarrays among first i elements\" plus a monotonic deque for the sliding-window maximum. Example 1: at i=4 (prefix=2), the window of starts is j∈[1,3], and the best f[1][j]−prefix[j] is at j=3 (value 5), giving 2+5=7.",
+    "pre[i] = sum of first i elements\ncur[i] = best using at most c subarrays in first i elements\nfor c = 1..m:\n  deque = empty\n  for i = 1..n:\n    j = i - l\n    if j is a valid start (j ≥ 0, and j ≥ 1 when c ≥ 2, and prev[j] ≠ -inf):\n      push j to deque back, popping smaller values of prev[j] - pre[j]\n    pop deque front while front < i - r\n    best = pre[i] - pre[deque front]  (if deque nonempty)\n    next[i] = max(prev[i], next[i-1], best)\n  cur = next\nanswer = cur[n]",
+    "**At least one subarray required** - all-negative array with m ≥ 2 must still pick one subarray.\n`Input: nums = [-3,-4,-1], m = 2, l = 1, r = 2` → `Expected: -1`\n⚠️ Bug: initialising dp with 0 (\"pick nothing\") instead of -infinity → returns 0 on this input.\n\n**Carry-over of \"at most\"** - using exactly c subarrays instead of at most c loses the better 1-subarray answer.\n`Input: nums = [-3,-4,-1], m = 2, l = 1, r = 2` → `Expected: -1`\n⚠️ Bug: computing dp[c][i] = max(transition) without max(dp[c-1][i], dp[c][i-1]) → returns -4.\n\n**Start index must leave room for earlier subarrays** - when c ≥ 2, the split point j must be ≥ 1 (and really ≥ l).\n`Input: nums = [1,0,3,4], m = 2, l = 1, r = 2` → `Expected: 8`\n⚠️ Bug: allowing j = 0 with c ≥ 2 and treating \"at most 0 subarrays in an empty prefix\" as 0 → returns 9 (adds an empty fake subarray).\n\n**Overflow** - prefix sums reach 1000 × 10^9 = 10^12, far past 2^31 − 1.\n`Input: nums = [10^9 repeated 1000 times], m = 1, l = 1000, r = 1000` → `Expected: 1000000000000`\n⚠️ Bug: using int for prefix sums → returns 1000000000000 mod 2^32 = -647710144.\n\n**Window boundaries l = r = n** - only one possible subarray, the whole array; deque window is a single index.\n`Input: nums = [5], m = 1, l = 1, r = 1` → `Expected: 5`\n⚠️ Bug: off-by-one in the window (front < i−r vs ≤, or pushing j = i−l before it exists) → returns garbage or crashes on empty deque access."
+  ],
+  "followUps": [
+    {
+      "q": "What if exactly m subarrays must be chosen (not at most)?",
+      "a": "Drop the carry-over max(prev[i], ...) so dp[c][i] uses exactly c subarrays, with dp[0][0]=0 and -infinity elsewhere; the answer is dp[m][n]. Same O(m·n) time and O(n) space."
+    },
+    {
+      "q": "What if n is up to 10^5 and m up to 100?",
+      "a": "The same deque-based DP is O(m·n) = 10^7, still fast; keep the rolling arrays for O(n) memory. If m were also large, the cost function is concave so Aliens trick (binary search on a penalty per extra subarray) gives O(n log(range))."
+    },
+    {
+      "q": "What if the array arrives as a stream and you only get O(m) memory?",
+      "a": "You cannot recompute arbitrary past windows, but keeping m rolling rows is already O(m·n); a true O(m) streaming solution needs the window maximum to be maintained online, which the deque already does per row - so store only the previous row plus its deque, giving O(n) space, the minimum since each dp row has n entries."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximumSum(vector<int>& nums, int m, int l, int r) {\n        int n = nums.size();\n        vector<long long> pre(n + 1, 0);\n        for (int i = 0; i < n; i++) pre[i + 1] = pre[i] + nums[i];\n        const long long NEG = LLONG_MIN / 4;\n\n        vector<long long> cur(n + 1, NEG), nxt(n + 1, NEG);\n\n        // c = 1 : at most 1 subarray, start j can be 0 (dp[0][j] = 0)\n        {\n            deque<int> dq;\n            for (int i = 1; i <= n; i++) {\n                int j = i - l;\n                if (j >= 0) {\n                    long long v = -pre[j]; // dp[0][j] - pre[j] = 0 - pre[j]\n                    while (!dq.empty() && -pre[dq.back()] <= v) dq.pop_back();\n                    dq.push_back(j);\n                }\n                while (!dq.empty() && dq.front() < i - r) dq.pop_front();\n                long long best = NEG;\n                if (!dq.empty()) best = pre[i] - pre[dq.front()]; // pre[i] + (0 - pre[front])\n                cur[i] = max(i > 1 ? cur[i - 1] : NEG, best);\n            }\n        }\n\n        // c = 2..m : start j must be >= 1 and cur[j] must be reachable\n        for (int c = 2; c <= m; c++) {\n            fill(nxt.begin(), nxt.end(), NEG);\n            deque<int> dq;\n            for (int i = 1; i <= n; i++) {\n                int j = i - l;\n                if (j >= 1 && cur[j] != NEG) {\n                    long long v = cur[j] - pre[j];\n                    while (!dq.empty() && cur[dq.back()] - pre[dq.back()] <= v) dq.pop_back();\n                    dq.push_back(j);\n                }\n                while (!dq.empty() && dq.front() < i - r) dq.pop_front();\n                long long best = NEG;\n                // FIX: must add cur[dq.front()] (the previous DP value), not just pre[i]-pre[front]\n                if (!dq.empty() && cur[dq.front()] != NEG)\n                    best = pre[i] + cur[dq.front()] - pre[dq.front()];\n                nxt[i] = max(cur[i], max(i > 1 ? nxt[i - 1] : NEG, best));\n            }\n            swap(cur, nxt);\n        }\n\n        return cur[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

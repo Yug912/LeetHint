@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-atoms",
+  "title": "Number of Atoms",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Recursive Descent Parsing with Stack-like Aggregation",
+  "tc": "O(n^2 log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- map<string,int> per recursion frame: up to O(k) distinct atoms each, k≤n → O(n) total across frames in worst case\n- recursion call-stack depth: up to O(n) for deeply nested parentheses\n- string result: O(n) (not counted as auxiliary, it's the output)\n- not counted: input string s (stored as reference member)",
+  "approach": "Parse the formula recursively using an index pointer. When encountering '(', recursively parse the inner content, then read the trailing multiplier (default 1) and scale all inner counts. When encountering an uppercase letter, read the full atom name (uppercase + following lowercase letters), then read its count (default 1). Use a `map<string,int>` (sorted by key) so the final output is automatically in sorted order. Accumulate counts by adding inner maps into outer maps at each level.",
+  "hints": [
+    "When you encounter `)` followed by a multiplier in `K4(ON(SO3)2)2`, what determines which atoms' counts should be scaled? The formula length is at most 1000 characters.",
+    "Use a stack of maps (atom name → count). On `'('`, push a new map; on `')'`, pop, multiply all counts by the trailing number, and merge into the new top. In `K4(ON(SO3)2)2`, after parsing `SO3` and seeing `)2`, pop `{S:1,O:3}`, scale to `{S:2,O:6}`, merge into the map holding `O` and `N`.",
+    "```\nstack = [empty map]\nwhile tokens remain:\n  '(' → push empty map\n  ')' → parse multiplier m; pop child; for each (name, cnt) in child: top[name] += cnt * m\n  atom → parse name and count c; top[name] += c\nsort names; append each name and its count (if > 1) to result\n```",
+    "**Single atom, no count** - An atom with no trailing digits has an implicit count of 1, and count 1 is omitted in output.\n`Input: \"H\"` → `Expected: \"H\"`\n⚠️ Bug: unconditionally appending count to every atom → returns `\"H1\"`\n\n**Two-letter element** - Element names can have lowercase letters following the uppercase start.\n`Input: \"MgO\"` → `Expected: \"MgO\"`\n⚠️ Bug: reading only the uppercase character as the element name, ignoring lowercase letters → returns `\"MO\"`\n\n**Multiplier scope** - A multiplier after `)` applies only to atoms inside those parentheses, not to atoms outside.\n`Input: \"H2(O)3\"` → `Expected: \"H2O3\"`\n⚠️ Bug: using a single flat map and multiplying all entries by the paren multiplier → returns `\"H6O3\"`\n\n**Multi-digit multiplier** - Counts and multipliers can have multiple digits.\n`Input: \"(H)12\"` → `Expected: \"H12\"`\n⚠️ Bug: reading only one digit after `)` as the multiplier → returns `\"H\"`"
+  ],
+  "followUps": [
+    {
+      "q": "What if the formula uses multiple bracket types-(), [], {}-that must match correctly?",
+      "a": "Extend the stack to track which bracket type opened each level. On a closing bracket, verify it matches the opening bracket of the top map before merging. The core logic-push on open, pop and merge on close-stays the same. TC: O(n² log n), SC: O(n)."
+    },
+    {
+      "q": "What if the formula length is up to 10^6 characters?",
+      "a": "Switch from std::map to unordered_map for O(1) average insertions during parsing, then sort keys once at the end. This reduces parsing to O(n) average time, with a final O(k log k) sort where k is the number of distinct atoms. TC: O(n + k log k), SC: O(n)."
+    },
+    {
+      "q": "What if you can only use O(1) extra space (no stack or map)?",
+      "a": "Scan the formula once to collect distinct atom names. For each atom, traverse the formula tracking nesting depth and accumulated multiplier, summing that atom's total count. TC: O(n · k) where k is the number of distinct atoms, SC: O(1) auxiliary (not counting output)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    string s;\n    map<string,int> parse(int& i) {\n        map<string,int> counts;\n        while (i < n && s[i] != ')') {\n            if (s[i] == '(') {\n                i++; // skip '('\n                map<string,int> inner = parse(i);\n                // s[i] should be ')'\n                i++; // skip ')'\n                int mult = 0;\n                while (i < n && isdigit(s[i])) {\n                    mult = mult * 10 + (s[i] - '0');\n                    i++;\n                }\n                if (mult == 0) mult = 1;\n                for (auto& p : inner) {\n                    counts[p.first] += p.second * mult;\n                }\n            } else if (isupper(s[i])) {\n                string name;\n                name += s[i];\n                i++;\n                while (i < n && islower(s[i])) {\n                    name += s[i];\n                    i++;\n                }\n                int cnt = 0;\n                while (i < n && isdigit(s[i])) {\n                    cnt = cnt * 10 + (s[i] - '0');\n                    i++;\n                }\n                if (cnt == 0) cnt = 1;\n                counts[name] += cnt;\n            } else {\n                // shouldn't happen for valid input\n                i++;\n            }\n        }\n        return counts;\n    }\npublic:\n    string countOfAtoms(string formula) {\n        s = formula;\n        n = (int)s.size();\n        int i = 0;\n        map<string,int> counts = parse(i);\n        string result;\n        for (auto& p : counts) {\n            result += p.first;\n            if (p.second > 1) {\n                result += to_string(p.second);\n            }\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-coins-from-k-consecutive-bags",
+  "title": "Maximum Coins From K Consecutive Bags",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sorted Candidate Sweep with Two Pointers",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pre: n+1 entries → O(n)\n- vector<long long> cand: 2n entries → O(n)\n- sort() introsort stack: O(log n)\n- not counted: input coins, returned value",
+  "approach": "The optimal k-window can always be shifted so its start is exactly some l_i or its end is exactly some r_i (otherwise slide toward more coins). Sort segments by l, build prefix sums of total coins per segment, and evaluate only those 2n candidate start positions. Sweeping candidates in increasing order lets two pointers track the first intersecting segment on the left and the first non-intersecting segment on the right, with partial-segment corrections at both ends.",
+  "hints": [
+    "If a window of k bags isn't flush against a segment boundary on either side, what happens to its coin count when you slide it one step toward the nearest segment? With segments up to 10^5 and coordinates up to 10^9, how many starting positions do you actually need to test?",
+    "Sort the segments and use prefix sums of per-segment totals; test only starts equal to each l_i or each r_i − k + 1. In example 1, start s = 3 (= r of [1,3] minus k + 1... here 3−4+1=0, but l=5's counterpart and s=3 from candidate 6−4+1=3) gives window [3,6]: 2 + 0 + 4 + 4 = 10.",
+    "sort segments by l\npre[i] = total coins of segments 0..i-1\ncandidates = all l_i and all r_i - k + 1, sorted\nlo = hi = 0\nfor each start s in increasing order:\n    advance lo while segment lo ends before s\n    advance hi while segment hi starts within s+k-1\n    total = pre[hi] - pre[lo]\n    subtract left overhang: c_lo * (s - l_lo) if l_lo < s\n    subtract right overhang: c_last * (r_last - (s+k-1)) if r_last > s+k-1\n    answer = max(answer, total)",
+    "**Single segment, k larger than segment** - window extends past both ends of the only segment.\n`Input: coins = [[1,10,3]], k = 100` → `Expected: 30`\n⚠️ Bug: forgetting the right overhang subtraction when r > s+k−1 → returns 30 + 3·90 = 300.\n\n**Window start before coordinate 1** - r_i − k + 1 can be ≤ 0 (e.g. r=1, k=10^9 gives −999999998); the formula still works since bags off the line hold 0 coins.\n`Input: coins = [[1,2,5]], k = 1000000000` → `Expected: 10`\n⚠️ Bug: clamping s to 1 but keeping the left overhang subtraction → returns 10 − 5·0... instead a buggy clamp that skips the candidate entirely returns 0.\n\n**Overflow in prefix sums** - 10^5 segments × 10^9 length × 1000 coins = 10^17, far past 2^31 − 1.\n`Input: coins = [[1,1000000000,1000]], k = 1000000000` → `Expected: 1000000000000000000`\n⚠️ Bug: computing prefix with int → wraps around, returns garbage.\n\n**Adjacent segments touching a window edge exactly** - a segment ending exactly at s−1 or starting exactly at s+k must not be clipped.\n`Input: coins = [[1,3,2],[5,6,4]], k = 4` (start s=3) → `Expected: 10` for window [3,6]\n⚠️ Bug: using strict/non-strict comparisons swapped in the pointer conditions (r < s vs r <= s) → counts bag 3 twice or drops it, returning 8 or 12.\n\n**Unsorted input** - segments may arrive in any order (example 1 gives [8,10,1] first).\n`Input: coins = [[8,10,1],[1,3,2],[5,6,4]], k = 4` → `Expected: 10`\n⚠️ Bug: skipping the sort breaks the monotone two-pointer sweep → wrong answer like 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if segments could overlap?",
+      "a": "Merge overlapping/touching segments first (sort by l, merge while next.l ≤ cur.r+1, summing coins - for overlaps take the max density or recompute; with the problem's per-bag semantics, sum clipped contributions). After merging, the same sweep runs in O(n log n)."
+    },
+    {
+      "q": "What if k can be up to 10^14 (beyond any coordinate)?",
+      "a": "The same candidate-start sweep still works since all arithmetic is on segment boundaries; only the window length changes, and long long already covers 10^5 × 10^14 × 1000 ≈ 10^22, so switch to __int128 or note the answer saturates at total coins when k ≥ coordinate range."
+    },
+    {
+      "q": "Can you solve it in O(n) after the segments are given sorted, with O(1) extra space?",
+      "a": "Yes - skip the candidate array and interleave the two sorted candidate streams (l_i and r_i−k+1) with a merge step, keeping only the two pointers and running prefix total adjusted incrementally. Time O(n), auxiliary space O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximumCoins(vector<vector<int>>& coins, int k) {\n        sort(coins.begin(), coins.end(),\n             [](const vector<int>& a, const vector<int>& b){ return a[0] < b[0]; });\n        int n = coins.size();\n        vector<long long> pre(n + 1, 0);\n        for (int i = 0; i < n; i++)\n            pre[i + 1] = pre[i] + (long long)coins[i][2] * (coins[i][1] - coins[i][0] + 1);\n        vector<long long> cand;\n        cand.reserve(2 * n);\n        for (auto& c : coins) {\n            cand.push_back(c[0]);\n            cand.push_back((long long)c[1] - k + 1);\n        }\n        sort(cand.begin(), cand.end());\n        long long ans = 0;\n        int lo = 0, hi = 0;\n        for (long long s : cand) {\n            while (lo < n && (long long)coins[lo][1] < s) lo++;\n            while (hi < n && (long long)coins[hi][0] <= s + k - 1) hi++;\n            long long tot = pre[hi] - pre[lo];\n            if (lo < hi) {\n                if (coins[lo][0] < s)\n                    tot -= (long long)coins[lo][2] * (s - coins[lo][0]);\n                if (coins[hi - 1][1] > s + k - 1)\n                    tot -= (long long)coins[hi - 1][2] * (coins[hi - 1][1] - (s + k - 1));\n            }\n            ans = max(ans, tot);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

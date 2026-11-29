@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-non-overlapping-palindrome-substrings",
+  "title": "Maximum Number of Non-overlapping Palindrome Substrings",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Manacher + Linear DP",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> t (Manacher transformed string): 2n+1 ints → O(n)\n- vector<int> p (radii): 2n+1 ints → O(n)\n- vector<int> dp: n+1 ints → O(n)\n- recursion depth: none\n- not counted: input string s",
+  "approach": "Run Manacher's algorithm once to get, for every center, the longest palindromic radius. For each end position e, a palindrome of length exactly k or k+1 ending at e exists iff the corresponding center's radius is large enough - check both lengths in O(1) using the Manacher array. Then dp[e+1] = max(dp[e], dp[e-L]+1) where L is the shortest valid palindrome length (k preferred over k+1, since shorter leaves more room and is never worse). Correctness: any optimal selection can be reordered so each chosen palindrome ends as early as possible, and taking length k instead of k+1 when both exist never hurts.",
+  "hints": [
+    "For each ending position of the string, what is the shortest palindrome that ends exactly there but is still at least k long - and can every such length only ever be k or k+1? (n ≤ 2000, but an O(n) solution exists.)",
+    "Use Manacher's algorithm to get all palindrome radii in O(n). In \"abaccdbbd\" with k=3, position e=2 has an odd palindrome of length 3 centered at index 1 (\"aba\"), and e=7 has an even one of length 4 (\"dbbd\") - each check is one array lookup.",
+    "build Manacher radii p on the '#'-augmented string\ndp[0] = 0\nfor each end e from 0 to n-1:\n    L = k if the length-k palindrome ending at e exists (radius check), else k+1 if it exists, else none\n    dp[e+1] = max(dp[e], dp[e - L] + 1)   # only when L exists\nreturn dp[n]",
+    "**Smallest input** - n = 1, k = 1, the single character is itself a palindrome.\n`Input: s = \"a\", k = 1` → `Expected: 1`\n⚠️ Bug: requiring e ≥ k before checking length k (instead of e ≥ k-1) → returns 0.\n\n**k equals n** - only one substring possible, the whole string if it is a palindrome.\n`Input: s = \"aba\", k = 3` → `Expected: 1`\n⚠️ Bug: an off-by-one in the even-center index (using g = e - k/2 + 1) fails to match the full-length palindrome → returns 0.\n\n**Overlapping candidates** - greedy counting without DP takes overlapping palindromes.\n`Input: s = \"aaa\", k = 2` → `Expected: 1`\n⚠️ Bug: scanning left to right and counting every palindrome found while advancing by 1 → returns 2.\n\n**k+1 needed instead of k** - when k is odd, the only palindrome ending somewhere may have even length k+1.\n`Input: s = \"abba\", k = 3` → `Expected: 1`\n⚠️ Bug: checking only length k and ignoring k+1 → returns 0.\n\n**k = 1** - every single character qualifies; answer is n.\n`Input: s = \"abc\", k = 1` → `Expected: 3`\n⚠️ Bug: skipping the odd length-k check when k = 1 (center index computed as e - 0 but guarded wrongly) → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the string length is 10^5 and k is given per query (many queries)?",
+      "a": "Precompute Manacher radii and minLen[e] once in O(n); each query's DP is still O(n), or precompute a jump/next array to answer each query in O(n) with O(1) per step - total O(n + q·n), space O(n)."
+    },
+    {
+      "q": "What if substrings must be exactly length k (not at least)?",
+      "a": "Drop the k+1 check and only test the length-k palindrome ending at each e via the Manacher radius; the same DP recurrence applies, still O(n) time and O(n) space."
+    },
+    {
+      "q": "What if only the count of characters usable is limited (streaming, O(1) extra memory besides output)?",
+      "a": "Manacher can be run streaming keeping only a sliding window of radii of width k+1, and the DP only needs the last k+1 dp values, giving O(n) time and O(k) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxPalindromes(string s, int k) {\n        int n = s.size();\n        int m = 2 * n + 1;\n        vector<int> t(m, 0), p(m, 0);\n        for (int i = 0; i < n; i++) t[2 * i + 1] = s[i] - 'a' + 1;\n        int C = 0, R = 0;\n        for (int i = 0; i < m; i++) {\n            int mir = 2 * C - i;\n            if (i < R) p[i] = min(R - i, p[mir]);\n            while (i - p[i] - 1 >= 0 && i + p[i] + 1 < m && t[i - p[i] - 1] == t[i + p[i] + 1]) p[i]++;\n            if (i + p[i] > R) { C = i; R = i + p[i]; }\n        }\n        vector<int> dp(n + 1, 0);\n        for (int e = 0; e < n; e++) {\n            int best = 0;\n            if (e >= k - 1) {\n                if (k % 2) {\n                    int c = e - (k - 1) / 2;\n                    if (c >= 0 && p[2 * c + 1] >= k) best = k;\n                } else {\n                    int g = e - k / 2;\n                    if (g >= 0 && p[2 * g + 2] >= k) best = k;\n                }\n            }\n            if (!best && e >= k) {\n                if (k % 2) {\n                    int g = e - (k + 1) / 2;\n                    if (g >= 0 && p[2 * g + 2] >= k + 1) best = k + 1;\n                } else {\n                    int c = e - k / 2;\n                    if (c >= 0 && p[2 * c + 1] >= k + 1) best = k + 1;\n                }\n            }\n            dp[e + 1] = dp[e];\n            if (best) dp[e + 1] = max(dp[e + 1], dp[e + 1 - best] + 1);\n        }\n        return dp[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

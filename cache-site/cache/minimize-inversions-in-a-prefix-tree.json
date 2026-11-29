@@ -1,0 +1,40 @@
+{
+  "slug": "minimize-inversions-in-a-prefix-tree",
+  "title": "Minimize Inversions in a Prefix Tree",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Trie + Subset DP over children (Bitmask DP per node)",
+  "tc": "O(n·L·10 + B·k·2^k)",
+  "sc": "O(n·L)",
+  "spaceBreakdown": "- vector<Node> trie: up to 20n+1 ≈ 200001 nodes × ~92 bytes → O(n·L)\n- vector<array<int,100>> costs: one entry per branching node, ≤ n entries → O(n)\n- vector<char> done: n entries → O(n)\n- member buffers g[10][1024], dp[1024]: O(1) (~44 KB)\n- recursion: none (iterative build/traversal)\n- not counted: input words/target",
+  "approach": "Build a trie; each node's children (≤10, letters 'a'-'j') appear as contiguous blocks in the pre-order traversal, so cross-block inversions depend only on the chosen child order. Process words in target order: when word y passes through a node, every earlier word x that diverged into another child d satisfies pos[x]<pos[y], so it adds one inversion to cost[child(y)][d] at that node; if an ancestor node is already marked (a proper prefix word), that pair is a fixed inversion regardless of ordering. Then for each branching node run a subset DP over its ≤10 children, where appending child b costs the sum of cost[a][b] over already-placed children a; the answer is the sum of all nodes' DP optima plus fixed inversions.",
+  "hints": [
+    "When the traversal order of two sibling subtrees is swapped, which pairs of words actually change their relative order - and what does that tell you about how the problem decomposes at each branch of the prefix tree? (Note each word has length ≤ 20 over only 10 letters.)",
+    "Use a trie with a per-node 10×10 cost matrix, filled by scanning words in target order. E.g. in Example 1, processing \"bag\" then \"bad\" then \"fig\" at the root accumulates cost[b][f]=2 and cost[f][b]=2, since \"fig\" (target position 3) conflicts with both b-words.",
+    "build trie; give a node a cost matrix when it gets its 2nd child\nfor t in 0..n-1:\n    walk words[target[t]] down the trie:\n        if node marked and that mark already processed: fixed++\n        for each other child d with cnt[d]>0: cost[curChild][d] += cnt[d]\n        cnt[curChild]++\nans = fixed\nfor each branching node:\n    subset-DP over its children: dp[mask ∪ {b}] = min(dp[mask] + Σ_{a∈mask} cost[a][b])\n    ans += dp[full]\nreturn ans",
+    "**Single-word prefix chain** - one word is a prefix of another, so a marked node sits on another word's path.\n`Input: words = [\"a\",\"ab\"], target = [1,0]` → `Expected: 1`\n⚠️ Bug: ignoring fixed inversions between a marked node and its descendants → returns 0.\n\n**Two independent roots children** - order of two sibling blocks is the only choice.\n`Input: words = [\"a\",\"b\"], target = [1,0]` → `Expected: 0`\n⚠️ Bug: accumulating cost as cost[earlierChild][currentChild] instead of cost[currentChild][earlierChild] → returns 1.\n\n**Three words, one branch point** - both a cross-block cost and an in-block order matter.\n`Input: words = [\"aa\",\"ab\",\"ba\"], target = [2,0,1]` → `Expected: 0`\n⚠️ Bug: greedily ordering children by subtree size instead of subset DP → returns 2.\n\n**Minimum input** - no choices exist at all.\n`Input: words = [\"a\"], target = [0]` → `Expected: 0`\n⚠️ Bug: assuming every node has ≥2 children and indexing an empty cost matrix → crashes/returns garbage."
+  ],
+  "followUps": [
+    {
+      "q": "What if the alphabet had 26 letters instead of 10?",
+      "a": "The subset DP becomes infeasible (2^26 masks); instead order children by a pairwise-cost greedy/insertion argument or use an O(k^2) ordering heuristic - the cost accumulation itself is unchanged, still O(n·L·k) to fill matrices. With k=26 exact optimization needs a different (e.g. flow/DP-on-order) idea."
+    },
+    {
+      "q": "What if we only need the minimum number of inversions involving a single query word's block?",
+      "a": "Precompute the cost matrices once (same O(n·L·k) pass), then for the query node the answer is Σ over other children d of cost[queryChild][d] if placed after, minimized by choosing its best side - O(k) per query after O(n·L·k + B·k·2^k) preprocessing."
+    },
+    {
+      "q": "What if words arrive as a stream and we must answer after each insertion?",
+      "a": "Rebuilding the trie per step costs O(n²·L) total; instead insert incrementally and recompute only the DP along the O(L) nodes on the new word's path, giving O(n·(L·k + k·2^k)) total time with O(n·L) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    struct Node {\n        int ch[10];\n        int cnt[10];\n        int mark;\n        int costId;\n        int ccnt;\n    };\n    int g[10][1024];\n    int dp[1024];\npublic:\n    int minInversions(vector<string>& words, vector<int>& target) {\n        int n = words.size();\n        vector<Node> trie;\n        trie.reserve(20 * n + 1);\n        vector<array<int,100>> costs;\n        costs.reserve(n);\n        Node rt; rt.mark = -1; rt.costId = -1; rt.ccnt = 0;\n        for (int i = 0; i < 10; i++) { rt.ch[i] = -1; rt.cnt[i] = 0; }\n        trie.push_back(rt);\n        for (int i = 0; i < n; i++) {\n            int cur = 0;\n            for (char c : words[i]) {\n                int d = c - 'a';\n                if (trie[cur].ch[d] == -1) {\n                    Node nd; nd.mark = -1; nd.costId = -1; nd.ccnt = 0;\n                    for (int j = 0; j < 10; j++) { nd.ch[j] = -1; nd.cnt[j] = 0; }\n                    trie.push_back(nd);\n                    int nxt = (int)trie.size() - 1;\n                    trie[cur].ch[d] = nxt;\n                    if (++trie[cur].ccnt == 2) {\n                        trie[cur].costId = (int)costs.size();\n                        costs.push_back({});\n                    }\n                }\n                cur = trie[cur].ch[d];\n            }\n            trie[cur].mark = i;\n        }\n        vector<char> done(n, 0);\n        long long fixedInv = 0;\n        for (int t = 0; t < n; t++) {\n            int wi = target[t];\n            int cur = 0;\n            for (char c : words[wi]) {\n                int d = c - 'a';\n                int mk = trie[cur].mark;\n                if (mk != -1 && done[mk]) fixedInv++;\n                int cid = trie[cur].costId;\n                if (cid != -1) {\n                    for (int e = 0; e < 10; e++)\n                        if (e != d && trie[cur].cnt[e])\n                            costs[cid][d * 10 + e] += trie[cur].cnt[e];\n                }\n                trie[cur].cnt[d]++;\n                cur = trie[cur].ch[d];\n            }\n            done[wi] = 1;\n        }\n        long long ans = fixedInv;\n        for (int v = 0; v < (int)trie.size(); v++) {\n            int cid = trie[v].costId;\n            if (cid == -1) continue;\n            int ks[10], k = 0;\n            for (int d = 0; d < 10; d++)\n                if (trie[v].ch[d] != -1) ks[k++] = d;\n            int full = 1 << k;\n            for (int b = 0; b < k; b++) {\n                g[b][0] = 0;\n                for (int mask = 1; mask < full; mask++) {\n                    int low = mask & (-mask);\n                    int a = __builtin_ctz(mask);\n                    g[b][mask] = g[b][mask ^ low] + costs[cid][ks[a] * 10 + ks[b]];\n                }\n            }\n            dp[0] = 0;\n            for (int mask = 1; mask < full; mask++) {\n                int best = INT_MAX;\n                for (int b = 0; b < k; b++)\n                    if (mask >> b & 1) {\n                        int prev = mask ^ (1 << b);\n                        int val = dp[prev] + g[b][prev];\n                        if (val < best) best = val;\n                    }\n                dp[mask] = best;\n            }\n            ans += dp[full - 1];\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

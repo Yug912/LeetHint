@@ -1,0 +1,40 @@
+{
+  "slug": "pizza-with-3n-slices",
+  "title": "Pizza With 3n Slices",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy with Max-Heap + Doubly Linked List (undo trick)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vectors L, R, alive: 3 arrays of size m = 3n → O(n)\n- priority_queue: holds up to O(n) pairs → O(n)\n- not counted: input slices (modified in place, O(1) extra)",
+  "approach": "Each pick takes a slice and deletes its two neighbors, so a greedy \"take the max\" can be repaired: when you take slice v with neighbors l and r, you replace v's value with l + r − v (the net gain of undoing v and taking both neighbors instead) and delete l, r from a circular doubly linked list. A max-heap always yields the current best pick; stale (deleted) entries are skipped via an alive flag. Taking k = n picks greedily with this undo trick is provably optimal (classic \"circular select-k with deletions\" / priority-queue matching argument).",
+  "hints": [
+    "Every move consumes three consecutive slices: the one you take plus its two neighbors. After several moves, what single swap of already-taken versus still-available slices would make you say \"I should have chosen differently\"?",
+    "Use a max-heap over slice values plus a circular doubly linked list. In [8,9,8,6,1,1]: take 9, delete its neighbor 8s, and put back a \"combined\" slice worth 8+8−9 = 7 - taking that 7 later means the 9-pick is undone and both 8s are taken instead.",
+    "build circular linked list L, R over all slices\npush (value, index) of every slice into max-heap\nrepeat k times:\n    pop (v, i); skip if i is deleted\n    ans += v\n    l, r = left(i), right(i)\n    mark l and r deleted; relink: left(i) = left(l), right(i) = right(r)\n    set value(i) = value(l) + value(r) - v; push (value(i), i)\nreturn ans",
+    "**Smallest input** - n = 1 means only one pick on a 3-slice ring.\n`Input: slices = [1,2,3]` → `Expected: 3`\n⚠️ Bug: setting L[0] = -1 instead of m-1 (no wraparound) → reads slices[-1] and returns garbage.\n\n**All-equal values** - every slice is 5, two picks on a ring of six.\n`Input: slices = [5,5,5,5,5,5]` → `Expected: 10`\n⚠️ Bug: popping heap entries without checking the alive flag → picks an already-deleted index again → returns 15.\n\n**Undo replacement value** - the combined slice after a pick must use the neighbors' current values at pick time.\n`Input: slices = [8,9,8,6,1,1]` → `Expected: 16`\n⚠️ Bug: relinking first and then computing l+r−v with the NEW neighbors (1 and 6) → replacement becomes -2, next pick is 6 → returns 15.\n\n**Ties / wrong heap order** - equal small values must lose to large ones.\n`Input: slices = [2,1,1,2,1,1]` → `Expected: 4`\n⚠️ Bug: using a min-heap (pair comparison reversed) → picks a 1 first, deleting both 2s → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if you may pick any k slices (k ≤ n) instead of exactly n from 3n?",
+      "a": "Run the same greedy for k iterations instead of m/3; correctness of the undo trick is unchanged. Time stays O(n log n), space O(n)."
+    },
+    {
+      "q": "What if the pizza is linear (the first and last slices are not neighbors)?",
+      "a": "Drop the circular wrap (L[0] and R[m-1] mark an end) and run the identical heap-with-undo greedy once. Same O(n log n) time, O(n) space."
+    },
+    {
+      "q": "What if slices arrive as a stream and you must report the answer with O(k) memory?",
+      "a": "A streaming optimum for circular adjacent-selection is not achievable with a plain greedy; you can keep the heap + linked list online as values arrive (O(k) space for the structures plus heap), but the final circular wrap requires buffering the boundary, so O(n) space is effectively needed - the DP alternative is O(n·k) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxSizeSlices(vector<int>& slices) {\n        int m = slices.size();\n        int k = m / 3;\n        vector<int> L(m), R(m);\n        vector<char> alive(m, 1);\n        for (int i = 0; i < m; i++) {\n            L[i] = (i + m - 1) % m;\n            R[i] = (i + 1) % m;\n        }\n        priority_queue<pair<int,int>> pq;\n        for (int i = 0; i < m; i++) pq.push({slices[i], i});\n        long long ans = 0;\n        for (int picked = 0; picked < k;) {\n            pair<int,int> top = pq.top(); pq.pop();\n            int v = top.first, i = top.second;\n            if (!alive[i]) continue;\n            ans += v;\n            picked++;\n            int l = L[i], r = R[i];\n            alive[l] = 0;\n            alive[r] = 0;\n            L[i] = L[l];\n            R[i] = R[r];\n            R[L[l]] = i;\n            L[R[r]] = i;\n            slices[i] = slices[l] + slices[r] - v;\n            pq.push({slices[i], i});\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

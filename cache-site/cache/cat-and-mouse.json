@@ -1,0 +1,40 @@
+{
+  "slug": "cat-and-mouse",
+  "title": "Cat and Mouse",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Retrograde Analysis / Game-State Topological Sort",
+  "tc": "O(n^3)",
+  "sc": "O(n^2)",
+  "spaceBreakdown": "- color table: n × n × 2 ints → O(n^2)\n- degree table: n × n × 2 ints → O(n^2)\n- BFS queue: at most 2·n^2 states → O(n^2)\n- not counted: input graph, returned int",
+  "approach": "Treat each state (mouse position, cat position, whose turn) as a node in a game graph and solve it with retrograde analysis (reverse BFS from terminal states): mouse-at-hole and mouse==cat are decided immediately, then propagate wins backward - a state is a win for the player to move if some move reaches a state they win, and a loss (or eventual draw) only when all moves are exhausted. States never resolved stay 0 (draw). This is the standard \"topological game solving\" over 2·n² states, O(n³) total, trivially fast for n ≤ 50.",
+  "hints": [
+    "The game only ends when the mouse hits node 0, the cat catches the mouse, or a position repeats - with n ≤ 50, how many distinct (mouse, cat, whose-turn) situations can the whole game ever be in, and which of them can you decide the winner for immediately without simulating any moves?",
+    "Work backwards from the already-decided states using a queue: e.g. in example 2, state (mouse=0, cat=2) is an immediate mouse win, and that fact is pushed to every state that can move into it. Each undecided state also tracks how many of its moves are still unresolved.",
+    "for every state (m, c, turn):\n    if m == 0: mark MOUSE-win, enqueue\n    if m == c: mark CAT-win, enqueue\nwhile queue not empty:\n    pop (m, c, turn), let w = its color\n    for each parent state that can move into it:\n        if parent's mover is the winner w: color parent w, enqueue\n        else: decrement parent's unresolved-move count\n              if count == 0: color parent w, enqueue\nreturn color of (1, 2, mouse-to-move), defaulting to draw",
+    "**Cat cannot enter the hole** - the cat's move count excludes node 0, so a state where the cat's only neighbors are 0 and the mouse must be resolved differently.\n`Input: [[1,3],[0],[3],[0,2]]` → `Expected: 1`\n⚠️ Bug: counting graph[c].size() as the cat's degree without removing node 0 → degree never reaches 0 → returns 0 instead of 1.\n\n**Mouse and cat on the same node at start-adjacent states** - any state with mouse == cat is a cat win regardless of turn, both turns must be seeded.\n`Input: [[2],[0]]`-style adjacency where mouse can step onto the cat → `Expected: 2`\n⚠️ Bug: seeding only turn=0 for mouse==cat states leaves turn=1 states unresolved → wrong draw output.\n\n**Node 0 as mouse position** - states (0, c) for every c ≥ 1 are mouse wins for both turn values, not just the turn that actually reaches the hole.\n`Input: [[2,5],[3],[0,4,5],[1,4,5],[2,3],[0,2,3]]` → `Expected: 0`\n⚠️ Bug: seeding only (0, c, turn=0) → some cat-turn parents never get resolved → returns 2 instead of 0.\n\n**Unresolvable states stay draw** - states whose degree never hits 0 and never get a winning child must return 0, so the color table must be initialized to 0 (draw), not to an error value.\n`Input: [[2,5],[3],[0,4,5],[1,4,5],[2,3],[0,2,3]]` → `Expected: 0`\n⚠️ Bug: initializing colors to -1 and returning it when unresolved → returns -1 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the cat is also allowed to enter the hole (node 0)?",
+      "a": "Remove the special exclusion of node 0 from the cat's degree; then the mouse can never safely reach the hole since the cat can wait there, and the same retrograde analysis runs unchanged. Complexity stays O(n³) time, O(n²) space."
+    },
+    {
+      "q": "Can you solve it with plain memoized minimax instead of reverse BFS?",
+      "a": "Yes, but naive memoization is wrong because of cycles - you must track states currently on the recursion stack and treat them as draws, which can mislabel positions. The retrograde approach is the correct O(n³) method; naive DFS with cycle handling gives incorrect answers on draw-heavy graphs."
+    },
+    {
+      "q": "What if the graph has up to 10^5 nodes?",
+      "a": "O(n³) is infeasible; you would need to exploit structure (e.g. only O(deg) transitions gives O(sum of degrees × n) work) or use randomized/heuristic play since exact solving of large games is generally hard. Memory also becomes the bottleneck at O(n²) states, so sparse hashing of reachable states only is required."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int catMouseGame(vector<vector<int>>& graph) {\n        int n = graph.size();\n        const int MOUSE = 1, CAT = 2;\n        vector<vector<array<int,2>>> color(n, vector<array<int,2>>(n, {0, 0}));\n        vector<vector<array<int,2>>> deg(n, vector<array<int,2>>(n));\n        for (int m = 0; m < n; m++)\n            for (int c = 0; c < n; c++) {\n                deg[m][c][0] = graph[m].size();\n                int d = graph[c].size();\n                for (int x : graph[c]) if (x == 0) d--;\n                deg[m][c][1] = d;\n            }\n        deque<array<int,3>> q;\n        auto set = [&](int m, int c, int t, int w) {\n            color[m][c][t] = w;\n            q.push_back({m, c, t});\n        };\n        for (int c = 1; c < n; c++) { set(0, c, 0, MOUSE); set(0, c, 1, MOUSE); }\n        for (int m = 1; m < n; m++) { set(m, m, 0, CAT); set(m, m, 1, CAT); }\n        while (!q.empty()) {\n            auto st = q.front(); q.pop_front();\n            int m = st[0], c = st[1], t = st[2], w = color[m][c][t];\n            if (t == 0) {\n                for (int mp : graph[m]) {\n                    if (color[mp][c][1]) continue;\n                    if (w == MOUSE) set(mp, c, 1, MOUSE);\n                    else if (--deg[mp][c][1] == 0) set(mp, c, 1, CAT);\n                }\n            } else {\n                for (int cp : graph[c]) {\n                    if (cp == 0) continue;\n                    if (color[m][cp][0]) continue;\n                    if (w == CAT) set(m, cp, 0, CAT);\n                    else if (--deg[m][cp][0] == 0) set(m, cp, 0, MOUSE);\n                }\n            }\n        }\n        return color[1][2][0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

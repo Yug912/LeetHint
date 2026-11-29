@@ -1,0 +1,52 @@
+{
+  "slug": "find-array-given-subset-sums",
+  "title": "Find Array Given Subset Sums",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Subset-Sum Pairing Recursion (Divide via Element Cancellation)",
+  "tc": "O(2^n · n)",
+  "sc": "O(2^n)",
+  "spaceBreakdown": "- unordered_map r in attempt: up to 2^n entries per call → O(2^n)\n- vector S built per call: 2^(n-1) ints, alive along the recursion stack → O(2^n) total\n- recursion depth: n = 15 → O(n)\n- sort(): O(log 2^n) stack → O(n)\n- not counted: input sums, returned answer vector",
+  "approach": "Sort the sums. In the sorted list, the gap between the two smallest sums is either 0 (a 0 element exists) or the minimum positive element of the hidden array; symmetrically, the gap between the two largest sums is the maximum (least-negative) element when no positive element exists. For a candidate element x, every sum v must pair with v + x; a greedy pass (ascending for x>0, descending for x<0) with a count map either pairs everything or fails. Keep the half of each pair that contains 0 (the subset sums without x) and recurse; backtrack over the two candidates if a branch dies.",
+  "hints": [
+    "The empty subset guarantees 0 is always one of the 2^n sums. Once all sums are sorted, which sums are forced to sit adjacent to each other, and what could the gap between two adjacent sums correspond to in the hidden array?",
+    "Recursion + hash map pairing: guess element x as the gap between the two smallest (or two largest) sorted sums, then pair every value v with v+x. Example 1 sorted: [-3,-2,-1,0,0,1,2,3]; gap x=1 pairs (-3,-2),(-1,0),(0,1),(2,3) - keep the half containing 0, here {-3,-1,0,2}, and recurse on it.",
+    "sort sums\nsolve(sums, n):\n    if n == 0: return success\n    x1 = s[1] - s[0], x2 = s[m-2] - s[m-1]\n    for x in {x1, x2}:\n        count all values\n        scan values ascending (x>0) or descending (x<0):\n            every remaining copy of v must pair with v+x; remove partner\n            put v into S (the half without x)\n        if pairing complete and 0 is in S:\n            if solve(S, n-1): push x to answer; return success\n    return failure",
+    "**Negative-only array** - no positive element exists, so the two-smallest gap is not an element.\n`n = 2, sums = [-1,0,1,2]` → `Expected: [2,-1] (any valid order)`\n⚠️ Bug: only trying x = s[1]-s[0] = 1 and keeping the lower half {-1,1} (no check that 0 stays in the kept half) → returns [1,-1], whose sums {-1,0,0,1} differ from the input.\n\n**Smallest input, negative element** - n = 1 gives exactly two sums {0, x}.\n`n = 1, sums = [-5,0]` → `Expected: [-5]`\n⚠️ Bug: unconditionally returning the larger of the two sums → returns 0 instead of -5.\n\n**All elements equal / zero** - every subset sum is identical, counts must split evenly.\n`n = 2, sums = [0,0,0,0]` → `Expected: [0,0]`\n⚠️ Bug: pairing with x = 0 without checking each value's count is even → odd leftovers crash or drop a needed element.\n\n**Zero inside a larger array** - s[1] == s[0] forces candidate x = 0, which must remove one 0 element and recurse.\n`n = 4, sums = [0,0,5,5,4,-1,4,9,9,-1,4,3,4,8,3,8]` → `Expected: [0,-1,4,5] (any valid order)`\n⚠️ Bug: treating x = 0 as a failure instead of halving each count → rejects the only path through the 0 element and returns no answer.\n\n**Duplicate sums from symmetric elements** - elements x and -x both present create repeated sums; pairing must use counts, not a set.\n`n = 2, sums = [-3,0,0,3]` → `Expected: [3,-3] (any valid order)`\n⚠️ Bug: using a boolean \"seen\" set instead of counts → the second 0 is treated as missing and pairing fails."
+  ],
+  "followUps": [
+    {
+      "q": "Can this be done iteratively without recursion?",
+      "a": "Yes - process levels from the bottom up, but the candidate choice needs backtracking, so you would need an explicit stack of states. Time stays O(2^n · n), space stays O(2^n)."
+    },
+    {
+      "q": "What if only the multiset of subset sums modulo a prime P is given?",
+      "a": "The same pairing works in Z_P: pair v with (v + x) mod P for candidate x = s[1]-s[0], keeping the half containing 0. Time becomes O(2^n · n) with an array of P counters instead of a hash map, space O(P + 2^n)."
+    },
+    {
+      "q": "What if sums is given as a stream and 2^n values cannot fit in memory?",
+      "a": "You cannot even sort or count pairs without holding the multiset, so the full-multiplicity structure is unavoidable; the best you can do is O(2^n) memory (e.g., a count array over the value range ±1.5·10^5 · n). Time remains O(2^n · n); a truly sublinear-space solution is not known for this problem."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool attempt(vector<int>& s, long long x, vector<int>& S) {\n        int m = s.size();\n        unordered_map<long long,int> r;\n        r.reserve(m * 2);\n        for (int v : s) r[v]++;\n        bool ok = true;\n        if (x > 0) {\n            for (int i = 0; i < m && ok; ) {\n                long long v = s[i];\n                int j = i;\n                while (j < m && s[j] == v) j++;\n                int c = r[v];\n                if (c > 0) {\n                    auto it = r.find(v + x);\n                    if (it == r.end() || it->second < c) ok = false;\n                    else {\n                        it->second -= c;\n                        for (int t = 0; t < c; t++) S.push_back((int)v);\n                    }\n                }\n                i = j;\n            }\n        } else if (x < 0) {\n            for (int i = m - 1; i >= 0 && ok; ) {\n                long long v = s[i];\n                int j = i;\n                while (j >= 0 && s[j] == v) j--;\n                int c = r[v];\n                if (c > 0) {\n                    auto it = r.find(v + x);\n                    if (it == r.end() || it->second < c) ok = false;\n                    else {\n                        it->second -= c;\n                        for (int t = 0; t < c; t++) S.push_back((int)v);\n                    }\n                }\n                i = j;\n            }\n        } else {\n            for (auto& p : r) {\n                if (p.second & 1) { ok = false; break; }\n                for (int t = 0; t < p.second / 2; t++) S.push_back((int)p.first);\n            }\n        }\n        if (!ok) return false;\n        for (int v : S) if (v == 0) return true;\n        return false;\n    }\n\n    bool solve(vector<int>& s, int n, vector<int>& ans) {\n        int m = s.size();\n        if (n == 0) return true;\n        if (n == 1) {\n            ans.push_back(s[0] == 0 ? s[1] : s[0]);\n            return true;\n        }\n        sort(s.begin(), s.end());\n        long long cand[2] = { (long long)s[1] - s[0], (long long)s[m - 2] - s[m - 1] };\n        for (int t = 0; t < 2; t++) {\n            if (t == 1 && cand[1] == cand[0]) break;\n            vector<int> S;\n            S.reserve(m / 2);\n            if (!attempt(s, cand[t], S)) continue;\n            if (solve(S, n - 1, ans)) {\n                ans.push_back((int)cand[t]);\n                return true;\n            }\n        }\n        return false;\n    }\n\n    vector<int> recoverArray(int n, vector<int>& sums) {\n        vector<int> ans;\n        solve(sums, n, ans);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 3,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T16:15:43.355Z"
+    }
+  }
+}

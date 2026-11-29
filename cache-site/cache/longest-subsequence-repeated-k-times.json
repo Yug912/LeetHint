@@ -1,0 +1,40 @@
+{
+  "slug": "longest-subsequence-repeated-k-times",
+  "title": "Longest Subsequence Repeated k Times",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "BFS Enumeration with Pruning + Greedy Subsequence Check",
+  "tc": "O(C · n)",
+  "sc": "O(C)",
+  "spaceBreakdown": "- queue<string> of candidates: each string ≤ 7 chars, at most C entries alive → O(C)\n- cnt[26] array: O(1)\n- recursion depth: none (iterative BFS)\n- not counted: input s, returned answer string",
+  "approach": "Since seq*k must fit in s, the answer length is < n/k ≤ 8, so at most 7 characters. A character can appear in the answer at most count(c)/k times, so the total \"budget\" of usable characters is < 8 - the set of candidate strings is tiny. Enumerate candidates level by level (BFS by length, extending only candidates that themselves repeat k times, since any suffix of a valid answer is valid), checking each with a greedy subsequence scan; because same-length candidates are generated in lexicographic order, the last valid one found is the answer.",
+  "hints": [
+    "If seq*k is a subsequence of s, how long can seq possibly be, given n < min(2001, 8k)? And for each letter, how many copies of it could the answer even use, based on how many times it occurs in s?",
+    "Build candidate strings level by level with a queue, keeping only candidates that themselves pass the \"repeated k times\" test. In \"letsleetcode\", k=2: only e, l, t survive the first level, and \"let\" survives level 3.",
+    "count each letter in s\ncandidates = letters with count >= k\nqueue = [\"\"]\nwhile queue not empty:\n    cur = pop front\n    for c in candidates (ascending):\n        nxt = cur + c\n        if nxt repeated k times is a subsequence of s:\n            answer = nxt\n            push nxt\nreturn answer",
+    "**No valid answer** - no letter occurs k times, so no non-empty candidate ever passes.\n`Input: s = \"ab\", k = 2` → `Expected: \"\"`\n⚠️ Bug: returning the last popped queue element unconditionally → returns \"\" only by luck; if you initialize ans to a letter instead, you return \"a\".\n\n**All-equal characters** - every character is the same and count ≥ k.\n`Input: s = \"bbbbbbbb\", k = 2` → `Expected: \"bbb\"`\n⚠️ Bug: stopping the level expansion when the first child fails (e.g. \"bbbb\" fails) instead of trying all extensions → returns \"bb\" instead of \"bbb\".\n\n**Ties at the same length** - several candidates of the maximum length are valid.\n`Input: s = \"letsleetcode\", k = 2` → `Expected: \"let\"`\n⚠️ Bug: returning the first valid longest candidate found instead of the last in lexicographic generation order → returns \"ete\" instead of \"let\".\n\n**Budget pruning correctness** - a letter occurring exactly k times can be used only once.\n`Input: s = \"abab\", k = 2` → `Expected: \"ab\"`\n⚠️ Bug: allowing a letter count(c)/k + 1 times in candidates → \"aba\" (needs \"abaaba\", impossible with only 2 a's) wrongly passes or wastes time; a wrong greedy check that resets position per copy returns \"aba\"."
+  ],
+  "followUps": [
+    {
+      "q": "What if s can be much longer, say up to 10^6, with k up to 10^5?",
+      "a": "The same BFS works but each subsequence check should use a precomputed \"next occurrence\" table (26 × n) so each check is O(7k) instead of O(n) per copy scan; total time becomes O(n + C·k·L). Space grows to O(26n) for the table."
+    },
+    {
+      "q": "What if the alphabet were all ASCII (up to 128 characters) instead of lowercase letters?",
+      "a": "The approach is unchanged - just size the count array to 128 and iterate over all present characters when extending candidates. The budget argument (Σ count(c)/k bounds the answer length) still holds, so complexity is unchanged apart from a constant factor."
+    },
+    {
+      "q": "What if you only need the length of the longest repeated-k subsequence, not the string itself, under a streaming (one-pass) memory limit?",
+      "a": "You can compute counts in one pass and binary search the length L, but validity still requires checking candidate strings against s, so a true streaming solution needs a second pass or an indexable structure; with two passes the same BFS over length-bounded candidates gives the answer in O(n) streaming space per pass."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    bool isK(string& s, string& t, int k) {\n        int i = 0, n = s.size();\n        for (int rep = 0; rep < k; rep++) {\n            for (char c : t) {\n                while (i < n && s[i] != c) i++;\n                if (i == n) return false;\n                i++;\n            }\n        }\n        return true;\n    }\npublic:\n    string longestSubsequenceRepeatedK(string s, int k) {\n        int cnt[26] = {0};\n        for (char c : s) cnt[c - 'a']++;\n        string candChars;\n        for (int i = 0; i < 26; i++)\n            if (cnt[i] >= k) candChars += char('a' + i);\n        string ans = \"\";\n        queue<string> q;\n        q.push(\"\");\n        while (!q.empty()) {\n            string cur = q.front(); q.pop();\n            for (char c : candChars) {\n                string nxt = cur + c;\n                if (isK(s, nxt, k)) {\n                    ans = nxt;\n                    q.push(nxt);\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

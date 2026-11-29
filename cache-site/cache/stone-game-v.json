@@ -1,0 +1,40 @@
+{
+  "slug": "stone-game-v",
+  "title": "Stone Game V",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP on Intervals with Two-Pointer Prefix/Suffix Max Optimization",
+  "tc": "O(n^2)",
+  "sc": "O(n^2)",
+  "spaceBreakdown": "- pre (prefix sums, long long): n+1 entries → O(n)\n- dp table (n×n int): n² entries → O(n²)\n- tL, bestL arrays: n entries each → O(n)\n- tR, bestR arrays: n entries each → O(n)\n- recursion depth: none (iterative)\n- not counted: input stoneValue, returned int",
+  "approach": "For an interval [i,j] with total sum S, a split at k keeps the side with sum ≤ S/2, adding that sum plus the optimal score of the kept side. Since the left-sum L(k) is increasing in k, the splits where the left side is keepable form a prefix of k, and splits where the right side is keepable form a suffix. Fixing a row i and sweeping j rightward, the left-valid prefix only grows (running max of dp[i][k]+L(k)); fixing a column j and sweeping i leftward, the right-valid suffix only grows (running max of dp[k+1][j]+R(k)). Two monotone pointers advance each boundary, giving O(n²) instead of O(n³).",
+  "hints": [
+    "When Alice splits a row, the piece she keeps adds its own sum plus its own best future score - for a row of total sum S, which of the two pieces can Bob ever leave for her?\nThe constraints allow n up to 500, and trying every split of every subarray naively costs about 500³ = 1.25×10⁸ split evaluations.",
+    "Use interval DP with prefix sums, plus running maxima: for [6,2,3,4,5,5], the split [6,2,3]|[4,5,5] keeps the left (sum 11) and adds dp of [6,2,3]; the split [6,2,3,4]|[5,5] keeps the right (sum 10) and adds dp of [5,5]. Because the left piece's sum grows as the split point moves right, \"left side is the keeper\" splits form a contiguous prefix of split points.",
+    "pre[k] = sum of first k stones\nfor i from n-1 down to 0:\n    leftPtr = i-1, bestL = -inf      # max dp[i][k] + sum(i..k), valid while 2*sum(i..k) <= S\nfor j from i+1 to n-1:\n    S = sum(i..j)\n    while next k ≤ j-1 and 2*sum(i..k) <= S: add dp[i][k]+sum(i..k) to bestL\n    while prev k ≥ i and 2*sum(k+1..j) <= S: add dp[k+1][j]+sum(k+1..j) to bestR[j]\n    dp[i][j] = max(bestL, bestR[j])\nreturn dp[0][n-1]",
+    "Smallest input - a single stone means no split is ever possible.\n`Input: stoneValue = [4]` → `Expected: 0`\n⚠️ Bug: returning stoneValue[0] as the base score → returns 4\n\nAll-equal values with ties - every split of equal stones is an exact tie, and a tie is keepable from BOTH sides.\n`Input: stoneValue = [7,7,7,7,7,7,7]` → `Expected: 28`\n⚠️ Bug: handling the tie with a strict `<` on one side only (so a tie counts for neither) → returns 21\n\nTwo equal stones - the whole game is one tie split, then the game ends.\n`Input: stoneValue = [5,5]` → `Expected: 5`\n⚠️ Bug: forgetting the tie branch entirely (only handling L<R and L>R) → returns 0\n\nHeavily skewed values - the tiny side is always kept, so the answer is tiny, not the big value.\n`Input: stoneValue = [1000000, 1]` → `Expected: 1`\n⚠️ Bug: adding the larger row's sum (max instead of the kept side) → returns 1000000"
+  ],
+  "followUps": [
+    {
+      "q": "What if Bob instead throws away the row with the MINIMUM value (Alice keeps the larger row)?",
+      "a": "The same interval DP works, but the keepable side is the one with sum ≥ S/2, so the valid split sets flip from prefix/suffix to suffix/prefix. The two-pointer running maxima still apply, keeping O(n²) time and O(n²) space."
+    },
+    {
+      "q": "Can memory be reduced below O(n²)?",
+      "a": "dp[i][j] for a fixed i only needs row i's earlier entries and, for the right-side maxima, column values dp[k+1][j] for k+1 > i - so processing i downward you can keep the full previous rows but the column maxima need one running value per column. The dp table itself is the bottleneck; a full O(n) space reformulation is not known, but the pointer/max arrays shrink to O(n), leaving O(n²) dominated by dp (O(n²) time unchanged)."
+    },
+    {
+      "q": "What if stoneValue could contain negative values?",
+      "a": "Prefix sums are no longer monotone in k, so the \"valid splits form a prefix/suffix\" property breaks and the two-pointer trick fails. You fall back to the O(n³) transition (loop over all k for each interval), still O(n²) space, since the keep-the-smaller rule with negatives needs every split checked."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int stoneGameV(vector<int>& stoneValue) {\n        int n = stoneValue.size();\n        vector<long long> pre(n + 1, 0);\n        for (int i = 0; i < n; i++) pre[i + 1] = pre[i] + stoneValue[i];\n\n        vector<vector<int>> dp(n, vector<int>(n, 0));\n        vector<int> tL(n), bestL(n, INT_MIN);   // per row i: largest k with 2*sum(i..k) <= S\n        vector<int> tR(n), bestR(n, INT_MIN);   // per col j: smallest k with 2*sum(k+1..j) <= S\n        for (int i = 0; i < n; i++) tL[i] = i - 1;\n        for (int j = 0; j < n; j++) tR[j] = j;\n\n        for (int i = n - 1; i >= 0; i--) {\n            for (int j = i + 1; j < n; j++) {\n                long long S = pre[j + 1] - pre[i];\n                while (tL[i] + 1 <= j - 1 && 2 * (pre[tL[i] + 2] - pre[i]) <= S) {\n                    tL[i]++;\n                    int k = tL[i];\n                    bestL[i] = max(bestL[i], dp[i][k] + (int)(pre[k + 1] - pre[i]));\n                }\n                while (tR[j] - 1 >= i && 2 * (pre[j + 1] - pre[tR[j]]) <= S) {\n                    tR[j]--;\n                    int k = tR[j];\n                    bestR[j] = max(bestR[j], dp[k + 1][j] + (int)(pre[j + 1] - pre[k + 1]));\n                }\n                dp[i][j] = max(bestL[i], bestR[j]);\n            }\n        }\n        return dp[0][n - 1];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

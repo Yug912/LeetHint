@@ -1,0 +1,40 @@
+{
+  "slug": "next-special-palindrome-number",
+  "title": "Next Special Palindrome Number",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Precompute + Bitmask Enumeration + Binary Search",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- vector<long long> all: bounded by total generated palindromes (a few thousand) → O(1) w.r.t. input\n- half string / permutation buffer: ≤ 9 chars → O(1)\n- recursion depth: none (iterative next_permutation)\n- not counted: input n, returned value",
+  "approach": "A special number is fully determined by which digits it uses: digit k must appear exactly k times, so a palindrome of it uses k/2 copies of each digit in each half, plus one middle copy iff k is odd (at most one odd digit allowed). Enumerate all valid digit sets (subsets of even digits {2,4,6,8}, optionally plus one odd digit from {1,3,5,7,9}) with total length ≤ 17, generate every permutation of the half-multiset, mirror it into a palindrome, and collect all values. Sort the collected values and binary-search the first one strictly greater than n. The total count of special numbers in range is only a few thousand, so this preprocessing is trivially fast.",
+  "hints": [
+    "If a digit k appears exactly k times, how many copies of it must land in the left half of the palindrome - and where can the \"leftover\" copy go when k is odd? Note the answer for n up to 10^15 has at most 17 digits.",
+    "Enumerate digit sets with a bitmask over {2,4,6,8} plus at most one odd digit as middle; for n=33 the set {1,2} gives half \"2\", middle \"1\", palindrome 212. Collect all such palindromes, sort, binary search.",
+    "for each subset of even digits 2,4,6,8:\n    for mid in {none, 1, 3, 5, 7, 9}:\n        L = sum of chosen k's (+ mid)\n        if L == 0 or L > 17: skip\n        half = each chosen digit repeated k/2 times, sorted\n        for each permutation of half:\n            pal = half + mid + reverse(half)\n            add value(pal) to list\nsort list\nanswer = smallest element strictly greater than n",
+    "**Smallest input** - n = 0 must return the 1-digit special \"1\".\n`Input: n = 0` → `Expected: 1`\n⚠️ Bug: skipping the empty-half subset (only the odd digit 1, half empty) → returns 22\n\n**n equals a special number** - the answer must be strictly greater, not ≥.\n`Input: n = 22` → `Expected: 212`\n⚠️ Bug: using lower_bound instead of upper_bound → returns 22\n\n**Odd middle digit placement** - an odd digit k contributes (k−1)/2 to each half and one copy to the middle.\n`Input: n = 211` → `Expected: 212`\n⚠️ Bug: putting the odd digit's full count in the half (half \"12\" → palindromes 1221/2211, wrong counts) → returns 1001-ish garbage or misses 212\n\n**Largest n** - values reach ~8.9×10^15, beyond 32-bit range.\n`Input: n = 1000000000000000` → `Expected: 2666888888886662`\n⚠️ Bug: building palindromes with int / stoi → overflow, wrong answer\n\n**Two odd digits are invalid** - a set like {1,3} has no single middle slot for both extras.\n`Input: n = 40` → `Expected: 44144`\n⚠️ Bug: allowing subsets with two odd digits generates numbers with wrong digit counts (e.g. from {1,3}: 13331 has 3 appearing four times) and may return a smaller wrong value like 13331 instead of 44144... actually it returns a smaller invalid candidate only if it slips into the list; excluding it keeps 44144"
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^18?",
+      "a": "Extend the length limit to 19 digits (subsets with sum ≤ 19); the same enumeration still yields only a few thousand numbers, and the largest 19-digit special fits in long long. Time and space stay O(1) with a slightly larger constant."
+    },
+    {
+      "q": "Return all special numbers in a range [l, r]?",
+      "a": "Use the same precomputed sorted list and return the slice between lower_bound(l) and upper_bound(r) via two binary searches. Time becomes O(log S + output size) where S is the number of precomputed specials."
+    },
+    {
+      "q": "What if a digit k may appear at most k times instead of exactly k times?",
+      "a": "The count-per-digit constraint loosens, so many more digit multisets become valid; enumerate half-multisets by choosing a count c ≤ k for each digit (still ≤ 9 digits, half length ≤ ~22) and generate permutations with pruning against the current best. Complexity grows to roughly O(permutations of the half with pruning), still feasible since halves are ≤ 11 digits with heavy pruning."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long specialPalindrome(long long n) {\n        vector<long long> all;\n        string ev = \"2468\";\n        string od = \"13579\";\n        for (int m = 0; m < 16; ++m) {\n            string es;\n            long long se = 0;\n            for (int i = 0; i < 4; ++i) {\n                if (m >> i & 1) { es += ev[i]; se += ev[i] - '0'; }\n            }\n            for (int o = -1; o < 5; ++o) {\n                char mid = 0;\n                long long L = se;\n                if (o >= 0) { mid = od[o]; L += mid - '0'; }\n                if (L == 0 || L > 17) continue;\n                string half;\n                for (char c : es) half += string((c - '0') / 2, c);\n                if (mid) half += string((mid - '0') / 2, mid);\n                sort(half.begin(), half.end());\n                do {\n                    string p = half;\n                    if (mid) p += mid;\n                    p += string(half.rbegin(), half.rend());\n                    all.push_back(stoll(p));\n                } while (next_permutation(half.begin(), half.end()));\n            }\n        }\n        sort(all.begin(), all.end());\n        auto it = upper_bound(all.begin(), all.end(), n);\n        return it == all.end() ? -1 : *it;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

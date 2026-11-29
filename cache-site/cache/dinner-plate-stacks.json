@@ -1,0 +1,52 @@
+{
+  "slug": "dinner-plate-stacks",
+  "title": "Dinner Plate Stacks",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Heap-based Index Tracking",
+  "tc": "O(Q log Q)",
+  "sc": "O(Q)",
+  "spaceBreakdown": "- vector<vector<int>> stacks: up to Q total elements across all stacks → O(Q)\n- priority_queue<int> avail: up to Q entries (including stale duplicates) → O(Q)\n- recursion depth: none",
+  "approach": "Maintain a vector of stacks and a min-heap of indices of stacks that have available space. For push, pop from the heap until finding a valid index (index in range and stack not full), then push there; if no valid index, create a new stack. For popAtStack, pop from the specified stack and push its index to the heap (it now has space). For pop, trim empty trailing stacks, pop from the rightmost non-empty stack, and if it still has elements, push its index to the heap. Stale heap entries (from removed or filled stacks) are filtered by validity checks during push.",
+  "hints": [
+    "When popAtStack frees a slot in the middle of the row, the next push must fill the leftmost free slot. With up to 2×10^5 operations, how do you avoid scanning from the left on every push?",
+    "Use a min-heap of stack indices that have space, plus a vector of vectors for the stacks. After popAtStack(0) returns 2 (stack 0 now has room), push index 0 into the heap; the next push(20) pops 0 from the heap and fills stack 0.",
+    "```\npush(val):\n  while heap not empty:\n    idx = heap.top()\n    if idx < len(stacks) and len(stacks[idx]) < cap:\n      stacks[idx].append(val)\n      if len(stacks[idx]) == cap: heap.pop()\n      return\n    heap.pop()  // stale entry\n  stacks.append([val])\n  if cap > 1: heap.push(len(stacks) - 1)\n\npop():\n  while stacks not empty and stacks[-1] empty: stacks.pop()\n  if stacks empty: return -1\n  val = stacks[-1].pop()\n  if stacks[-1] empty: stacks.pop()\n  else: heap.push(len(stacks) - 1)\n  return val\n\npopAtStack(index):\n  if index >= len(stacks) or stacks[index] empty: return -1\n  val = stacks[index].pop()\n  heap.push(index)\n  return val\n```",
+    "**Capacity 1** - every push fills a stack completely, so the heap is never populated by push.\n`Input: [\"DinnerPlates\",\"push\",\"push\",\"pop\",\"push\",\"pop\"], [[1],[1],[2],[],[3],[]]` → `Expected: [null,null,null,2,null,3]`\n⚠️ Bug: always pushing the new stack's index to the heap in push (without checking `cap > 1`) → heap holds index of a full stack → next push adds to a full stack.\n\n**Large index in popAtStack** - index can be up to 10^5 but only a few stacks exist.\n`Input: [\"DinnerPlates\",\"popAtStack\",\"push\",\"pop\"], [[2],[100000],[1],[]]` → `Expected: [null,-1,null,1]`\n⚠️ Bug: not checking `index >= stacks.size()` before accessing stacks[index] → out-of-bounds access.\n\n**Stale heap entries** - pop and popAtStack add indices that may later become invalid (stack filled or removed).\n`Input: [\"DinnerPlates\",\"push\",\"push\",\"push\",\"popAtStack\",\"push\",\"push\"], [[2],[1],[2],[3],[0],[20],[21]]` → `Expected: [null,null,null,null,2,null,null]`\n⚠️ Bug: not validating heap entries (idx < stacks.size() and stacks[idx].size() < cap) before using → pushes to a full or removed stack.\n\n**Pop on empty** - no stacks exist when pop is called.\n`Input: [\"DinnerPlates\",\"pop\"], [[2],[]]` → `Expected: [null,-1]`\n⚠️ Bug: not checking if stacks is empty before accessing stacks.back() → undefined behavior."
+  ],
+  "followUps": [
+    {
+      "q": "What if each stack can have a different capacity?",
+      "a": "Store each stack's capacity alongside its elements. The heap approach still works-just check against the individual stack's capacity when validating heap entries. Time and space complexity remain O(Q log Q) and O(Q)."
+    },
+    {
+      "q": "What if push must go to the rightmost stack with space instead of the leftmost?",
+      "a": "Replace the min-heap with a max-heap of available indices. Everything else stays the same. Complexity is unchanged."
+    },
+    {
+      "q": "What if we need to support a query \"how many total elements are in stacks from index l to r?\"",
+      "a": "Maintain a Fenwick tree over stack sizes, updated on every push/pop/popAtStack. Range sum queries become O(log Q), and each operation's complexity becomes O(log Q) for the heap plus O(log Q) for the Fenwick tree, still O(Q log Q) total."
+    }
+  ],
+  "code": {
+    "cpp": "class DinnerPlates {\n    int cap;\n    vector<vector<int>> stacks;\n    priority_queue<int, vector<int>, greater<int>> avail;\npublic:\n    DinnerPlates(int capacity) : cap(capacity) {}\n    \n    void push(int val) {\n        while (!avail.empty()) {\n            int idx = avail.top();\n            if (idx < (int)stacks.size() && (int)stacks[idx].size() < cap) {\n                stacks[idx].push_back(val);\n                if ((int)stacks[idx].size() == cap) avail.pop();\n                return;\n            }\n            avail.pop();\n        }\n        stacks.push_back({val});\n        if (cap > 1) avail.push((int)stacks.size() - 1);\n    }\n    \n    int pop() {\n        while (!stacks.empty() && stacks.back().empty()) {\n            stacks.pop_back();\n        }\n        if (stacks.empty()) return -1;\n        int val = stacks.back().back();\n        stacks.back().pop_back();\n        int idx = (int)stacks.size() - 1;\n        if (stacks.back().empty()) {\n            stacks.pop_back();\n        } else {\n            avail.push(idx);\n        }\n        return val;\n    }\n    \n    int popAtStack(int index) {\n        if (index >= (int)stacks.size() || stacks[index].empty()) return -1;\n        int val = stacks[index].back();\n        stacks[index].pop_back();\n        avail.push(index);\n        return val;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 2,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T15:59:39.559Z"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "unique-paths-iii",
+  "title": "Unique Paths III",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask DP (Hamiltonian path counting)",
+  "tc": "O(m·n·2^(m·n))",
+  "sc": "O(m·n·2^(m·n))",
+  "spaceBreakdown": "- flat dp array of size 2^N × N ints (N ≤ 20 non-obstacle cells) → O(2^(m·n)·m·n)\n- recursion depth: none (iterative mask loop)\n- not counted: input grid",
+  "approach": "Since m·n ≤ 20, every cell maps to one bit of a mask. Let dp[mask][c] = number of ways to stand on cell c having visited exactly the cells in mask. Process masks in increasing order and push counts to unvisited passable neighbors; the answer is dp[full][end]. This counts every Hamiltonian walk exactly once because each path corresponds to a unique sequence of (mask, cell) states.",
+  "hints": [
+    "The grid has at most 20 walkable cells - what does a path that visits each exactly once look like if you record the *set* of cells visited so far, and how many distinct such sets can exist?",
+    "Bitmask DP: dp[mask][cell] = number of walks that visited exactly `mask` and now stand on `cell`. In Example 1, dp[{(0,0)}][(0,0)] = 1, and counts propagate step by step until dp[full][(2,2)] = 2.",
+    "find start, end, count N of non-obstacle cells\ndp[mask containing start][start] = 1\nfor mask from 0 to 2^N - 1:\n    for each cell c with dp[mask][c] > 0:\n        for each 4-neighbor v not in mask and not an obstacle:\n            dp[mask | bit(v)][v] += dp[mask][c]\nanswer = dp[full mask][end]",
+    "**Single row 1×2** - start and end are adjacent with zero empty cells.\n`Input: [[1,2]]` → `Expected: 1`\n⚠️ Bug: counting only the 0-cells (N=0) when building the full mask → full mask never includes start/end bits → returns 0.\n\n**Blocked cell forcing zero** - an obstacle cuts the grid so no Hamiltonian walk exists.\n`Input: [[1,0,0],[0,-1,0],[0,0,2]]` → `Expected: 0`\n⚠️ Bug: forgetting to skip -1 cells when expanding neighbors → walks \"through\" the wall → returns a positive count (e.g. 2) instead of 0.\n\n**Start/end not at corners** - special cells in the middle change which masks are reachable.\n`Input: [[0,0],[1,2]]` → `Expected: 1`\n⚠️ Bug: assuming start is cell index 0 when indexing bits → dp seeded on the wrong bit → returns 0.\n\n**Unreachable empty cell** - an empty cell exists but no path covers all cells and ends at 2.\n`Input: [[0,1],[2,0]]` → `Expected: 0`\n⚠️ Bug: returning 1 as soon as end is reached without checking mask == full → returns 1 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the grid could be up to 20×20 (400 cells)?",
+      "a": "Bitmask DP is impossible (2^400 states); fall back to plain backtracking DFS with a visited counter, which is exponential but works when obstacles prune the search, with pruning (dead-end / degree-1 checks). Time is worst-case exponential, space O(m·n) recursion."
+    },
+    {
+      "q": "What if we only need to know whether such a walk exists, not count them?",
+      "a": "Use the same bitmask DP but store booleans (bitmask per mask) instead of counts, cutting memory to 2^N bits per cell via bitsets. Time stays O(m·n·2^(m·n)), space drops to O(2^(m·n)·m·n/64)."
+    },
+    {
+      "q": "What if the walk must visit every non-obstacle cell at most once instead of exactly once?",
+      "a": "Then any start-to-end walk counts; seed dp and also add dp[mask][end] into the answer for every mask, not just the full one. Same O(m·n·2^(m·n)) time and space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int uniquePathsIII(vector<vector<int>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        int N = 0, s = -1, e = -1;\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++) {\n                if (grid[i][j] == 0) N++;\n                else if (grid[i][j] == 1) { s = i * n + j; N++; }\n                else if (grid[i][j] == 2) { e = i * n + j; N++; }\n            }\n        int full = (1 << N) - 1;\n        vector<int> dp((size_t)(1 << N) * N, 0);\n        dp[(size_t)(1 << s) * N + s] = 1;\n        int dr[4] = {1, -1, 0, 0}, dc[4] = {0, 0, 1, -1};\n        for (int mask = 0; mask <= full; mask++) {\n            if (!((mask >> s) & 1)) continue;\n            for (int c = 0; c < N; c++) {\n                long long cur = dp[(size_t)mask * N + c];\n                if (cur == 0) continue;\n                int r = c / n, cc = c % n;\n                for (int d = 0; d < 4; d++) {\n                    int nr = r + dr[d], nc = cc + dc[d];\n                    if (nr < 0 || nr >= m || nc < 0 || nc >= n) continue;\n                    if (grid[nr][nc] == -1) continue;\n                    int idx = nr * n + nc;\n                    int bit = 1 << idx;\n                    if (mask & bit) continue;\n                    dp[(size_t)(mask | bit) * N + idx] += (int)cur;\n                }\n            }\n        }\n        return dp[(size_t)full * N + e];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

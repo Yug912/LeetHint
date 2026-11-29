@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-total-from-optimal-activation-order",
+  "title": "Maximum Total from Optimal Activation Order",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy Grouping with Bounded Min-Heap",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int, priority_queue<int, vector<int>, greater<int>>> groups: up to n entries total across all heaps → O(n)\n- no recursion\n- not counted: input arrays",
+  "approach": "Elements with the same limit form independent groups: within a group with limit j, at most j elements can ever be activated (each activation of a group member requires fewer than j active, and once the count reaches j they all die). So each group contributes the sum of its top min(j, group size) values. Group by limit, keep a min-heap of capacity j per group, and sum the heap contents.",
+  "hints": [
+    "Two elements with the same limit - does one's activation ever make the other impossible to activate? With n up to 10^5, what does the fate of an element depend on: its own value, or just its limit?",
+    "Group elements by limit; for a group with limit j, keep a min-heap of capacity j holding the largest values seen. E.g. Example 3, limit=3 group {4,1,2}: heap holds all three, sum = 7; limit=2 group {5}: sum = 5; total 12.",
+    "```\nfor each i:\n    push value[i] into heap of limit[i]\n    if heap size > limit[i]: pop smallest\ntotal = 0\nfor each group heap:\n    add sum of its elements to total\nreturn total\n```",
+    "**Single element** - n = 1, limit = [1]: the one element activates (0 < 1), then dies.\n`Input: value = [7], limit = [1]` → `Expected: 7`\n⚠️ Bug: requiring \"active before < limit\" as ≤, or checking after activation, rejects it → returns 0\n\n**Overflow** - n = 10^5, all value[i] = 10^5, all limit[i] = 10^5: total = 10^5 × 10^5 = 10^10 > 2^31 − 1.\n`Input: value = [100000]*100000, limit = [100000]*100000` → `Expected: 10000000000`\n⚠️ Bug: accumulating in int → returns 1410065408\n\n**All same limit** - limit = [1,1,1], value = [4,2,6]: only one element from the whole group survives.\n`Input: value = [4,2,6], limit = [1,1,1]` → `Expected: 6`\n⚠️ Bug: summing the whole group instead of the top min(j, m) values → returns 12\n\n**Heap capacity boundary** - group size exactly equals limit: nothing is popped, all count.\n`Input: value = [3,5,8], limit = [2,1,3]` → `Expected: 16`\n⚠️ Bug: popping when size == limit instead of size > limit drops the value 8 → returns 8"
+  ],
+  "followUps": [
+    {
+      "q": "What if limits could be up to 10^9 instead of n?",
+      "a": "Only limits ≤ n matter, since a group with limit > n can activate all its members; clamp limits to n. Complexity stays O(n log n), space O(n)."
+    },
+    {
+      "q": "What if you must return the actual activation order, not just the total?",
+      "a": "For each group keep the top min(j, m) elements (with indices), then interleave groups' activations in any order - e.g. activate all chosen elements group by group. Still O(n log n) time, O(n) space for the chosen indices."
+    },
+    {
+      "q": "Can this be done in O(n) time with O(limit-max) extra space if values are bounded by 10^5?",
+      "a": "Yes: bucket values by counting sort, then for each limit take the largest min(j, m) values via a suffix-count scan over value buckets. Time O(n + V), space O(V) where V = 10^5."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxTotal(vector<int>& value, vector<int>& limit) {\n        unordered_map<int, priority_queue<int, vector<int>, greater<int>>> groups;\n        int n = value.size();\n        for (int i = 0; i < n; i++) {\n            auto &h = groups[limit[i]];\n            h.push(value[i]);\n            if ((int)h.size() > limit[i]) h.pop();\n        }\n        long long total = 0;\n        for (auto &p : groups) {\n            auto &h = p.second;\n            while (!h.empty()) { total += h.top(); h.pop(); }\n        }\n        return total;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

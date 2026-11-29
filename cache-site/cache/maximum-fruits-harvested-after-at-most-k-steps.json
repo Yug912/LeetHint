@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-fruits-harvested-after-at-most-k-steps",
+  "title": "Maximum Fruits Harvested After at Most K Steps",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window (two pointers, running sum)",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- scalar variables (n, sum, best, l, r, L, R, cost): O(1)\n- no auxiliary containers/arrays allocated\n- no recursion\n- not counted: input fruits vector",
+  "approach": "Any optimal walk turns at most once, so the harvested positions always form a contiguous interval of the sorted fruits array. Slide a window [l, r] over fruits with a running sum; the minimal steps to cover [fruits[l], fruits[r]] from startPos is max-side if both on one side, else min(2L+R, 2R+L) where L,R are distances from startPos to the window ends. Shrink l while the cost exceeds k and track the best sum - O(n) time, O(1) extra space.",
+  "hints": [
+    "Every set of positions you can harvest within k steps is one contiguous stretch of the sorted array - for a fixed right end, how does the cheapest walking cost to also cover a left end depend on which side of startPos each end sits? With n up to 10^5, checking every interval from scratch each time is too slow.",
+    "Use two pointers over fruits with a running sum: grow r, shrink l while the interval costs more than k steps. E.g. fruits=[[2,8],[6,3],[8,6]], startPos=5, k=4: window [2,8] costs min(2·3+3, 2·3+3)=9 > 4, so drop position 2 and keep [6,8] costing 3.",
+    "```\nl = 0, sum = 0, best = 0\nfor r in 0..n-1:\n    sum += amount[r]\n    L = max(0, startPos - pos[l]);  R = max(0, pos[r] - startPos)\n    cost = (L==0 or R==0) ? max(L,R) : min(2L+R, 2R+L)\n    while cost > k:\n        sum -= amount[l]; l++\n        recompute L, R, cost\n    best = max(best, sum)\nreturn best\n```",
+    "**Single fruit out of reach** - n = 1 with a far position.\n`Input: fruits = [[100,5]], startPos = 0, k = 3` → `Expected: 0`\n⚠️ Bug: assuming at least one fruit is always harvestable and returning amount[0] → returns 5.\n\n**k = 0 with fruit at start** - zero steps still harvests the starting position.\n`Input: fruits = [[7,4]], startPos = 7, k = 0` → `Expected: 4`\n⚠️ Bug: using `cost < k` instead of `cost <= k` in the shrink check → returns 0.\n\n**All fruits on one side** - window never spans startPos, cost is just the one-sided distance.\n`Input: fruits = [[1,2],[3,4]], startPos = 5, k = 3` → `Expected: 6`\n⚠️ Bug: always applying the turn formula min(2L+R, 2R+L) without the one-sided case → min(2·4+0, 0)=0 → returns 0.\n\n**Shrink past the left end** - a window whose left part is unreachable must be dropped entirely.\n`Input: fruits = [[2,8],[6,3],[8,6]], startPos = 5, k = 4` → `Expected: 9`\n⚠️ Bug: shrinking only while pos[l] < startPos (never dropping an unreachable left fruit) keeps [2,8] with cost 9 → returns 8 instead of 9."
+  ],
+  "followUps": [
+    {
+      "q": "What if fruits is not sorted by position?",
+      "a": "Sort it first, then run the same two-pointer sweep. Total time becomes O(n log n), space O(1) extra if sorting in place."
+    },
+    {
+      "q": "What if positions can be up to 10^9 and fruits arrives as a stream you cannot store?",
+      "a": "You cannot slide a window over stored positions, but for each fruit as a right endpoint you can binary-search the farthest reachable left endpoint in the stream only if data is stored; with true streaming you instead precompute nothing and answer offline after sorting - the practical answer is sort-then-sweep, O(n log n) time, O(n) space for the buffer."
+    },
+    {
+      "q": "What if you are allowed one free teleport (0 steps) anywhere?",
+      "a": "Try each teleport target as a new \"startPos\" - but smarter: the answer becomes the best split where you cover one interval on each side; sweep right endpoints with prefix reasoning, giving O(n) or O(n log n) depending on implementation, still O(1)-O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxTotalFruits(vector<vector<int>>& fruits, int startPos, int k) {\n        int n = fruits.size();\n        long long sum = 0, best = 0;\n        int l = 0;\n        for (int r = 0; r < n; ++r) {\n            sum += fruits[r][1];\n            while (l <= r) {\n                long long L = max(0LL, (long long)startPos - fruits[l][0]);\n                long long R = max(0LL, (long long)fruits[r][0] - startPos);\n                long long cost;\n                if (L == 0) cost = R;\n                else if (R == 0) cost = L;\n                else cost = min(2 * L + R, 2 * R + L);\n                if (cost <= k) break;\n                sum -= fruits[l][1];\n                ++l;\n            }\n            best = max(best, sum);\n        }\n        return (int)best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

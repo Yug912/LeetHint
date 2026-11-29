@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-strong-pair-xor-ii",
+  "title": "Maximum Strong Pair XOR II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window + Bitwise Greedy with Per-Bit Prefix Hash Sets",
+  "tc": "O(n log n + n log V)",
+  "sc": "O(n log V)",
+  "spaceBreakdown": "- vector<unordered_set<int>> pref (21 sets): each window element contributes exactly one entry per set, total entries ≤ 21·(window size) ≤ 21n → O(n)\n- two pointers l, r and scalars: O(1)\n- sort(): O(log n) introsort stack\n- not counted: input array (modified in place by sort/unique), returned int",
+  "approach": "Sort and de-duplicate the array. For each y (in increasing order), the valid partners x satisfy y ≤ 2x, so the valid partners form a sliding window [l, r] that only moves right. Maintain, for every bit level b, a hash set of the prefixes (x >> b) of all current window elements; then for each y run the classic bitwise greedy: try to set each bit of the answer from high to low, checking in O(1) whether a window element with the required prefix exists. Every strong pair is examined at its larger element, and the greedy provably returns the maximum XOR against the window, so the global maximum is correct.",
+  "hints": [
+    "For a pair written as x ≤ y, the condition |x − y| ≤ min(x, y) simplifies to a one-line inequality between x and y - what is it, and does that inequality mean one moving left boundary can serve many right elements at once?\nWith n ≤ 5·10^4 and nums[i] < 2^20, checking all O(n²) pairs is too slow, but each number has only ~20 bits.",
+    "Sort, slide a window (drop x while 2x < y), and keep a hash set of prefixes x>>b for every bit level b; per element, greedily build the answer bit by bit with O(1) set lookups. Walkthrough: in [1,2,3,4,5] at y=5 the window is {3,4,5} (since 2·3 ≥ 5), and the greedy finds 3^4 = 7.",
+    "sort values, remove duplicates\nfor each y in increasing order:\n    for b in 0..20: add (y >> b) to set[b]\n    while 2*left < y: erase (left >> b) from every set[b]; advance left\n    cur = 0\n    for b from 20 down to 0:\n        t = ((cur >> b) | 1) XOR (y >> b)\n        if t in set[b]: cur |= 1 << b\n    answer = max(answer, cur)",
+    "**Single element** - n = 1, the only pair is the element with itself.\n`Input: [1]` → `Expected: 0`\n⚠️ Bug: requiring two distinct indices before running the greedy → returns 0 by skipping the only window, or crashes on an empty window.\n\n**Duplicate values in one value-keyed set** - repeated values collapse to one set entry but occupy several window slots.\n`Input: [2,2,3]` → `Expected: 1`\n⚠️ Bug: inserting values (not deduped) into the sets and erasing once per left index deletes the shared value 2 while the second copy is still in the window → returns 0.\n\n**Window boundary off by one** - the pair (1,2) is strong because 2·1 = 2 ≥ 2.\n`Input: [1,2]` → `Expected: 1`\n⚠️ Bug: shrinking while 2*left <= y (removing x with 2x = y) drops the valid partner 1 → returns 0.\n\n**Largest values** - nums[i] up to 2^20 − 1 = 1048575 needs all 20 bits.\n`Input: [524288, 1048575]` → `Expected: 524287`\n⚠️ Bug: iterating bits only 0..14 (assuming smaller value range) loses the high bits of the XOR → returns 16383."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 2^31 − 1?",
+      "a": "Nothing structural changes - extend the prefix sets and the greedy loop to bits 0..30. Time becomes O(n log n + 31n), space stays O(n)."
+    },
+    {
+      "q": "What if the data arrives as a stream and values must be deleted in arbitrary order (no sorting)?",
+      "a": "Replace the sorted window + per-bit sets with a binary trie over the values, storing a count in each node so insertions and deletions both work online. Time stays O(n log V) but space grows to O(n log V) trie nodes."
+    },
+    {
+      "q": "What if you must return the actual pair (x, y) achieving the maximum XOR?",
+      "a": "Store one witness index alongside each entry in the per-bit prefix sets; while running the greedy, record the witness of the set that answered the last successful bit, and read off the pair at the end. This adds O(n) extra bookkeeping with the same time and space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maximumStrongPairXor(vector<int>& nums) {\n        sort(nums.begin(), nums.end());\n        nums.erase(unique(nums.begin(), nums.end()), nums.end());\n        int n = nums.size();\n        vector<unordered_map<int,int>> pref(21);\n        int l = 0, ans = 0;\n        for (int r = 0; r < n; r++) {\n            int y = nums[r];\n            for (int b = 0; b <= 20; b++) pref[b][y >> b]++;\n            while (2 * nums[l] < y) {\n                for (int b = 0; b <= 20; b++) {\n                    int p = nums[l] >> b;\n                    if (--pref[b][p] == 0) pref[b].erase(p);\n                }\n                l++;\n            }\n            int cur = 0;\n            for (int b = 20; b >= 0; b--) {\n                int t = ((cur >> b) | 1) ^ (y >> b);\n                auto it = pref[b].find(t);\n                if (it != pref[b].end() && it->second > 0) cur |= 1 << b;\n            }\n            ans = max(ans, cur);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

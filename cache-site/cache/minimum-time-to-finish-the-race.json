@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-time-to-finish-the-race",
+  "title": "Minimum Time to Finish the Race",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Precomputed Stint Costs",
+  "tc": "O(n + L)",
+  "sc": "O(L)",
+  "spaceBreakdown": "- vector<long long> best: fixed 20 entries → O(1)\n- vector<long long> dp: numLaps + 1 entries → O(numLaps)\n- recursion depth: none\n- not counted: input tires",
+  "approach": "Since r ≥ 2, successive lap times grow geometrically, so once a lap takes ≥ changeTime + f seconds it is never worse to change tires and restart - meaning no optimal stint uses more than ~18 consecutive laps. Precompute best[x] = minimum time of any single tire run for x consecutive laps (x ≤ 18), then DP: dp[i] = min over stint length x of dp[i−x] + changeTime + best[x], with dp[0] = −changeTime so the first stint pays no change cost.",
+  "hints": [
+    "A tire's x-th successive lap costs f·r^(x−1) with r ≥ 2 - after roughly how many laps does one lap become more expensive than just waiting changeTime seconds and starting fresh? Note changeTime can be as small as 1 while f ≤ 10^5.",
+    "Precompute best[x]: the cheapest single-tire run of exactly x consecutive laps (x only goes up to ~18, since lap x must beat changeTime + f). For tires=[[2,3],[3,4]], changeTime=5: best[1]=2, best[2]=8, and best[3] is never needed because lap 3 costs 12 ≥ 5+2.",
+    "best[x] = INF for all x in 1..18\nfor each tire (f, r):\n    lap = f, total = 0\n    for x = 1..18:\n        total += lap; best[x] = min(best[x], total)\n        if lap ≥ changeTime + f: break\n        lap *= r\ndp[0] = −changeTime\nfor i = 1..numLaps:\n    dp[i] = min over x ≤ min(i,18) of dp[i−x] + changeTime + best[x]\nreturn dp[numLaps]",
+    "**Single lap minimum** - numLaps = 1 means exactly one stint of length 1, no change ever happens.\n`Input: tires = [[7,2]], changeTime = 100000, numLaps = 1` → `Expected: 7`\n⚠️ Bug: initialising dp[0] = 0 instead of −changeTime adds a phantom change cost → returns 100007.\n\n**Stint cap correctness** - a lap equal to changeTime + f is the boundary where splitting is equally good.\n`Input: tires = [[1,2]], changeTime = 3, numLaps = 4` → `Expected: 14` (1+2+3+1+2+3+2 = 14, ties between splitting and continuing)\n⚠️ Bug: using a strict cap that stops before recording best[x] when lap == changeTime + f loses that stint length → returns 15.\n\n**Overflow in lap growth** - f = 10^5, r = 10^5: lap 2 is 10^10, far past 2^31 − 1 (2.1×10^9).\n`Input: tires = [[100000,100000]], changeTime = 1, numLaps = 1000` → `Expected: 100000`\n⚠️ Bug: computing f·r^(x−1) in int overflows to a small/negative value, corrupting best[x] → returns a wrong small number.\n\n**All identical tires** - duplicates must not double-count or break the min.\n`Input: tires = [[2,3],[2,3],[2,3]], changeTime = 5, numLaps = 4` → `Expected: 21`\n⚠️ Bug: assuming distinct tires or mishandling equal bests in the min update → returns 21 only if min logic is correct; a \"first tire wins\" scan that skips later equal tires still works, but one that breaks the inner loop before updating best[x] returns 23."
+  ],
+  "followUps": [
+    {
+      "q": "What if r_i could be 1 (lap time never grows)?",
+      "a": "Then a stint of any length costs x·f, so the cap on stint length disappears; treat r=1 tires by extending best[x] = min(best[x], x·f) for all x up to numLaps, making DP O(numLaps²). Space stays O(numLaps)."
+    },
+    {
+      "q": "What if changeTime depended on which pair of tires you switch between?",
+      "a": "Store dp[i][lastTire] = min time finishing lap i having just used tire lastTire, transitioning with the pairwise change cost - O(numLaps · n · 18) time, O(n) space (keep only the current layer per tire)."
+    },
+    {
+      "q": "What if numLaps were up to 10^9?",
+      "a": "The DP is a min-plus linear recurrence over an 18-wide window; use matrix exponentiation over the (min, +) semiring to get O(18³ log numLaps) time with O(18²) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumFinishTime(vector<vector<int>>& tires, int changeTime, int numLaps) {\n        const long long INF = LLONG_MAX / 4;\n        const int MAXX = 18;\n        vector<long long> best(MAXX + 1, INF);\n        for (auto& t : tires) {\n            long long f = t[0], r = t[1];\n            long long lap = f, total = 0;\n            for (int x = 1; x <= MAXX; ++x) {\n                total += lap;\n                if (total < best[x]) best[x] = total;\n                if (lap >= changeTime + f) break;\n                if (lap > INF / r) break;\n                lap *= r;\n            }\n        }\n        vector<long long> dp(numLaps + 1, INF);\n        dp[0] = -(long long)changeTime;\n        for (int i = 1; i <= numLaps; ++i) {\n            for (int x = 1; x <= MAXX && x <= i; ++x) {\n                if (best[x] >= INF || dp[i - x] >= INF) continue;\n                long long cand = dp[i - x] + changeTime + best[x];\n                if (cand < dp[i]) dp[i] = cand;\n            }\n        }\n        return (int)dp[numLaps];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

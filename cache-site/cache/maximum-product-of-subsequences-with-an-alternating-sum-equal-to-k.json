@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-product-of-subsequences-with-an-alternating-sum-equal-to-k",
+  "title": "Maximum Product of Subsequences With an Alternating Sum Equal to K",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP over (alternating sum, position parity) with product sets",
+  "tc": "O(n * S * L)",
+  "sc": "O(S * L / 64)",
+  "spaceBreakdown": "- two bit buffers buf[2]: 2 × 3625·2 states × ⌈(limit+1)/64⌉ uint64 words → O(S · limit / 64)\n- two overflow flag arrays ovf[2]: 2 × 7250 chars → O(S)\n- active-state lists act[2] and mark array: O(S) ints\n- not counted: input nums, returned int",
+  "approach": "Process elements left to right with a DP whose state is (alternating sum so far, parity of the next chosen position). For each state keep a bitset of all achievable products ≤ limit plus an \"over-limit\" flag (a product that exceeded limit can still matter, because a later 0 multiplies it back to 0). Each element either extends every existing subsequence (landing on the next parity slot) or starts a new one; at the end the answer is the largest set product at sum k, or -1. Sums are bounded by ±150·12 = 1800 and products by limit ≤ 5000, so the state space is small and the bitset makes product-set merging cheap.",
+  "hints": [
+    "Values are at most 12 and n is at most 150 - how large can an alternating sum of a subsequence actually get in absolute value?\nAnd since limit ≤ 5000, what does that tell you about the number of distinct product values that can still lead to a valid answer?",
+    "Use DP with state (alternating sum so far, parity of the next slot), storing the set of achievable products ≤ limit as a bitset, plus one boolean \"product already exceeded limit\". In [2,2,3,3], after processing both 3s the state at sum 0 holds products {4, 9} and an over-limit mark coming from the product 36.",
+    "for each value v in nums:\n  for each state (sum, parity, productSet, overLimit):\n    newSum = sum + v if parity is even else sum - v\n    newParity = 1 - parity\n    if v == 0: add product 0 to newSum/newParity\n    else: for each product p: if p*v ≤ limit add p*v, else set overLimit flag\n        propagate overLimit flag as well\n  also create a fresh state (sum = v, parity = 1, product = v) starting a new subsequence\nanswer = largest product in the set at sum k (either parity), otherwise -1",
+    "**Zero after overflow** - a product that exceeded limit becomes valid again once a 0 is multiplied in.\n`Input: nums = [5,0], k = 5, limit = 3` → `Expected: 0`\n⚠️ Bug: discarding every product > limit instead of keeping an over-limit flag → returns -1.\n\n**Single element over limit** - one element whose value alone exceeds limit is not a valid answer.\n`Input: nums = [12], k = 12, limit = 5` → `Expected: -1`\n⚠️ Bug: returning the product without checking it against limit → returns 12.\n\n**Parity of the second element** - the second chosen element always lands on an odd position and is subtracted.\n`Input: nums = [2,2], k = 4, limit = 100` → `Expected: -1`\n⚠️ Bug: treating the alternating sum as a plain sum of chosen elements → returns 4.\n\n**Answer is product 0** - a product of 0 is ≤ limit and is a valid answer.\n`Input: nums = [0], k = 0, limit = 1` → `Expected: 0`\n⚠️ Bug: skipping zero products when collecting answers → returns -1.\n\n**k outside reachable sum range** - no subsequence can reach |k| > 150·12 = 1800.\n`Input: nums = [1,2,3], k = 100000, limit = 10` → `Expected: -1`\n⚠️ Bug: indexing an array sized for ±1800 with k + 1800 without an early check → out-of-bounds access / wrong answer."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums.length can be up to 10^5?",
+      "a": "The product side stays bounded (products ≤ limit, and any product > limit only survives via the over-limit flag), but sums are no longer bounded by 1800, so replace the sum-indexed arrays with a hash map keyed by (sum, parity). Time becomes O(n · P) where P is the number of live (sum, product) states, space O(P)."
+    },
+    {
+      "q": "What if limit can be up to 10^9?",
+      "a": "A bitset over product values is infeasible; store per (sum, parity) a hash set of distinct achievable products instead, still capping growth with the over-limit flag. Time and space become O(n · number of distinct reachable products per state), which stays small because products only come from multiplying values ≤ 12."
+    },
+    {
+      "q": "How would you return the actual subsequence, not just the product?",
+      "a": "Store with each DP state a predecessor pointer (previous state index and the product value used); after finding the best final state, backtrack through the pointers to reconstruct the chosen elements. This adds O(1) memory per state and does not change the asymptotic time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxProduct(vector<int>& nums, int k, int limit) {\n        const int OFF = 1812;   // |sum| <= 150*12 = 1800\n        const int S = 3625;\n        if (k > 1800 || k < -1800) return -1;\n        int W = (limit + 1 + 63) / 64;\n        int NS = S * 2;\n        vector<unsigned long long> buf[2] = {\n            vector<unsigned long long>(NS * W, 0ULL),\n            vector<unsigned long long>(NS * W, 0ULL)\n        };\n        vector<char> ovf[2] = { vector<char>(NS, 0), vector<char>(NS, 0) };\n        vector<int> act[2];\n        vector<int> mark(NS, -1);\n        int cur = 0;\n        int step = 0;\n        for (int v : nums) {\n            int nxt = cur ^ 1;\n            step++;\n            for (int idx : act[nxt]) {\n                fill(&buf[nxt][idx * W], &buf[nxt][idx * W + W], 0ULL);\n                ovf[nxt][idx] = 0;\n            }\n            act[nxt].clear();\n            for (int idx : act[cur]) {\n                int s = idx >> 1, p = idx & 1;   // s is already sum + OFF\n                int nidx = (s + (p == 0 ? v : -v)) * 2 + (p ^ 1);\n                if (mark[nidx] != step) { mark[nidx] = step; act[nxt].push_back(nidx); }\n                unsigned long long* dst = &buf[nxt][nidx * W];\n                if (v == 0) {\n                    dst[0] |= 1ULL; // product becomes 0, always <= limit\n                } else {\n                    unsigned long long* src = &buf[cur][idx * W];\n                    for (int w = 0; w < W; w++) {\n                        unsigned long long word = src[w];\n                        while (word) {\n                            int b = __builtin_ctzll(word);\n                            word &= word - 1;\n                            long long pv = (long long)w * 64 + b;\n                            pv *= v;\n                            if (pv <= limit) dst[pv >> 6] |= 1ULL << (pv & 63);\n                            else ovf[nxt][nidx] = 1;\n                        }\n                    }\n                    if (ovf[cur][idx]) ovf[nxt][nidx] = 1;\n                }\n            }\n            // start a new subsequence with v at even position 0\n            int nidx = (v + OFF) * 2 + 1;\n            if (mark[nidx] != step) { mark[nidx] = step; act[nxt].push_back(nidx); }\n            if (v == 0) buf[nxt][nidx * W] |= 1ULL;\n            else if (v <= limit) buf[nxt][nidx * W + (v >> 6)] |= 1ULL << (v & 63);\n            else ovf[nxt][nidx] = 1;\n            cur = nxt;\n        }\n        int base = (k + OFF) * 2;\n        for (int p = 0; p < 2; p++) {\n            int idx = base + p;\n            for (int w = W - 1; w >= 0; w--) {\n                unsigned long long word = buf[cur][idx * W + w];\n                if (word) {\n                    int b = 63 - __builtin_clzll(word);\n                    return w * 64 + b;\n                }\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

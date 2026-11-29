@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-to-connect-two-groups-of-points",
+  "title": "Minimum Cost to Connect Two Groups of Points",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask DP (covering DP)",
+  "tc": "O(n · m · 2^m)",
+  "sc": "O(2^m)",
+  "spaceBreakdown": "- vector<int> dp: 2^m entries → O(2^m)\n- vector<int> ndp: 2^m entries → O(2^m)\n- vector<int> minCost: m entries → O(m)\n- no recursion, no queues/heaps\n- not counted: input matrix",
+  "approach": "Process left points one at a time and keep a DP over the bitmask of second-group points that are already connected. For left point i and mask, transitioning with edge (i, j) gives dp[i+1][mask|1<<j] = dp[i][mask] + cost[i][j] - this covers both \"j is new\" and \"j already covered\" cases. Right points still uncovered after all n left points are charged their global cheapest edge minCost[j] (paid to some left node that already has an edge), so the answer is min over masks of dp[n][mask] + sum of minCost[j] for j ∉ mask. Every left node always gets exactly one edge in the DP, and any optimal solution can be decomposed this way, so the DP is exact.",
+  "hints": [
+    "Every point of the larger group needs at least one edge, but a point of the smaller group may end up with several. After you've decided some edges, what is the minimal summary of \"which second-group points are already served\" that tells you everything you still need to know for the remaining first-group points?",
+    "Use a DP table dp[mask] = cheapest cost so far, where mask is the set of second-group points already touched. In Example 1, after handling first-group point 1 with edge 1-A, the state {A} holds value 15; handling point 2 with edge 2-B from state {A} reaches {A,B} = 15 + 2 = 17.",
+    "minCost[j] = smallest cost[i][j] over all i\ndp[empty] = 0\nfor each left point i:\n    new dp table\n    for each mask with finite value:\n        for each right point j:\n            relax dp[mask | bit(j)] += cost[i][j]\nanswer = min over masks of dp[mask] + sum of minCost[j] for j not in mask",
+    "**Single point in each group** - the smallest allowed input, one edge does everything.\n`Input: [[7]]` → `Expected: 7`\n⚠️ Bug: requiring the full mask to be reachable purely by per-left transitions and returning dp[full] without the uncovered-points fallback → returns a \"no solution\" garbage value instead of 7.\n\n**Left point reuses an already-covered right point** - with cost [[1,100],[1,100]] both left points cheapest connect to A.\n`Input: [[1,100],[1,100]]` → `Expected: 2`\n⚠️ Bug: forcing each left point to cover a brand-new right point (matching-style transition) → returns 101.\n\n**Fallback must not drop a left node's own edge** - in [[5,1],[9,9]] the optimal is 0-B (1) plus 1-A (9).\n`Input: [[5,1],[9,9]]` → `Expected: 10`\n⚠️ Bug: charging minCost for uncovered right points while letting a left node skip its own edge → returns 6, an invalid solution where left point 2 has no edge.\n\n**All zeros** - every entry equal, many tied optimal solutions.\n`Input: [[0,0],[0,0]]` → `Expected: 0`\n⚠️ Bug: initialising dp entries to 0 instead of infinity → returns 0 for impossible states and corrupts the final minimum (here it coincidentally prints 0 but breaks cases like [[5,1],[9,9]])."
+  ],
+  "followUps": [
+    {
+      "q": "What if size_1 < size_2 (more points in the second group)?",
+      "a": "The same DP still works unchanged, because the minCost fallback covers right points no left transition reached and every left node always gets one edge; complexity stays O(n · m · 2^m) with 2^m now the larger side. Alternatively swap the roles of the groups so the bitmask is over the smaller side."
+    },
+    {
+      "q": "Can you solve it with minimum-cost flow instead, and when is that preferable?",
+      "a": "Build a source → left nodes (cap 1, cost 0), left → right edges (cap ∞, cost cost[i][j]), right → sink (cap 1, cost 0), and send size_2 units with successive shortest paths; it runs in O(V · E log V)-ish time. Flow is preferable when the sizes are too large for a 2^m bitmask (e.g. up to a few hundred nodes), while the bitmask DP wins for m ≤ ~20."
+    },
+    {
+      "q": "What if each first-group point may connect to at most one second-group point (a true matching)?",
+      "a": "Then the minCost fallback disappears and the answer is only dp[n][full] when n ≥ m, otherwise impossible; the DP becomes O(n · m · 2^m) time and O(2^m) space, essentially the classic assignment-problem bitmask DP."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int connectTwoGroups(vector<vector<int>>& cost) {\n        int n = cost.size(), m = cost[0].size(), full = 1 << m;\n        const int INF = 1e9;\n        vector<int> dp(full, INF), ndp(full);\n        dp[0] = 0;\n        vector<int> minCost(m, INF);\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < m; j++)\n                if (cost[i][j] < minCost[j]) minCost[j] = cost[i][j];\n        for (int i = 0; i < n; i++) {\n            fill(ndp.begin(), ndp.end(), INF);\n            for (int mask = 0; mask < full; mask++) {\n                if (dp[mask] == INF) continue;\n                for (int j = 0; j < m; j++) {\n                    int nm = mask | (1 << j);\n                    int v = dp[mask] + cost[i][j];\n                    if (v < ndp[nm]) ndp[nm] = v;\n                }\n            }\n            swap(dp, ndp);\n        }\n        int ans = INF;\n        for (int mask = 0; mask < full; mask++) {\n            if (dp[mask] == INF) continue;\n            int extra = 0;\n            for (int j = 0; j < m; j++)\n                if (!((mask >> j) & 1)) extra += minCost[j];\n            if (dp[mask] + extra < ans) ans = dp[mask] + extra;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

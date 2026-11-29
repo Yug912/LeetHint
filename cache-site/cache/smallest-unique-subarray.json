@@ -1,0 +1,40 @@
+{
+  "slug": "smallest-unique-subarray",
+  "title": "Smallest Unique Subarray",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer + Rolling Hash",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<ull> p1, p2 (hash powers): n entries each → O(n)\n- unordered_map<ull,int> cnt in check(): up to n entries per check → O(n)\n- recursion depth: none (iterative binary search)\n- not counted: input nums",
+  "approach": "If a subarray of length L is unique, any longer subarray containing it is also unique, so feasibility is monotone in L and we can binary search the answer. For a fixed L, compute a rolling double hash of every window of length L and count occurrences in a hash map; if any window's count is 1, length L works. The full array always appears once, so the answer always exists and binary search on [1, n] terminates correctly.",
+  "hints": [
+    "For a fixed length, how would you decide whether every window of that length repeats - and if some length has a window appearing exactly once, what happens when you extend that window to a longer one? With n up to 10^5, testing every length separately is too slow.",
+    "Binary search the length; for each candidate length use a rolling hash plus a hash map to count how many times each window occurs. In [1,1,2,2,1] at length 2 the windows [1,1],[1,2],[2,2],[2,1] each occur once, so 2 is feasible.",
+    "precompute powers of the hash base\nlo = 1, hi = n\nwhile lo < hi:\n    mid = (lo + hi) / 2\n    hash every window of length mid with rolling hash\n    count occurrences in a hash map\n    if any count == 1: hi = mid\n    else: lo = mid + 1\nreturn lo",
+    "**Single element** - the smallest allowed input has exactly one subarray.\n`Input: [5]` → `Expected: 1`\n⚠️ Bug: binary search loop that never evaluates mid when lo == hi initially and returns 0 → returns 0\n\n**All elements equal** - every short window repeats; only the full array is unique.\n`Input: [3,3,3]` → `Expected: 3`\n⚠️ Bug: stopping the binary search when length 1 fails instead of continuing to larger lengths → returns 2\n\n**Alternating repeats** - length 1 and length 2 both fail, answer is longer.\n`Input: [1,2,1,2]` → `Expected: 3`\n⚠️ Bug: counting a window as unique the moment its counter is 1 during insertion (it may repeat later) → returns 2\n\n**Hash overflow** - combining two 10^9-scale hashes multiplies to about 10^18, far past 2^31 - 1.\n`Input: [1,2,1,2]` → `Expected: 3`\n⚠️ Bug: storing the combined key in int or long long signed arithmetic with int-sized intermediates → wrong counts, returns 2\n\n**Collision risk** - a single modulus lets two different windows share a hash.\n`Input: [1,1,2,2,1]` → `Expected: 2`\n⚠️ Bug: one hash/mod pair only → a collision merges two distinct windows, possibly reporting no unique window at a feasible length"
+  ],
+  "followUps": [
+    {
+      "q": "Return the unique subarray itself, not just its length.",
+      "a": "During the successful check, record the start index of the window whose hash count is 1, then output nums[i..i+L-1]. Time stays O(n log n), space O(n)."
+    },
+    {
+      "q": "Answer many queries \"is there a unique subarray of length L?\" for arbitrary L values.",
+      "a": "Precompute for every length whether it is feasible in O(n^2) total (or O(n log n) with suffix-array LCP reasoning), then answer each query in O(1). Space becomes O(n) for the feasibility table."
+    },
+    {
+      "q": "Solve with O(1) extra space beyond the input (no hash maps).",
+      "a": "Build a suffix array with LCP array in O(n log n) time and O(n) space; a subarray of length L is unique iff some suffix has an LCP < L in the right position, checked with a sliding minimum over the LCP array. This also handles streaming-style memory limits."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    typedef unsigned long long ull;\n    static const ull M1 = 1000000007ULL, M2 = 998244353ULL, B = 131ULL;\n\n    bool check(vector<int>& a, int L, vector<ull>& p1, vector<ull>& p2) {\n        int n = a.size();\n        unordered_map<ull,int> cnt;\n        cnt.reserve(n * 2);\n        ull h1 = 0, h2 = 0;\n        for (int i = 0; i < L; i++) {\n            h1 = (h1 * B + a[i]) % M1;\n            h2 = (h2 * B + a[i]) % M2;\n        }\n        cnt[h1 * M2 + h2]++;\n        for (int i = L; i < n; i++) {\n            h1 = ((h1 + M1 - p1[L-1] * a[i-L] % M1) * B + a[i]) % M1;\n            h2 = ((h2 + M2 - p2[L-1] * a[i-L] % M2) * B + a[i]) % M2;\n            cnt[h1 * M2 + h2]++;\n        }\n        for (auto& p : cnt) if (p.second == 1) return true;\n        return false;\n    }\n\n    int smallestUniqueSubarray(vector<int>& nums) {\n        int n = nums.size();\n        vector<ull> p1(n), p2(n);\n        p1[0] = p2[0] = 1;\n        for (int i = 1; i < n; i++) {\n            p1[i] = p1[i-1] * B % M1;\n            p2[i] = p2[i-1] * B % M2;\n        }\n        int lo = 1, hi = n;\n        while (lo < hi) {\n            int mid = lo + (hi - lo) / 2;\n            if (check(nums, mid, p1, p2)) hi = mid;\n            else lo = mid + 1;\n        }\n        return lo;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

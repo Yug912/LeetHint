@@ -1,0 +1,40 @@
+{
+  "slug": "longest-almost-palindromic-substring",
+  "title": "Longest Almost-Palindromic Substring",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Center Expansion with One Skip (Two Pointers)",
+  "tc": "O(n^2)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- recursion in go(): depth at most 2 (one skip level) → O(1)\n- no containers allocated; only scalar variables i, j, len, best, n → O(1)\n- not counted: input string s",
+  "approach": "Every almost-palindromic substring is a palindrome core with one extra character inserted somewhere, so it is fully determined by a center. Expand around each of the 2n−1 centers (odd and even) with two pointers; at the first mismatch, branch once - skip the left or the right character - and keep expanding; if exactly one side runs off the string end, the leftover edge character can be the removed one (+1). Taking the maximum over all centers is correct because any valid substring's inner palindrome is centered somewhere and the expansion explores both skip choices.",
+  "hints": [
+    "Every candidate answer has some middle position in s - walking outward from a middle, what is the only kind of event that can break the symmetry, and where inside the substring is that one troublemaker allowed to sit?\nWith n ≤ 2500, total work on the order of n² is well within budget.",
+    "Expand around each of the 2n−1 centers with two pointers; at the first mismatch branch once (drop the left character or the right one) and keep expanding. For \"zzabba\", the center between the two b's expands to \"abba\", and the leftover 'z' on the left is the removed character, giving length 5.",
+    "best = 1\nfor each center c:\n    best = max(best, expand(c-1, c+1, len=1, skipped=false))   # odd\n    best = max(best, expand(c,   c+1, len=0, skipped=false))   # even\nexpand(i, j, len, skipped):\n    while i >= 0 and j < n and s[i] == s[j]:\n        i--, j++, len += 2\n    if not skipped and i >= 0 and j < n:\n        return max(expand(i-1, j, len+1, true), expand(i, j+1, len+1, true))\n    if not skipped and exactly one of (i >= 0, j < n) holds:\n        return len + 1        # leftover edge char is the removed one\n    return len",
+    "**Smallest input** - two characters, answer comes from the boundary leftover rule, not from a matched pair.\n`Input: s = \"ab\"` → `Expected: 2`\n⚠️ Bug: returning the longest *palindromic* substring length instead → returns 1\n\n**Boundary skip** - the removed character sits at the edge after one side runs off the string.\n`Input: s = \"zzabba\"` → `Expected: 5`\n⚠️ Bug: stopping with len when i ≥ 0 but j = n, without the +1 edge deletion → returns 4\n\n**Double deletion** - after the one skip is already used, a leftover edge char must NOT add +1.\n`Input: s = \"abc\"` → `Expected: 2`\n⚠️ Bug: applying the boundary +1 even when skipped = true → returns 3\n\n**Even centers required** - the optimal substring can have even length, so even centers are mandatory.\n`Input: s = \"abba\"` → `Expected: 4`\n⚠️ Bug: expanding only odd centers with a plain palindrome check and no skip branch → returns 1"
+  ],
+  "followUps": [
+    {
+      "q": "What if we may remove up to k characters (k given, small)?",
+      "a": "Generalize the expansion to carry a skip budget: at each mismatch, branch over skipping left or right while budget remains, a DFS over at most 2^k branches per mismatch. Time becomes O(n² · 2^k), space O(k) recursion depth."
+    },
+    {
+      "q": "What if n can be up to 10^5 and we only need the length?",
+      "a": "n² expansion is too slow; use binary search on the answer length L, checking each window of length L (and L+1 structure) for the one-deletion palindrome property with rolling hashes in O(n log n) time, O(n) space."
+    },
+    {
+      "q": "What if we must return the substring itself?",
+      "a": "Track, alongside the maximum length, the left index of the best expansion (right = left + best − 1); the expansion already knows its boundaries when it sets a new maximum. Same O(n²) time, O(1) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    int go(const string& s, int i, int j, bool used, int len) {\n        while (i >= 0 && j < n && s[i] == s[j]) { i--; j++; len += 2; }\n        if (!used && i >= 0 && j < n)\n            return max(go(s, i - 1, j, true, len + 1),\n                       go(s, i, j + 1, true, len + 1));\n        if (!used && (i >= 0) != (j < n)) return len + 1;\n        return len;\n    }\npublic:\n    int almostPalindromic(string s) {\n        n = s.size();\n        int best = 1;\n        for (int c = 0; c < n; c++) {\n            best = max(best, go(s, c - 1, c + 1, false, 1));\n            if (c + 1 < n) best = max(best, go(s, c, c + 1, false, 0));\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

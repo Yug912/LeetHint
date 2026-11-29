@@ -1,0 +1,40 @@
+{
+  "slug": "count-palindromic-subsequences",
+  "title": "Count Palindromic Subsequences",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Center Sweep with Incremental Pair Counts",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- leftPairs[10][10], rightPairs[10][10]: fixed size → O(1)\n- cntL[10], cntR[10], seen[10]: fixed size → O(1)\n- recursion depth: none\n- not counted: input string",
+  "approach": "A length-5 palindrome is x y c y x, so fix the center character and multiply the number of (x,y) pairs on the left by the number of (y,x) pairs on the right, summed over all 100 digit pairs. Sweep the center left to right, maintaining two fixed 10×10 pair-count tables (leftPairs, rightPairs) plus two 10-entry char counters, updated incrementally when the center advances (add s[i] to the left side, drop s[i+1] from the right side). Since the alphabet is fixed at 10 digits, each step costs O(100), giving O(n) time and O(1) space.",
+  "hints": [
+    "A 5-character palindrome has a single middle character - for each position, how many ways can the two characters before it and the two after it mirror each other? The digits come from an alphabet of only 10 values.",
+    "Keep two 10×10 tables counting ordered digit pairs on each side of the current center. For s = \"103301\", when the center is the '3' at index 2, the left pair table holds (1,0)=1 and the right table holds (0,1)=1, contributing 1×1.",
+    "for each center i from 0 to n-1:\n    ans += sum over x,y of leftPairs[x][y] * rightPairs[y][x]\n    add s[i] to left side: for each d, leftPairs[d][s[i]] += cntL[d]; cntL[s[i]]++\n    remove s[i+1] from right side: cntR[s[i+1]]--, then for each d, rightPairs[s[i+1]][d] -= cntR[d]\ninitialize rightPairs over s[1..n-1] by scanning left to right with a seen-count array",
+    "**Minimum length** - strings shorter than 5 can never host a center with two pairs on each side.\n`Input: \"123\"` → `Expected: 0`\n⚠️ Bug: looping centers over all i without the tables naturally gives 0, but a version pre-building suffix tables with off-by-one indexing (starting the suffix at index 0) counts the center twice → returns 1 on \"00100\"-style inputs.\n\n**All equal digits** - every subsequence of length 5 is the same palindrome; counts grow combinatorially.\n`Input: \"0000000\"` → `Expected: 21`\n⚠️ Bug: counting ordered pairs as unordered (using cnt*(cnt-1)/2 per side per digit pair) gives 3×3=9 per center only by luck here, but on \"9999900000\" it returns wrong split counts instead of 2.\n\n**Two overlapping answers** - the same palindrome value can be formed at different centers.\n`Input: \"103301\"` → `Expected: 2`\n⚠️ Bug: iterating centers only over 1..n-2 but removing s[i] instead of s[i+1] from the right table shifts every right count by one position → returns 0.\n\n**Overflow** - pair counts can reach ~5×10^7 per side; their product reaches ~2.5×10^15.\n`Input: \"9999900000\"` → `Expected: 2`\n⚠️ Bug: accumulating ans or the pair product in int overflows 2^31−1 (10^4/2 choose 2 ≈ 1.25×10^7 per side, product ≈ 1.5×10^14) → returns a garbage negative value on all-equal inputs like 10^4 zeros (expected C(9999... ) mod 1e9+7, huge)."
+  ],
+  "followUps": [
+    {
+      "q": "What if the palindrome length k is given as a parameter (odd, up to n)?",
+      "a": "Generalize the tables to (k//2)-tuples of digits - the state becomes 10^(k/2) per side, so time is O(n·10^(k/2)). For k up to about 9 this is still feasible; beyond that you need a different formulation."
+    },
+    {
+      "q": "Can you answer many queries \"count palindromic-5 subsequences of s[l..r]\"?",
+      "a": "Precompute per-position prefix contributions is hard because pair products don't decompose linearly; instead build a segment tree where each node stores the 10×10 pair tables and cross-pair aggregates of its interval, merging in O(100). Each query is O(log n · 100) time with O(n·100) space."
+    },
+    {
+      "q": "What if s arrives as a stream and n can be 10^7?",
+      "a": "The same sweep is already streaming: keep only the two 10×10 tables and two counters, output the running total at the end - O(1) memory, O(1) amortized per character (O(100) per step)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countPalindromes(string s) {\n        const long long MOD = 1000000007LL;\n        int n = (int)s.size();\n        if (n < 5) return 0;\n        long long leftPairs[10][10] = {0}, rightPairs[10][10] = {0};\n        int cntL[10] = {0}, cntR[10] = {0};\n        // build rightPairs over suffix s[1..n-1]: rightPairs[a][b] = # of (a,b) with a before b\n        int seen[10] = {0};\n        for (int j = 1; j < n; j++) {\n            int b = s[j] - '0';\n            for (int a = 0; a < 10; a++) rightPairs[a][b] += seen[a];\n            seen[b]++;\n        }\n        for (int j = 1; j < n; j++) cntR[s[j] - '0']++;\n        long long ans = 0;\n        for (int i = 0; i < n; i++) {\n            // center at i: left = s[0..i-1], right = s[i+1..n-1]\n            for (int x = 0; x < 10; x++)\n                for (int y = 0; y < 10; y++)\n                    ans = (ans + leftPairs[x][y] * rightPairs[y][x]) % MOD;\n            // add s[i] to left side\n            int c = s[i] - '0';\n            for (int d = 0; d < 10; d++) leftPairs[d][c] += cntL[d];\n            cntL[c]++;\n            // remove s[i+1] from right side\n            if (i + 1 < n) {\n                int r = s[i + 1] - '0';\n                cntR[r]--;\n                for (int d = 0; d < 10; d++) rightPairs[r][d] -= cntR[d];\n            }\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}
