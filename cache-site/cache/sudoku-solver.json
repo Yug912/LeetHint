@@ -1,0 +1,52 @@
+{
+  "slug": "sudoku-solver",
+  "title": "Sudoku Solver",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Backtracking with Bitmask Constraint Propagation (MRV heuristic)",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- three int arrays row[9], col[9], box[9]: fixed 27 ints → O(1)\n- recursion depth: at most 81 (one per empty cell) → O(1)\n- not counted: input board (modified in place, allowed)",
+  "approach": "Backtracking with bitmasks: keep a 9-bit mask per row, column, and box of used digits, and always fill the empty cell with the fewest candidates first (MRV). This prunes the search tree drastically and guarantees finding the unique solution. Correctness follows from exhaustive search: every placement is checked against row/col/box masks and undone on failure.",
+  "hints": [
+    "When you look at an empty cell, some digits are already impossible because of its row, column, and box - but not all empty cells are equally constrained. Which empty cell should you try to fill first so that a wrong guess is exposed as early as possible?",
+    "Use backtracking with a 9-bit integer mask per row, column, and box recording used digits. E.g. in the example, cell (0,2) sees row {5,3,7}, col {.,.,8,.,.,.,.,.,.}, box {5,3,6,9,8} → candidates {1,2,4} - pick the cell with the smallest such set.",
+    "for each empty cell compute candidates = ~(row|col|box) & 0x1FF\npick the empty cell with fewest candidates\nif none empty: return true\nfor each candidate digit d:\n    place d, set bits in row/col/box masks\n    if solve(): return true\n    remove d, clear bits\nreturn false",
+    "**Already nearly full board** - only one or two '.' cells; MRV must still find them.\n`Input: [[\".\",\"2\",\"3\"],[\"4\",\"5\",\"6\"],[\"7\",\"8\",\"9\"]]` → `Expected: [[\"1\",\"2\",\"3\"],[\"4\",\"5\",\"6\"],[\"7\",\"8\",\"9\"]]`\n⚠️ Bug: scanning cells in order and trying digits without checking masks → places a digit violating the column and returns a wrong board.\n\n**Cell with zero candidates** - a wrong earlier placement leaves some cell with no legal digit.\n`Input: [[\"5\",\"3\",\".\",\".\",\"7\",\".\",\".\",\".\",\".\"],[\"6\",\".\",\".\",\"1\",\"9\",\"5\",\".\",\".\",\".\"],[\".\",\"9\",\"8\",\".\",\".\",\".\",\".\",\"6\",\".\"],[\"8\",\".\",\".\",\".\",\"6\",\".\",\".\",\".\",\"3\"],[\"4\",\".\",\".\",\"8\",\".\",\"3\",\".\",\".\",\"1\"],[\"7\",\".\",\".\",\".\",\"2\",\".\",\".\",\".\",\"6\"],[\".\",\"6\",\".\",\".\",\".\",\".\",\"2\",\"8\",\".\"],[\".\",\".\",\".\",\"4\",\"1\",\"9\",\".\",\".\",\"5\"],[\".\",\".\",\".\",\".\",\"8\",\".\",\".\",\"7\",\"9\"]]` → `Expected: the unique solved board from Example 1`\n⚠️ Bug: forgetting to clear the row/col/box bit after a failed recursion → masks stay polluted and the solver reports no solution.\n\n**Digit loop off-by-one** - digits are '1'..'9', not '0'..'8'.\n`Input: [[\"1\",\".\",\".\"],[\".\",\"1\",\".\"],[\".\",\".\",\".\"]]` (invalid as a puzzle but tests mask logic) → masks for digit 1 must use bit 0\n⚠️ Bug: computing the mask as `1 << (c - '0')` → digit '1' sets bit 1, so bit 0 (digit 1) is never blocked and a duplicate '1' can be placed in a row.\n\n**Full board with no empties** - solve() must immediately return true without placing anything.\n`Input: [[\"1\",\"2\",\"3\"],[\"4\",\"5\",\"6\"],[\"7\",\"8\",\"9\"]]` (3×3 shown; on 9×9 a complete valid grid) → `Expected: board unchanged`\n⚠️ Bug: assuming at least one empty cell exists and dereferencing a \"best cell\" sentinel → crash or wrong behavior."
+  ],
+  "followUps": [
+    {
+      "q": "Solve Sudoku without modifying the input board (return a copy)?",
+      "a": "Copy the 9×9 board into a local array of chars (or keep digits in the masks and reconstruct), run the same MRV backtracking on the copy, then write the result back. Time stays effectively O(1) for the fixed board; extra space is still O(1) since the board size is constant."
+    },
+    {
+      "q": "Count the number of distinct Sudoku solutions instead of producing one?",
+      "a": "Replace the \"return true on first solution\" with continuing the search and incrementing a counter each time the board is complete, still using MRV and bitmasks. Time is proportional to the number of solution nodes explored (exponential in the worst case, e.g. an empty board has ~6.67×10^21 solutions, so counting is only feasible with strong pruning for near-complete boards); space remains O(1) recursion depth 81."
+    },
+    {
+      "q": "Solve a 16×16 Sudoku (hexadecimal digits) under the same memory limit?",
+      "a": "Widen each row/col/box mask to a 16-bit integer and generalize box size to 4×4; the MRV backtracking structure is unchanged. Time remains exponential in the number of empty cells in the worst case, space stays O(1) relative to the fixed 16×16 grid."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int row[9], col[9], box[9];\n    vector<vector<char>>* b;\n\n    int boxId(int i, int j) { return (i / 3) * 3 + j / 3; }\n\n    bool solve() {\n        int bi = -1, bj = -1, best = 10;\n        for (int i = 0; i < 9; i++) {\n            for (int j = 0; j < 9; j++) {\n                if ((*b)[i][j] == '.') {\n                    int used = row[i] | col[j] | box[boxId(i, j)];\n                    int cnt = __builtin_popcount(~used & 0x1FF);\n                    if (cnt < best) { best = cnt; bi = i; bj = j; }\n                }\n            }\n        }\n        if (bi == -1) return true;\n        int used = row[bi] | col[bj] | box[boxId(bi, bj)];\n        for (int d = 0; d < 9; d++) {\n            int m = 1 << d;\n            if (!(used & m)) {\n                (*b)[bi][bj] = '1' + d;\n                row[bi] |= m; col[bj] |= m; box[boxId(bi, bj)] |= m;\n                if (solve()) return true;\n                row[bi] &= ~m; col[bj] &= ~m; box[boxId(bi, bj)] &= ~m;\n                (*b)[bi][bj] = '.';\n            }\n        }\n        return false;\n    }\n\npublic:\n    void solveSudoku(vector<vector<char>>& board) {\n        b = &board;\n        for (int i = 0; i < 9; i++) { row[i] = 0; col[i] = 0; box[i] = 0; }\n        for (int i = 0; i < 9; i++)\n            for (int j = 0; j < 9; j++) {\n                char c = board[i][j];\n                if (c != '.') {\n                    int m = 1 << (c - '1');\n                    row[i] |= m; col[j] |= m; box[boxId(i, j)] |= m;\n                }\n            }\n        solve();\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T19:56:32.981Z"
+    }
+  }
+}

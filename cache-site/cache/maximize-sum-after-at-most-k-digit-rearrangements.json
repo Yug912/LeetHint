@@ -1,0 +1,53 @@
+{
+  "slug": "maximize-sum-after-at-most-k-digit-rearrangements",
+  "title": "Maximize Sum After At Most K Digit Rearrangements",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Top-K Selection (nth_element)",
+  "tc": "O(n log V)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> gains: exactly n entries → O(n)\n- per-element digit count array cnt[10]: O(1), reused\n- nth_element: in-place, O(1) extra (introsort-style fallback uses O(log n) stack only in degenerate cases)\n- not counted: input nums",
+  "approach": "For each number, the best rearrangement is its digits in descending order; applying a second operation to the same element never helps. So the answer is the original sum plus the k largest individual gains (sorted-desc value minus original). Compute all gains in O(n) (each number has ≤ 10 digits, counting sort per number), then select the top k with nth_element instead of a full sort.",
+  "hints": [
+    "Each element can be operated on at most once usefully - after one operation on an element, what is the largest value its digits can form, and can a second operation on that same element ever raise the sum further?\nConstraint check: n ≤ 10^5 with k ≤ n, so any per-element work must stay tiny.",
+    "Compute gain = (digits sorted descending) − original for every element, then pick the k largest gains with nth_element (linear selection, no full sort). Example 2: 102→210 gain 108, 90→90 gain 0, 14→41 gain 27; original sum 206 + 108 + 27 = 341.",
+    "total = sum of all nums\nfor each x in nums:\n    count digits of x, rebuild largest number desc, gain = that − x\nselect the k largest gains (partition around the (n−k)-th order statistic)\nanswer = total + sum of those k gains",
+    "**Single element** - n = 1, k = 1 forces exactly one operation on the only element.\n`Input: nums = [9], k = 1` → `Expected: 9`\n⚠️ Bug: assuming a rearrangement always changes the number and subtracting/adding wrongly → returns 9 only by luck; a version that adds gain even when forced to \"use\" k ops on already-maximal numbers still returns 9, but one that recomputes sum after \"operating\" k times per element double-counts → returns 18.\n\n**Overflow of the sum** - n = 10^5 elements each up to 10^9 gives a sum up to 10^14.\n`Input: nums = [1000000000] * 100000, k = 1` → `Expected: 100000000000000`\n⚠️ Bug: accumulating the sum in int → overflows past 2^31 − 1 (2147483647), wrong answer.\n\n**Gain exceeding int range** - a 10-digit value like 1000000009 sorted descending is 1000000009→9100000000-ish; gain itself can exceed 2^31 − 1.\n`Input: nums = [1000000000], k = 1` → `Expected: 1000000000`\n⚠️ Bug: storing gains in vector<int> → the rearranged value 1000000000 is fine, but for 1999999999-style inputs the descending value overflows int → wrong gain.\n\n**Already maximal elements** - digits already descending give gain 0, and k may exceed the number of positive gains.\n`Input: nums = [21, 321], k = 2` → `Expected: 342`\n⚠️ Bug: assuming exactly k elements improve and indexing the k-th gain without checking → reads a 0 gain harmlessly here, but a version that errors on \"fewer than k positive gains\" crashes.\n\n**Ties in gains** - several elements can share the same gain; selection must count duplicates.\n`Input: nums = [12, 21], k = 1` → `Expected: 33`\n⚠️ Bug: deduplicating gains before selecting → only one 9 counted → returns 24."
+  ],
+  "followUps": [
+    {
+      "q": "What if k could exceed n?",
+      "a": "Extra operations are useless - each element is maximal after one rearrangement - so cap k at n and the same O(n) solution works unchanged."
+    },
+    {
+      "q": "What if you must output the actual final array, not just the sum?",
+      "a": "Rearrange each chosen element's digits descending (O(10) per element) and add the original sum plus the k largest gains; still O(n) time, O(n) space to record which indices were chosen."
+    },
+    {
+      "q": "What if the array is streamed and you cannot store all n gains (O(1) memory)?",
+      "a": "Keep a min-heap of at most k gains: push each gain, pop the smallest when size exceeds k; O(n log k) time, O(k) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximizeSum(vector<int>& nums, int k) {\n        int n = nums.size();\n        long long sum = 0;\n        vector<long long> gains(n);\n        for (int i = 0; i < n; i++) {\n            int x = nums[i];\n            sum += x;\n            int cnt[10] = {0};\n            int t = x;\n            while (t > 0) { cnt[t % 10]++; t /= 10; }\n            long long mx = 0;\n            for (int d = 9; d >= 0; d--)\n                for (int c = 0; c < cnt[d]; c++)\n                    mx = mx * 10 + d;\n            gains[i] = mx - x;\n        }\n        if (k < n)\n            nth_element(gains.begin(), gains.begin() + (n - k), gains.end());\n        for (int i = n - k; i < n; i++)\n            sum += gains[i];\n        return sum;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 5,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T19:18:32.313Z"
+    }
+  }
+}

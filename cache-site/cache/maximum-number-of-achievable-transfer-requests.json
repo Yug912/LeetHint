@@ -1,0 +1,53 @@
+{
+  "slug": "maximum-number-of-achievable-transfer-requests",
+  "title": "Maximum Number of Achievable Transfer Requests",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Backtracking with Pruning",
+  "tc": "O(2^m)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- `vector<int> balance`: up to $n$ entries → $O(n)$\n- recursion depth: up to $m$ levels deep → $O(m)$\n- not counted: input `requests`, returned integer",
+  "approach": "The problem asks for the maximum number of achievable requests, which is equivalent to finding the largest subset of requests where the net employee change is zero for all buildings. Since the number of requests `m` is at most 16, we can explore all possible subsets using backtracking. To avoid checking the balance of all `n` buildings at every leaf node (which would lead to $O(2^m \\cdot n)$ time), we maintain a `non_zero` count of buildings with a non-zero balance. This counter is updated in $O(1)$ whenever a request is added or removed, reducing the time complexity to $O(2^m)$. We also apply a simple pruning step: if the number of requests taken so far plus the number of remaining requests cannot exceed the current best answer, we stop exploring that branch.",
+  "hints": [
+    "What if you only track how many buildings currently have a non-zero net change, instead of re-checking all buildings at every step?\nSince `requests.length` is at most 16, exploring every subset is feasible.",
+    "Use backtracking to try including or excluding each request. Maintain a `balance` array and a `non_zero` count of buildings whose balance isn't 0. When `non_zero` is 0, the current subset is valid.",
+    "```\nfunction dfs(i, count):\n    if count + (m - i) <= ans: return\n    if i == m:\n        if non_zero == 0: ans = count\n        return\n    dfs(i + 1, count)\n    update balance and non_zero for requests[i]\n    dfs(i + 1, count + 1)\n    revert balance and non_zero\n```",
+    "**Smallest input** - `n = 1, requests = [[0,0]]`\n`Input: n = 1, requests = [[0,0]]` → `Expected: 1`\n⚠️ Bug: Treating `from == to` as a no-op without updating `non_zero` correctly → returns 0.\n\n**No valid subset** - All requests unbalance the buildings\n`Input: n = 2, requests = [[0,1],[0,1]]` → `Expected: 0`\n⚠️ Bug: Initialising `ans` to -1 instead of 0 → returns -1.\n\n**All requests valid** - A cycle of requests\n`Input: n = 3, requests = [[0,1],[1,2],[2,0]]` → `Expected: 3`\n⚠️ Bug: Forgetting to decrement `non_zero` when `balance` returns to 0 → returns 0.\n\n**Duplicate requests** - Same request multiple times\n`Input: n = 2, requests = [[0,1],[1,0],[0,1],[1,0]]` → `Expected: 4`\n⚠️ Bug: Using a `visited` array or set to avoid duplicate requests → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if `requests.length` is up to 40, making $O(2^m)$ backtracking infeasible?",
+      "a": "This turns the problem into an NP-hard maximum weight cycle cover, which cannot be solved by simple subset enumeration. You would need integer linear programming or advanced approximation algorithms, as no polynomial-time exact solution is known for the general case."
+    },
+    {
+      "q": "What if the buildings have capacities and the net change must not only be zero, but also never exceed capacity during intermediate transfers?",
+      "a": "The order of transfers would now matter, making it a sequencing problem. You would need to track the exact sequence of requests in the backtracking state, increasing the time complexity significantly as you can no longer just check the final net balance."
+    },
+    {
+      "q": "What if the requests arrive in a stream and you must process them immediately with limited memory?",
+      "a": "You would maintain a fixed-size window of recent requests and run the backtracking only on that window. This yields an approximate solution where you might miss optimal combinations that span across different windows, trading accuracy for $O(W)$ memory where $W$ is the window size."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int ans = 0;\n    int m;\n    vector<vector<int>>* reqs;\n    vector<int> balance;\n    int non_zero = 0;\n    \n    void dfs(int i, int count) {\n        if (count + (m - i) <= ans) {\n            return;\n        }\n        if (i == m) {\n            if (non_zero == 0) {\n                ans = count;\n            }\n            return;\n        }\n        \n        // Option 1: don't take request i\n        dfs(i + 1, count);\n        \n        // Option 2: take request i\n        int from = (*reqs)[i][0], to = (*reqs)[i][1];\n        \n        if (balance[from] == 0) non_zero++;\n        balance[from]--;\n        if (balance[from] == 0) non_zero--;\n        \n        if (balance[to] == 0) non_zero++;\n        balance[to]++;\n        if (balance[to] == 0) non_zero--;\n        \n        dfs(i + 1, count + 1);\n        \n        // backtrack\n        if (balance[from] == 0) non_zero++;\n        balance[from]++;\n        if (balance[from] == 0) non_zero--;\n        \n        if (balance[to] == 0) non_zero++;\n        balance[to]--;\n        if (balance[to] == 0) non_zero--;\n    }\npublic:\n    int maximumRequests(int n, vector<vector<int>>& requests) {\n        m = requests.size();\n        reqs = &requests;\n        balance.assign(n, 0);\n        ans = 0;\n        non_zero = 0;\n        dfs(0, 0);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T19:21:27.235Z"
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "slug": "my-calendar-iii",
+  "title": "My Calendar III",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Dynamic Segment Tree with Lazy Propagation",
+  "tc": "O(n log V)",
+  "sc": "O(n log V)",
+  "spaceBreakdown": "- dynamically allocated segment tree nodes: at most O(n log V) nodes (each book touches O(log V) nodes, each with ≤2 children created)\n- recursion depth of update: O(log V) per call\n- not counted: input arguments",
+  "approach": "Each booking adds +1 over [startTime, endTime); the answer after each booking is the maximum overlap over the whole timeline. Use a dynamic (implicitly-created) segment tree over coordinates [0, 10^9] with lazy propagation supporting range-add and global max. Each book does O(log 10^9) work creating only touched nodes, so total time is O(n log V) and space O(n log V).",
+  "hints": [
+    "After each event is added, you need the largest number of events sharing any single instant - what quantity, maintained over the whole timeline, equals that largest count?",
+    "A dynamic segment tree with lazy range-add and max query: book(10,40) adds +1 on [10,40), and after book(5,15) the max over [0,10^9) is 3, matching the example.",
+    "```\nroot covers [0, 10^9), all values 0\nbook(l, r):\n    add 1 to every position in [l, r) on the tree\n    return max value at root\nadd(node, lo, hi, l, r, v):\n    if [lo,hi) disjoint from [l,r): return\n    if [lo,hi) inside [l,r): node.max += v; node.lazy += v; return\n    push lazy to children (create them if absent)\n    recurse both halves\n    node.max = max(left.max, right.max)\n```",
+    "**Single event** - smallest possible input, one booking.\n`MyCalendarThree(); book(0,1)` → `Expected: 1`\n⚠️ Bug: querying max over children without pushing lazy first → returns 0 instead of 1.\n\n**Touching endpoints** - one event ends exactly where another starts; half-open intervals must not overlap.\n`book(10,20); book(20,30)` → `Expected: 1`\n⚠️ Bug: treating [start,end] as closed (recurse into hi inclusive) → returns 2.\n\n**Nested intervals** - inner event fully inside outer one.\n`book(10,40); book(5,15); book(5,10)` → `Expected: 3`\n⚠️ Bug: storing only endpoints in a map and forgetting to count an interval covering a query point → returns 2.\n\n**Large coordinates** - endTime up to 10^9, near int limits.\n`book(999999999, 1000000000)` → `Expected: 1`\n⚠️ Bug: building an array-based tree of size 4·10^9 → memory allocation failure; must create nodes lazily.\n\n**Same event repeated** - identical bookings stack up.\n`book(5,10); book(5,10); book(5,10)` → `Expected: 3`\n⚠️ Bug: deduplicating equal intervals in a set → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if book is called up to 10^5 times instead of 400?",
+      "a": "The dynamic segment tree still works at O(n log V) time and O(n log V) space (~10^5·30 nodes), which is fine. Alternatively, coordinate-compress all endpoints offline and use a static segment tree, or a std::map difference array at O(n log n) total."
+    },
+    {
+      "q": "What if we must also report a time instant achieving the k-booking?",
+      "a": "Descend the tree from the root, always going to the child with the larger (lazy-adjusted) max, until a leaf; the leaf's position is a witness. This adds O(log V) per query with no change to asymptotic complexity."
+    },
+    {
+      "q": "What if events can be removed (book and cancel)?",
+      "a": "Store the delta of each event and apply range-add of −1 on cancel; the lazy segment tree supports this directly, keeping O(log V) per operation. A sorted map of deltas also works, but recomputing the running max is O(n) per operation."
+    }
+  ],
+  "code": {
+    "cpp": "class MyCalendarThree {\n    struct Node {\n        int mx = 0, lz = 0;\n        Node *l = nullptr, *r = nullptr;\n    };\n    Node* root;\n    static const int LO = 0, HI = 1000000000;\n\n    void push(Node* n) {\n        if (n->lz) {\n            if (!n->l) n->l = new Node();\n            if (!n->r) n->r = new Node();\n            n->l->mx += n->lz; n->l->lz += n->lz;\n            n->r->mx += n->lz; n->r->lz += n->lz;\n            n->lz = 0;\n        }\n    }\n\n    void update(Node* n, int lo, int hi, int l, int r, int v) {\n        if (r <= lo || hi <= l) return;\n        if (l <= lo && hi <= r) {\n            n->mx += v;\n            n->lz += v;\n            return;\n        }\n        push(n);\n        int mid = lo + (hi - lo) / 2;\n        if (!n->l) n->l = new Node();\n        if (!n->r) n->r = new Node();\n        update(n->l, lo, mid, l, r, v);\n        update(n->r, mid, hi, l, r, v);\n        n->mx = max(n->l->mx, n->r->mx);\n    }\n\npublic:\n    MyCalendarThree() {\n        root = new Node();\n    }\n\n    int book(int startTime, int endTime) {\n        update(root, LO, HI, startTime, endTime, 1);\n        return root->mx;\n    }\n};\n\n/**\n * Your MyCalendarThree object will be instantiated and called as such:\n * MyCalendarThree* obj = new MyCalendarThree();\n * int param_1 = obj->book(startTime,endTime);\n */"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T20:07:46.586Z"
+    }
+  }
+}

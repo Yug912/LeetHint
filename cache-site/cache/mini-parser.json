@@ -1,0 +1,52 @@
+{
+  "slug": "mini-parser",
+  "title": "Mini Parser",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Stack-Based Parsing",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- stack<NestedInteger> st: up to n entries in worst-case deeply nested input → O(n)\n- result: one NestedInteger → O(1)\n- not counted: input string s, returned NestedInteger tree",
+  "approach": "The string is a serialized nested list where `[` opens a new list and `]` closes it. We use an explicit stack of `NestedInteger` objects: on `[` push a fresh empty list, on a number parse it and append to the top of the stack, on `]` pop the finished list and either attach it to the new top or make it the final result if the stack is now empty. A single bare integer (no brackets) is parsed directly. This processes each character exactly once.",
+  "hints": [
+    "The characters `[` and `]` always appear in matched pairs, and every `[` opens a new scope while its matching `]` closes it. What does the nesting depth at any position tell you about which list a number belongs to?",
+    "Use a stack of `NestedInteger` objects. On `[` push a new empty list; on `]` pop the top and add it to the new top (or keep it as the result if the stack is empty). For `\"[123,[456]]\"`, pushing on each `[` and popping on each `]` correctly nests `[456]` inside the outer list.",
+    "```\nif s[0] != '[':\n    return NestedInteger(parse_int(s))\nfor each char c in s:\n    if c == '[':  push new empty list\n    if c == ']':  top = pop; if stack empty: result = top else: stack.top.add(top)\n    if c == ',':  skip\n    else:         parse number, stack.top.add(NestedInteger(number))\nreturn result\n```",
+    "**Bare integer** - input has no brackets at all.\n`Input: \"324\"` → `Expected: 324`\n⚠️ Bug: always pushing a list on the first character without checking for `[` → crashes or returns empty list on `\"324\"`\n\n**Negative number** - a `-` precedes digits inside a list.\n`Input: \"[-123]\"` → `Expected: [-123]`\n⚠️ Bug: only checking `isdigit` and skipping `-` → returns `[123]` instead of `[-123]`\n\n**Empty list** - consecutive `[` and `]` with no content.\n`Input: \"[]\"` → `Expected: []`\n⚠️ Bug: always calling `stack.top().add(top)` after pop without checking if stack is empty → crashes on `\"[]\"`\n\n**Deeply nested** - every `[` is immediately followed by another `[`.\n`Input: \"[[[[[1]]]]]\"` → `Expected: [[[[[1]]]]]`\n⚠️ Bug: using recursion instead of an explicit stack → stack overflow on deeply nested input of length 5×10^4\n\n**Negative at top level** - the entire input is a single negative integer.\n`Input: \"-5\"` → `Expected: -5`\n⚠️ Bug: only entering the integer-parsing branch when `s[0]` is a digit → fails to parse `\"-5\"`"
+  ],
+  "followUps": [
+    {
+      "q": "What if the serialized string could contain whitespace between tokens?",
+      "a": "Add a check to skip space characters the same way commas are skipped. Time and space complexity remain O(n)."
+    },
+    {
+      "q": "What if values could be 64-bit integers (up to 10^18)?",
+      "a": "Replace the `int` accumulation with `long long` during parsing and use `NestedInteger(long long)` if available. Everything else stays the same; TC is still O(n)."
+    },
+    {
+      "q": "What if the input arrives as a stream (one character at a time) with unknown total length?",
+      "a": "The stack-based approach works incrementally: feed each character to the same state machine and emit the result when the stack becomes empty after a `]`. Space is still O(depth) for the stack."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    NestedInteger deserialize(string s) {\n        int n = s.size();\n        if (s[0] != '[') {\n            int sign = 1, i = 0, val = 0;\n            if (s[0] == '-') { sign = -1; i = 1; }\n            while (i < n) {\n                val = val * 10 + (s[i] - '0');\n                i++;\n            }\n            return NestedInteger(val * sign);\n        }\n        stack<NestedInteger> st;\n        int i = 0;\n        NestedInteger result;\n        while (i < n) {\n            char c = s[i];\n            if (c == '[') {\n                st.push(NestedInteger());\n                i++;\n            } else if (c == ']') {\n                NestedInteger top = st.top();\n                st.pop();\n                if (st.empty()) {\n                    result = top;\n                } else {\n                    st.top().add(top);\n                }\n                i++;\n            } else if (c == ',') {\n                i++;\n            } else {\n                int sign = 1, val = 0;\n                int j = i;\n                if (s[j] == '-') { sign = -1; j++; }\n                while (j < n && s[j] >= '0' && s[j] <= '9') {\n                    val = val * 10 + (s[j] - '0');\n                    j++;\n                }\n                st.top().add(NestedInteger(val * sign));\n                i = j;\n            }\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T19:34:51.773Z"
+    }
+  }
+}

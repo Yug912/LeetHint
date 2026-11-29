@@ -1,0 +1,52 @@
+{
+  "slug": "seat-reservation-manager",
+  "title": "Seat Reservation Manager",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Min-Heap with Lazy Counter",
+  "tc": "O(log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- priority_queue<int, vector<int>, greater<int>> returned: at most n entries (worst case all seats unreserved) → O(n)\n- int next: O(1)\n- not counted: input",
+  "approach": "Keep an integer `next` = smallest seat never yet reserved, and a min-heap holding only seats that were reserved and later unreserved. `reserve()` returns `next` (and increments it) whenever the heap is empty or its top exceeds `next`; otherwise it pops the heap's smallest seat. `unreserve(s)` pushes `s` into the heap. This gives O(1) construction (no need to insert all n seats) and O(log n) per operation.",
+  "hints": [
+    "When every seat starts free, do you really need to remember all n seats individually at the start - or could a single number describe the whole free block, with extra bookkeeping only for seats that come back?",
+    "Use a min-heap that stores only un-reserved (returned) seats, plus a counter for the frontier of never-touched seats. In the example: after reserve→1, reserve→2, unreserve(2), the heap holds {2} and the counter is 3, so the next reserve pops 2.",
+    "next = 1, heap = empty\nreserve():\n  if heap is empty or heap.min > next:\n      ans = next; next = next + 1\n  else:\n      ans = heap.pop_min()\n  return ans\nunreserve(s):\n  heap.push(s)",
+    "**Smallest input** - n = 1, single seat.\n`Input: [\"SeatManager\",\"reserve\",\"reserve\"?]` → with n=1: `[\"SeatManager\",\"reserve\"]` `[[1],[]]` → `[null,1]`\n⚠️ Bug: initialising `next` to 0 instead of 1 → reserve returns 0, wrong output.\n\n**Reserve everything then unreserve all** - heap must hold up to n seats.\n`Input: [\"SeatManager\",\"reserve\",\"reserve\",\"unreserve\",\"unreserve\",\"reserve\"]` `[[2],[],[],[1],[2],[]]` → `[null,1,2,null,null,1]`\n⚠️ Bug: pushing into the heap without checking duplicates is fine here, but a buggy version that returns `next` while the heap top equals `next` (using `>=` instead of `>`) double-issues seat 1 → returns 1 twice.\n\n**Interleaved unreserve below frontier** - unreserved seat smaller than `next` must be preferred.\n`Input: [\"SeatManager\",\"reserve\",\"reserve\",\"reserve\",\"unreserve\",\"reserve\"]` `[[3],[],[],[],[1],[]]` → `[null,1,2,3,null,1]`\n⚠️ Bug: always returning `next++` and ignoring the heap → returns 1 again after unreserve(1), seat 1 issued twice.\n\n**Repeated unreserve/reserve of same seat** - same seat can cycle many times.\n`Input: [\"SeatManager\",\"reserve\",\"unreserve\",\"reserve\",\"unreserve\",\"reserve\"]` `[[1],[],[1],[],[1],[]]` → `[null,1,null,1,null,1]`\n⚠️ Bug: heap storing seats but never comparing with `next` is fine, but a version that forgets to increment `next` after using it → reserve returns 1 forever even without unreserve."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^9 but at most 10^5 calls are made?",
+      "a": "The counter + heap solution already handles this: construction is O(1) and memory only grows with returned seats, so space is O(number of calls), not O(n). A solution that pre-inserts all n seats into a heap would need O(n) time and space and fail."
+    },
+    {
+      "q": "What if we must also support `isReserved(seatNumber)` queries?",
+      "a": "Keep the same counter + min-heap, and add a hash set of currently reserved seats below the frontier (or a boolean array when n is small). reserve/unreserve stay O(log n) amortised, and the query is O(1) average."
+    },
+    {
+      "q": "Can reserve/unreserve be made O(1) amortised or better?",
+      "a": "Yes - since unreserved seats below the frontier can be kept in a min-heap, but if unreserve seats arrive in bounded batches you can use a sorted structure like a bucketed doubly-linked list of free intervals; with interval merging, unreserve is O(1) amortised and reserve is O(log k) in the number of free intervals, typically far fewer than n."
+    }
+  ],
+  "code": {
+    "cpp": "class SeatManager {\n    int next;\n    priority_queue<int, vector<int>, greater<int>> returned;\npublic:\n    SeatManager(int n) : next(1) {}\n    \n    int reserve() {\n        int ans;\n        if (returned.empty() || returned.top() > next) {\n            ans = next++;\n        } else {\n            ans = returned.top();\n            returned.pop();\n        }\n        return ans;\n    }\n    \n    void unreserve(int seatNumber) {\n        returned.push(seatNumber);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 1,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T19:48:09.663Z"
+    }
+  }
+}

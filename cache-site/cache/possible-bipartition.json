@@ -1,0 +1,53 @@
+{
+  "slug": "possible-bipartition",
+  "title": "Possible Bipartition",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "BFS Graph Coloring",
+  "tc": "O(n + m)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- vector<vector<int>> adj: n+1 vectors holding 2m total ints → O(n + m)\n- vector<int> color: n+1 ints → O(n)\n- queue<int> q: at most n elements at once → O(n)\n- not counted: input dislikes, return value",
+  "approach": "Model the dislike pairs as edges in an undirected graph where nodes are people. The problem reduces to checking whether this graph is 2-colorable (bipartite): assign each person color 0 or 1 so that every edge connects different colors. Use BFS: for each uncolored node, assign color 0 and propagate, giving each neighbor the opposite color. If a neighbor already shares the current node's color, a conflict exists and we return false. The graph may be disconnected, so we loop over all n nodes.",
+  "hints": [
+    "Each dislike pair forces two people into opposite groups. What structure in the dislike relationships would create a contradiction when you try to assign everyone?",
+    "Build an undirected graph from the dislike pairs and check 2-colorability via BFS. In Example 1, color person 1 with 0; persons 2 and 3 get color 1; person 4 gets color 0 - no conflict, so return true.",
+    "```\nbuild adjacency list from dislikes (bidirectional)\ncolor[1..n] = -1\nfor i = 1 to n:\n    if color[i] == -1:\n        color[i] = 0\n        queue = {i}\n        while queue not empty:\n            u = dequeue\n            for v in adj[u]:\n                if color[v] == -1:\n                    color[v] = 1 - color[u]\n                    enqueue v\n                else if color[v] == color[u]:\n                    return false\nreturn true\n```",
+    "**Single node** - n=1 with no dislikes, the graph has one node and zero edges.\n`Input: n=1, dislikes=[]` → `Expected: true`\n⚠️ Bug: allocating adj with size n instead of n+1 (nodes are 1-indexed) → out-of-bounds access on adj[1]\n\n**Disconnected component with odd cycle** - one component is bipartite, another contains a triangle.\n`Input: n=5, dislikes=[[1,2],[3,4],[4,5],[3,5]]` → `Expected: false`\n⚠️ Bug: only starting BFS from node 1, not looping over all nodes → returns true\n\n**Color array initialized to 0** - 0 is a valid color, so uncolored neighbors appear to conflict.\n`Input: n=4, dislikes=[[1,2],[1,3],[2,4]]` → `Expected: true`\n⚠️ Bug: initializing color to 0 instead of -1 → returns false (color[2]=0 == color[1]=0 on first edge)\n\n**Even cycle** - a 4-cycle is 2-colorable and should be accepted.\n`Input: n=4, dislikes=[[1,2],[2,3],[3,4],[1,4]]` → `Expected: true`\n⚠️ Bug: assigning same color `color[v] = color[u]` instead of opposite → returns false (color[2]=0 == color[1]=0)"
+  ],
+  "followUps": [
+    {
+      "q": "What if we need to split into k groups instead of 2, where k is given?",
+      "a": "For k=2 this is polynomial bipartite checking. For k ≥ 3, k-colorability is NP-complete, so you would need backtracking with pruning for small n or heuristic/approximation methods for large n. The BFS coloring approach no longer applies directly."
+    },
+    {
+      "q": "What if dislikes arrive one at a time in a stream and you must answer after each insertion?",
+      "a": "Use weighted union-find (union-find with parity). Each edge either merges two components with a parity offset or, if already connected, lets you check whether the parity is consistent. This gives O(α(n)) per edge instead of re-running BFS, with O(n) space."
+    },
+    {
+      "q": "After confirming a valid split exists, how would you minimize the size difference between the two groups?",
+      "a": "For each connected component, BFS gives two possible colorings (swap 0 and 1). Track the count of each color per component, then choose the assignment per component that brings the global totals closest to balance - a subset-sum style selection over component size differences. O(n) for coloring plus O(n · total) for the selection step."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool possibleBipartition(int n, vector<vector<int>>& dislikes) {\n        vector<vector<int>> adj(n + 1);\n        for (auto& d : dislikes) {\n            adj[d[0]].push_back(d[1]);\n            adj[d[1]].push_back(d[0]);\n        }\n        vector<int> color(n + 1, -1);\n        for (int i = 1; i <= n; i++) {\n            if (color[i] == -1) {\n                queue<int> q;\n                q.push(i);\n                color[i] = 0;\n                while (!q.empty()) {\n                    int u = q.front();\n                    q.pop();\n                    for (int v : adj[u]) {\n                        if (color[v] == -1) {\n                            color[v] = color[u] ^ 1;\n                            q.push(v);\n                        } else if (color[v] == color[u]) {\n                            return false;\n                        }\n                    }\n                }\n            }\n        }\n        return true;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T19:40:05.721Z"
+    }
+  }
+}

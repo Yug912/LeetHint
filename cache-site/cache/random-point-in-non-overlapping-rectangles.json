@@ -1,0 +1,52 @@
+{
+  "slug": "random-point-in-non-overlapping-rectangles",
+  "title": "Random Point in Non-overlapping Rectangles",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Weighted Random Sampling",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<vector<int>> rects_: copy of input, n rectangles → O(n)\n- vector<long long> prefix: n prefix sums → O(n)\n- long long total: O(1)\n- mt19937_64 rng: O(1)\n- not counted: input parameter, returned vector",
+  "approach": "Each rectangle covers `(x_i - a_i + 1) * (y_i - b_i + 1)` integer points (perimeter included). To make every point equally likely, pick a rectangle with probability proportional to its point count, then pick a uniform random point inside it. Store prefix sums of point counts; draw a random integer `r` in `[0, total-1]` and binary-search for the first prefix value exceeding `r` to select the rectangle. Within the chosen rectangle, pick uniform random offsets in x and y.",
+  "hints": [
+    "When one rectangle covers far more integer points than another, what must be true about how often each rectangle is chosen so that no individual point is favored?",
+    "Weighted random sampling via prefix sums and binary search. For rects = [[-2,-2,1,1],[2,2,4,6]], point counts are 16 and 15; build prefix sums [16, 31], draw r ∈ [0,30], binary search for the first prefix value exceeding r.",
+    "```\nfor each rect i:\n    points[i] = (x_i - a_i + 1) * (y_i - b_i + 1)\n    prefix[i] = prefix[i-1] + points[i]\ntotal = prefix[last]\nr = uniform random in [0, total - 1]\nidx = first i where prefix[i] > r\npx = a_idx + uniform random in [0, x_idx - a_idx]\npy = b_idx + uniform random in [0, y_idx - b_idx]\nreturn (px, py)\n```",
+    "**Minimum-size rectangle** - smallest possible rectangle (2×2 = 4 points)\n`Input: rects = [[0,0,1,1]]` → `Expected: one of [0,0], [0,1], [1,0], [1,1]`\n⚠️ Bug: computing point count as `(x-a)*(y-b)` instead of `(x-a+1)*(y-b+1)`.\n\n**Negative coordinates** - bottom-left corner is negative\n`Input: rects = [[-3,-1,-1,1]]` → `Expected: x ∈ {-3,-2,-1}, y ∈ {-1,0,1}`\n⚠️ Bug: computing x offset as `rand() % (x - a)` instead of `rand() % (x - a + 1)`.\n\n**Two equal-size rectangles** - boundary value in prefix sum\n`Input: rects = [[0,0,1,1],[3,3,4,4]]` → prefix = [4, 8], r=4 should select rect 1\n⚠️ Bug: using `lower_bound` instead of `upper_bound`.\n\n**Very different sizes** - one rectangle vastly larger than the other\n`Input: rects = [[0,0,0,1],[2,2,4,6]]` → rect 0 has 2 points, rect 1 has 15 points\n⚠️ Bug: selecting rectangle uniformly at random."
+  ],
+  "followUps": [
+    {
+      "q": "What if rectangles can overlap?",
+      "a": "Overlapping rectangles mean some integer points belong to multiple rectangles, so simply summing point counts overcounts. You would need to compute the set of unique covered integer points (via coordinate compression and a 2D difference array, or a sweep line), then pick uniformly from the deduplicated set. Time becomes O(n · W · H) in the worst case where W, H are the compressed grid dimensions."
+    },
+    {
+      "q": "What if rectangles can be added or removed dynamically between picks?",
+      "a": "Replace the static prefix-sum array with a Fenwick tree (BIT) over rectangle indices. Adding or removing a rectangle updates its point count in O(log n), and the prefix-sum query needed for binary search is O(log n) per step, keeping pick() at O(log² n) or O(log n) with binary lifting on the BIT."
+    },
+    {
+      "q": "What if only O(1) extra space is allowed and you need exactly one sample from a stream of rectangles?",
+      "a": "Use weighted reservoir sampling: maintain the currently selected rectangle and the running total of points seen. For each new rectangle with c points, replace the current selection with probability c / (running_total). After one pass, the selected rectangle is chosen with probability proportional to its point count; then pick a uniform random point inside it. This uses O(1) space but requires re-streaming for each additional pick."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<vector<int>> rects_;\n    vector<long long> prefix;\n    long long total;\n    mt19937_64 rng;\npublic:\n    Solution(vector<vector<int>>& rects) : rects_(rects) {\n        total = 0;\n        for (auto& r : rects_) {\n            long long w = (long long)(r[2] - r[0] + 1);\n            long long h = (long long)(r[3] - r[1] + 1);\n            total += w * h;\n            prefix.push_back(total);\n        }\n    }\n\n    vector<int> pick() {\n        uniform_int_distribution<long long> dist(0, total - 1);\n        long long r = dist(rng);\n        int idx = upper_bound(prefix.begin(), prefix.end(), r) - prefix.begin();\n        auto& rect = rects_[idx];\n        long long w = (long long)(rect[2] - rect[0] + 1);\n        long long h = (long long)(rect[3] - rect[1] + 1);\n        uniform_int_distribution<long long> dx(0, w - 1);\n        uniform_int_distribution<long long> dy(0, h - 1);\n        int x = rect[0] + (int)dx(rng);\n        int y = rect[1] + (int)dy(rng);\n        return {x, y};\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 2,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T22:39:09.173Z"
+    }
+  }
+}

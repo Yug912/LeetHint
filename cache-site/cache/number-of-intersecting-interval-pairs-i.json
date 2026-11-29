@@ -1,0 +1,53 @@
+{
+  "slug": "number-of-intersecting-interval-pairs-i",
+  "title": "Number of Intersecting Interval Pairs I",
+  "difficulty": "Easy",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sorting + Fenwick Tree (BIT) Counting",
+  "tc": "O(n log n)",
+  "sc": "O(log n)",
+  "spaceBreakdown": "- Fenwick tree array of size 102 (constant, value range ≤ 101) → O(1) (bounded by value range, not n)\n- sort(): introsort stack O(log n)\n- not counted: input intervals (modified in place by sort), returned int",
+  "approach": "Sort intervals by start. Process them in that order, and for each interval count how many already-processed intervals have end ≥ current start - since all processed starts are ≤ current start, that condition is exactly \"intersects\". A Fenwick tree over end values (0..100) answers each suffix-count query in O(log n), giving O(n log n) total.",
+  "hints": [
+    "When you look at the intervals ordered by their start values, what single property of an earlier interval decides whether it intersects the current one? (Note the coordinates never exceed 100.)",
+    "Sort by start, then use a Fenwick tree indexed by end values: for each interval, query how many inserted ends are ≥ its start. In Example 1, when processing [2,3], the already-inserted end 2 is ≥ start 2, so it counts.",
+    "sort intervals by start\ntree = empty Fenwick over values 1..101\nans = 0, inserted = 0\nfor each interval (s, e):\n    ans += inserted − query(s)      # ends strictly below s\n    update(e + 1, +1)\n    inserted += 1\nreturn ans",
+    "**Shared endpoint** - intervals touching only at an endpoint must count.\n`Input: [[1,2],[2,3]]` → `Expected: 1`\n⚠️ Bug: querying \"ends > start\" instead of \"ends ≥ start\" (i.e., subtracting prefix(start+1) instead of prefix(start)) → returns 0.\n\n**Duplicate intervals** - identical intervals intersect each other.\n`Input: [[3,3],[3,3]]` → `Expected: 1`\n⚠️ Bug: skipping pairs with equal starts as \"non-overlapping\" → returns 0.\n\n**Zero coordinates** - start/end can be 0, so Fenwick indices must be shifted by +1 (Fenwick is 1-indexed).\n`Input: [[0,0],[0,0]]` → `Expected: 1`\n⚠️ Bug: storing value 0 at Fenwick index 0, which the tree never sees → returns 0.\n\n**All nested** - every earlier end is ≥ every later start.\n`Input: [[1,10],[2,9],[3,8]]` → `Expected: 3`\n⚠️ Bug: comparing only starts (counting pairs with start_j ≥ end_i style logic) → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 and coordinates up to 10^9?",
+      "a": "Same approach works: coordinate-compress the end values (or use a balanced BST / order-statistics structure), then the Fenwick gives O(n log n) time and O(n) space. Answer needs a 64-bit type since pairs can reach ~5×10^9."
+    },
+    {
+      "q": "What if intervals must be processed in streaming order (given one at a time, no reordering)?",
+      "a": "Sort by start is impossible, so instead keep a Fenwick over ends and count, for each new interval, ends ≥ its start among earlier intervals - but earlier intervals may have larger starts, so also subtract those with start > current end via a second Fenwick over starts. This is O(n log n) time, O(n) space, answering online."
+    },
+    {
+      "q": "What if we need the count of pairs intersecting in more than k points, i.e., with overlap length ≥ L?",
+      "a": "Endpoint-touching no longer counts; for each earlier interval with end ≥ current start, the overlap is min(end, curEnd) − curStart, so a Fenwick alone is insufficient - use a segment tree over ends storing max end (or merge sorted ends with binary search) to count ends ≥ curStart + L, still O(n log n) time, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countIntersectingIntervals(vector<vector<int>>& intervals) {\n        int n = intervals.size();\n        sort(intervals.begin(), intervals.end());\n        int tree[102] = {0};\n        long long ans = 0, inserted = 0;\n        for (int i = 0; i < n; i++) {\n            int s = intervals[i][0] + 1;   // shift to 1-indexed\n            int e = intervals[i][1] + 1;\n            // count inserted ends strictly below s: prefix sum up to s-1\n            int pref = 0;\n            for (int j = s - 1; j > 0; j -= j & (-j)) pref += tree[j];\n            ans += inserted - pref;\n            for (int j = e; j <= 101; j += j & (-j)) tree[j]++;\n            inserted++;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T20:12:47.112Z"
+    }
+  }
+}

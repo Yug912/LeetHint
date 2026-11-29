@@ -1,0 +1,52 @@
+{
+  "slug": "implement-rand10-using-rand7",
+  "title": "Implement Rand10() Using Rand7()",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Rejection Sampling",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- local variables (a, b, v, c, u, d, w): O(1)\n- recursion call-stack depth: none\n- not counted: input, returned output",
+  "approach": "Call rand7() twice to get a uniform value in [1,49] (row*7+col). If the value is ≤ 40, return ((v-1) % 10) + 1, which is uniform on [1,10]. Otherwise reject and retry; each round succeeds with probability 40/49, giving expected ~2.45 rand7() calls.",
+  "hints": [
+    "Two rand7() calls give 7×7 = 49 equally likely outcomes, but you need 10. What could you do with the outcomes that don't fit into your target range?",
+    "Rejection sampling: build a number v = (a-1)*7 + b in [1,49]; if v ≤ 40 map it to ((v-1)%10)+1, e.g. v = 23 → 3, otherwise discard both draws and try again.",
+    "loop:\n    a = rand7()\n    b = rand7()\n    v = (a - 1) * 7 + b\n    if v <= 40:\n        return ((v - 1) mod 10) + 1",
+    "**Smallest input** - n = 1, a single rand10() call must still be uniform on [1,10].\n`Input: n = 1` → `Expected: any value in [1,10]`\n⚠️ Bug: returning (a*7+b) % 10 without the +1 shift → returns 0 for v = 10, 20, 30, 40 instead of 10.\n\n**Rejected outcomes** - v in [41,49] must trigger a retry, not a mapping.\n`Input: n = 1` → `Expected: any value in [1,10]`\n⚠️ Bug: mapping v = 41..49 with ((v-1)%10)+1 anyway → returns 1..9 with probability 9/49 extra, breaking uniformity (values 1..9 overrepresented).\n\n**Overflow check** - (a-1)*7+b max is 6*7+7 = 49, well within int range.\n`Input: n = 100000` → `Expected: 100000 values, each uniform in [1,10]`\n⚠️ Bug: none here - but using (a*b) style combinations instead of (a-1)*7+b gives non-uniform v values, e.g. v = 7 reachable only via (1,7) while v = 8 via (1,8) impossible, skewing the distribution.\n\n**Infinite loop safety** - the loop always terminates with probability 1 since success probability is 40/49 per round.\n`Input: n = 100000` → `Expected: exactly 100000 outputs`\n⚠️ Bug: rejecting v > 40 but forgetting to redraw BOTH a and b (reusing stale a) → correlated draws, distribution no longer uniform."
+  ],
+  "followUps": [
+    {
+      "q": "What is the expected number of rand7() calls?",
+      "a": "Each round uses 2 calls and succeeds with probability 40/49, so the expected number of rounds is 49/40. Total expected calls = 2 × 49/40 = 2.45."
+    },
+    {
+      "q": "Can you minimize the expected number of rand7() calls further?",
+      "a": "Yes - instead of discarding the 9 leftover values entirely, when v is in [41,49] you can recycle it as a value in [1,9] and combine it with a fresh rand7() to get 63 outcomes, using 57 and recycling the rest. This lowers the expected calls to about 2.21, at the cost of more complex code."
+    },
+    {
+      "q": "What if you were given randM() and needed randN() for arbitrary M > N?",
+      "a": "Generate uniform values in [1, M^k] for the smallest k with M^k ≥ N, then rejection-sample: accept v ≤ (M^k / N) * N and return ((v-1) % N) + 1. Expected calls are O(log_M N) per output, O(1) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "int rand7();\n\nclass Solution {\npublic:\n    int rand10() {\n        while (true) {\n            int a = rand7();\n            int b = rand7();\n            int v = (a - 1) * 7 + b; // uniform in [1, 49]\n            if (v <= 40) {\n                return (v - 1) % 10 + 1; // uniform in [1, 10]\n            }\n            \n            // Reuse the rejected sample v in [41, 49]\n            int c = rand7();\n            int u = (v - 41) * 7 + c; // uniform in [1, 63]\n            if (u <= 60) {\n                return (u - 1) % 10 + 1; // uniform in [1, 10]\n            }\n            \n            // Reuse the rejected sample u in [61, 63]\n            int d = rand7();\n            int w = (u - 61) * 7 + d; // uniform in [1, 21]\n            if (w <= 20) {\n                return (w - 1) % 10 + 1; // uniform in [1, 10]\n            }\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 7,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T21:27:55.163Z"
+    }
+  }
+}

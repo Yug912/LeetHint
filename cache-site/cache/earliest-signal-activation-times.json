@@ -1,0 +1,40 @@
+{
+  "slug": "earliest-signal-activation-times",
+  "title": "Earliest Signal Activation Times",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Event-Driven Simulation (Dijkstra-style min-heap)",
+  "tc": "O(E log E)",
+  "sc": "O(E + n)",
+  "spaceBreakdown": "- adjacency list adj: n vectors holding E pairs total → O(E + n)\n- ans vector: n long longs → O(n)\n- cnt vector: n ints → O(n)\n- min-heap: at most E events → O(E)\n- not counted: input edges/requiredSignals, returned vector",
+  "approach": "Simulate events in chronological order: a min-heap holds (arrival time, destination) events, one per edge (each node activates at most once, so each edge emits exactly one signal). Pop the earliest event; if the destination is inactive, increment its received count, and when the count reaches requiredSignals, activate it at that time and push arrivals along its outgoing edges. Nodes never activated when the heap empties get -1. This is correct because a node's activation time is exactly the time its k-th distinct required signal arrives, and events are processed in nondecreasing time order.",
+  "hints": [
+    "When a node finally activates, what determines that exact moment - and can two different incoming signals that trigger it arrive at very different times? With n and edges up to 10^5, what does that suggest about stepping through time unit by unit?",
+    "Use a min-heap of (arrival time, destination) events. In Example 3, node 2 pops the event (5, 2) - both its required signals arrive at time 5 - so it activates at 5 and pushes (6, 3).",
+    "```\nans[0] = 0, push (delay, v) for each edge out of 0\nwhile heap not empty:\n    pop (t, v) with smallest t\n    if v already active: skip\n    received[v] += 1\n    if received[v] < requiredSignals[v]: continue\n    ans[v] = t\n    for each edge (v, w, d): push (t + d, w)\nreturn ans  (unvisited nodes stay -1)\n```",
+    "**Requirement exceeds indegree** - a node can never collect enough distinct neighbors.\n`Input: n = 3, edges = [[0,1,1],[0,2,1]], requiredSignals = [1,1,2]` → `Expected: [0,1,-1]`\n⚠️ Bug: counting arrivals with multiplicity or clamping requiredSignals to indegree → returns [0,1,1] instead of [0,1,-1].\n\n**Cycles with stale arrivals** - a signal can reach an already-active node.\n`Input: n = 4, edges = [[0,1,2],[1,0,1],[1,2,1],[2,3,1],[3,2,1]], requiredSignals = [3,1,2,1]` → `Expected: [0,2,-1,-1]`\n⚠️ Bug: re-sending a node's outgoing signals when it receives a late extra signal → infinite loop / wrong times instead of [0,2,-1,-1].\n\n**Overflow of arrival times** - delays up to 10^9 over chains of 10^5 edges give times up to ~10^14.\n`Input: n = 3, edges = [[0,1,1000000000],[1,2,1000000000]], requiredSignals = [1,1,1]` → `Expected: [0,1000000000,2000000000]`\n⚠️ Bug: storing event times in int → 2000000000 overflows int arithmetic paths, wrong output.\n\n**Signals arriving at node 0** - node 0 is active at time 0 regardless of requiredSignals[0].\n`Input: n = 2, edges = [[1,0,5]], requiredSignals = [1,1]` → `Expected: [0,-1]`\n⚠️ Bug: treating node 0 as a normal node waiting for requiredSignals[0] signals → returns [-1,-1]."
+  ],
+  "followUps": [
+    {
+      "q": "What if a node may re-broadcast signals each time a new required signal arrives (not just once)?",
+      "a": "Then each edge can carry multiple signals, so the heap can hold O(E) events per activation wave; you would track per-node arrival sets and the complexity becomes O(E log E) per broadcast round, worst case O(nE log E). Deduplicate by only counting first arrival from each neighbor."
+    },
+    {
+      "q": "What if delays can be 0?",
+      "a": "Zero-delay edges create simultaneous events; the same algorithm works since the heap orders ties arbitrarily but activation only depends on arrival counts at equal times - still O(E log E). Care is needed only if you must output activation order, where ties need a tiebreaker."
+    },
+    {
+      "q": "What if the graph is too large to store (streaming edges)?",
+      "a": "Precompute each node's k-th smallest incoming \"activation time + delay\" only after the source activates, which requires knowing when sources activate - a streaming variant needs O(V) memory for counts and times but edges must be re-scannable; otherwise it is not solvable in one pass, since activation order depends on the full topology."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<long long> earliestActivationTimes(int n, vector<vector<int>>& edges, vector<int>& requiredSignals) {\n        vector<vector<pair<int,int>>> adj(n);\n        for (auto& e : edges) adj[e[0]].push_back({e[1], e[2]});\n        vector<long long> ans(n, -1);\n        vector<int> cnt(n, 0);\n        priority_queue<pair<long long,int>, vector<pair<long long,int>>, greater<pair<long long,int>>> pq;\n        ans[0] = 0;\n        for (auto& pr : adj[0]) pq.push({(long long)pr.second, pr.first});\n        while (!pq.empty()) {\n            pair<long long,int> top = pq.top(); pq.pop();\n            long long t = top.first;\n            int v = top.second;\n            if (ans[v] != -1) continue;\n            if (++cnt[v] < requiredSignals[v]) continue;\n            ans[v] = t;\n            for (auto& pr : adj[v]) pq.push({t + pr.second, pr.first});\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

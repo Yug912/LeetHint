@@ -1,0 +1,52 @@
+{
+  "slug": "the-dining-philosophers",
+  "title": "The Dining Philosophers",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Resource Hierarchy / Lock Ordering",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- mutex forks[5]: 5 mutexes, fixed size → O(1)\n- local variables (left, right, first, second, two lock_guards): O(1)\n- not counted: input, output",
+  "approach": "Use the resource hierarchy solution: each philosopher always picks up the lower-numbered fork first, then the higher-numbered one. This breaks the circular wait condition that causes deadlock. Philosophers 0-3 pick up their left fork (fork i) then their right fork (fork i+1). Philosopher 4 picks up its right fork (fork 0) then its left fork (fork 4). Each fork is protected by a dedicated mutex, acquired and released via `lock_guard` for exception safety.",
+  "hints": [
+    "If every philosopher picks up their left fork first and then waits for their right fork, what happens when all five try to eat at the same time?",
+    "Use one mutex per fork (5 total) and break the circular wait by always locking the lower-numbered fork first. For philosopher 4 (left fork = 4, right fork = 0), this means locking fork 0 before fork 4, so it picks up its right fork first.",
+    "```\nleft = philosopher;  right = (philosopher + 1) % 5\nfirst = min(left, right);  second = max(left, right)\nlock fork[first];  pick fork[first]\nlock fork[second];  pick fork[second]\neat;  put fork[second];  put fork[first]\nunlock fork[second];  unlock fork[first]\n```",
+    "**All five simultaneous (n=1)** - All 5 philosophers call wantsToEat at the same time\n`Input: n = 1` → `Expected: 25 entries, no two adjacent philosophers eating simultaneously`\n⚠️ Bug: Always lock left fork then right fork.\n\n**Philosopher 4 fork order** - Philosopher 4's left fork is 4, right fork is 0\n`Input: n = 1, philosopher 4` → `Expected: [4,2,1] (pick right) before [4,1,1] (pick left)`\n⚠️ Bug: Always pick left then right.\n\n**Adjacent philosophers (n=1)** - Philosophers 0 and 1 share fork 1 and try to eat concurrently\n`Input: n = 1` → `Expected: Only one of philosopher 0 or 1 holds fork 1 at any time`\n⚠️ Bug: No mutex on shared fork."
+  ],
+  "followUps": [
+    {
+      "q": "What if the number of philosophers is N (up to 10^5) instead of 5?",
+      "a": "The resource hierarchy solution generalizes directly. Allocate N mutexes (one per fork) and always lock the lower-numbered fork first. Fork i is shared between philosophers i and (i+1) mod N. TC: O(1) per call, SC: O(N) for the mutex array."
+    },
+    {
+      "q": "How would you guarantee strict fairness so no philosopher starves?",
+      "a": "Replace each fork's mutex with a ticket lock (FIFO queue). Each philosopher takes a ticket when requesting a fork and is served in order. This bounds each philosopher's wait to at most N-1 other philosophers. TC: O(1) per call, SC: O(N)."
+    },
+    {
+      "q": "What if you must use only O(1) extra space regardless of N?",
+      "a": "Use a single global mutex: lock it, pick both forks, eat, put both forks, unlock. This serializes all eating but uses only one mutex. TC: O(1) per call, SC: O(1). Parallelism drops to one philosopher eating at a time."
+    }
+  ],
+  "code": {
+    "cpp": "class DiningPhilosophers {\n    mutex forks[5];\npublic:\n    DiningPhilosophers() {\n        \n    }\n\n    void wantsToEat(int philosopher,\n                    function<void()> pickLeftFork,\n                    function<void()> pickRightFork,\n                    function<void()> eat,\n                    function<void()> putLeftFork,\n                    function<void()> putRightFork) {\n        int left = philosopher;\n        int right = (philosopher + 1) % 5;\n        \n        int first = (left < right) ? left : right;\n        int second = (left < right) ? right : left;\n        \n        lock_guard<mutex> lk1(forks[first]);\n        if (first == left) pickLeftFork(); else pickRightFork();\n        \n        lock_guard<mutex> lk2(forks[second]);\n        if (second == left) pickLeftFork(); else pickRightFork();\n        \n        eat();\n        \n        if (second == left) putLeftFork(); else putRightFork();\n        if (first == left) putLeftFork(); else putRightFork();\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T22:45:01.130Z"
+    }
+  }
+}

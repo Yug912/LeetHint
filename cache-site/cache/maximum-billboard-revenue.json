@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-billboard-revenue",
+  "title": "Maximum Billboard Revenue",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Two-Pointer DP with Prefix/Suffix",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pref: n entries → O(n)\n- vector<long long> suff: n entries → O(n)\n- scalar loop variables (j, L, R, i, ans): O(1)\n- no recursion, no heap, no sort",
+  "approach": "Fix the digital billboard at city i. Then all other billboards must lie at positions ≤ positions[i] − 2·gap (left side) or ≥ positions[i] + 2·gap (right side), and the two sides are independent. Each side is a classic \"select items with minimum gap\" problem solvable with a two-pointer DP: pref[i] = max revenue from cities 0..i, suff[i] = max revenue from cities i..n−1. Because positions are strictly increasing, every boundary index (for pref, suff, left-cutoff L, right-cutoff R) is monotonic in i, so all four sweeps run in O(n) total with two pointers instead of binary search. The answer is the best over all digital choices and the no-digital case pref[n−1].",
+  "hints": [
+    "If the digital billboard's city were already chosen, which other cities could still host a billboard, and how do those usable cities split into groups that don't interact with each other? The array positions is sorted in strictly increasing order and n ≤ 10^5.",
+    "Use two-pointer prefix/suffix DP arrays. For Example 1 (positions=[1,5,9], gap=4): pref = [2, 5, 9] and suff = [9, 7, 4]; fixing city 2 as digital (2·gap=8) gives left cutoff at city 0 (pref[0]=2) and right cutoff none, so total = 2·4 + 2 = 10.",
+    "```\npref[0..n-1]: two-pointer j, pref[i] = max(pref[i-1], rev[i] + pref[j])\nsuff[n-1..0]: two-pointer j, suff[i] = max(suff[i+1], rev[i] + suff[j])\nans = pref[n-1]                         // no digital\nL = -1, R = 0\nfor i in 0..n-1:                        // try city i as digital\n    advance L while pos[L+1] <= pos[i] - 2*gap\n    advance R while pos[R]   <  pos[i] + 2*gap\n    ans = max(ans, boost*rev[i] + pref[L] + suff[R])\n```",
+    "**Single city** - only one billboard can be built, digital or normal.\n`positions=[5], revenue=[3], gap=10, boost=4` → `Expected: 12`\n⚠️ Bug: initialising `ans = pref[n-1]` but never entering the digital loop → returns 3.\n\n**Overflow** - boost × revenue reaches 10^5 × 10^5 = 10^10.\n`positions=[1], revenue=[100000], gap=1, boost=100000` → `Expected: 10000000000`\n⚠️ Bug: computing `boost * revenue[i]` as int → returns 1410065408.\n\n**No digital optimal** - normal billboards at all cities beat every digital choice.\n`positions=[1,3,5], revenue=[2,3,2], gap=2, boost=2` → `Expected: 7`\n⚠️ Bug: only iterating digital placements and skipping `ans = pref[n-1]` → returns 6.\n\n**Exact 2·gap boundary** - a city exactly 2·gap away from the digital one is allowed.\n`positions=[1,9,17], revenue=[2,3,4], gap=4, boost=2` → `Expected: 13`\n⚠️ Bug: using `<` instead of `<=` when advancing L (`pos[L+1] < pos[i] - 2*gap`) → returns 11."
+  ],
+  "followUps": [
+    {
+      "q": "What if up to k billboards can be digital instead of at most one?",
+      "a": "Add a dimension tracking how many digital billboards remain. The state becomes (index, digital remaining), and transitions must respect 2·gap for digital and gap for normal. With two pointers this runs in O(n·k) time and O(n·k) space."
+    },
+    {
+      "q": "What if positions are not pre-sorted?",
+      "a": "Sort the cities by position first (O(n log n)), then run the same two-pointer DP. Total time becomes O(n log n), space stays O(n)."
+    },
+    {
+      "q": "What if the input arrives as a stream and you cannot store all n cities?",
+      "a": "A single forward pass can maintain pref with a sliding window, but the suffix and the digital-at-i scan both need future data. If the stream can be replayed, two passes suffice; otherwise maintain a bounded deque keyed by position, giving O(n) time and O(window_size) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxRevenue(vector<int>& positions, vector<int>& revenue, int gap, int boost) {\n        int n = (int)positions.size();\n        vector<long long> pref(n), suff(n);\n\n        // pref[i] = best revenue using only normal billboards among cities [0..i]\n        int j = -1;\n        for (int i = 0; i < n; i++) {\n            while (j + 1 < i && positions[i] - positions[j + 1] >= gap) j++;\n            long long take = (long long)revenue[i] + (j >= 0 ? pref[j] : 0LL);\n            long long skip = (i > 0 ? pref[i - 1] : 0LL);\n            pref[i] = max(take, skip);\n        }\n\n        // suff[i] = best revenue using only normal billboards among cities [i..n-1]\n        j = n;\n        for (int i = n - 1; i >= 0; i--) {\n            while (j - 1 > i && positions[j - 1] - positions[i] >= gap) j--;\n            long long take = (long long)revenue[i] + (j < n ? suff[j] : 0LL);\n            long long skip = (i < n - 1 ? suff[i + 1] : 0LL);\n            suff[i] = max(take, skip);\n        }\n\n        // No digital billboard.\n        long long ans = pref[n - 1];\n\n        // Try every city i as the (single) digital billboard.\n        int L = -1, R = 0;\n        for (int i = 0; i < n; i++) {\n            // L = largest index with positions[L] <= positions[i] - 2*gap  (monotonic in i)\n            while (L + 1 < n && positions[L + 1] <= positions[i] - 2LL * gap) L++;\n            // R = smallest index with positions[R] >= positions[i] + 2*gap  (monotonic in i)\n            while (R < n && positions[R] < positions[i] + 2LL * gap) R++;\n\n            long long left  = (L >= 0 ? pref[L] : 0LL);\n            long long right = (R <  n ? suff[R] : 0LL);\n            long long total = (long long)boost * revenue[i] + left + right;\n            if (total > ans) ans = total;\n        }\n\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}
