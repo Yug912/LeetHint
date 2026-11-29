@@ -284,12 +284,9 @@ export function remoteConfig(env) {
   };
 }
 
-async function handleGenerate(request, env, ctx, cors) {
-  const raw = await request.text();
-  if (raw.length > 80000) throw clientError(413, 'Request too large.');
-  let body;
-  try { body = JSON.parse(raw); } catch { throw clientError(400, 'Invalid JSON.'); }
-
+// A /v1/generate body → the exact prompt the AI gets. Shared with the local
+// pre-fill proxy (tools/adaption-proxy.mjs), so both build the same prompt.
+export function requestPrompt(body) {
   const action = ACTIONS.includes(body.action) ? body.action : null;
   if (!action) throw clientError(400, 'Unknown action.');
   const problem = sanitizeProblem(body.problem);
@@ -317,6 +314,17 @@ async function handleGenerate(request, env, ctx, cors) {
   if (interviewing) extra.interview = sanitizeInterview(body.interview);
 
   const prompt = buildPrompt(action, problem, code, extra);
+  return { action, problem, code, extra, prompt };
+}
+
+async function handleGenerate(request, env, ctx, cors) {
+  const raw = await request.text();
+  if (raw.length > 80000) throw clientError(413, 'Request too large.');
+  let body;
+  try { body = JSON.parse(raw); } catch { throw clientError(400, 'Invalid JSON.'); }
+
+  const { action, problem, code, extra, prompt } = requestPrompt(body);
+  const interviewing = action === 'interview_turn' || action === 'interview_score' || action === 'interview_summary';
 
   // ── Free trials (D1): Fix and mock interviews are counted per install ID.
   // The signature fix is automatic, not a trial; requests without an install

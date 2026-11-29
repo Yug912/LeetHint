@@ -17,7 +17,7 @@
 
 import { quotaClient } from './quota.js';
 
-const TEMPERATURE = 0.1;
+export const TEMPERATURE = 0.1;
 
 // Fastest first: Cerebras and Groq run these models at hundreds-to-thousands
 // of tokens/s. Override with PROVIDER_ORDER.
@@ -421,8 +421,12 @@ export async function openStream(env, prompt, opts = {}) {
     if (res.ok) return { upstream: res, kind: c.cfg.kind, label };
     await quota.record({ key, ...bucketFromHeaders(res.headers) });
 
-    const body = await res.json().catch(() => ({}));
-    const msg = body.error?.message || `HTTP ${res.status}`;
+    const text = await res.text().catch(() => '');
+    let body = {};
+    try { body = JSON.parse(text); } catch {}
+    // error.message (OpenAI shape), detail/message (others), else the start of the body
+    const msg = body.error?.message || (typeof body.detail === 'string' && body.detail) || (typeof body.message === 'string' && body.message) ||
+                `HTTP ${res.status}${text ? ': ' + text.replace(/\s+/g, ' ').slice(0, 120) : ''}`;
     // An optional parameter (reasoning_effort, include_reasoning...) was rejected → once without
     if (res.status === 400 && !plain && /reasoning|include_|parameter/i.test(msg)) return attempt(c, true, true);
     const perDay = /per day|\bTPD\b|\bRPD\b/i.test(msg);
