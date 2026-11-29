@@ -1,0 +1,40 @@
+{
+  "slug": "lexicographically-smallest-string-after-adjacent-removals",
+  "title": "Lexicographically Smallest String After Adjacent Removals",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP on Intervals",
+  "tc": "O(n^3)",
+  "sc": "O(n^2)",
+  "spaceBreakdown": "- vector<vector<char>> rem: n×n booleans → O(n^2)\n- vector<string> ans of n+1 strings, total stored characters ≤ O(n^2) → O(n^2)\n- temporaries s[j]+ans[j+1]: O(n) each → O(n)\n- not counted: input s, returned string",
+  "approach": "Precompute canRemove[i][j] = whether substring s[i..j] can be entirely deleted (interval DP: endpoints adjacent circularly with inside removable, or a split into two removable parts). Then build the answer suffix-by-suffix: ans[i] is the smallest of (empty if s[i..n-1] is removable) and, for each j ≥ i with s[i..j-1] removable, the string s[j] + ans[j+1]. Kept characters act as barriers, so the gaps between them are deleted independently - this greedy-over-DP is correct because every survivor sequence corresponds exactly to such a choice of kept positions with removable gaps.",
+  "hints": [
+    "Between two characters that survive in the final string, everything in between must disappear - what decides whether a whole block of the string can vanish completely?\nn ≤ 250, so even checking every (i, j) pair with extra work per pair is affordable.",
+    "Build an interval DP table canRemove[i][j] (\"bc\" in \"abc\" is removable, \"zd\" in \"zdce\" is not). Then fill ans[i] from right to left: for \"abc\", since canRemove[0][1] (\"ab\") is true, keeping 'c' gives candidate \"c\", and keeping 'a' with ans[1] gives \"a\" - pick the smallest.",
+    "for len = 2..n:\n  for each i, j = i+len-1:\n    canRemove[i][j] = adjacent(s[i], s[j]) and canRemove[i+1][j-1]\n                      or exists k: canRemove[i][k] and canRemove[k+1][j]\nans[n] = \"\"\nfor i = n-1 down to 0:\n  best = s[i] + ans[i+1]\n  if canRemove[i][n-1]: best = \"\"\n  for j = i+1..n-1:\n    if canRemove[i][j-1]: best = min(best, s[j] + ans[j+1])\nreturn ans[0]",
+    "Single character - nothing can ever be removed.\n`Input: \"a\"` → `Expected: \"a\"`\n⚠️ Bug: marking canRemove[i][i] = true (treating one char as removable) → returns \"\" instead of \"a\".\n\nCircular adjacency - 'z' and 'a' are consecutive, and either order removes.\n`Input: \"zaz\"` → `Expected: \"z\"`\n⚠️ Bug: checking only abs(diff)==1 without the wraparound (diff==25) → no removal found, returns \"zaz\".\n\nEqual characters are NOT consecutive - only diff of exactly 1 or 25 counts.\n`Input: \"aaa\"` → `Expected: \"aaa\"`\n⚠️ Bug: using <= when testing adjacency (treating 'a','a' as a pair) → returns \"\".\n\nKeeping the original can beat removing - removals are not always good.\n`Input: \"zdce\"` → `Expected: \"zdce\"`\n⚠️ Bug: greedily performing every possible removal (\"dc\" → \"ze\") without comparing → returns \"ze\".\n\nEmpty result when everything cancels, including via reordering of removals.\n`Input: \"bcda\"` → `Expected: \"\"`\n⚠️ Bug: only testing the endpoint-pair rule and forgetting the split rule (canRemove[i][k] && canRemove[k+1][j]) → canRemove[0][3] stays false, returns \"a\"."
+  ],
+  "followUps": [
+    {
+      "q": "What if only strictly increasing pairs ('a' before 'b', not 'b' before 'a') could be removed?",
+      "a": "Only the endpoint rule changes: canRemove[i][j] requires s[j] == s[i]+1 with the inside removable, plus the same split case. Time and space stay O(n^3) / O(n^2)."
+    },
+    {
+      "q": "Can you return just the length of the shortest remaining string for n up to 10^5?",
+      "a": "Replace the string DP with a stack-based reduction (push char, pop when top is circularly adjacent), which gives the minimal remaining length in O(n) time and O(n) space; the lexicographic objective is what forces the cubic interval DP."
+    },
+    {
+      "q": "How would you stream the input (characters arrive one at a time) and output the smallest final string?",
+      "a": "Maintain a stack with the same adjacent-pair popping to get a canonical reducible core, but lexicographic optimality under streaming needs re-running the interval DP over the current core, giving O(n^3) total time and O(n^2) space in the worst case."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string lexicographicallySmallestString(string s) {\n        int n = s.size();\n        vector<vector<char>> rem(n, vector<char>(n, 0));\n        auto adj = [](char a, char b) {\n            int d = abs(a - b);\n            return d == 1 || d == 25;\n        };\n        for (int len = 2; len <= n; ++len) {\n            for (int i = 0; i + len - 1 < n; ++i) {\n                int j = i + len - 1;\n                bool ok = false;\n                if (adj(s[i], s[j])) {\n                    if (len == 2 || rem[i + 1][j - 1]) ok = true;\n                }\n                if (!ok) {\n                    for (int k = i; k < j && !ok; ++k)\n                        if (rem[i][k] && rem[k + 1][j]) ok = true;\n                }\n                rem[i][j] = ok;\n            }\n        }\n        vector<string> ans(n + 1, \"\");\n        for (int i = n - 1; i >= 0; --i) {\n            string best = s[i] + ans[i + 1];\n            if (rem[i][n - 1]) best = \"\";\n            for (int j = i + 1; j < n; ++j) {\n                if (rem[i][j - 1]) {\n                    string cand = s[j] + ans[j + 1];\n                    if (cand < best) best = cand;\n                }\n            }\n            ans[i] = best;\n        }\n        return ans[0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

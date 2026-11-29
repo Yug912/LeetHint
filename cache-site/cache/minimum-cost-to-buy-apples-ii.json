@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-to-buy-apples-ii",
+  "title": "Minimum Cost to Buy Apples II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Multi-source Dijkstra (forward cost graph + reversed tax graph)",
+  "tc": "O(n(n+E) log n)",
+  "sc": "O(n+E)",
+  "spaceBreakdown": "- adjC, adjT adjacency lists: 2E entries → O(n+E)\n- per-source dist arrays dc, dt (reallocated each iteration, peak one at a time ×2): O(n)\n- priority_queue in Dijkstra: up to O(E) entries → O(E)\n- ans output: not counted (returned); input not counted",
+  "approach": "ans[i] = min(prices[i], min over j of prices[j] + dC(i→j) + dT(j→i)), where dC uses edge costs and dT uses cost×tax on the reversed graph. For each source i, run Dijkstra on the cost graph (forward, empty) and Dijkstra from i on the reversed tax graph (which gives every j's taxed distance back to i), combining minima on the fly. Both trips are independent shortest paths, so minimizing each separately is optimal.",
+  "hints": [
+    "When you buy at shop j but start at shop i, the trip splits into an empty outbound leg and a loaded return leg - what is the cheapest possible value of each leg on its own, and how many times must you recompute them as i varies? Note roads.length ≤ 2000 while n can be 1000.",
+    "Run Dijkstra twice per source: once on the cost-weighted graph from i, once on the tax-weighted reversed graph from i. In example 1, from shop 0: cost dists [0,1], taxed return dists [0,2], so shop 1 gives 3+1+2=6 < 8.",
+    "build adjC (undirected, weight=cost) and adjT (reversed, weight=cost*tax)\nfor each i:\n    dc = dijkstra(i, adjC)\n    dt = dijkstra(i, adjT)\n    best = prices[i]\n    for each j with dc[j], dt[j] finite:\n        best = min(best, prices[j] + dc[j] + dt[j])\n    ans[i] = best",
+    "Smallest input - n=1 with no roads means you can only buy locally.\n`Input: n = 1, prices = [7], roads = []` → `Expected: [7]`\n⚠️ Bug: assuming at least one road exists and indexing roads[0] → crashes/returns wrong value.\n\nOverflow - a path of 2000 edges with cost 10^9 and tax 100 reaches 2000×10^9×100 = 2×10^14, far past 2^31−1.\n`Input: n = 2, prices = [1,1], roads = [[0,1,1000000000,100]]` → `Expected: [1,1]`\n⚠️ Bug: storing distances in int → dist becomes 10^11 wrapped negative, min() picks a garbage total instead of 1.\n\nDisconnected graph - shops in separate components can never trade with each other.\n`Input: n = 3, prices = [5,100,6], roads = [[0,1,1,1]]` → `Expected: [5,6,6]`\n⚠️ Bug: treating unreachable shops as distance 0 → shop 2 wrongly buys at price 5, returning [5,6,5].\n\nTies - buying locally equals buying remotely, both must be accepted.\n`Input: n = 2, prices = [4,2], roads = [[0,1,1,1]]` → `Expected: [4,2]`\n⚠️ Bug: initializing best to a value larger than prices[i] but skipping the local option when dc[j]+dt[j]+prices[j] equals it with strict < → still fine here, but initializing best to LLONG_MAX and forgetting prices[i] entirely returns 4+1+1+2=8 for shop 0 instead of 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if the graph has n up to 10^5 and roads up to 2×10^5?",
+      "a": "Per-source Dijkstra is too slow; instead run one Dijkstra on the cost graph and one on the reversed tax graph from a virtual source with edge weights prices[j] added at each node, giving every i its answer in O((n+E) log n) total. Space stays O(n+E)."
+    },
+    {
+      "q": "What if tax must be paid on the outbound trip too (both directions taxed)?",
+      "a": "Then only one Dijkstra on the fully taxed graph per source is needed (or one from a virtual source), halving the work; the recurrence becomes prices[j] + 2·dT(i,j), still O(n(n+E) log n) per-source or O((n+E) log n) with the virtual-source trick."
+    },
+    {
+      "q": "What if roads are added online and queries come after each addition?",
+      "a": "Re-run the two virtual-source Dijkstras after each update, O((n+E) log n) per query, or use dynamic all-pairs techniques; with the per-source approach each update costs O(n(n+E) log n), so the virtual-source formulation is the one to keep."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<long long> dijkstra(int src, vector<vector<pair<int,long long>>>& adj, int n) {\n        vector<long long> d(n, LLONG_MAX);\n        priority_queue<pair<long long,int>, vector<pair<long long,int>>, greater<pair<long long,int>>> pq;\n        d[src] = 0;\n        pq.push({0, src});\n        while (!pq.empty()) {\n            pair<long long,int> top = pq.top(); pq.pop();\n            long long dd = top.first;\n            int u = top.second;\n            if (dd > d[u]) continue;\n            for (auto& e : adj[u]) {\n                int v = e.first;\n                long long w = e.second;\n                if (dd + w < d[v]) {\n                    d[v] = dd + w;\n                    pq.push({d[v], v});\n                }\n            }\n        }\n        return d;\n    }\npublic:\n    vector<int> minCost(int n, vector<int>& prices, vector<vector<int>>& roads) {\n        vector<vector<pair<int,long long>>> adjC(n), adjT(n);\n        for (auto& r : roads) {\n            int u = r[0], v = r[1];\n            long long c = r[2];\n            long long t = (long long)r[2] * (long long)r[3];\n            adjC[u].push_back({v, c});\n            adjC[v].push_back({u, c});\n            adjT[u].push_back({v, t});\n            adjT[v].push_back({u, t});\n        }\n        vector<int> ans(n);\n        for (int i = 0; i < n; i++) {\n            vector<long long> dc = dijkstra(i, adjC, n);\n            vector<long long> dt = dijkstra(i, adjT, n);\n            long long best = prices[i];\n            for (int j = 0; j < n; j++) {\n                if (dc[j] != LLONG_MAX && dt[j] != LLONG_MAX) {\n                    long long total = (long long)prices[j] + dc[j] + dt[j];\n                    if (total < best) best = total;\n                }\n            }\n            ans[i] = (int)best;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

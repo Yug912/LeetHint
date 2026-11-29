@@ -1,0 +1,40 @@
+{
+  "slug": "smallest-good-base",
+  "title": "Smallest Good Base",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Math / Geometric Series Enumeration",
+  "tc": "O(log² n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- only scalar variables (N, m, k, c, sum, p): O(1)\n- no containers, no recursion\n- not counted: input string, returned string",
+  "approach": "If n in base k is all 1's with m digits, then n = 1 + k + k² + … + k^(m-1) = (k^m − 1)/(k − 1). The more digits m, the smaller k must be (k < n^(1/(m-1))), so the smallest base corresponds to the largest valid digit count. Try m from 63 down to 2; for each m, k is near n^(1/(m-1)), so just test the 2-3 integers around that root by directly summing the geometric series with overflow guards. If no m ≥ 3 works, m = 2 always works with k = n − 1.",
+  "hints": [
+    "If every digit of n in some base is 1, what does n equal when you expand it in powers of that base? The constraint n ≤ 10^18 means the number of digits in any such representation is at most about 63.",
+    "Enumerate the digit count m from largest to smallest; for a fixed m the base is forced to be very close to the (m−1)-th root of n. For n = 4681 with m = 5, the root of 4681 is ≈ 8.27, and testing k = 8 gives 1 + 8 + 64 + 512 + 4096 = 4681.",
+    "for m from 63 down to 2:\n    k = floor(root(m-1) of n), clamped to at least 2\n    for c in {k-1, k, k+1} with c >= 2:\n        sum = 1, p = 1\n        repeat m-1 times: p = p * c (with overflow guard), sum = sum + p\n        if sum == n: return c\nreturn n - 1",
+    "**Smallest input** - n = 3 has no representation with 3 or more 1-digits, so the m ≥ 3 loop finds nothing.\n`Input: \"3\"` → `Expected: \"2\"`\n⚠️ Bug: returning k found for m = 2 inside the loop using k = n^(1/1) = n → returns \"3\" instead of \"2\"\n\n**Largest input / overflow** - n = 10^18 makes p·c reach ~10^18, far past 2^31 − 1.\n`Input: \"1000000000000000000\"` → `Expected: \"999999999999999999\"`\n⚠️ Bug: computing p *= c without the guard p > n / c first → p overflows 64 bits and the sum check gives a wrong answer\n\n**Root off-by-one** - floating-point powl can undershoot the true integer root by 1.\n`Input: \"4681\"` → `Expected: \"8\"`\n⚠️ Bug: testing only c = floor(root) and c = floor(root)+1 without c = floor(root)−1 → misses k = 8 when the estimate rounds to 9, falls through to m = 2 and returns \"4680\"\n\n**Perfect power decoy** - n = 15 = 1+2+4+8 (base 2, m=4) but also 1+14 (base 14, m=2); the loop must prefer the larger m.\n`Input: \"15\"` → `Expected: \"2\"`\n⚠️ Bug: iterating m from 2 upward and returning the first hit → returns \"14\""
+  ],
+  "followUps": [
+    {
+      "q": "What if n could be arbitrarily large (big integer)?",
+      "a": "Parse n as a big integer and compute the (m−1)-th root via binary search on k with big-integer comparison of k^(m-1) against n. Complexity rises to roughly O(log³ n) big-integer operations, space O(log n) for the numbers."
+    },
+    {
+      "q": "Count all good bases of n instead of returning the smallest.",
+      "a": "Run the same loop over m from 63 down to 2 and count every candidate base whose geometric sum equals n (m = 2 always contributes one). Time stays O(log² n), space O(1), or O(log n) if you collect the bases."
+    },
+    {
+      "q": "What if digits must be all 1's except exactly one digit allowed to differ?",
+      "a": "For each position i and each m, n − k^i must still equal the all-ones sum, so iterate m and solve for k near the root, checking the corrected equation; this multiplies the work by O(log n) positions, giving O(log³ n) time, O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string smallestGoodBase(string n) {\n        unsigned long long N = stoull(n);\n        for (int m = 63; m >= 2; --m) {\n            unsigned long long k = (unsigned long long)powl((long double)N, 1.0L / (m - 1));\n            if (k < 2) k = 2;\n            for (unsigned long long c = (k > 2 ? k - 1 : 2); c <= k + 1; ++c) {\n                unsigned long long sum = 1, p = 1;\n                bool ok = true;\n                for (int i = 1; i < m; ++i) {\n                    if (p > N / c) { ok = false; break; }\n                    p *= c;\n                    sum += p;\n                    if (sum > N) { ok = false; break; }\n                }\n                if (ok && sum == N) return to_string(c);\n            }\n        }\n        return to_string(N - 1);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

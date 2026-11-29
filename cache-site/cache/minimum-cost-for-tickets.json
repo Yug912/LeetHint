@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-for-tickets",
+  "title": "Minimum Cost For Tickets",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Circular Buffer",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- int dp[31]: fixed-size circular buffer, 31 entries → O(1)\n- no recursion, no heap/stack allocations\n- not counted: input vectors days and costs",
+  "approach": "Dynamic programming where dp[i] = minimum cost to cover the first i travel days. For each travel day, we try ending a 1-day, 7-day, or 30-day pass on that day; each pass covers a window of calendar days, so we find the earliest travel day still inside the window and add the pass cost to that dp entry. Since at most 30 travel days fall within any 30-day calendar window, only the last 31 dp values are ever read, so we store them in a circular buffer indexed by i % 31.",
+  "hints": [
+    "For a given travel day, which earlier travel days could a pass bought to cover it also cover? A 30-day pass spans at most 30 distinct calendar days, and every travel day is a distinct integer from 1 to 365.",
+    "Dynamic programming with a circular buffer of size 31. For days=[1,4,6,7,8,20] and costs=[2,7,15]: at day 8, a 7-day pass covers days 2-8, so we find the first travel day ≥ 2 (day 4, index 1) and add costs[1]=7 to dp[1]=2, giving 9.",
+    "```\ndp[0] = 0\nfor i = 1 to n:\n    d = days[i-1]\n    c1 = dp[(i-1) % 31] + costs[0]\n    k7 = first index with days[k7] >= d - 6\n    c7 = dp[k7 % 31] + costs[1]\n    k30 = first index with days[k30] >= d - 29\n    c30 = dp[k30 % 31] + costs[2]\n    dp[i % 31] = min(c1, c7, c30)\nreturn dp[n % 31]\n```",
+    "**Single travel day** - only one day to cover, so the cheapest single pass wins.\n`Input: days=[1], costs=[2,7,15]` → `Expected: 2`\n⚠️ Bug: initializing dp[0]=costs[0] instead of 0 → returns 4\n\n**7-day window boundary** - day 8 is exactly 7 calendar days after day 1, so a 7-day pass covering day 8 starts at day 2 and does NOT cover day 1.\n`Input: days=[1,8], costs=[5,7,15]` → `Expected: 10`\n⚠️ Bug: using `days[j-1] >= d-7` instead of `days[j-1] >= d-6` in the 7-day lookback → returns 7\n\n**30-day pass is optimal** - eight consecutive days where a single 30-day pass beats multiple shorter passes.\n`Input: days=[1,2,3,4,5,6,7,8], costs=[10,10,15]` → `Expected: 15`\n⚠️ Bug: skipping the 30-day pass option entirely → returns 20\n\n**Equal costs** - all three pass types cost the same, so one pass covering everything is best.\n`Input: days=[1,2,3], costs=[5,5,5]` → `Expected: 5`\n⚠️ Bug: always choosing the 1-day pass → returns 15"
+  ],
+  "followUps": [
+    {
+      "q": "What if there were more pass types (e.g., 1, 3, 7, 15, 30-day passes with separate costs)?",
+      "a": "The same DP applies; for each pass type with duration D and cost C, find the smallest k with days[k] >= days[i-1]-D+1 and consider dp[k]+C. Time becomes O(n·P) where P is the number of pass types; space stays O(D_max) with a circular buffer of size D_max+1."
+    },
+    {
+      "q": "What if days[i] could be up to 10^9 and n up to 10^5?",
+      "a": "The index-based DP is unchanged since we iterate over travel days, not calendar values. Use binary search to find each k in O(log n), giving O(n log n) time and O(1) space with the same circular buffer of size 31."
+    },
+    {
+      "q": "What if days arrive one at a time in a stream and you must output the running minimum cost after each day?",
+      "a": "Maintain the circular buffer of 31 dp values and a rolling list of the last 30 travel days. For each new day, compute dp[i] using the same recurrence and output it. Time O(1) amortized per new day (lookback ≤ 30), space O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int mincostTickets(vector<int>& days, vector<int>& costs) {\n        int n = (int)days.size();\n        int dp[31];\n        dp[0] = 0;\n        for (int i = 1; i <= n; i++) {\n            int d = days[i - 1];\n            int c1 = dp[(i - 1) % 31] + costs[0];\n            int j = i - 1;\n            while (j > 0 && days[j - 1] >= d - 6) j--;\n            int c7 = dp[j % 31] + costs[1];\n            j = i - 1;\n            while (j > 0 && days[j - 1] >= d - 29) j--;\n            int c30 = dp[j % 31] + costs[2];\n            dp[i % 31] = min({c1, c7, c30});\n        }\n        return dp[n % 31];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

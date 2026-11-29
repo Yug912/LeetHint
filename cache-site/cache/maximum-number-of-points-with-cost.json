@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-number-of-points-with-cost",
+  "title": "Maximum Number of Points with Cost",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Prefix/Suffix Max Optimization",
+  "tc": "O(m * n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> dp: n entries → O(n)\n- vector<long long> prefixMax: n entries, allocated per row iteration → O(n)\n- vector<long long> suffixMax: n entries, allocated per row iteration → O(n)\n- recursion depth: none\n- not counted: input points, returned scalar",
+  "approach": "Let dp[j] = maximum score achievable ending at column j of the current row. The transition is dp_new[j] = points[i][j] + max_k(dp_old[k] - |k - j|). The absolute value splits into two linear cases: for k ≤ j, the term is (dp_old[k] + k) - j, maximized by a left-to-right prefix max of dp_old[k] + k; for k ≥ j, the term is (dp_old[k] - k) + j, maximized by a right-to-left suffix max of dp_old[k] - k. This reduces each row transition from O(n²) to O(n), giving O(mn) total.",
+  "hints": [
+    "When deciding which column k in the previous row to come from for cell (i, j), how does the penalty |k − j| simplify when k is on the left side of j versus the right side? The constraint m × n ≤ 10^5 rules out checking every (k, j) pair per row.",
+    "Use prefix-max and suffix-max arrays. For row 1 of Example 1, dp from row 0 is [1, 2, 3]; the prefix-max of (dp[k] + k) is [1, 3, 5], so the best left-source for column 2 gives 5 − 2 = 3.",
+    "```\ndp[j] = points[0][j] for all j\nfor each row i from 1 to m-1:\n    pref[j] = running max of (dp[j] + j)        // left to right\n    suff[j] = running max of (dp[j] - j)        // right to left\n    new_dp[j] = points[i][j] + max(pref[j] - j, suff[j] + j)\n    dp = new_dp\nreturn max(dp)\n```",
+    "**Single row** - m = 1, no row transitions occur.\n`Input: [[5,3,7]]` → `Expected: 7`\n⚠️ Bug: initializing `ans = 0` and only updating it inside the row-transition loop (which never runs) → returns 0\n\n**Single column** - n = 1, no horizontal choice, all penalties are 0.\n`Input: [[5],[3],[7]]` → `Expected: 15`\n⚠️ Bug: accessing `prefixMax[j-1]` at j = 0 without a separate base case → undefined behavior\n\n**Overflow** - up to 10^5 cells × 10^5 per cell = 10^10, exceeds 2^31 − 1.\n`Input: [[100000],[100000], ... 50000 rows ... ,[100000]]` → `Expected: 5000000000`\n⚠️ Bug: using `int` for dp values → signed integer overflow, returns garbage or negative\n\n**Forgotten offset** - the +j / −j terms inside prefix/suffix max are essential.\n`Input: [[1,2,3],[1,5,1],[3,1,1]]` → `Expected: 9`\n⚠️ Bug: computing `prefixMax[j] = max(prefixMax[j-1], dp[j])` without `+ j` → returns 12"
+  ],
+  "followUps": [
+    {
+      "q": "What if the penalty were (c1 − c2)² instead of |c1 − c2|?",
+      "a": "The linear decomposition breaks because the penalty is now quadratic in the column difference. You would need convex hull trick or divide-and-conquer DP optimization, raising per-row cost to O(n log n) and total to O(mn log n)."
+    },
+    {
+      "q": "What if you could skip at most one row between picks?",
+      "a": "Track two states per column: best ending at the current row, and best ending at the previous row (for skipping). The transition considers both the immediately previous row and two rows back, still using the same prefix/suffix max trick, keeping total O(mn) time and O(n) space."
+    },
+    {
+      "q": "What if rows arrive one at a time as a stream and you cannot store the full matrix?",
+      "a": "The solution already keeps only the previous row's dp array plus two temporary arrays of size n. Process each incoming row immediately, maintaining O(n) space with no need to buffer past rows."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxPoints(vector<vector<int>>& points) {\n        int m = points.size();\n        int n = points[0].size();\n        vector<long long> dp(n);\n        for (int j = 0; j < n; j++) dp[j] = points[0][j];\n\n        for (int i = 1; i < m; i++) {\n            vector<long long> prefixMax(n), suffixMax(n);\n            prefixMax[0] = dp[0];\n            for (int j = 1; j < n; j++) {\n                prefixMax[j] = max(prefixMax[j - 1], dp[j] + j);\n            }\n            suffixMax[n - 1] = dp[n - 1] - (n - 1);\n            for (int j = n - 2; j >= 0; j--) {\n                suffixMax[j] = max(suffixMax[j + 1], dp[j] - j);\n            }\n            for (int j = 0; j < n; j++) {\n                dp[j] = points[i][j] + max(prefixMax[j] - j, suffixMax[j] + j);\n            }\n        }\n\n        long long ans = 0;\n        for (int j = 0; j < n; j++) ans = max(ans, dp[j]);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

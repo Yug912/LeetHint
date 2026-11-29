@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-operations-to-achieve-at-least-k-peaks",
+  "title": "Minimum Operations to Achieve At Least K Peaks",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP on Cycle = Min-Weight Independent Set (break the circle at index 0)",
+  "tc": "O(n·k)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- cost array c: n ints → O(n)\n- two DP rolling arrays d0, d1 plus temporaries in run(): each k+1 ints → O(k)\n- best arrays A, B from run(): each k+1 ints → O(k)\n- recursion depth: none (iterative)\n- not counted: input nums",
+  "approach": "Raising an element can only help that element itself become a peak, so the cost of making index i a peak is independent: c[i] = max(0, max(left,right)+1 − nums[i]). Two adjacent indices can never both be peaks, so the task is exactly a minimum-weight independent set of size ≥ k on the cycle C_n with vertex weights c[i]. Handle circularity by two linear DP passes: one where index 0 is not a peak (indices 1..n−1 free), one where index 0 is a peak (indices 1 and n−1 forced off); dp[j][last] tracks min cost for j peaks (capped at k) with/without the current index taken.",
+  "hints": [
+    "When you raise nums[i] so it becomes a peak, whose peak requirement does that change - and can two adjacent indices ever both end up strictly above their shared neighbor? In Example 3, n = 3 makes k = 2 impossible.",
+    "Weighted independent set on a cycle solved by DP with state (count of peaks taken, whether the previous index was taken). In [4,5,3,6]: index 1 already costs 0, while index 2 costs 4 (raise 3 to 7, since it must beat both 5 and 6).",
+    "for each i: c[i] = max(0, max(left, right) + 1 - nums[i])\nbestA = linear_dp(indices 1..n-1, start \"previous not taken\", end free)\nbestB = c[0] + linear_dp(indices 1..n-1, start \"previous taken\", end forbidden)\nlinear_dp keeps d0[j], d1[j] = min cost for j peaks, current index not-taken / taken\n  d0'[j] = min(d0[j], d1[j]);  d1'[j+1] = d0[j] + c[i]\nanswer = min(bestA[k], c[0] + min(bestB[k-1], bestB[k])); if infinite → -1",
+    "**Two-element circle** - with n = 2 each index's left and right neighbor is the same element, and both indices can never be peaks together.\n`Input: nums = [5,5], k = 1` → `Expected: 1`\n⚠️ Bug: allowing indices 0 and 1 as an \"independent pair\" on the 2-cycle → returns -1 instead of 1.\n\n**k = 0** - zero peaks are required, no operation is ever needed.\n`Input: nums = [3,7,3], k = 0` → `Expected: 0`\n⚠️ Bug: skipping the k = 0 early return and running the DP that must \"reach\" j = 0 through a taken state → returns a nonzero cost.\n\n**All equal values** - every element needs exactly one raise, and strictness matters.\n`Input: nums = [7,7,7,7], k = 2` → `Expected: 2`\n⚠️ Bug: using a non-strict comparison (peak if value ≥ neighbors) → returns 0.\n\n**Impossible case** - at most floor(n/2) peaks exist on a cycle.\n`Input: nums = [3,7,3], k = 2` → `Expected: -1`\n⚠️ Bug: forgetting to check the INF state at the end → returns a garbage large number instead of -1.\n\n**Counting index 0 in case B** - when index 0 is a peak, the segment only needs k−1 more peaks.\n`Input: nums = [3,1,3,1], k = 2` → `Expected: 0`\n⚠️ Bug: requiring k peaks inside the segment after taking index 0 → returns 6 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the operation allowed both increasing and decreasing values?",
+      "a": "The cost of making i a peak becomes the number of neighbor edits needed, and neighbors' values now interact, so the independence/cost decomposition breaks. You would need a DP over runs of the array where each position's final value relative to its neighbors is a state, giving O(n·k·V) style DP rather than a clean independent set."
+    },
+    {
+      "q": "Can you reconstruct which indices to raise, not just the count?",
+      "a": "Keep the full dp table (O(n·k) memory) and store parent choices (taken/not-taken) per state; after picking the optimal final state, walk backwards from index n−1 to 0. Time stays O(n·k), space grows to O(n·k)."
+    },
+    {
+      "q": "What if n ≤ 10^5 but k ≤ 20?",
+      "a": "The same DP is O(n·k) = 2·10^6 with O(k) rolling space, so it already fits; the circular two-pass structure is unchanged. If instead k were unbounded with n ≤ 10^5, you would need the classic O(n) greedy/DP for maximum-weight independent set on a cycle with \"at least k\" handled by a Lagrangian (parametric) search on a penalty per peak."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> run(vector<int>& c, int l, int r, bool initTaken, bool forbidLast, int k) {\n        const int INF = 1000000000;\n        vector<int> d0(k + 1, INF), d1(k + 1, INF);\n        if (initTaken) d1[0] = 0; else d0[0] = 0;\n        for (int i = l; i <= r; i++) {\n            vector<int> n0(k + 1, INF), n1(k + 1, INF);\n            for (int j = 0; j <= k; j++) {\n                if (d0[j] < INF) {\n                    if (d0[j] < n0[j]) n0[j] = d0[j];\n                    if (j < k && d0[j] + c[i] < n1[j + 1]) n1[j + 1] = d0[j] + c[i];\n                }\n                if (d1[j] < INF && d1[j] < n0[j]) n0[j] = d1[j];\n            }\n            d0.swap(n0);\n            d1.swap(n1);\n        }\n        vector<int> best(k + 1, INF);\n        for (int j = 0; j <= k; j++)\n            best[j] = forbidLast ? d0[j] : min(d0[j], d1[j]);\n        return best;\n    }\npublic:\n    int minOperations(vector<int>& nums, int k) {\n        int n = nums.size();\n        if (k == 0) return 0;\n        vector<int> c(n);\n        for (int i = 0; i < n; i++) {\n            int a = nums[(i + n - 1) % n], b = nums[(i + 1) % n];\n            c[i] = max(0, max(a, b) + 1 - nums[i]);\n        }\n        const int INF = 1000000000;\n        int ans = INF;\n        vector<int> A = run(c, 1, n - 1, false, false, k);\n        ans = A[k];\n        vector<int> B = run(c, 1, n - 1, true, true, k);\n        int need = min(B[k - 1], B[k]);\n        if (c[0] + need < ans) ans = c[0] + need;\n        return ans >= INF ? -1 : ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

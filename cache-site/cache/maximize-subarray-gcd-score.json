@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-subarray-gcd-score",
+  "title": "Maximize Subarray GCD Score",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Subarray Enumeration with Number-Theory Decomposition",
+  "tc": "O(n² · log M)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- odd_gcd, min_v, cnt_min, ans: scalar variables → O(1)\n- no containers, no recursion → O(1)\n- not counted: input vector nums",
+  "approach": "Decompose each number into its odd part and its 2-adic valuation v (how many times 2 divides it). For any subarray, the odd part of the GCD is fixed (GCD of the odd parts), and the 2-power of the GCD equals the minimum valuation m in the subarray. Doubling an element raises its valuation by exactly 1, so the only way to raise the GCD's 2-power is to double every element whose valuation equals m; this is possible iff their count ≤ k, giving 2-power m+1, otherwise m. Enumerate all O(n²) subarrays, extending each incrementally while tracking odd-GCD, min valuation, and count of elements at that min.",
+  "hints": [
+    "When you double an element, which prime factor of that element changes, and which part stays the same? The constraint n ≤ 1500 allows checking every subarray.",
+    "Split each number into odd part × 2^v. For a subarray, the GCD's odd part is the GCD of all odd parts (fixed); its 2-power is the minimum v. In Example 1, [2,4] has odd-GCD 1, min v = 1, count(min)=1 ≤ k=1, so 2-power becomes 2 → GCD = 1·4 = 4, score 8.",
+    "```\nfor each start i:\n    odd_gcd = 0, min_v = INF, cnt = 0\n    for each end j from i:\n        v, odd = split_2s(nums[j])\n        odd_gcd = gcd(odd_gcd, odd)\n        update min_v and cnt (count of elements with v == min_v)\n        power = min_v + 1 if cnt <= k else min_v\n        g = odd_gcd * 2^power\n        ans = max(ans, (j-i+1) * g)\n```",
+    "**Single element** - n = 1, the only subarray is the element itself.\n`Input: nums = [3], k = 1` → `Expected: 6`\n⚠️ Bug: forgetting that doubling applies to single-element subarrays (power = v+1 when cnt=1 ≤ k) → returns `3`.\n\n**All equal, k too small** - every element shares the same valuation, so doubling can't lift the GCD.\n`Input: nums = [2,2,2], k = 1` → `Expected: 6`\n⚠️ Bug: always setting power = min_v + 1 without checking cnt ≤ k → returns `8`.\n\n**Large values, overflow** - nums[i] up to 10⁹, length up to 1500; score can reach 1500 × 2·10⁹ = 3·10¹².\n`Input: nums = [1000000000], k = 1` → `Expected: 2000000000`\n⚠️ Bug: using `int` for the answer → returns overflow garbage `-294967296`.\n\n**Tie in valuations** - two elements with the same min valuation; k covers exactly one.\n`Input: nums = [6,10], k = 1` → `Expected: 20`\n⚠️ Bug: doubling only one of two equal-min elements and using power = min_v+1 → returns `4` for the pair instead of recognizing the single-element subarray wins.\n\n**k equals n** - every element can be doubled, so power is always min_v + 1.\n`Input: nums = [2,2], k = 2` → `Expected: 8`\n⚠️ Bug: capping doublings at 1 per element but not recognizing both can be doubled → returns `4`."
+  ],
+  "followUps": [
+    {
+      "q": "What if each element can be doubled multiple times (up to k total doublings)?",
+      "a": "The 2-power of the GCD becomes min(v_i + d_i) where Σd_i ≤ k. To maximize the min, distribute doublings to raise the smallest valuations; this becomes a \"maximize the minimum\" problem solvable by binary search on the target 2-power t, checking if Σ max(0, t − v_i) ≤ k. TC becomes O(n² log M)."
+    },
+    {
+      "q": "What if nums[i] can be up to 10¹⁸?",
+      "a": "The odd-part GCD and valuation extraction still work (valuations up to 60), but intermediate products odd_gcd × 2^power need __int128 to avoid overflow before the final comparison. TC unchanged, SC unchanged."
+    },
+    {
+      "q": "What if the array arrives as a stream and you must answer after each append?",
+      "a": "Maintain a list of (gcd, min_v, cnt, start) segments ending at the current position - merging adjacent segments with equal min_v. Each query scans O(log M) segments. TC O(n log M) per step, SC O(log M)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long gcd_ll(long long a, long long b) {\n        while (b) {\n            long long t = a % b;\n            a = b;\n            b = t;\n        }\n        return a;\n    }\npublic:\n    long long maxGCDScore(vector<int>& nums, int k) {\n        int n = (int)nums.size();\n        long long ans = 0;\n        for (int i = 0; i < n; i++) {\n            long long odd_gcd = 0;\n            int min_v = 100;\n            int cnt_min = 0;\n            for (int j = i; j < n; j++) {\n                int x = nums[j];\n                int v = 0;\n                while ((x & 1) == 0) {\n                    v++;\n                    x >>= 1;\n                }\n                odd_gcd = gcd_ll(odd_gcd, (long long)x);\n                if (v < min_v) {\n                    min_v = v;\n                    cnt_min = 1;\n                } else if (v == min_v) {\n                    cnt_min++;\n                }\n                int power = (cnt_min <= k) ? (min_v + 1) : min_v;\n                long long g = odd_gcd * (1LL << power);\n                long long score = (long long)(j - i + 1) * g;\n                if (score > ans) ans = score;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

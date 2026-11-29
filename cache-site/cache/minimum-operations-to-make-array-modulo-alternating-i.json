@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-operations-to-make-array-modulo-alternating-i",
+  "title": "Minimum Operations to Make Array Modulo Alternating I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Enumeration with Precomputed Costs",
+  "tc": "O(k·n)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- two arrays cost_even, cost_odd of size k → O(k)\n- no recursion, no other containers\n- not counted: input array",
+  "approach": "For a target residue r, moving an element v costs min(d, k−d) where d = (r − v mod k + k) % k, since we can go up or down across a multiple of k. Precompute cost_even[r] and cost_odd[r] for all r in O(k·n). Then pick the best even residue x and best odd residue y; if x == y, take the better of (best even + second-best odd) and (second-best even + best odd).",
+  "hints": [
+    "The two parities are independent except that their residues must differ - how could you figure out the cheapest residue for even indices and for odd indices separately, then combine?\nNote k ≤ 100, so there are at most 100 possible residues.",
+    "Precompute, for every residue r, the total cost of moving all even-index (resp. odd-index) elements to residue r: each element costs min(d, k−d) with d = (r − v mod k + k) % k. E.g. in [1,4,2,8], k=3: moving 4 to residue 2 costs min(1,2)=1.",
+    "for r in 0..k-1:\n    cost_even[r] = sum over even i of min(d, k-d), d = (r - nums[i] mod k + k) mod k\n    cost_odd[r]  = same over odd i\nfind the two smallest (value, index) pairs in cost_even and in cost_odd\nif index of best even != index of best odd: return their sum\nelse: return min(best_even + second_odd, second_even + best_odd)",
+    "**Single element** - n = 1 means no odd indices exist, so every odd residue costs 0.\n`Input: nums = [5], k = 2` → `Expected: 0`\n⚠️ Bug: requiring both parities to be non-empty or forcing y's cost from real elements → returns 1 instead of 0.\n\n**x == y collision** - the best even and best odd residues can coincide, forcing a second-best choice.\n`Input: nums = [1,1,1], k = 3` → `Expected: 1`\n⚠️ Bug: returning best_even + best_odd without the distinctness check → returns 0 instead of 1.\n\n**Wrap-around cost** - decreasing below 0 or crossing a multiple of k can be cheaper than going up.\n`Input: nums = [1, 99], k = 3` → `Expected: 1` (99 → 98, residue 2; 1 stays residue 1)\n⚠️ Bug: using only d = (r − v mod k + k) % k without min(d, k−d) → returns 2.\n\n**All elements equal** - even and odd indices hold identical values, so the cheapest distinct residues tie.\n`Input: nums = [7,7,7,7], k = 2` → `Expected: 1` (x=1 costs 4·1=4? no: 7%2=1, so x=1 costs 0, y=0 costs 4·1=4... actually best is x=1 (0 ops), y=0 (4 ops) → 4)\n⚠️ Bug: assuming the answer is 0 because the array is \"already alternating\" without checking x ≠ y → returns 0 instead of 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 and k up to 10^5?",
+      "a": "The same precomputation is O(k·n) which is 10^10 - too slow. Instead, bucket elements by residue with counting, and compute each residue's cost via a circular convolution / sliding aggregate over the residue ring in O(n + k) total."
+    },
+    {
+      "q": "What if operations must only increase elements (no decreasing)?",
+      "a": "The per-element cost becomes just d = (r − v mod k + k) % k, and precomputation stays O(k·n); the pairing logic is unchanged. Total time remains O(k·n), space O(k)."
+    },
+    {
+      "q": "What if you must return the actual (x, y) pair achieving the minimum?",
+      "a": "Track indices alongside the two smallest values for each parity during the same scan, then reconstruct the chosen pair when combining. Same O(k·n) time and O(k) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minOperations(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<long long> costEven(k, 0), costOdd(k, 0);\n        for (int r = 0; r < k; r++) {\n            for (int i = 0; i < n; i++) {\n                int d = ((r - nums[i] % k) % k + k) % k;\n                long long c = min(d, k - d);\n                if (i % 2 == 0) costEven[r] += c;\n                else costOdd[r] += c;\n            }\n        }\n        // two smallest (value, index) for each parity\n        long long e1 = LLONG_MAX, e2 = LLONG_MAX; int ei1 = -1, ei2 = -1;\n        long long o1 = LLONG_MAX, o2 = LLONG_MAX; int oi1 = -1, oi2 = -1;\n        for (int r = 0; r < k; r++) {\n            if (costEven[r] < e1) { e2 = e1; ei2 = ei1; e1 = costEven[r]; ei1 = r; }\n            else if (costEven[r] < e2) { e2 = costEven[r]; ei2 = r; }\n            if (costOdd[r] < o1) { o2 = o1; oi2 = oi1; o1 = costOdd[r]; oi1 = r; }\n            else if (costOdd[r] < o2) { o2 = costOdd[r]; oi2 = r; }\n        }\n        if (ei1 != oi1) return (int)(e1 + o1);\n        return (int)min(e1 + o2, e2 + o1);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "concatenated-divisibility",
+  "title": "Concatenated Divisibility",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask DP with lexicographic reconstruction",
+  "tc": "O(2^n · k · n)",
+  "sc": "O(2^n · k)",
+  "spaceBreakdown": "- feasible table (vector<vector<char>>): 2^n × k bytes = 8192 × 100 → O(2^n · k)\n- sorted index vector + digit-length vector: O(n) each\n- recursion: none (iterative DP + iterative reconstruction)\n- not counted: input nums, returned result vector",
+  "approach": "Build the concatenation one number at a time; the only state that matters is (set of used numbers, current remainder mod k), so run a bitmask DP over all 2^n × k states to mark which (mask, remainder) pairs can reach remainder 0 with the full set. Then reconstruct the answer greedily: at each step, among unused indices sorted by value, pick the smallest one whose resulting state is marked feasible - this yields the lexicographically smallest valid permutation. Correctness: feasibility DP is exact, and choosing the smallest feasible next element at each position greedily gives the lexicographically smallest completion (any feasible suffix state guarantees a valid finish).",
+  "hints": [
+    "While gluing the numbers one at a time, what two things fully determine everything about the future - and how many distinct combinations of those two things can there be when n ≤ 13 and k ≤ 100?\n(The statement caps n at 13 and k at 100, so that count is at most 8192 × 100.)",
+    "Bitmask DP: feasible[mask][r] = \"using exactly the numbers in mask can produce remainder r\". Example: nums=[10,5], k=10 - after placing 5 the state is (mask={5}, r=5); placing 10 next gives (5·10²+10) mod 10 = 0, so the full mask with r=0 is reachable.",
+    "```\nsort indices by their values\nlen[i] = number of decimal digits of nums[i]\nfeasible[empty mask][0] = true\nfor each mask:\n  for each remainder r with feasible[mask][r]:\n    for each i not in mask:\n      feasible[mask + bit i][(r * 10^len[i] + nums[i]) mod k] = true\nanswer = []\nmask = 0, r = 0\nrepeat n times:\n  pick the smallest unused i (in sorted order) such that\n      feasible[mask + bit i][(r * 10^len[i] + nums[i]) mod k]\n  append nums[i]; update mask and r\n```",
+    "**Single element, no answer** - with n = 1 the concatenation is just nums[0] itself.\n`Input: nums = [1], k = 2` → `Expected: []`\n⚠️ Bug: returning `[nums[0]]` without checking that the single value is divisible by k → returns `[1]`.\n\n**Unsorted input order** - the lexicographic order is on values, not on input positions.\n`Input: nums = [12,3,45], k = 5` → `Expected: [3,12,45]`\n⚠️ Bug: reconstructing by iterating original indices instead of value-sorted order → returns `[12,3,45]`.\n\n**Duplicates** - two equal values occupy two distinct bitmask positions.\n`Input: nums = [2,2], k = 2` → `Expected: [2,2]`\n⚠️ Bug: marking a value (not an index) as used, so the second copy is skipped → returns `[2]`.\n\n**Overflow of the naive concatenation** - 13 values of 10^5 have 6 digits each: the full number has 78 digits, far past 2^31−1 (even 10^5·10^6 = 10^11 overflows int).\n`Input: nums = [100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000], k = 100` → `Expected: [100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000]`\n⚠️ Bug: building the actual concatenated number instead of keeping r = (r·10^len + v) mod k → int overflow, garbage remainder, returns `[]`.\n\n**k = 1** - every permutation works, so the answer is just the sorted array.\n`Input: nums = [9,1], k = 1` → `Expected: [1,9]`\n⚠️ Bug: a transition or table sized/indexed assuming k ≥ 2 (or forgetting mod 1 gives 0) can fail or return `[]`."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 20 (k still ≤ 100)?",
+      "a": "The same DP has 2^20·100 ≈ 10^8 states × 20 transitions - too slow as bytes; store each mask's reachable remainders as a k-bit bitset and shift/OR per transition, giving roughly O(2^n · n · k/64) word operations, which fits."
+    },
+    {
+      "q": "How would you count the number of valid permutations instead of returning one?",
+      "a": "Replace the boolean feasible table with counts: count[mask][r] = number of orderings of mask ending in remainder r, computed by summing count over all last-placed elements. Reconstruction becomes enumeration; time stays O(2^n · k · n), space O(2^n · k) (counts may need 64-bit)."
+    },
+    {
+      "q": "What if k can be up to 10^9?",
+      "a": "A k-sized remainder dimension is impossible, so drop it: for each mask keep a hash set of reachable remainders (transition r → (r·10^len + v) mod k). Worst case the sets blow up exponentially, but pruning states that cannot reach 0 (or meet-in-the-middle over the two halves of the mask) keeps it practical; space becomes O(2^n · average distinct remainders)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> concatenatedDivisibility(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<int> idx(n);\n        for (int i = 0; i < n; i++) idx[i] = i;\n        sort(idx.begin(), idx.end(), [&](int a, int b){ return nums[a] < nums[b]; });\n\n        vector<int> len(n);\n        for (int i = 0; i < n; i++) {\n            int v = nums[i], l = 0;\n            do { l++; v /= 10; } while (v > 0);\n            len[i] = l;\n        }\n        vector<int> pw(7);\n        pw[0] = 1 % k;\n        for (int i = 1; i < 7; i++) pw[i] = (int)((long long)pw[i-1] * 10 % k);\n\n        int full = 1 << n;\n        vector<vector<char>> ok(full, vector<char>(k, 0));\n        ok[full - 1][0] = 1;\n        for (int mask = full - 2; mask >= 0; mask--) {\n            for (int r = 0; r < k; r++) {\n                for (int t = 0; t < n; t++) {\n                    int i = idx[t];\n                    if (mask >> i & 1) continue;\n                    int nr = (int)(((long long)r * pw[len[i]] + nums[i]) % k);\n                    if (ok[mask | (1 << i)][nr]) { ok[mask][r] = 1; break; }\n                }\n            }\n        }\n\n        vector<int> res;\n        if (!ok[0][0]) return res;\n        int mask = 0, r = 0;\n        for (int step = 0; step < n; step++) {\n            for (int t = 0; t < n; t++) {\n                int i = idx[t];\n                if (mask >> i & 1) continue;\n                int nr = (int)(((long long)r * pw[len[i]] + nums[i]) % k);\n                if (ok[mask | (1 << i)][nr]) {\n                    res.push_back(nums[i]);\n                    mask |= (1 << i);\n                    r = nr;\n                    break;\n                }\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

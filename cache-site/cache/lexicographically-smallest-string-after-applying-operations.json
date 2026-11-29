@@ -1,0 +1,40 @@
+{
+  "slug": "lexicographically-smallest-string-after-applying-operations",
+  "title": "Lexicographically Smallest String After Applying Operations",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Direct State-Space Enumeration",
+  "tc": "O(n^2)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- string best: length n → O(n)\n- string t: length n → O(n)\n- string u: length n → O(n)\n- string v: length n → O(n)\n- lambda g: O(1)\n- recursion depth: none\n- not counted: input s, returned best",
+  "approach": "Reachable strings are exactly: rotations by multiples of gcd(b,n), with odd indices shifted by multiples of a (mod 10), and - only when b is odd - even indices also shifted by multiples of a. Enumerate every rotation r = 0, b, 2b, … (mod n), every odd-add count k (10/gcd(a,10) values), and if b is odd every even-add count j, keeping the lexicographic minimum. This covers the whole reachable state space without storing visited strings.",
+  "hints": [
+    "Rotating by b over and over - which starting positions of the original string can ever land at index 0, and is that all of them or only some?\nThe string length is even and 1 ≤ a ≤ 9, 1 ≤ b ≤ n−1.",
+    "Enumerate rotations and addition counts directly with plain strings. For s=\"5525\", a=9, b=2: rotation by 2 gives \"2555\"; adding 9 five times to odd indices turns the 5s into 0s → \"2050\".",
+    "best = s\nfor r = 0, then repeatedly r = (r + b) mod n, n/gcd(n,b) times:\n    t = rotate s right by r\n    for k in 0 .. 10/gcd(a,10) - 1:\n        u = t with every odd index increased by a*k mod 10\n        if b is odd:\n            for j in 0 .. 10/gcd(a,10) - 1:\n                v = u with every even index increased by a*j mod 10\n                best = min(best, v)\n        else:\n            best = min(best, u)\nreturn best",
+    "**b odd flips parities** - with b odd, rotation moves original odd indices to even positions, so even indices become addable too.\n`Input: s = \"74\", a = 5, b = 1` → `Expected: \"24\"`\n⚠️ Bug: skipping the even-index add loop when b is odd → returns \"47\" instead of \"24\".\n\n**Rotation step must be gcd-limited** - only offsets that are multiples of gcd(b,n) are reachable; other rotations are unreachable states.\n`Input: s = \"0011\", a = 4, b = 2` → `Expected: \"0011\"`\n⚠️ Bug: looping r over all 0..n-1 offsets instead of stepping by b → may return an unreachable rotation's string, e.g. \"0010\"-like states that no operation sequence produces.\n\n**Add count wraps at 10/gcd(a,10)** - a=5 needs only k=0,1; looping k to 9 is wasteful but looping k only to a-1 misses states.\n`Input: s = \"74\", a = 5, b = 1` → `Expected: \"24\"`\n⚠️ Bug: iterating k < a (=5) instead of k < 10/gcd(a,10) still works here but with a=3, 10/gcd=10 > a, so k < a misses the wrap-around digit values → wrong minimum.\n\n**Smallest input n = 2** - rotation by b=1 swaps the two characters and parity flips every time.\n`Input: s = \"74\", a = 5, b = 1` → `Expected: \"24\"`\n⚠️ Bug: assuming even indices are never addable (parity fixed) → returns \"47\" instead of \"24\"."
+  ],
+  "followUps": [
+    {
+      "q": "What if the string length can be odd?",
+      "a": "With odd length, rotation by odd b no longer preserves a two-class parity split; the clean enumeration breaks and you fall back to BFS/DFS over visited states, still O(10·10·n) states but O(n²·10²) time with a hash set of O(n·10²) strings."
+    },
+    {
+      "q": "What if you may add a to even indices as a separate operation?",
+      "a": "Then even and odd digits become independently shiftable regardless of rotation parity; for each rotation just try all 10·10 add combinations, giving O(n·100·n) = O(100·n²) time, O(n) space."
+    },
+    {
+      "q": "What if n can be up to 10^5 and you only need the answer's first character?",
+      "a": "The minimum is determined by the smallest achievable digit at the earliest position; enumerate rotations (n/gcd of them) and the minimal reachable digit per parity class in O(1) each, deciding lexicographic order position by position - O(n) time, O(n) space for the rotated string."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string findLexSmallestString(string s, int a, int b) {\n        int n = s.size();\n        string best = s;\n        auto g = [](int x, int y) {\n            while (y) { int t = x % y; x = y; y = t; }\n            return x;\n        };\n        int da = 10 / g(a, 10);\n        int steps = n / g(b, n);\n        for (int r = 0, c = 0; c < steps; ++c, r = (r + b) % n) {\n            string t = s.substr(n - r) + s.substr(0, n - r);\n            for (int k = 0; k < da; ++k) {\n                string u = t;\n                int add = (a * k) % 10;\n                for (int i = 1; i < n; i += 2)\n                    u[i] = char('0' + (u[i] - '0' + add) % 10);\n                if (b % 2 == 1) {\n                    for (int j = 0; j < da; ++j) {\n                        string v = u;\n                        int add2 = (a * j) % 10;\n                        for (int i = 0; i < n; i += 2)\n                            v[i] = char('0' + (v[i] - '0' + add2) % 10);\n                        best = min(best, v);\n                    }\n                } else {\n                    best = min(best, u);\n                }\n            }\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

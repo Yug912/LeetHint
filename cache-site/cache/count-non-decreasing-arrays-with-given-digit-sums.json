@@ -1,0 +1,40 @@
+{
+  "slug": "count-non-decreasing-arrays-with-given-digit-sums",
+  "title": "Count Non Decreasing Arrays With Given Digit Sums",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Prefix Sum + Binary Search on Grouped Candidates",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- vector<vector<int>> groups: 51 buckets holding all 5001 numbers total → O(5001)\n- prev/cur dp arrays and prefix array: each at most max group size (≤ ~40) → O(1) w.r.t. n\n- recursion depth: none\n- not counted: input digitSum",
+  "approach": "Precompute, for each possible digit sum, the sorted list of numbers in [0,5000] with that sum. DP over positions: dp[j] = number of valid prefixes ending at the j-th number of the current group, computed as the prefix sum of previous dp values up to (upper_bound of the current value in the previous sorted list). The answer is the total dp over the last group; empty groups give 0 immediately.",
+  "hints": [
+    "For a fixed position i, which earlier choices actually restrict what you can place at position i? With n up to 1000 and values up to 5000, how many numbers in [0,5000] share the same digit sum - and what ordering do they naturally have?",
+    "Group all numbers 0..5000 by digit sum into sorted vectors; keep a DP array over the previous group's candidates and use prefix sums + upper_bound. E.g. for digitSum=[25,1]: the sum-1 group is {1,10,100,1000}, and only 1000 is ≥ every sum-25 candidate, so its dp entry collects all 6 ways.",
+    "for v in 0..5000: groups[digitSum(v)].append(v)\nprev_dp = None\nfor s in digitSum:\n    G = groups[s]\n    if G empty: return 0\n    if prev_dp is None: cur = [1,1,...,1]\n    else:\n        pre = prefix sums of prev_dp\n        for j in 0..len(G)-1:\n            idx = upper_bound(prev_values, G[j])\n            cur[j] = pre[idx]\n    prev_dp = cur\nreturn sum(prev_dp) mod 1e9+7",
+    "**Sum impossible** - digitSum[i]=49 exceeds the max digit sum 31 (from 4999) in range, so the group is empty.\n`Input: [2,49,23]` → `Expected: 0`\n⚠️ Bug: assuming every sum 0..50 has candidates and indexing an empty vector → runtime error instead of 0.\n\n**Single element** - n=1, answer is just the group size for that sum.\n`Input: [1]` → `Expected: 4`\n⚠️ Bug: initialising dp to 0 instead of all-ones for the first position → returns 0.\n\n**Zero digit sum** - only the number 0 has digit sum 0.\n`Input: [0,0]` → `Expected: 1`\n⚠️ Bug: skipping v=0 when building groups (loop starting at 1) → returns 0.\n\n**Strict vs non-strict boundary** - equal consecutive values are allowed (non-decreasing), so use upper_bound (counts values ≤ current), not lower_bound.\n`Input: [2,2]` → `Expected: 55` (all 10 numbers with digit sum 2 pair with each other: 10×10)\n⚠️ Bug: using lower_bound excludes equal previous values → returns 45.\n\n**Overflow in dp accumulation** - with n=1000 identical sums, dp entries are sums of up to ~40 previous counts repeated, totals far beyond 2^31−1 (e.g. 40^1000 growth reduced mod 1e9+7 needs 64-bit accumulation).\n`Input: [9,9,...,9] (1000 times)` → `Expected: (some value mod 1e9+7), not 0/negative`\n⚠️ Bug: accumulating prefix sums in int before taking mod → wrong (overflowed) counts."
+  ],
+  "followUps": [
+    {
+      "q": "What if arr[i] can be up to 10^18?",
+      "a": "You can no longer enumerate all numbers; instead count numbers ≤ X with a given digit sum using digit DP, and replace the sorted candidate list with a digit-DP counting function. Each transition then costs O(digits × 10) via binary search over value bounds, giving roughly O(n · D · log) time."
+    },
+    {
+      "q": "What if the array must be strictly increasing instead of non-decreasing?",
+      "a": "Only the transition changes: count previous candidates strictly less than the current one, i.e. use lower_bound instead of upper_bound on the same prefix sums. Time and space complexity stay O(5001 + n log V)."
+    },
+    {
+      "q": "What if n is 10^5 but there are only 51 distinct digit sums?",
+      "a": "Collapse consecutive positions with equal digit sums: staying in the same group of size m for k steps contributes matrix-like counts computable with prefix sums in O(m) per run instead of O(k·m). Total time drops to O(5001 + runs · m²) with O(5001) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countArrays(vector<int>& digitSum) {\n        vector<vector<int>> g(51);\n        for (int v = 0; v <= 5000; ++v) {\n            int s = 0, x = v;\n            while (x) { s += x % 10; x /= 10; }\n            if (s <= 50) g[s].push_back(v); // pushed in increasing order\n        }\n        const long long MOD = 1000000007LL;\n        vector<int> prevVals;\n        vector<long long> prevDp;\n        bool first = true;\n        for (int d : digitSum) {\n            vector<int>& G = g[d];\n            if (G.empty()) return 0;\n            int m = G.size();\n            vector<long long> cur(m, 0);\n            if (first) {\n                for (int j = 0; j < m; ++j) cur[j] = 1;\n                first = false;\n            } else {\n                vector<long long> pre(prevDp.size() + 1, 0);\n                for (size_t i = 0; i < prevDp.size(); ++i)\n                    pre[i + 1] = (pre[i] + prevDp[i]) % MOD;\n                for (int j = 0; j < m; ++j) {\n                    int idx = upper_bound(prevVals.begin(), prevVals.end(), G[j]) - prevVals.begin();\n                    cur[j] = pre[idx];\n                }\n            }\n            prevVals = G;\n            prevDp.swap(cur);\n        }\n        long long ans = 0;\n        for (long long x : prevDp) ans = (ans + x) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-good-subtree-score",
+  "title": "Maximum Good Subtree Score",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Tree DP with Bitmask over Digits",
+  "tc": "O(n · 3^10)",
+  "sc": "O(n · 2^10)",
+  "spaceBreakdown": "- dp tables: n vectors of 1024 long long → 500 × 8 KB ≈ O(n · 2^10) (~4 MB)\n- temporary merge vector g: 1024 long long → O(2^10)\n- iterative stack + reverse order vector: O(n)\n- recursion depth: none (iterative post-order)\n- not counted: input vals/par, returned int",
+  "approach": "For each node keep a DP table over all 1024 digit-masks: dp[u][mask] = best sum of a good subset of subtree(u) whose values use exactly the digits in mask (0 = empty subset). Merge each child into the parent with a max-plus disjoint-union convolution (enumerate submasks of each mask), then optionally add the node's own value if its digits are distinct and disjoint from the mask. Each maxScore[u] is the max over dp[u]'s 1024 entries; the answer is their sum mod 1e9+7. Correctness follows because \"good\" is exactly \"digit masks of chosen values are pairwise disjoint\", and disjoint-union convolution composes children subsets correctly.",
+  "hints": [
+    "Each value is at most 10^9, so it touches at most 10 decimal digits. Across all values in one subtree, how many different \"which digits are already used\" profiles can a good subset have - and is that number small enough to describe a subtree's best options compactly?",
+    "Tree DP with a 1024-entry table per node, indexed by the 10-bit digit mask; children are merged with a disjoint-union (submask enumeration) convolution. In Example 3, node 2's table {0000000010: 2} merges into node 1 giving {0:0, {2}:2}, then val 1 turns {2} into {1,2}: 3.",
+    "for u in reverse topological order:\n    dp[u] = {mask 0: 0}, others -inf\n    for each child c:\n        new[mask] = max over submask s of mask of dp[u][s] + dp[c][mask ^ s]\n        dp[u] = new\n    d = digit mask of vals[u] (skip if a digit repeats)\n    for each mask containing d:\n        dp[u][mask] = max(dp[u][mask], dp[u][mask ^ d] + vals[u])\nanswer = sum over u of max over masks of dp[u][mask], mod 1e9+7",
+    "**Single node with repeated digits** - a value like 11 can never be in any good subset, not even alone.\n`Input: vals = [11], par = [-1]` → `Expected: 0`\n⚠️ Bug: treating 11's digit mask as {1} and adding it → returns 11 instead of 0.\n\n**Parent blocked by its own value** - a duplicate-digit parent must not erase its children's contributions.\n`Input: vals = [11, 3], par = [-1, 0]` → `Expected: 6`\n⚠️ Bug: forcing the node's value into every mask before merging children → returns 3 instead of 6.\n\n**Skewed tree** - a 500-node chain makes recursive DFS hit depth 500.\n`Input: vals = [1,2,3,...], par = [-1,0,1,...]` → chain answer\n⚠️ Bug: recursive post-order with per-node locals is fine at n=500, but a solution storing dp only on the recursion stack of a different traversal order reads uncomputed children → wrong/garbage values.\n\n**Overflow past int** - 500 nodes × 10^9 = 5·10^11 exceeds 2^31−1.\n`Input: vals = [10^9 ×500 chain of single distinct digits is impossible; e.g. 500 nodes with distinct digit patterns summing high]` → sums need 64-bit\n⚠️ Bug: accumulating maxScore or dp sums in int → wraps modulo 2^32 and returns a wrong residue.\n\n**All values share digits** - every combination conflicts, so only single values survive.\n`Input: vals = [12, 21], par = [-1, 0]` → `Expected: 42`\n⚠️ Bug: merging masks with OR instead of requiring disjoint submasks → combines 12 and 21 → returns 63 instead of 42."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be 10^5?",
+      "a": "The 3^10-per-child merge is the bottleneck; small-to-large merging of the DP tables keeps total work near O(n · 2^10 · log n) in the worst case by always inserting the smaller table into the larger. Space drops to O(n · 2^10) only along the current heavy path if tables of finished subtrees are discarded after their parent's maxScore is extracted."
+    },
+    {
+      "q": "What if the subset for maxScore[u] were required to include u itself?",
+      "a": "After merging children, take only the branch that adds vals[u]: maxScore[u] = max over masks m ⊇ d(u) of merged[m ^ d(u)] + vals[u], and it is −∞ (or undefined) when u has a repeated digit or conflicts everywhere. Time and space complexity are unchanged."
+    },
+    {
+      "q": "What if values could be negative or zero?",
+      "a": "The DP recurrence is unchanged, but the empty subset (mask 0, sum 0) must be kept as a candidate and \"max over masks\" may legitimately be 0 or negative-adjacent; use −infinity sentinels consistently and never seed entries with 0. Complexity stays O(n · 3^10) time, O(n · 2^10) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int goodSubtreeSum(vector<int>& vals, vector<int>& par) {\n        int n = vals.size();\n        const long long NEG = LLONG_MIN / 4;\n        const long long MOD = 1000000007LL;\n\n        vector<vector<int>> ch(n);\n        for (int i = 1; i < n; i++) ch[par[i]].push_back(i);\n\n        // iterative pre-order, then process in reverse (children before parents)\n        vector<int> stk;\n        stk.push_back(0);\n        vector<int> order;\n        order.reserve(n);\n        while (!stk.empty()) {\n            int u = stk.back(); stk.pop_back();\n            order.push_back(u);\n            for (int c : ch[u]) stk.push_back(c);\n        }\n\n        vector<vector<long long>> dp(n, vector<long long>(1024, NEG));\n\n        long long ans = 0;\n        for (int idx = n - 1; idx >= 0; idx--) {\n            int u = order[idx];\n            auto &f = dp[u];\n            f[0] = 0;\n\n            for (int c : ch[u]) {\n                vector<long long> g(1024, NEG);\n                auto &fc = dp[c];\n                for (int mask = 0; mask < 1024; mask++) {\n                    for (int s = mask; ; s = (s - 1) & mask) {\n                        if (f[s] != NEG && fc[mask ^ s] != NEG) {\n                            long long cand = f[s] + fc[mask ^ s];\n                            if (cand > g[mask]) g[mask] = cand;\n                        }\n                        if (s == 0) break;\n                    }\n                }\n                f.swap(g);\n            }\n\n            // digit mask of vals[u]; skip if it has a repeated digit\n            int x = vals[u], d = 0;\n            bool dup = false;\n            while (x) {\n                int bit = 1 << (x % 10);\n                if (d & bit) { dup = true; break; }\n                d |= bit;\n                x /= 10;\n            }\n            if (!dup) {\n                for (int mask = 0; mask < 1024; mask++) {\n                    if ((mask & d) == d && f[mask ^ d] != NEG) {\n                        long long cand = f[mask ^ d] + vals[u];\n                        if (cand > f[mask]) f[mask] = cand;\n                    }\n                }\n            }\n\n            long long best = 0; // dp[u][0] = 0 guarantees best >= 0\n            for (int m = 0; m < 1024; m++)\n                if (f[m] > best) best = f[m];\n            ans = (ans + best) % MOD;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

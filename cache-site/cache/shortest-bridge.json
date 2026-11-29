@@ -1,0 +1,40 @@
+{
+  "slug": "shortest-bridge",
+  "title": "Shortest Bridge",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DFS + Multi-Source BFS",
+  "tc": "O(n^2)",
+  "sc": "O(n^2)",
+  "spaceBreakdown": "- queue of pairs: up to n² entries → O(n²)\n- DFS recursion stack: up to n² depth (worst case island fills grid) → O(n²)\n- not counted: input grid (modified in place)",
+  "approach": "Find the first island with DFS and mark its cells as 2, pushing them all into a queue. Then run multi-source BFS from all those cells over water cells, counting layers; the first time a cell of the second island (a 1) is reached, the current distance is the answer. BFS layers guarantee the minimum number of flips.",
+  "hints": [
+    "There are exactly two islands - what quantity, measured over the water cells between them, is the answer asking for?",
+    "Use DFS to mark one island, then a queue-based BFS expanding from all its cells simultaneously. In Example 1 ([[0,1],[1,0]]), the single cell (0,1) expands to (1,1) then reaches (1,0) at distance 1.",
+    "find any land cell, DFS to mark it as 2 and collect its cells\nput all marked cells in queue with distance 0\nwhile queue not empty:\n    pop (r, c, d)\n    for each 4-neighbor:\n        if neighbor is 1: return d\n        if neighbor is 0: set to 2, push with d+1",
+    "**Smallest input** - 2x2 diagonal islands need exactly one flip.\n`Input: [[0,1],[1,0]]` → `Expected: 1`\n⚠️ Bug: counting flips when you *see* water instead of when you reach land → returns 2.\n\n**Islands touching diagonally** - diagonal contact is not connection, so they are still two islands.\n`Input: [[1,0],[0,1]]` → `Expected: 1`\n⚠️ Bug: using 8-directional DFS to mark the first island merges both islands → returns 0.\n\n**Ring island with hole** - the second island sits inside the first's hole; BFS must still expand through water.\n`Input: [[1,1,1,1,1],[1,0,0,0,1],[1,0,1,0,1],[1,0,0,0,1],[1,1,1,1,1]]` → `Expected: 1`\n⚠️ Bug: marking only the outer boundary of the first island and skipping interior water cells reachable around the hole → returns 2.\n\n**Large single island** - a 100x100 grid where one island is a full snake of ~5000 cells.\n`Input: 100x100 grid with two large islands` → `Expected: some value ≥ 1`\n⚠️ Bug: recursive DFS on a snake-shaped island of 10^4 cells → stack overflow / wrong behavior on deep recursion."
+  ],
+  "followUps": [
+    {
+      "q": "What if there could be more than two islands and we must connect all of them?",
+      "a": "This becomes the Steiner tree problem on a grid, which is NP-hard in general; for small numbers of islands you can BFS from each island and combine pairwise distances. For k islands, a common approximation is Prim-like growth with a multi-source BFS priority expansion."
+    },
+    {
+      "q": "Can you avoid recursion in the DFS marking phase?",
+      "a": "Yes, replace DFS with an explicit stack or just use BFS with a queue to collect the first island - same O(n²) time and space, no stack-overflow risk. The rest of the algorithm is unchanged."
+    },
+    {
+      "q": "What if the grid is given as a stream and is too large for memory?",
+      "a": "You can process it with BFS frontiers stored as coordinate lists, but you still need O(n²) bits to mark visited cells; a bitset reduces that to n²/8 bytes. Time stays O(n²) since every cell is visited a constant number of times."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    int dr[4] = {1,-1,0,0};\n    int dc[4] = {0,0,1,-1};\n    void dfs(vector<vector<int>>& g, int r, int c, vector<pair<int,int>>& q) {\n        if (r < 0 || c < 0 || r >= n || c >= n || g[r][c] != 1) return;\n        g[r][c] = 2;\n        q.push_back({r, c});\n        for (int d = 0; d < 4; d++) dfs(g, r + dr[d], c + dc[d], q);\n    }\npublic:\n    int shortestBridge(vector<vector<int>>& grid) {\n        n = grid.size();\n        vector<pair<int,int>> q;\n        bool found = false;\n        for (int i = 0; i < n && !found; i++)\n            for (int j = 0; j < n && !found; j++)\n                if (grid[i][j] == 1) { dfs(grid, i, j, q); found = true; }\n        int head = 0;\n        int dist = 0;\n        int level_size = (int)q.size();\n        while (head < (int)q.size()) {\n            auto [r, c] = q[head++];\n            for (int d = 0; d < 4; d++) {\n                int nr = r + dr[d], nc = c + dc[d];\n                if (nr < 0 || nc < 0 || nr >= n || nc >= n) continue;\n                if (grid[nr][nc] == 1) return dist;\n                if (grid[nr][nc] == 0) { grid[nr][nc] = 2; q.push_back({nr, nc}); }\n            }\n            if (head == level_size) {\n                level_size = (int)q.size();\n                dist++;\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

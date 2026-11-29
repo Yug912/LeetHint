@@ -1,0 +1,40 @@
+{
+  "slug": "lexicographically-maximum-mex-array",
+  "title": "Lexicographically Maximum MEX Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy + Sliding Window over suffix MEX",
+  "tc": "O(n + V)",
+  "sc": "O(V)",
+  "spaceBreakdown": "- cnt array (suffix frequencies): size V+1 = 100002 → O(V)\n- w array (window counts): size V+1 → O(V)\n- result vector: not counted (returned output)\n- no recursion, no queue/heap\n- not counted: input nums",
+  "approach": "The first appended value can never exceed the MEX of the entire remaining suffix, and to achieve it the block must contain every value below it - so greedily take the shortest prefix covering all values 0..mex-1. Maintain suffix frequencies; as the suffix shrinks its MEX only decreases, so after each block just decrement the MEX while the value below it has count 0. If the suffix MEX is 0, every remaining element appends a 0 one at a time. Each element enters/leaves the window once and the MEX only moves down, giving linear time.",
+  "hints": [
+    "Before making your very first cut, you are allowed to look at the whole array: what is the largest value the first appended number could possibly be, and what would the first block have to contain to actually reach it?\n(Example 1 has nums = [0,1,0] and the first appended value is 2, even though a cut of k=1 would only give 0.)",
+    "Keep a frequency table of the remaining suffix plus a counter of how many required small values the current front window still lacks, and grow the window with two pointers until the counter hits zero. In [0,1,0] the whole-array MEX is 2, the window [0,1] is the first covering both 0 and 1, so you append 2 and are left with [0].",
+    "count frequencies of all values\nx = MEX of the whole array, missing = x, window empty\nwhile elements remain:\n    while x > 0 and count[x-1] == 0:\n        x--, and if window lacks x, missing--\n    if x == 0:\n        append 0, drop one element, continue\n    grow window right until missing == 0\n        (when a value < x enters the window for the first time, missing--)\n    append x\n    remove the whole window from count, clear window, missing = x",
+    "**Single element, no zero** - with n = 1 the suffix MEX is 0 and the answer is one 0.\n`Input: [5]` → `Expected: [0]`\n⚠️ Bug: treating MEX 0 like a positive MEX and expanding a window searching for value 0 → the loop never terminates / returns [1].\n\n**Duplicate needed values** - a needed value appearing twice must only reduce the missing counter once.\n`Input: [0,0,1]` → `Expected: [2]`\n⚠️ Bug: decrementing missing on every occurrence of a value < x closes the block after [0,0] and appends a false 2, then 1 → returns [2,1] instead of [2].\n\n**MEX drops after a block** - the suffix MEX can fall by several at once and must be walked down, never kept or recomputed as the old value.\n`Input: [2,0,1,0]` → `Expected: [3,1]`\n⚠️ Bug: reusing the previous block's MEX for the next block → returns [3,3] instead of [3,1].\n\n**All elements equal and nonzero** - no 0 anywhere, so every element is its own block.\n`Input: [7,7,7]` → `Expected: [0,0,0]`\n⚠️ Bug: taking all k=n at once \"for efficiency\" → returns [0] instead of [0,0,0].\n\n**Full identity range** - values 0..n-1 each once force one single block covering everything.\n`Input: [0,1,2]` → `Expected: [3]`\n⚠️ Bug: closing the window as soon as one needed value arrives without checking all of them → returns [1,2,3]-style splits instead of [3]."
+  ],
+  "followUps": [
+    {
+      "q": "What if values can be up to 10^9 instead of 10^5?",
+      "a": "Replace the fixed frequency arrays with hash maps (unordered_map) for both suffix counts and window counts; the algorithm is unchanged. Time becomes O(n) expected, space O(n)."
+    },
+    {
+      "q": "What if you must return the lexicographically MINIMUM result array instead?",
+      "a": "The first element should then be the smallest achievable first MEX, which requires deciding how much to consume now versus later - a harder trade-off solvable by working from the right with a monotonic/stack-style pass over candidate block ends, still O(n) with hash-based counts."
+    },
+    {
+      "q": "What if the array is given as a stream and you must output each appended value before seeing the rest?",
+      "a": "You cannot always know the true suffix MEX without the remainder, so exact lexicographic maximality is impossible online; the best you can do is output the MEX of the prefix seen so far's achievable bound, or buffer and answer offline in O(n) as above with O(V) (or O(n) hashed) memory."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> maximumMEX(vector<int>& nums) {\n        int n = nums.size();\n        const int V = 100001;\n        vector<int> cnt(V + 1, 0), w(V + 1, 0);\n        for (int v : nums) cnt[v]++;\n        int x = 0;\n        while (x <= V && cnt[x] > 0) x++;\n        vector<int> res;\n        res.reserve(n);\n        int l = 0, r = 0, missing = x;\n        while (l < n) {\n            while (x > 0 && cnt[x - 1] == 0) {\n                x--;\n                if (w[x] == 0) missing--;\n            }\n            if (x == 0) {\n                res.push_back(0);\n                cnt[nums[l]]--;\n                l++;\n                continue;\n            }\n            while (missing > 0) {\n                int v = nums[r++];\n                if (w[v]++ == 0 && v < x) missing--;\n            }\n            res.push_back(x);\n            for (int i = l; i < r; i++) cnt[nums[i]]--;\n            for (int i = l; i < r; i++) w[nums[i]] = 0;\n            l = r;\n            missing = x;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

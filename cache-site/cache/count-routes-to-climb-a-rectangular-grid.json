@@ -1,0 +1,40 @@
+{
+  "slug": "count-routes-to-climb-a-rectangular-grid",
+  "title": "Count Routes to Climb a Rectangular Grid",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Prefix-Sum Window Aggregation",
+  "tc": "O(n·m)",
+  "sc": "O(m)",
+  "spaceBreakdown": "- vector<long long> dp0, dp1, tot: 3 arrays of m entries → O(m)\n- vector<long long> pre (prefix sums): m+1 entries → O(m)\n- loop variables / scalar Wup: O(1)\n- recursion depth: none (iterative)\n- not counted: input grid",
+  "approach": "Each move goes up one row or slides along the current row, and two slides can't be consecutive, so per cell we only need to know whether the last move was a slide. Keep two DP values per cell: ways arrived via an up-move (or start), and ways arrived via a slide. Up-moves draw from a contiguous column window (|Δc|² ≤ d²−1) of the row below's total, slides draw from a contiguous window (|Δc| ≤ d, excluding the cell itself) of the same row's up-state - both aggregated with per-row prefix sums, giving O(n·m) total.",
+  "hints": [
+    "A route never goes down, and after it slides along a row it must immediately climb - so on any single row, how many slides can one route contain, and what does the legality of the next slide depend on?\nThe statement's moves are only \"same row\" or \"one row up\", with d up to 750 and the grid up to 750×750.",
+    "Use DP with two states per cell (arrived-by-climb vs arrived-by-slide) plus prefix sums over columns: a climb into (r,c) sums the row below over columns with Δc² ≤ d²−1, a slide into (r,c) sums the same row's climb-state over |Δc| ≤ d minus itself. In Example 1 (d=1), cell (1,1) starts with climb-state 1, sends it straight up to (0,1), which then slides to (0,0), giving answer 2.",
+    "for r from bottom row to top row:\n    if r is not the bottom row:\n        dp0[c] = window_sum(prefix of tot[previous row], half-width W where W² ≤ d²−1), only on '.' cells\n    build prefix sums of dp0\n    dp1[c] = window_sum(dp0, half-width d) − dp0[c], only on '.' cells\n    tot[c] = dp0[c] + dp1[c]\nanswer = sum of tot over '.' cells in the top row",
+    "**Single row grid** - bottom row equals top row, so a route may be a lone start cell or start with a slide.\n`Input: grid = [\"..\"], d = 1` → `Expected: 4`\n⚠️ Bug: initialising the start cells in the \"just slid\" state (forbidding a first slide) → returns 2.\n\n**Blocked cell receiving a move** - a climb/slide into a '#' cell must contribute nothing.\n`Input: grid = [\"..\",\"#.\"], d = 2` → `Expected: 4`\n⚠️ Bug: not zeroing the dp values at '#' cells before aggregating → returns 8.\n\n**Self-slide exclusion** - a \"move\" with distance 0 along a row is not a move.\n`Input: grid = [\"..\"], d = 1` → `Expected: 4`\n⚠️ Bug: including Δc = 0 in the slide window (not subtracting dp0[c]) → returns 6.\n\n**Overflow in window sums** - a prefix-sum window adds up to 1501 terms each up to 10^9+6, so a window sum reaches ~1.5×10^12 > 2^31−1.\n`Input: grid = [\".\" * 750] * 750, d = 750` → `Expected: (huge value mod 10^9+7)`\n⚠️ Bug: storing prefix sums in int → overflow garbage, wrong answer.\n\n**Negative after modular subtraction** - window sums use prefix differences mod 10^9+7.\n`Input: grid = [\"..\",\"#.\"], d = 1` → `Expected: 2`\n⚠️ Bug: computing pre[hi+1] − pre[lo] without adding MOD before the final % → returns a negative-wrapped wrong value."
+  ],
+  "followUps": [
+    {
+      "q": "What if moves could climb k rows at a time instead of one?",
+      "a": "The climb window for row r would need contributions from rows r−1 … r−k, each a contiguous column window; keep k rolling rows of totals and the complexity becomes O(n·m·k) time with O(k·m) space, still using per-row prefix sums."
+    },
+    {
+      "q": "What if the grid is too large to store, given as a stream of rows?",
+      "a": "Since row r depends only on row r+1, process rows bottom-up in a stream: keep O(m) dp arrays plus the current incoming row, achieving O(m) memory and the same O(n·m) time, provided rows arrive bottom-first (or buffer reversed in O(m) per row is impossible - you would need the full grid if rows arrive top-down)."
+    },
+    {
+      "q": "What if we must also count routes by length or return the number of routes with exactly t moves?",
+      "a": "Add the move count as a third DP dimension (or generate a matrix per step and exponentiate the row-to-row transition for huge t); time becomes O(n·m·t) directly, or O(m²·log t) per row-transition using matrix power on the banded column-transition matrix."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int numberOfRoutes(vector<string>& grid, int d) {\n        const long long MOD = 1000000007LL;\n        int n = grid.size(), m = grid[0].size();\n        long long lim = (long long)d * d - 1;\n        long long Wup = 0;\n        while ((Wup + 1) * (Wup + 1) <= lim) Wup++;\n        int W = (int)Wup;\n        vector<long long> dp0(m, 0), dp1(m, 0), tot(m, 0), pre(m + 1, 0);\n        for (int r = n - 1; r >= 0; r--) {\n            if (r < n - 1) {\n                // climb moves: from row r+1, columns with (dc)^2 <= d^2 - 1\n                for (int c = 0; c < m; c++) pre[c + 1] = (pre[c] + tot[c]) % MOD;\n                for (int c = 0; c < m; c++) {\n                    if (grid[r][c] != '.') { dp0[c] = 0; continue; }\n                    int lo = c - W; if (lo < 0) lo = 0;\n                    int hi = c + W; if (hi > m - 1) hi = m - 1;\n                    dp0[c] = (pre[hi + 1] - pre[lo] + MOD) % MOD;\n                }\n            } else {\n                for (int c = 0; c < m; c++)\n                    dp0[c] = (grid[r][c] == '.') ? 1 : 0;\n            }\n            // slide moves: same row, |dc| <= d, dc != 0, only from climb-state cells\n            for (int c = 0; c < m; c++) pre[c + 1] = (pre[c] + dp0[c]) % MOD;\n            for (int c = 0; c < m; c++) {\n                if (grid[r][c] != '.') { dp1[c] = 0; continue; }\n                int lo = c - d; if (lo < 0) lo = 0;\n                int hi = c + d; if (hi > m - 1) hi = m - 1;\n                long long s = (pre[hi + 1] - pre[lo] + MOD) % MOD;\n                dp1[c] = (s - dp0[c] + MOD) % MOD;\n            }\n            for (int c = 0; c < m; c++) tot[c] = (dp0[c] + dp1[c]) % MOD;\n        }\n        long long ans = 0;\n        for (int c = 0; c < m; c++)\n            if (grid[0][c] == '.') ans = (ans + tot[c]) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

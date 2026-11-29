@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-balanced-integers-in-a-range",
+  "title": "Number of Balanced Integers in a Range",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit DP (bounded counting with tight flag)",
+  "tc": "O(D · S · 10)",
+  "sc": "O(D · S)",
+  "spaceBreakdown": "- memo array long long [17][2][2][2][290]: ≈ 315 KB → O(D·S)\n- digit buffer D[17]: O(D) = O(1)\n- recursion depth: at most 17 frames → O(D)\n- not counted: input integers, returned value",
+  "approach": "Count f(x) = balanced numbers in [1, x] with digit DP, answer = f(high) − f(low−1). Build the number digit by digit from the most significant side, tracking the running difference (sum of odd-position digits − sum of even-position digits), whether a nonzero digit has started, whether ≥2 digits are placed, and the parity of the next position (leading zeros are skipped and don't affect parity). A number is counted at the end iff it started, has ≥2 digits, and the difference is 0. Memoizing only the non-tight states gives a single combined DP over all free lengths, O(D·S·10) with D = 16 digits, S = 9D = 144 max partial sum.",
+  "hints": [
+    "high can be 10^15 - you cannot look at even a tiny fraction of the numbers in [low, high] one by one. What property of a number depends only on the sequence of its digits, and how might you count all digit sequences up to a bound without enumerating them?",
+    "Use digit DP: process the decimal digits of x left to right, memoizing states (position, digit-sum difference, started, twoDigits, parity). For x = 121, after placing 1 then 2 the difference is (1) − (2) = −1 with 2 digits placed; the final 1 brings it back to 0, so 121 is counted.",
+    "f(x):\n  digits = decimal digits of x\n  return dp(pos=0, diff=0, started=false, two=false, parity=odd, tight=true)\n\ndp(pos, diff, started, two, par, tight):\n  if pos == len: return 1 if started and two and diff == 0 else 0\n  if not tight and memoized: return memo\n  for d in 0..(tight ? digit[pos] : 9):\n      skip leading zeros (d == 0 and not started → state unchanged)\n      else update diff by ±d according to par, set two = two or started, flip par\n      accumulate dp(pos+1, ..., tight and d == digit[pos])\n  store and return",
+    "**Single-digit numbers excluded** - a one-digit number has fewer than two digits and is never balanced.\n`Input: low = 10, high = 10` → `Expected: 0`\n⚠️ Bug: forgetting the \"at least two digits\" flag and only checking diff == 0 → returns 1.\n\n**low =  boundary** - f(low − 1) must handle x = 0 (empty digit string).\n`Input: low = 1, high = 100` → `Expected: 9`\n⚠️ Bug: building digits of x = 0 without guarding, or counting the all-zeros string as a number → returns 10 instead of 9.\n\n**Tight boundary exactness** - the count must include x itself via the fully-tight path.\n`Input: low = 11, high = 11` → `Expected: 1`\n⚠️ Bug: iterating d < digit[pos] even when tight (strict instead of ≤ on the last branch) → returns 0.\n\n**Answer overflow** - the count of balanced numbers up to 10^15 far exceeds 2^31 − 1 (already for 12-digit numbers it is in the billions), so intermediates need 64-bit accumulation.\n`Input: low = 1, high = 1000000000000000` → `Expected: a value > 2^31 − 1`\n⚠️ Bug: accumulating the DP with int → wrong (overflowed) answer."
+  ],
+  "followUps": [
+    {
+      "q": "How would you count balanced integers in [low, high] when low and high can have up to 100 digits (given as strings)?",
+      "a": "The same digit DP works verbatim on the digit array; only the difference range grows to S = 9·100 = 900 and the answer needs big integers (or a modulus). Time becomes O(D²·10) = O(10^5) per query with O(D·S) states."
+    },
+    {
+      "q": "Count balanced integers in [low, high] where positions are counted from the right (least significant digit is position 1) instead of the left?",
+      "a": "Parity from the right is fixed by total length, so run the DP once per length L: fix the length, then position parity of a digit is determined by how many digits remain, removing the parity state. Total time stays O(D·S·10) plus an O(D) outer loop over lengths."
+    },
+    {
+      "q": "Answer q up to 10^5 queries (low, high) per test case instead of one?",
+      "a": "Precompute the full free DP table once (O(D·S·10) time and space), then each query is f(high) − f(low−1) evaluated by walking only the tight prefix, O(D·10) per query - O(D·S·10 + q·D·10) total, with the shared memo table reused across queries."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long memo[17][2][2][2][290];\n    int dig[17], len;\n\n    long long dp(int pos, int started, int two, int par, int diff, int tight) {\n        if (pos == len) return (started && two && diff == 144) ? 1 : 0;\n        if (!tight && memo[pos][started][two][par][diff] != -1)\n            return memo[pos][started][two][par][diff];\n        int lim = tight ? dig[pos] : 9;\n        long long res = 0;\n        for (int d = 0; d <= lim; d++) {\n            int ns = started, nt = two, np = par, nd = diff;\n            if (!started) {\n                if (d == 0) {\n                    ns = 0; nt = 0; np = 1; nd = 144;\n                } else {\n                    ns = 1; nt = 0; np = 0; nd = 144 + d;\n                }\n            } else {\n                nd += par ? d : -d;\n                np = 1 - par;\n                nt = 1;\n            }\n            res += dp(pos + 1, ns, nt, np, nd, tight && (d == lim) && tight ? (d == dig[pos]) : 0);\n        }\n        if (!tight) memo[pos][started][two][par][diff] = res;\n        return res;\n    }\n\n    long long f(long long x) {\n        if (x <= 0) return 0;\n        len = 0;\n        long long t = x;\n        while (t > 0) { dig[len++] = (int)(t % 10); t /= 10; }\n        for (int i = 0, j = len - 1; i < j; i++, j--) {\n            int tmp = dig[i]; dig[i] = dig[j]; dig[j] = tmp;\n        }\n        for (int p = 0; p <= len; p++)\n            for (int s = 0; s < 2; s++)\n                for (int tw = 0; tw < 2; tw++)\n                    for (int pa = 0; pa < 2; pa++)\n                        for (int df = 0; df < 290; df++)\n                            memo[p][s][tw][pa][df] = -1;\n        return dp(0, 0, 0, 1, 144, 1);\n    }\n\npublic:\n    long long countBalanced(long long low, long long high) {\n        return f(high) - f(low - 1);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

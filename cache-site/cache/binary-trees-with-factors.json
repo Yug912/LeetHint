@@ -1,0 +1,40 @@
+{
+  "slug": "binary-trees-with-factors",
+  "title": "Binary Trees With Factors",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP on Sorted Values with Hash Lookup",
+  "tc": "O(n²)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,long long> dp: up to n entries → O(n)\n- sort(): C++ introsort uses O(log n) stack\n- recursion depth: none (iterative)\n- not counted: input vector (modified in place), returned int",
+  "approach": "Sort the array so that when we process a value `v`, every possible child value (which must be `< v` since all values exceed 1) has already been solved. For each `v`, the number of trees rooted at `v` is `1` (the single-node tree) plus, for every earlier element `a` dividing `v`, `dp[a] * dp[v/a]` when `v/a` is also in the array. Ordered pairs `(a, b)` correctly count left/right child swaps as distinct trees. A hash map stores `dp` values for O(1) lookup; results are kept under `10^9+7` using `long long` to avoid overflow in products.",
+  "hints": [
+    "Since every value in arr is strictly greater than 1, how does each child's value compare to its parent's value when the parent equals the product of its two children?",
+    "Use a hash map storing, for each value, how many trees are rooted at it; process values in increasing order. For `arr = [2,4,5,10]`, when reaching `10`, look up `10/2 = 5` and `10/5 = 2` in the map and add `dp[2]*dp[5]` twice.",
+    "```\nsort arr\nmap = {}\ntotal = 0\nfor v in arr:\n    count = 1\n    for a in arr before v:\n        if v % a == 0 and (v / a) in map:\n            count += map[a] * map[v / a]\n    map[v] = count % MOD\n    total = (total + count) % MOD\nreturn total\n```",
+    "**Single element** - only the single-node tree `[arr[0]]` is possible.\n`Input: arr = [2]` → `Expected: 1`\n⚠️ Bug: initializing `total` to 1 instead of 0 → returns 2\n\n**Unsorted input** - a product must be processed after both its factors.\n`Input: arr = [10,5,4,2]` → `Expected: 7`\n⚠️ Bug: skipping the `sort` step → returns 4\n\n**Overflow in product** - `dp[a]*dp[b]` can reach ≈(10⁹)² = 10¹⁸, far past `INT_MAX` ≈ 2.1·10⁹.\n⚠️ Bug: storing `dp` values and `cnt` as `int` → overflow corrupts counts, returns wrong value\n\n**All primes (no factorable pairs)** - each value yields only a single-node tree.\n`Input: arr = [2,3,5,7]` → `Expected: 4`\n⚠️ Bug: starting `cnt` at 0 instead of 1 (dropping the single-node base case) → returns 0"
+  ],
+  "followUps": [
+    {
+      "q": "What if the array may contain the value 1?",
+      "a": "A child equal to 1 makes the product equal the other child, so a node `v` with children `1` and `v` creates a self-referential loop producing infinitely many trees. You would need an extra rule (e.g., distinct children, or a depth bound) to keep the count finite before the same technique applies."
+    },
+    {
+      "q": "What if `arr.length` can be up to 10⁵?",
+      "a": "The O(n²) pairwise scan is too slow. Instead, for each value `v`, enumerate only its divisors `d` via trial division up to √v and check whether both `d` and `v/d` sit in the hash map. This gives O(n·√(max arr[i])), trading the inner array scan for a divisor scan."
+    },
+    {
+      "q": "What if you must return the count of trees rooted at a specific value `k`?",
+      "a": "Run the identical computation but return `dp[k]` instead of the running total; if `k` is not in `arr`, the answer is 0. Time and space complexity are unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int numFactoredBinaryTrees(vector<int>& arr) {\n        const long long MOD = 1000000007;\n        sort(arr.begin(), arr.end());\n        unordered_map<int, long long> dp;\n        long long total = 0;\n        for (int i = 0; i < (int)arr.size(); i++) {\n            int v = arr[i];\n            long long cnt = 1;\n            for (int j = 0; j < i; j++) {\n                int a = arr[j];\n                if (v % a == 0) {\n                    int b = v / a;\n                    auto it = dp.find(b);\n                    if (it != dp.end()) {\n                        cnt = (cnt + dp[a] * it->second) % MOD;\n                    }\n                }\n            }\n            dp[v] = cnt;\n            total = (total + cnt) % MOD;\n        }\n        return (int)total;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

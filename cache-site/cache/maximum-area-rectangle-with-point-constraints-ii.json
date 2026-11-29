@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-area-rectangle-with-point-constraints-ii",
+  "title": "Maximum Area Rectangle With Point Constraints II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Coordinate-Compress + Sweep with Range-Min Segment Tree",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- index array idx: n ints → O(n)\n- compressed y array ys: ≤ n ints → O(n)\n- segment tree seg: 2m ints, m ≤ n → O(n)\n- columns colx + coly: n ints total → O(n)\n- sort() introsort stack: O(log n)\n- not counted: input arrays, returned value",
+  "approach": "Any valid rectangle's left side is two points in the same column with no other point of that column between them (otherwise that point lies on the border). Sweep columns from right to left keeping, for every y, the nearest column to the right containing a point at that y in a segment tree over compressed y; for a consecutive pair (y1,y2) at column x, the only possible right side is the first column x' > x containing any point with y in [y1,y2] (a range-min query) - if that column fails (y1,y2 not adjacent there), every later column is also blocked by the point found at x'. Checking just that one candidate column per pair gives O(n log n) total.",
+  "hints": [
+    "If two points are the left edge of a valid rectangle, what must be true about every other point that shares their x-coordinate and lies between their y-values? With n ≤ 2·10^5, checking all O(n²) pairs of points as edges is hopeless - which pairs are even worth testing?",
+    "Sweep columns right-to-left with a segment tree over compressed y that stores, per y, the nearest column to the right containing a point at that y. In Example 3, at column x=1 the consecutive pair (y=1, y=2) range-min-queries heights [1,2], gets x'=3, confirms (3,1),(3,2) are adjacent in column 3, and scores area (3−1)·(2−1)=2.",
+    "sort points by (x, y); compress y; split into columns\nsweep columns from largest x down to smallest:\n    for each consecutive y-pair (y1, y2) in this column:\n        x' = range-min of nextX over y in [y1, y2]\n        if x' exists and column x' has y1 immediately followed by y2:\n            answer = max(answer, (x' - x) * (y2 - y1))\n    for each y in this column: nextX[y] = x   (point update)",
+    "**Smallest input** - a single point can never form a rectangle.\n`Input: xCoord = [5], yCoord = [7]` → `Expected: -1`\n⚠️ Bug: iterating pairs without guarding k < 2 → reads out of bounds / garbage area.\n\n**Overflow** - 8·10^7 × 8·10^7 = 6.4·10^15 exceeds 2^31−1.\n`Input: xCoord = [0,80000000,0,80000000], yCoord = [0,0,80000000,80000000]` → `Expected: 6400000000000000000`\n⚠️ Bug: computing area in int → overflow, returns a negative/wrong value.\n\n**Point on the right border** - an extra point between the corner heights at x' kills the rectangle.\n`Input: xCoord = [0,0,2,2,2], yCoord = [0,2,0,2,1]` → `Expected: -1`\n⚠️ Bug: only checking that y1 and y2 exist at column x' without checking they are adjacent → returns 4.\n\n**Interior blocker via wrong query range** - the sweep must see points at any height in [y1,y2], not just the endpoints.\n`Input: xCoord = [1,1,3,3,2], yCoord = [1,3,1,3,2]` → `Expected: -1`\n⚠️ Bug: querying min over only nextX[y1] and nextX[y2] misses (2,2) → returns 4.\n\n**Stacked rectangles sharing an edge** - only consecutive heights in a column may pair.\n`Input: xCoord = [0,0,0,1,1,1], yCoord = [0,1,2,0,1,2]` → `Expected: 1`\n⚠️ Bug: also trying the non-consecutive pair (0,2) → returns 2 even though (1,1) lies on the border."
+  ],
+  "followUps": [
+    {
+      "q": "What if points are allowed on the border but not strictly inside?",
+      "a": "Query the range-min over the open interval (y1,y2) instead of [y1,y2], and drop the adjacency check at column x' (any heights there are fine as long as no strictly-interior point exists). Non-consecutive pairs in a column now also need consideration, but the sweep structure and O(n log n) complexity stay the same."
+    },
+    {
+      "q": "Count the number of valid rectangles instead of finding the maximum area?",
+      "a": "Replace the max-area update with a counter incremented for every pair whose candidate column x' passes the adjacency check; each valid rectangle is generated exactly once by its left column and consecutive pair. Same O(n log n) time and O(n) space."
+    },
+    {
+      "q": "Points arrive in a stream and you may only store O(√n) of them at a time?",
+      "a": "The left-to-right dependency (a rectangle's two columns can be arbitrarily far apart) defeats a single pass; you would need to batch the stream into blocks of size O(√n), finish each block with the segment-tree sweep, and keep per-y frontier state between blocks, giving roughly O(n√n log n) time with O(√n) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maxRectangleArea(vector<int>& xCoord, vector<int>& yCoord) {\n        int n = xCoord.size();\n        vector<int> idx(n);\n        for (int i = 0; i < n; ++i) idx[i] = i;\n        sort(idx.begin(), idx.end(), [&](int a, int b){\n            return xCoord[a] != xCoord[b] ? xCoord[a] < xCoord[b] : yCoord[a] < yCoord[b];\n        });\n        vector<int> ys(yCoord);\n        sort(ys.begin(), ys.end());\n        ys.erase(unique(ys.begin(), ys.end()), ys.end());\n        int m = ys.size();\n        vector<int> seg(2 * m, INT_MAX);\n        vector<int> colx;\n        vector<vector<int>> coly;\n        for (int i = 0; i < n; ) {\n            int x = xCoord[idx[i]];\n            vector<int> v;\n            while (i < n && xCoord[idx[i]] == x) { v.push_back(yCoord[idx[i]]); ++i; }\n            colx.push_back(x);\n            coly.push_back(move(v));\n        }\n        int C = colx.size();\n        long long ans = -1;\n        for (int c = C - 1; c >= 0; --c) {\n            int x = colx[c];\n            vector<int>& v = coly[c];\n            int k = v.size();\n            for (int t = 0; t + 1 < k; ++t) {\n                int y1 = v[t], y2 = v[t + 1];\n                int lo = (int)(lower_bound(ys.begin(), ys.end(), y1) - ys.begin()) + m;\n                int hi = (int)(lower_bound(ys.begin(), ys.end(), y2) - ys.begin()) + m + 1;\n                int res = INT_MAX;\n                while (lo < hi) {\n                    if (lo & 1) res = min(res, seg[lo++]);\n                    if (hi & 1) res = min(res, seg[--hi]);\n                    lo >>= 1; hi >>= 1;\n                }\n                if (res == INT_MAX) continue;\n                int ci = (int)(lower_bound(colx.begin(), colx.end(), res) - colx.begin());\n                vector<int>& w = coly[ci];\n                int p = (int)(lower_bound(w.begin(), w.end(), y1) - w.begin());\n                if (p + 1 < (int)w.size() && w[p + 1] == y2) {\n                    long long area = (long long)(res - x) * (long long)(y2 - y1);\n                    if (area > ans) ans = area;\n                }\n            }\n            for (int y : v) {\n                int j = (int)(lower_bound(ys.begin(), ys.end(), y) - ys.begin()) + m;\n                seg[j] = x;\n                for (j >>= 1; j >= 1; j >>= 1) seg[j] = min(seg[2 * j], seg[2 * j + 1]);\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

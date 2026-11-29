@@ -1,0 +1,40 @@
+{
+  "slug": "create-maximum-number",
+  "title": "Create Maximum Number",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Monotonic Stack + Greedy Merge",
+  "tc": "O(k*(m+n+k^2))",
+  "sc": "O(k)",
+  "spaceBreakdown": "- pick() stack vector: up to k entries → O(k)\n- merged candidate vector cur: k entries → O(k)\n- best result vector: k entries → O(k)\n- not counted: input arrays, returned vector (best is the return value)",
+  "approach": "The answer must be a merge of a length-i maximum subsequence of nums1 and a length-(k−i) maximum subsequence of nums2, for some split i. For each i (0..k), build each part with a monotonic-stack \"keep largest subsequence\" routine, then merge the two greedily (always take from the side whose remaining suffix is lexicographically larger). Trying all splits and keeping the best gives the correct answer because any valid answer factors this way and the greedy merge of two maximal subsequences is optimal for a fixed split.",
+  "hints": [
+    "The answer uses some digits from nums1 and some from nums2 - for a fixed count taken from nums1, what is the best possible arrangement of digits, and how many such counts must you consider given 1 ≤ k ≤ m + n?",
+    "Use a monotonic stack to extract the maximum subsequence of a given length (drop a smaller digit while a bigger one can still replace it). In Example 1, taking 1 digit from [3,4,6,5] gives [6], and 4 from [9,1,2,5,8,3] gives [9,5,8,3]; merging them greedily yields [9,8,6,5,3].",
+    "for i in max(0, k-n) .. min(k, m):\n    A = maxSubsequence(nums1, i)\n    B = maxSubsequence(nums2, k-i)\n    cur = merge(A, B)   # take from side with lexicographically larger remaining suffix\n    best = max(best, cur)\nreturn best\n\nmaxSubsequence(a, t):\n    stack = []\n    for x in a:\n        while stack not full-enough and top < x and drops remain:\n            pop\n        if size < t: push x",
+    "**Single-element arrays** - smallest allowed sizes force one side to contribute 0 or 1 digits.\n`Input: nums1 = [6], nums2 = [6], k = 2` → `Expected: [6,6]`\n⚠️ Bug: starting the split loop at i = 1 instead of max(0, k−n) → skips the valid split and returns [6] instead of [6,6].\n\n**Tie in merge** - equal digits must prefer the side with a better continuation.\n`Input: nums1 = [3,9], nums2 = [8,9], k = 3` → `Expected: [9,8,9]`\n⚠️ Bug: breaking merge ties arbitrarily (e.g. always taking from nums1) → returns [9,3,9] on this input.\n\n**All-equal digits** - every digit identical, only counts matter.\n`Input: nums1 = [5,5,5], nums2 = [5,5], k = 4` → `Expected: [5,5,5,5]`\n⚠️ Bug: popping from the stack when top == x (using < as <=) → drops needed digits and returns a shorter or wrong array.\n\n**Largest k uses everything** - k = m + n means no digit is dropped.\n`Input: nums1 = [6,7], nums2 = [6,0,4], k = 5` → `Expected: [6,7,6,0,4]`\n⚠️ Bug: merge that consumes a whole array before comparing suffixes properly → returns [6,0,4,6,7] instead of [6,7,6,0,4]."
+  ],
+  "followUps": [
+    {
+      "q": "What if the arrays can have up to 10^5 elements each?",
+      "a": "The per-split work is already near-linear; the total is O(k·(m+n)) which stays about 10^10 only if k is huge - but k ≤ m+n and each pick is O(m+n), so it becomes O((m+n)²) ≈ 10^10, too slow. You would need to prune splits (e.g. only splits whose leading digits can beat the current best) to keep it near O((m+n)·√(m+n)) in practice, with O(m+n) space."
+    },
+    {
+      "q": "What if you must return the maximum number as a string for k up to 10^5 with streaming input (digits arrive one at a time)?",
+      "a": "You can no longer try all splits offline; maintain the best k-length subsequence seen so far and update it incrementally as each digit arrives, re-merging only when the new digit improves a candidate. Time becomes O(k) amortized per digit in the common case, O(k) extra space for the current best."
+    },
+    {
+      "q": "What if instead of the maximum number you need the k-th lexicographically smallest valid number of length k?",
+      "a": "Keep the same decomposition (choose split i and maximal subsequences), but replace the greedy merge with counting: for each split, count how many distinct valid numbers exist and recurse on the digit position where counts accumulate. This turns it into a digit-DP / counting problem with roughly O(k·m·n) states and time, O(k·m·n) space unless memoized with a hash map."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> pick(const vector<int>& a, int t) {\n        vector<int> st;\n        st.reserve(t);\n        int drop = (int)a.size() - t;\n        for (int x : a) {\n            while (!st.empty() && drop > 0 && st.back() < x) {\n                st.pop_back();\n                drop--;\n            }\n            if ((int)st.size() < t) st.push_back(x);\n            else drop--;\n        }\n        return st;\n    }\n    bool greater(const vector<int>& a, int i, const vector<int>& b, int j) {\n        int an = a.size(), bn = b.size();\n        while (i < an && j < bn && a[i] == b[j]) { i++; j++; }\n        if (j == bn) return true;\n        if (i == an) return false;\n        return a[i] > b[j];\n    }\npublic:\n    vector<int> maxNumber(vector<int>& nums1, vector<int>& nums2, int k) {\n        int m = nums1.size(), n = nums2.size();\n        vector<int> best(k, -1);\n        for (int i = max(0, k - n); i <= min(k, m); i++) {\n            vector<int> A = pick(nums1, i);\n            vector<int> B = pick(nums2, k - i);\n            vector<int> cur;\n            cur.reserve(k);\n            int p = 0, q = 0;\n            while (p < i && q < k - i) {\n                if (greater(A, p, B, q)) cur.push_back(A[p++]);\n                else cur.push_back(B[q++]);\n            }\n            while (p < i) cur.push_back(A[p++]);\n            while (q < k - i) cur.push_back(B[q++]);\n            if (greater(cur, 0, best, 0)) best = cur;\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

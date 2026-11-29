@@ -1,0 +1,52 @@
+{
+  "slug": "create-grid-with-exactly-k-paths-i",
+  "title": "Create Grid With Exactly K Paths I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Constructive Grid / Combinatorial Block Placement",
+  "tc": "O(m*n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- vector<string> g: m strings of length n → O(m·n) (this is the returned output)\n- loop indices: O(1)\n- recursion depth: none\n- not counted: returned vector (LeetCode convention) → auxiliary SC O(1)",
+  "approach": "Since k ≤ 4, build a small open block at the top-left whose number of monotone paths equals k (2×2 gives 2, 2×3 gives 3, 2×4 gives 4, or a 3×3 with top-right and bottom-left blocked gives 4), then connect the block's bottom-right cell to (m−1, n−1) with a single right/down corridor and fill everything else with '#'. The corridor adds exactly one continuation per block path, so the total stays k. If m = 1 or n = 1 only k = 1 is achievable (a single corridor); if the block cannot fit in any orientation, return {}.",
+  "hints": [
+    "For a fixed grid size, what determines how many right/down paths exist from corner to corner - and could you make a tiny sub-region that \"generates\" exactly k of them while the rest of the grid contributes none? Note k is at most 4.",
+    "Use a small fully-open rectangle as a path counter: an empty 2×2 has C(2,1)=2 paths, an empty 2×3 has 3, an empty 2×4 has 4. E.g. for m=2,n=3,k=2: open rows 0-1, cols 0-1, then one corridor right along row 1 → [\"..#\",\"...\"].",
+    "```\nif k == 1: open row 0 and column n-1, return\nif m < 2 or n < 2: return empty\nchoose block size (bh,bw) whose open path count equals k:\n    k=2 → 2×2; k=3 → 2×3 (or 3×2); k=4 → 2×4 (or 4×2, or 3×3 minus two corners)\nif no block fits: return empty\nfill grid with '#'\nopen the block cells (for 3×3/k=4 also block (0,2) and (2,0))\nopen column bw-1 from row bh-1 down to m-1\nopen row m-1 from column bw-1 right to n-1\nreturn grid\n```",
+    "**Single row/column** - a 1×n grid has exactly one monotone route, so only k=1 works.\n`Input: m = 1, n = 4, k = 2` → `Expected: []`\n⚠️ Bug: placing a 2×2 block without checking m ≥ 2 → writes out of bounds / wrong grid instead of [].\n\n**k = 1 in a tall grid** - the corridor must be one unbroken L-shape.\n`Input: m = 3, n = 2, k = 1` → `Expected: [\"..\",\"#.\",\"#.\"]` (any single-corridor grid)\n⚠️ Bug: opening the full first column instead of row 0 + last column still works, but opening both row 0 and column 0 fully creates 3 paths, not 1.\n\n**k = 4 in a 3×3** - 2×4 and 4×2 don't fit; only the corner-blocked 3×3 works.\n`Input: m = 3, n = 3, k = 4` → `Expected: [\"..#\",\"...\",\"#..\"]`\n⚠️ Bug: returning [] when n < 4 without trying the 3×3-with-blocked-corners pattern → wrong [] on a solvable input.\n\n**k = 3 in a 2×2** - no 2×3 or 3×2 block fits, and 2×2 only yields 2 paths.\n`Input: m = 2, n = 2, k = 3` → `Expected: []`\n⚠️ Bug: falling back to a 2×2 open block for k = 3 → returns a grid with 2 paths instead of [].\n\n**1×1 grid** - the corridor is just the single cell.\n`Input: m = 1, n = 1, k = 1` → `Expected: [\".\"]`\n⚠️ Bug: assuming m,n ≥ 2 for k = 1 and returning [] → wrong empty answer."
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be up to 10^9?",
+      "a": "Use larger open rectangles: an empty a×b block has C(a+b−2, a−1) paths, and you can combine disjoint \"counter\" blocks joined by single corridors, multiplying their path counts. With binomial values up to ~C(18,9)=48620 per block and multiplicative composition, a few blocks cover huge k; construction stays O(m·n)."
+    },
+    {
+      "q": "What if paths may also move left or up?",
+      "a": "Path counting becomes a general graph path-count problem, which is #P-hard in general, but on small grids you can brute-force or use DP with cycle handling (e.g. matrix power / inclusion-exclusion). For m,n ≤ 10 a search over obstacle placements with a path-count DP is feasible."
+    },
+    {
+      "q": "What if you must also minimize the number of free cells?",
+      "a": "Keep the same block-plus-corridor skeleton and choose the smallest block (by cell count) whose open path count equals k, e.g. 2×2 for k=2 rather than larger shapes. The grid size is O(m·n) to output regardless; the search over block shapes is constant for bounded k."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<string> createGrid(int m, int n, int k) {\n        vector<string> g(m, string(n, '#'));\n        if (k == 1) {\n            for (int j = 0; j < n; j++) g[0][j] = '.';\n            for (int i = 0; i < m; i++) g[i][n - 1] = '.';\n            return g;\n        }\n        if (m < 2 || n < 2) return {};\n        int bh = 0, bw = 0;\n        bool corners = false;\n        if (k == 2) { bh = 2; bw = 2; }\n        else if (k == 3) {\n            if (n >= 3) { bh = 2; bw = 3; }\n            else if (m >= 3) { bh = 3; bw = 2; }\n            else return {};\n        } else { // k == 4\n            if (n >= 4) { bh = 2; bw = 4; }\n            else if (m >= 4) { bh = 4; bw = 2; }\n            else if (m >= 3 && n >= 3) { bh = 3; bw = 3; corners = true; }\n            else return {};\n        }\n        for (int i = 0; i < bh; i++)\n            for (int j = 0; j < bw; j++)\n                g[i][j] = '.';\n        if (corners) { g[0][bw - 1] = '#'; g[bh - 1][0] = '#'; }\n        for (int i = bh - 1; i < m; i++) g[i][bw - 1] = '.';\n        for (int j = bw - 1; j < n; j++) g[m - 1][j] = '.';\n        return g;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T03:38:24.711Z"
+    }
+  }
+}

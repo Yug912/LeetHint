@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-rotations-to-dial-a-number-ii",
+  "title": "Minimum Rotations to Dial a Number II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prefix/Suffix Transition Delta Scan",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- no containers allocated; only scalar accumulators → O(1)\n- recursion depth: none\n- not counted: input string s",
+  "approach": "The circular distance is symmetric, so reversing a suffix keeps all internal transition costs unchanged; only the transition entering position k changes (from dist(prev, s[k]) to dist(prev, s[n-1]), where prev is 0 for k=0). Compute the base total cost of dialing s, then for each k compute the delta of that single changed transition and take the minimum (including no reversal). Answer = base + min(0, best delta). O(n) time, O(1) extra space.",
+  "hints": [
+    "When you reverse a chunk of the string, which pairs of consecutive dialed digits actually change their rotation cost - and which one does? With n up to 10^5, how many candidate reversal points can you afford to evaluate?",
+    "Precompute the total cost of dialing s as-is; then scan each possible split point, recomputing only the single transition that crosses into the reversed part. For \"1502\", base cost is 1+4+5+2=12, and at k=1 the entering transition d(1,5)=4 becomes d(1,2)=1, giving 12-3=9.",
+    "```\ntotal = sum over i of dist(prev, s[i])   # prev starts at 0\nbest = 0\nfor k in 0..n-1:\n    prev = (k == 0 ? 0 : s[k-1])\n    delta = dist(prev, s[n-1]) - dist(prev, s[k])\n    best = min(best, delta)\nreturn total + best\n```",
+    "**Single digit** - n = 1, reversal changes nothing since the entering transition equals the only transition.\n`Input: n = 1, s = \"9\"` → `Expected: 1`\n⚠️ Bug: forcing a reversal at k=0 and adding a wrong delta → returns 2 instead of 1.\n\n**No reversal is best** - reversing only helps when the delta is negative.\n`Input: n = 4, s = \"2916\"` → `Expected: 12`\n⚠️ Bug: initializing best to a large value but forgetting to allow \"no operation\" when all deltas are positive → returns 13 instead of 12.\n\n**Full-string reversal** - k = 0 uses the initial pointer 0 as the preceding digit, not s[-1].\n`Input: n = 4, s = \"4219\"` → `Expected: 6`\n⚠️ Bug: using prev = s[k-1] unchecked at k = 0 (reading s[-1] or using s[0]) → returns 9 instead of 6.\n\n**Wrap-around distance** - distance must be min(|a-b|, 10-|a-b|), e.g. d(9,0)=1 not 9.\n`Input: n = 2, s = \"90\"` → `Expected: 1`\n⚠️ Bug: using absolute difference |9-0|=9 → returns 9 instead of 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if you could reverse at most two suffixes (each suffix of the current string)?",
+      "a": "The same observation applies recursively: each reversal only changes one entering transition, so you can greedily/DP over positions taking the best delta at each stage; a DP over \"number of reversals used\" with the same per-position deltas runs in O(2n) time and O(1) space."
+    },
+    {
+      "q": "What if the dial had m digits (0..m-1) instead of 10?",
+      "a": "Nothing changes structurally - dist(a,b) = min(|a-b|, m-|a-b|) and the scan stays O(n) time, O(1) space; only the distance helper parameter changes."
+    },
+    {
+      "q": "What if you must stream the string and cannot store it (n unknown in advance)?",
+      "a": "You can maintain the running base total and the best delta seen so far, but the delta for position k needs s[n-1], the last character - so keep a one-pass pass storing only per-position deltas is impossible without the last digit; instead do two passes (buffer or re-read): still O(1) memory beyond the input stream if re-reading is allowed, O(n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int dist(int a, int b) {\n        int d = a > b ? a - b : b - a;\n        return d > 5 ? 10 - d : d;\n    }\npublic:\n    int minRotations(int n, string s) {\n        int total = 0;\n        int prev = 0;\n        for (int i = 0; i < n; ++i) {\n            total += dist(prev, s[i] - '0');\n            prev = s[i] - '0';\n        }\n        int best = 0;\n        int last = s[n - 1] - '0';\n        prev = 0;\n        for (int k = 0; k < n; ++k) {\n            int cur = s[k] - '0';\n            int delta = dist(prev, last) - dist(prev, cur);\n            if (delta < best) best = delta;\n            prev = cur;\n        }\n        return total + best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

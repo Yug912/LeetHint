@@ -1,0 +1,52 @@
+{
+  "slug": "booking-concert-tickets-in-groups",
+  "title": "Booking Concert Tickets in Groups",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Segment Tree with Range Max + Range Sum + Lazy Propagation",
+  "tc": "O((n + Q) log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> sm (segment tree sums): 4n entries → O(n)\n- vector<long long> mx (segment tree maxes): 4n entries → O(n)\n- vector<char> lz (lazy set-to-0 tags): 4n entries → O(n)\n- recursion depth of build/query/update: O(log n) (balanced tree)\n- not counted: returned vector<int> from gather",
+  "approach": "Seats in each row are always consumed from the left, so a row is fully described by one number: how many seats remain in it. Build a segment tree over rows storing both the sum and the max of \"remaining seats\", with a lazy \"set range to 0\" tag. `gather` descends the tree to find the leftmost row ≤ maxRow whose max remaining ≥ k, then point-updates that row; `scatter` first checks the range sum over rows [0, maxRow], then repeatedly takes the leftmost non-empty row, zeroing it via the lazy range-assign when fully consumed and point-updating it on the final partial take. Correctness follows because the leftmost-row / leftmost-seat policy is exactly what the tree descent and greedy fill implement.",
+  "hints": [
+    "Seats only ever leave a row from its left end, so at any moment each row is captured by a single number. With up to 5·10^4 rows and 5·10^4 calls, how can you answer \"among rows 0..maxRow, does any row still hold a run of k free seats?\" and \"how many seats total remain in rows 0..maxRow?\" without rescanning rows on every call?",
+    "Use a segment tree over rows keeping per-row remaining seats, storing both range max and range sum, plus a lazy \"set to 0\" tag. In Example 1 after `gather(4,0)` row 0 has 1 seat left, so its max is 1 - a max query over rows 0..0 immediately explains why `gather(2,0)` fails while a sum query over rows 0..1 gives 6, letting `scatter(5,1)` succeed.",
+    "build tree: leaf = m (remaining seats), node keeps sum and max of children\n\ngather(k, maxRow):\n    if k > m: return []\n    r = leftmost row ≤ maxRow with max ≥ k   (tree descent)\n    if none: return []\n    rem = sum at row r\n    set row r to rem - k\n    return [r, m - rem]\n\nscatter(k, maxRow):\n    if sum over rows 0..maxRow < k: return false\n    need = k\n    while need > 0:\n        r = leftmost row ≤ maxRow with remaining > 0\n        rem = remaining at r\n        if rem ≤ need: lazy-assign 0 to row r\n        else: set row r to rem - need\n        need -= min(rem, need)\n    return true",
+    "**Overflow in the sum check** - with n = 5·10^4 rows of m = 10^9 seats the range sum reaches 5·10^13, far past 2^31 − 1.\n`Input: [\"BookMyShow\",\"scatter\"] [[50000,1000000000],[1000000000,49999]]` → `Expected: [null,true]`\n⚠️ Bug: storing the tree sums in `int` wraps around → returns `false` on this input.\n\n**k larger than a whole row in gather** - k can be up to 10^9 while a row holds at most m seats.\n`Input: [\"BookMyShow\",\"gather\",\"gather\"] [[1,5],[6,0],[5,0]]` → `Expected: [null,[],[0,0]]`\n⚠️ Bug: skipping the `k > m` guard and computing the seat as `m - k` → returns `[0,-1]` for `gather(6,0)`.\n\n**Partial row must still allow a later gather in a lower row** - scatter stops mid-row, leaving a fragment that cannot host a big group but the next row can.\n`Input: [\"BookMyShow\",\"scatter\",\"gather\"] [[2,5],[3,1],[3,1]]` → `Expected: [null,true,[1,0]]`\n⚠️ Bug: after scatter, treating the partially filled row 0 as the only candidate (or marking it fully used) → returns `[]` instead of `[1,0]`.\n\n**Exact-fit scatter** - the available seats may equal k exactly; the check must be `sum < k` fails, i.e. equality succeeds.\n`Input: [\"BookMyShow\",\"scatter\",\"scatter\"] [[2,5],[10,1],[1,0]]` → `Expected: [null,true,false]`\n⚠️ Bug: rejecting when `sum == k` (using `sum <= k` as the failure test) → returns `false` for the first scatter.\n\n**maxRow = 0 boundary** - queries restricted to the first row only.\n`Input: [\"BookMyShow\",\"gather\",\"scatter\"] [[2,5],[5,0],[1,0]]` → `Expected: [null,[0,0],true]`\n⚠️ Bug: an off-by-one descent that excludes the boundary row (checking `l < maxRow` instead of `l <= maxRow`) → returns `[]` and `false`."
+  ],
+  "followUps": [
+    {
+      "q": "What if seats could be released (a `cancel(row, seat)` operation), reopening arbitrary seats inside a row?",
+      "a": "A single \"leftmost remaining count\" per row no longer suffices, since freed seats create holes; each row would need its own structure (e.g. a bitset/interval set) for contiguous runs, and the global tree would track per-row counts of free seats for scatter. Gather becomes O(log m + log n) per row probe and scatter stays O(log n) per row touched plus the row-level search."
+    },
+    {
+      "q": "What if n could be 10^9 (rows too many to build a tree over)?",
+      "a": "Use a dynamic/implicit segment tree (or a balanced BST of empty runs) that creates nodes only for touched rows; initial state \"all rows have m seats\" is implicit. Time becomes O(Q log n) with O(Q log n) memory instead of O(n)."
+    },
+    {
+      "q": "What if we must also support \"gather the row with the fewest total bookings among valid rows\" (load balancing) instead of the smallest row?",
+      "a": "Replace the max-of-remaining descent with a tree keyed on the secondary criterion (e.g. store min occupancy and descend toward the least-occupied valid row), keeping the same sum/lazy machinery for scatter. Complexity stays O((n + Q) log n) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class BookMyShow {\npublic:\n    int n, m;\n    vector<long long> sm, mx;\n    vector<char> lz;\n\n    BookMyShow(int n, int m) : n(n), m(m) {\n        sm.assign(4 * n, 0);\n        mx.assign(4 * n, 0);\n        lz.assign(4 * n, 0);\n        build(1, 0, n - 1);\n    }\n\n    void build(int nd, int l, int r) {\n        if (l == r) { sm[nd] = mx[nd] = m; return; }\n        int mid = (l + r) / 2;\n        build(2 * nd, l, mid);\n        build(2 * nd + 1, mid + 1, r);\n        pull(nd);\n    }\n\n    void pull(int nd) {\n        sm[nd] = sm[2 * nd] + sm[2 * nd + 1];\n        mx[nd] = max(mx[2 * nd], mx[2 * nd + 1]);\n    }\n\n    void push(int nd, int l, int r) {\n        if (lz[nd]) {\n            lz[nd] = 0;\n            if (l != r) {\n                lz[2 * nd] = lz[2 * nd + 1] = 1;\n                sm[2 * nd] = sm[2 * nd + 1] = 0;\n                mx[2 * nd] = mx[2 * nd + 1] = 0;\n            }\n        }\n    }\n\n    void set0(int nd, int l, int r, int i, int j) {\n        if (j < l || r < i) return;\n        if (i <= l && r <= j) { sm[nd] = 0; mx[nd] = 0; lz[nd] = 1; return; }\n        push(nd, l, r);\n        int mid = (l + r) / 2;\n        set0(2 * nd, l, mid, i, j);\n        set0(2 * nd + 1, mid + 1, r, i, j);\n        pull(nd);\n    }\n\n    void upd(int nd, int l, int r, int i, long long v) {\n        if (l == r) { sm[nd] = mx[nd] = v; return; }\n        push(nd, l, r);\n        int mid = (l + r) / 2;\n        if (i <= mid) upd(2 * nd, l, mid, i, v);\n        else upd(2 * nd + 1, mid + 1, r, i, v);\n        pull(nd);\n    }\n\n    long long qsum(int nd, int l, int r, int i, int j) {\n        if (j < l || r < i) return 0;\n        if (i <= l && r <= j) return sm[nd];\n        push(nd, l, r);\n        int mid = (l + r) / 2;\n        return qsum(2 * nd, l, mid, i, j) + qsum(2 * nd + 1, mid + 1, r, i, j);\n    }\n\n    // leftmost index in [0, j] whose remaining seats >= k, or -1\n    int findLeft(int nd, int l, int r, int j, long long k) {\n        if (mx[nd] < k || l > j) return -1;\n        if (l == r) return l;\n        push(nd, l, r);\n        int mid = (l + r) / 2;\n        int res = -1;\n        if (l <= j) res = findLeft(2 * nd, l, mid, j, k);\n        if (res != -1) return res;\n        return findLeft(2 * nd + 1, mid + 1, r, j, k);\n    }\n\n    vector<int> gather(int k, int maxRow) {\n        if (k > m) return {};\n        int r = findLeft(1, 0, n - 1, maxRow, k);\n        if (r < 0) return {};\n        long long rem = qsum(1, 0, n - 1, r, r);\n        upd(1, 0, n - 1, r, rem - k);\n        return {r, (int)(m - rem)};\n    }\n\n    bool scatter(int k, int maxRow) {\n        if (qsum(1, 0, n - 1, 0, maxRow) < (long long)k) return false;\n        long long need = k;\n        while (need > 0) {\n            int r = findLeft(1, 0, n - 1, maxRow, 1);\n            long long rem = qsum(1, 0, n - 1, r, r);\n            long long take = min(rem, need);\n            if (take == rem) set0(1, 0, n - 1, r, r);\n            else upd(1, 0, n - 1, r, rem - need);\n            need -= take;\n        }\n        return true;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 10,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T03:25:55.210Z"
+    }
+  }
+}

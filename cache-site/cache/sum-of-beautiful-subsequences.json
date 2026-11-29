@@ -1,0 +1,40 @@
+{
+  "slug": "sum-of-beautiful-subsequences",
+  "title": "Sum of Beautiful Subsequences",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "GCD Inclusion-Exclusion + Fenwick DP on Subsequences",
+  "tc": "O(maxV·H(maxV) + Σ_g n_g·log n)",
+  "sc": "O(maxV + n)",
+  "spaceBreakdown": "- vector<vector<int>> pos: maxV+1 buckets holding n indices total → O(maxV + n)\n- vector<long long> F: maxV+1 entries → O(maxV)\n- vector<long long> bit (Fenwick): n+1 entries → O(n)\n- vector<int> scaled and sorted copy s: up to n entries each → O(n)\n- sort() stack: O(log n)\n- not counted: input nums, returned int",
+  "approach": "For each g, keep only elements divisible by g, divide them by g, and count strictly increasing subsequences of that scaled list with a Fenwick tree (dp over ranks: ways ending at an element = 1 + sum of ways at strictly smaller ranks). This count cnt_g covers all subsequences whose GCD is a multiple of g, so processing g from max down to 1 and setting F[g] = cnt_g − Σ F[multiples of g] gives exact counts by inclusion-exclusion. The answer is Σ g·F[g] mod 1e9+7.",
+  "hints": [
+    "A subsequence's GCD divides every element in it - so for a fixed value g, only some elements of nums are even eligible. If you counted increasing picks among exactly those eligible elements (in original order), what set of GCDs would that count cover, and how could exact counts be recovered from these overlapping covers?",
+    "Use a Fenwick tree over compressed values to count strictly increasing subsequences ending at each element, then peel off multiples from largest g down. Example: nums = [4,6], g = 2 keeps [4,6] → scaled [2,3], and the tree counts 3 subsequences ([2],[3],[2,3]) - these have GCDs 4, 6, 2, all multiples of 2.",
+    "for g from maxV down to 1:\n    scaled = [nums[i]/g for every i with g | nums[i]], in original order\n    compress scaled values; clear Fenwick\n    cnt = 0\n    for each x in scaled (in order):\n        r = rank of x\n        c = 1 + Fenwick.prefix(r - 1)   # strictly smaller ranks\n        cnt += c;  Fenwick.add(r, c)\n    F[g] = cnt - (F[2g] + F[3g] + ...)   # mod, fix negatives\nanswer = Σ g * F[g] mod 1e9+7",
+    "**Single element** - n = 1, the whole answer is one subsequence.\n`Input: nums = [7]` → `Expected: 7`\n⚠️ Bug: forgetting the single-element subsequence (starting dp at 0 instead of 1) → returns 0\n\n**Duplicates, strictly increasing** - equal elements cannot extend each other.\n`Input: nums = [2,2]` → `Expected: 4`\n⚠️ Bug: querying prefix(r) instead of prefix(r−1) (non-strict comparison) counts [2,2] as increasing → returns 8\n\n**All elements equal** - only singletons are valid subsequences.\n`Input: nums = [5,5,5]` → `Expected: 15`\n⚠️ Bug: using ≤ in the rank query → counts pairs/triples of equal values → returns 45\n\n**Negative after subtraction** - F[g] = cnt_g − Σ F[multiples] can go negative before the mod.\n`Input: nums = [4,6]` → `Expected: 12`\n⚠️ Bug: computing (tot − sub) % MOD without re-adding MOD → returns a huge wrong value (e.g. F[1] path yields 10^9+6-based garbage) instead of 12\n\n**Overflow in the final sum** - g·F[g] reaches 7·10^4 × (10^9+6) ≈ 7·10^13.\n`Input: nums = [1,2,3]` → `Expected: 10`\n⚠️ Bug: accumulating ans or g*F[g] in int → overflow wraps → wrong output on large inputs"
+  ],
+  "followUps": [
+    {
+      "q": "What if we needed the count of increasing subsequences with GCD exactly g for every g as a full array, not just the weighted sum?",
+      "a": "The same computation already produces exactly that: the F[g] array from the top-down inclusion-exclusion is the per-g count; just return it instead of the weighted sum. Time and space stay O((maxV + n·τ(maxV))·log n) and O(maxV + n)."
+    },
+    {
+      "q": "What if nums[i] could be up to 10^9 with n still 10^4?",
+      "a": "Per-g iteration over multiples up to maxV becomes infeasible; instead factor each element and iterate only over divisors of values actually present (collect divisor sets per element, ≤ ~1340 divisors each), and do the Möbius-style subtraction only over g that divide some element. Time becomes O(n·√maxV + n·d(max)·log n)."
+    },
+    {
+      "q": "What if the array arrives as a stream and we must report the answer after each prefix?",
+      "a": "Keep, for every g, a Fenwick tree over the scaled values seen so far (built incrementally as elements divisible by g arrive), and maintain cnt_g online; the exact counts F[g] can no longer be finished top-down cheaply per query, so maintain the answer via Möbius using Σ_{g|G} μ(G/g)·cnt_g computed lazily over divisors of the new element. Each update costs O(τ(a_i)·log n) time and O(maxV + n·τ) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    static constexpr long long MOD = 1000000007LL;\n    int N;\n    vector<long long> bit;\n    void upd(int i, long long v){ for(; i <= N; i += i & (-i)) bit[i] = (bit[i] + v) % MOD; }\n    long long qry(int i){ long long s = 0; for(; i > 0; i -= i & (-i)) s += bit[i]; return s % MOD; }\n\n    int totalBeauty(vector<int>& nums) {\n        int n = nums.size();\n        int maxV = *max_element(nums.begin(), nums.end());\n        vector<vector<int>> pos(maxV + 1);\n        for(int i = 0; i < n; i++) pos[nums[i]].push_back(i);\n        vector<long long> F(maxV + 1, 0);\n        vector<int> scaled; scaled.reserve(n);\n        bit.assign(n + 1, 0);\n        for(int g = maxV; g >= 1; g--){\n            scaled.clear();\n            for(int m = g; m <= maxV; m += g)\n                for(int idx : pos[m]) scaled.push_back(nums[idx] / g);\n            int k = scaled.size();\n            if(k == 0){ F[g] = 0; continue; }\n            vector<int> s(scaled);\n            sort(s.begin(), s.end());\n            s.erase(unique(s.begin(), s.end()), s.end());\n            N = s.size();\n            for(int i = 1; i <= N; i++) bit[i] = 0;\n            long long tot = 0;\n            for(int i = 0; i < k; i++){\n                int r = (int)(lower_bound(s.begin(), s.end(), scaled[i]) - s.begin()) + 1;\n                long long c = (qry(r - 1) + 1) % MOD;\n                tot = (tot + c) % MOD;\n                upd(r, c);\n            }\n            long long sub = 0;\n            for(int m = 2 * g; m <= maxV; m += g) sub = (sub + F[m]) % MOD;\n            F[g] = ((tot - sub) % MOD + MOD) % MOD;\n        }\n        long long ans = 0;\n        for(int g = 1; g <= maxV; g++) ans = (ans + (long long)g * F[g]) % MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

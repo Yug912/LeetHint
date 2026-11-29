@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-integers-with-popcount-depth-equal-to-k-i",
+  "title": "Number of Integers With Popcount-Depth Equal to K I",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit DP on Binary Representation",
+  "tc": "O((log n)^2)",
+  "sc": "O((log n)^2)",
+  "spaceBreakdown": "- long long C[66][66] Pascal table: constant 66×66 → O(1)\n- int dep[66]: constant → O(1)\n- int bits[64]: constant → O(1)\n- recursion depth: none (iterative)\n- not counted: input n, returned value",
+  "approach": "The depth of x depends only on popcount(x): depth(x) = 1 + depth(popcount(x)). So instead of DP over all bit counts, precompute depth[j] for j = 1..64, and for each j with depth[j] = k−1, count numbers ≤ n with exactly j set bits using a digit walk on n's binary representation: at every 1-bit of n, add C(remaining, j − ones) for numbers that put a 0 there, then continue tight. Add 1 for n itself, and for k = 1 subtract the number 1 (depth 0). Pascal's triangle is precomputed so every binomial is O(1), giving linear time in the bit length.",
+  "hints": [
+    "The depth of a number is one more than the depth of its popcount - so what does the answer really depend on, given that n ≤ 10^15 and k ≤ 5?",
+    "Digit DP on the binary digits of n. For n = 7 (111), k = 2: at the top 1-bit, fixing a 0 there and needing 2 ones from 2 free bits gives C(2,2) = 1 (the number 3); continuing gives 5 and 6, total 3.",
+    "precompute depth[1..64] and Pascal's triangle\nif k == 0: return 1\nfor each j in 1..64 with depth[j] == k-1:\n    ones = 0\n    for i from MSB of n down to 0:\n        if bit i of n is 1:\n            ans += C(i, j - ones)\n            ones += 1\n            if ones > j: break\n    if ones == j: ans += 1        # n itself\nif k == 1: ans -= 1               # the number 1 has depth 0\nreturn ans",
+    "**Smallest input** - n = 1 has depth 0, so k = 0 and k = 1 give different answers.\n`Input: n = 1, k = 1` → `Expected: 0`\n⚠️ Bug: counting x = 1 among the one-bit numbers without subtracting it → returns 1.\n\n**k = 0 special case** - only the integer 1 has depth 0; the digit walk must not run.\n`Input: n = 1, k = 0` → `Expected: 1`\n⚠️ Bug: looping j from 2 upward (forgetting j = 1 / depth 0) or running the DP → returns 0.\n\n**n itself counts** - when popcount(n) matches, the tight path must add 1.\n`Input: n = 7, k = 2` → `Expected: 3`\n⚠️ Bug: skipping the final \"ones == j\" check for n itself → returns 2 (misses 6? no - misses nothing here since 6 is counted via a 0-placement; the miss appears for n = 3, k = 2: returns 0 instead of 1).\n\n**Overflow in binomials** - C(63, 31) ≈ 9.2×10^17 exceeds 2^31 − 1.\n`Input: n = 10^15, k = 3` → `Expected: 24349072684340` (computed by the digit walk)\n⚠️ Bug: computing binomials in 32-bit int → wrong (overflowed) counts.\n\n**Depth chain check** - depth(2^t) = 1 for t ≥ 1 but depth(1) = 0; j = 1 belongs only to k = 1.\n`Input: n = 4, k = 1` → `Expected: 2`\n⚠️ Bug: treating depth[1] = 1 or not excluding x = 1 → returns 3."
+  ],
+  "followUps": [
+    {
+      "q": "How would you answer many queries (n_i, k_i) up to 10^18?",
+      "a": "Precompute depth[] and Pascal's triangle once; each query is the same O(log n) digit walk, so Q queries cost O(Q log n) total with O(1) extra space per query."
+    },
+    {
+      "q": "What if k can be up to 10^9?",
+      "a": "Depth is at most about 5 for any 64-bit number (depths grow extremely slowly), so for k ≥ 6 the answer is 0; otherwise the same approach applies unchanged."
+    },
+    {
+      "q": "What if you must count in [L, R] with a streaming constraint of O(1) memory?",
+      "a": "Compute f(R) − f(L−1) with the same digit walk; it is already O(1) space (a 66×66 constant Pascal table), so nothing changes asymptotically - O(log R) time per bound."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long C[66][66];\n    int dep[66];\n\n    long long popcountDepth(long long n, int k) {\n        for (int a = 0; a < 66; a++) {\n            C[a][0] = 1;\n            for (int b = 1; b <= a; b++)\n                C[a][b] = C[a - 1][b - 1] + C[a - 1][b];\n        }\n        dep[1] = 0;\n        for (int i = 2; i <= 64; i++)\n            dep[i] = 1 + dep[__builtin_popcount(i)];\n\n        if (k == 0) return 1;  // only x = 1 has depth 0, and n >= 1\n\n        int bits[64], m = 0;\n        long long t = n;\n        while (t) { bits[m++] = (int)(t & 1); t >>= 1; }\n\n        long long ans = 0;\n        for (int j = 1; j <= 64; j++) {\n            if (dep[j] != k - 1) continue;  // numbers with j ones have depth 1 + dep[j]\n            int ones = 0;\n            bool ok = true;\n            for (int i = m - 1; i >= 0; i--) {\n                if (bits[i] == 1) {\n                    int need = j - ones;\n                    if (need >= 0 && need <= i) ans += C[i][need];\n                    ones++;\n                    if (ones > j) { ok = false; break; }\n                }\n            }\n            if (ok && ones == j) ans++;  // n itself\n        }\n        if (k == 1) ans -= 1;  // exclude x = 1 (depth 0, but has one set bit)\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

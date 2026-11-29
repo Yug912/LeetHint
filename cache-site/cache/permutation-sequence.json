@@ -1,0 +1,40 @@
+{
+  "slug": "permutation-sequence",
+  "title": "Permutation Sequence",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Factorial Number System + Fenwick Tree",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- int bit[10]: BIT array tracking available digits, up to n entries → O(n)\n- long long fact[10]: precomputed factorial table, up to n entries → O(n)\n- string result: O(n) - not counted (returned output)\n- recursion depth: none (iterative)",
+  "approach": "Use the factorial number system: for each position, the leading digit is determined by which block of (remaining−1)! permutations k falls into. Maintain a Fenwick tree (BIT) where position i holds 1 if digit i is still available. To select the r-th remaining digit, use BIT binary search (order-statistic select) in O(log n). After selecting, update the BIT to remove that digit. This yields O(n log n) total time instead of O(n²) from vector::erase.",
+  "hints": [
+    "For n = 3, the listing goes 123, 132, 213, 231, 312, 321. What pattern in this ordered listing lets you jump directly to the k-th permutation without generating the ones before it?",
+    "Use a Fenwick tree (BIT) storing 1 for each available digit, supporting order-statistic select (find the r-th remaining) and delete in O(log n). For n=4, k=9: block = 3! = 6, idx = (9−1)/6 = 1, select the 2nd available digit = 2, delete it, continue with k = 3.",
+    "```\nk = k - 1\nbuild BIT with 1 at positions 1..n\nfor rem from n down to 1:\n    block = (rem-1)!\n    idx = k / block\n    k = k % block\n    digit = BIT.select(idx + 1)   // (idx+1)-th still-available\n    append digit to result\n    BIT.update(digit, -1)\nreturn result\n```",
+    "**Smallest input** - n=1, k=1, only one permutation exists.\n`Input: n = 1, k = 1` → `Expected: \"1\"`\n⚠️ Bug: loop condition `rem > 1` instead of `rem >= 1` → returns \"\"\n\n**Not 0-indexing k** - k is 1-indexed in the problem statement.\n`Input: n = 3, k = 3` → `Expected: \"213\"`\n⚠️ Bug: omitting `k--` → idx = 3/2 = 1, selects 2 then 3 then 1 → returns \"231\"\n\n**Not removing selected digit** - each digit appears exactly once in a permutation.\n`Input: n = 3, k = 1` → `Expected: \"123\"`\n⚠️ Bug: skipping BIT update after select → reselects digit 1 every time → returns \"111\"\n\n**Largest k for largest n** - k = n! selects the fully reversed permutation.\n`Input: n = 9, k = 362880` → `Expected: \"987654321\"`\n⚠️ Bug: using `bit[next] <= target` instead of `<` in BIT binary search → skips the correct position, returns \"987654322\""
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 and you only need the permutation modulo a large prime?",
+      "a": "The factorial number system still determines each digit's block, but n! overflows standard types. Represent k in mixed-radix (factorial) form directly and use the BIT for select-and-delete as before. Time stays O(n log n), space O(n)."
+    },
+    {
+      "q": "What if you must answer many queries (different k values) for the same fixed n?",
+      "a": "Precompute factorials once. For each query, rebuild the BIT in O(n) and run the select-and-delete loop. Total time is O(q · n log n), space O(n) shared across queries."
+    },
+    {
+      "q": "What if the available symbols are an arbitrary sorted array rather than 1..n?",
+      "a": "The BIT still tracks positions 1..n. After selecting position p via order-statistic, map it to the actual symbol at index p−1 in the sorted array. No structural change to the algorithm; time and space remain O(n log n) and O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string getPermutation(int n, int k) {\n        int bit[10] = {0};\n        for (int i = 1; i <= n; i++) {\n            for (int j = i; j <= n; j += j & (-j)) {\n                bit[j] += 1;\n            }\n        }\n\n        long long fact[10];\n        fact[0] = 1;\n        for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i;\n\n        string result;\n        k--;\n\n        for (int rem = n; rem >= 1; rem--) {\n            long long block = fact[rem - 1];\n            int idx = k / block;\n            k = k % block;\n\n            int target = idx + 1;\n            int pos = 0;\n            int bitmask = 1;\n            while (bitmask <= n) bitmask <<= 1;\n            bitmask >>= 1;\n            while (bitmask > 0) {\n                int next = pos + bitmask;\n                if (next <= n && bit[next] < target) {\n                    target -= bit[next];\n                    pos = next;\n                }\n                bitmask >>= 1;\n            }\n            pos++;\n            result += ('0' + pos);\n\n            for (int j = pos; j <= n; j += j & (-j)) {\n                bit[j] -= 1;\n            }\n        }\n\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

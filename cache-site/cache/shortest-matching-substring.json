@@ -1,0 +1,40 @@
+{
+  "slug": "shortest-matching-substring",
+  "title": "Shortest Matching Substring",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "KMP + Two Pointers over Occurrence Lists",
+  "tc": "O(n + |p|)",
+  "sc": "O(n + |p|)",
+  "spaceBreakdown": "- prefix-function array in KMP: O(|segment|) ≤ O(|p|)\n- three occurrence lists (start,end pairs): up to n+1 entries each → O(n)\n- two-pointer state / scalars: O(1)\n- not counted: inputs s, p",
+  "approach": "The two '*' split p into three literal segments A, B, C; any matching substring is an occurrence of A, then B, then C consecutively. Find all occurrences of each segment with KMP (an empty segment \"occurs\" at every position). Sweep B's occurrences left to right with two pointers keeping the latest A ending at or before B's start and the earliest C starting at or after B's end; the answer is the minimum of (C end − A start). Correctness: every match contains some B occurrence, and for a fixed B the best A is the latest one that fits and the best C is the earliest one that fits (both pointers move monotonically).",
+  "hints": [
+    "The two '*' cut p into three literal pieces - if you knew every place each piece appears in s, how would you combine one appearance of each piece, in order, into the shortest covering span without rescanning s for every combination? (n ≤ 10^5 rules out trying all pairs of positions.)",
+    "Use KMP to list all match intervals of each of the three literal segments. In Example 1 (s = \"abaacbaecebce\", p = \"ba*c*ce\"), the middle segment \"c\" matches at indices 4, 8, 11; for the match at 8, pair it with the latest \"ba\" ending at or before index 8 and the earliest \"ce\" starting at or after index 9, giving length 13 − 5 = 8.",
+    "split p around the two stars into A, B, C\nfor each segment, list all match intervals (start, end) in s\n    (an empty segment matches at every position 0..n)\nif any non-empty segment has no match: return -1\nbestA = none\nfor each B-match (bl, br) in increasing order:\n    advance A-pointer while A-match ends at or before bl; remember its start as bestA\n    advance C-pointer to the first C-match starting at or after br\n    if both exist: answer = min(answer, C.end − bestA)",
+    "**Empty segments** - p = \"**\" makes all three segments empty, so the empty substring matches.\n`Input: s = \"a\", p = \"**\"` → `Expected: 0`\n⚠️ Bug: only building occurrence lists for non-empty segments → returns -1.\n\n**Empty middle segment** - B = \"\" matches at every position, including position n.\n`Input: s = \"abc\", p = \"abc**\"` → `Expected: 3`\n⚠️ Bug: skipping the empty middle segment entirely → returns -1.\n\n**Overlapping adjacent matches** - A's match must end at or before B's start, never overlap it.\n`Input: s = \"aaa\", p = \"a*a*a\"` → `Expected: 3`\n⚠️ Bug: using A.end < B.start vs A.end ≤ B.start incorrectly (allowing shared characters) → returns 2.\n\n**Segment absent from s** - a literal piece may simply not occur.\n`Input: s = \"baccbaadbc\", p = \"cc*baa*adb\"` → `Expected: -1`\n⚠️ Bug: returning 0 (or the empty-segment default) when a non-empty segment has no occurrence → returns 0.\n\n**Tight boundary** - the match must end exactly at s's last character.\n`Input: s = \"ab\", p = \"*b*\"` → `Expected: 1`\n⚠️ Bug: iterating empty-segment positions only up to n−1 instead of n → returns -1."
+  ],
+  "followUps": [
+    {
+      "q": "How would you handle a pattern with k ≥ 0 '*' characters (k+1 literal segments)?",
+      "a": "Build occurrence lists for all k+1 segments and sweep the middle segment's matches with a pointer per side, or do a general DP over segments where f[i][j] = smallest end of a match of the first i segments ending at position j. With k fixed it stays O(n + |p|); in general it is O((k+1)·n)."
+    },
+    {
+      "q": "Can you return the actual shortest matching substring, not just its length?",
+      "a": "Store, alongside each B occurrence, the bestA start and bestC end when the minimum is updated, then reconstruct s[aStart..cEnd) at the end. Time and space stay O(n + |p|), plus O(answer) for the output."
+    },
+    {
+      "q": "What if s is streamed and cannot be stored (only |p| fits in memory)?",
+      "a": "Run the KMP automata for all segments online and keep, for each segment, a rolling window of recent match positions (only the latest A match and earliest pending C matter via a deque of B matches). Memory drops to O(|p| + window) with the same O(n) time, and answers are emitted with a bounded delay."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> kmpEnds(const string& s, const string& pat) {\n        int m = pat.size();\n        vector<int> pi(m, 0);\n        for (int i = 1; i < m; i++) {\n            int j = pi[i - 1];\n            while (j && pat[i] != pat[j]) j = pi[j - 1];\n            if (pat[i] == pat[j]) j++;\n            pi[i] = j;\n        }\n        vector<int> res;\n        for (int i = 0, j = 0; i < (int)s.size(); i++) {\n            while (j && s[i] != pat[j]) j = pi[j - 1];\n            if (s[i] == pat[j]) j++;\n            if (j == m) { res.push_back(i); j = pi[j - 1]; }\n        }\n        return res;\n    }\n\n    int shortestMatchingSubstring(string s, string p) {\n        int star1 = p.find('*');\n        int star2 = p.find('*', star1 + 1);\n        string A = p.substr(0, star1);\n        string B = p.substr(star1 + 1, star2 - star1 - 1);\n        string C = p.substr(star2 + 1);\n        int n = s.size();\n\n        vector<pair<int,int>> va, vb, vc;\n        auto build = [&](const string& t, vector<pair<int,int>>& v) {\n            if (t.empty()) {\n                for (int i = 0; i <= n; i++) v.push_back({i, i});\n            } else {\n                for (int e : kmpEnds(s, t)) v.push_back({e - (int)t.size() + 1, e + 1});\n            }\n        };\n        build(A, va);\n        build(B, vb);\n        build(C, vc);\n\n        if (vb.empty() || vc.empty()) return -1;\n\n        int ans = INT_MAX;\n        size_t i = 0, j = 0;\n        int bestA = -1;\n        for (auto& b : vb) {\n            int bl = b.first, br = b.second;\n            while (i < va.size() && va[i].second <= bl) { bestA = va[i].first; i++; }\n            while (j < vc.size() && vc[j].first < br) j++;\n            if (bestA != -1 && j < vc.size())\n                ans = min(ans, vc[j].second - bestA);\n        }\n        return ans == INT_MAX ? -1 : ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

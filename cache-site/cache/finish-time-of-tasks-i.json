@@ -1,0 +1,40 @@
+{
+  "slug": "finish-time-of-tasks-i",
+  "title": "Finish Time of Tasks I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Tree DP (Postorder / Bottom-up)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<vector<int>> children(n): n−1 child pointers total → O(n)\n- vector<int> order: up to n entries → O(n)\n- vector<int> q (BFS queue): up to n entries → O(n)\n- vector<long long> finish(n): n entries → O(n)\n- recursion depth: none (iterative)\n- not counted: input edges, baseTime, returned value",
+  "approach": "Build a children adjacency list from the directed parent→child edges, then process nodes bottom-up. A BFS from the root gives a topological order (parents before children); reversing it guarantees every child is evaluated before its parent. For each node, if it is a leaf its finish time is its baseTime; otherwise compute the min and max of its children's finish times and apply the formula `finish = latest + (latest − earliest) + baseTime`. Using `long long` throughout avoids overflow since finish times can reach ~10^10.",
+  "hints": [
+    "Since each task's finish time is defined in terms of its children's finish times, what constraint does this place on the order in which tasks must be evaluated? The tree can have up to 10^5 nodes.",
+    "Use postorder traversal (children before parent) via an iterative BFS ordering reversed. In Example 3, task 2's finish time (3) is computed before task 0's because task 2 is a descendant of task 0.",
+    "```\nbuild children list from edges\norder = BFS from root 0\nfor u in reversed(order):\n    if children[u] is empty:\n        finish[u] = baseTime[u]\n    else:\n        earliest = min(finish[v] for v in children[u])\n        latest  = max(finish[v] for v in children[u])\n        finish[u] = latest + (latest - earliest) + baseTime[u]\nreturn finish[0]\n```",
+    "**Single node** - n = 1, no edges, root is a leaf.\n`Input: n=1, edges=[], baseTime=[42]` → `Expected: 42`\n⚠️ Bug: accessing `children[0][0]` without checking emptiness → undefined behavior / crash\n\n**Overflow** - skewed chain of 10^5 nodes each with baseTime 10^5; root finish = 10^5 × 10^5 = 10^10.\n`Input: n=100000, edges=[[0,1],[1,2],...,[99998,99999]], baseTime=[100000,...,100000]` → `Expected: 10000000000`\n⚠️ Bug: storing finish times as `int` → 10^10 exceeds 2^31−1, wraps to 1410065408\n\n**Star tree** - root with two leaf children of different finish times.\n`Input: n=3, edges=[[0,1],[0,2]], baseTime=[4,7,6]` → `Expected: 12`\n⚠️ Bug: initializing `earliest = 0` instead of first child's finish → earliest=0, ownDuration=(7−0)+4=11, returns 18\n\n**Skewed tree** - chain of 10^5 nodes; recursive DFS depth = 10^5.\n`Input: n=100000, edges=[[0,1],[1,2],...,[99998,99999]], baseTime=[1,1,...,1]` → `Expected: 100000`\n⚠️ Bug: recursive postorder DFS → stack overflow / segfault on the deep chain"
+  ],
+  "followUps": [
+    {
+      "q": "What if the edges are given as undirected pairs (parent-child direction not specified)?",
+      "a": "Build an undirected adjacency list and run DFS from node 0, passing the parent to avoid revisiting. The postorder finish-time computation is unchanged. TC: O(n), SC: O(n)."
+    },
+    {
+      "q": "What if you must return the finish time for every possible root (rerooting)?",
+      "a": "First pass computes finish times for root 0. A second DFS reroots: when moving the root from u to child v, recompute u's finish time excluding v, then compute v's finish time treating u as a child. TC: O(n), SC: O(n)."
+    },
+    {
+      "q": "What if n can reach 10^7 and the separate BFS order array is too large?",
+      "a": "Replace BFS ordering with an explicit-stack iterative postorder DFS that processes each node right after its last child, eliminating the order array. TC: O(n), SC: O(n) for children and finish arrays but O(h) for the stack instead of O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long finishTime(int n, vector<vector<int>>& edges, vector<int>& baseTime) {\n        vector<vector<int>> children(n);\n        for (auto& e : edges) {\n            children[e[0]].push_back(e[1]);\n        }\n\n        vector<int> order;\n        order.reserve(n);\n        vector<int> q;\n        q.reserve(n);\n        q.push_back(0);\n        int head = 0;\n        while (head < (int)q.size()) {\n            int u = q[head++];\n            order.push_back(u);\n            for (int v : children[u]) {\n                q.push_back(v);\n            }\n        }\n\n        vector<long long> finish(n);\n        for (int idx = n - 1; idx >= 0; idx--) {\n            int u = order[idx];\n            if (children[u].empty()) {\n                finish[u] = baseTime[u];\n            } else {\n                long long earliest = finish[children[u][0]];\n                long long latest = earliest;\n                for (int v : children[u]) {\n                    if (finish[v] < earliest) earliest = finish[v];\n                    if (finish[v] > latest) latest = finish[v];\n                }\n                long long ownDuration = (latest - earliest) + (long long)baseTime[u];\n                finish[u] = latest + ownDuration;\n            }\n        }\n\n        return finish[0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

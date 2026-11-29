@@ -1,0 +1,40 @@
+{
+  "slug": "count-beautiful-numbers",
+  "title": "Count Beautiful Numbers",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit DP (rolling layers, product tracked modulo the fixed digit sum)",
+  "tc": "O(log^4 r)",
+  "sc": "O(log^2 r)",
+  "spaceBreakdown": "- long long F[82][82], G[82][82] (two rolling layers, member arrays): 2 × 82×82 × 8B ≈ 108 KB → O(S²) = O(log² r)\n- int dig[9]: O(1)\n- call stack: iterative, O(1)\n- not counted: input l, r, returned int",
+  "approach": "A number is beautiful iff, for S = its digit sum, the digit product is ≡ 0 (mod S). Since r < 10^9 the sum S ≤ 81, so instead of the huge product we only track the product modulo S. For each S = 1..81 we run a rolling (forward) digit DP over the 9 digits of N: one layer of states (current sum, product mod S) for prefixes already below N's prefix, plus the single tight prefix; each digit extends every state. Summing over S counts beautiful numbers in [1, N]; the answer is f(r) − f(l−1). Leading zeros act as the multiplicative identity and the all-zero string (the number 0) is automatically excluded because its sum is 0 ≠ S.",
+  "hints": [
+    "A number is judged by two quantities derived from its digits: their sum and their product. With r < 10^9 the sum of at most 9 digits never exceeds 81 - what does that bound on the divisor imply about how exactly the product needs to be remembered while reading digits left to right?",
+    "Digit DP: fix the final digit sum S (1..81) and count numbers ≤ N whose digits sum to S with product ≡ 0 (mod S), tracking (current sum, product mod S). For N = 20, S = 1: the tight prefix \"2\" branches only to sums 2 and 3 (never 1), while prefix \"1\" branching to digit 0 gives the beautiful number 10.",
+    "f(N): count beautiful in [1, N]\n  pad digits of N to 9 digits\n  for S in 1..81:\n    free = empty table over (sum, product mod S); tight = (0, 1 mod S)\n    for each digit position i:\n      for d in 0..digit[i]-1:  insert transition(tight, d) into free\n      free = { transition(state, d) for state in free, d in 0..9, dropping sum > S }\n      tight = transition(tight, digit[i])\n    add count of free states with (sum = S, product = 0), plus 1 if tight ended at (S, 0)\n  return total over all S\n\ntransition((s, p), d): if s = 0 and d = 0 → (0, p)   # leading zero = identity\n                       else → (s + d, (p · d) mod S), skipped if s + d > S\n\nanswer = f(r) − f(l − 1)",
+    "**Smallest range** - l = r = 1, so f(l−1) = f(0) must contribute nothing.\n`Input: l = 1, r = 1` → `Expected: 1`\n⚠️ Bug: no guard for N = 0, so the all-zero digit string is counted as beautiful → returns 2\n\n**Leading-zero padding** - 11 has digit sum 2, product 1, and 1 mod 2 ≠ 0.\n`Input: l = 11, r = 11` → `Expected: 0`\n⚠️ Bug: treating the seven padded leading zeros as real digit zeros (product 0, always divisible) → returns 1\n\n**Zero digit after start** - 101 has digit sum 2 and product 0, which is divisible.\n`Input: l = 101, r = 101` → `Expected: 1`\n⚠️ Bug: treating every 0 digit as multiplicative identity instead of zeroing the product → returns 0\n\n**Sum = 1 numbers** - 100000000 has digit sum 1 and product 0, and everything is divisible by 1.\n`Input: l = 100000000, r = 100000000` → `Expected: 1`\n⚠️ Bug: skipping S = 1 as \"degenerate\" or mis-seeding the residue 1 mod 1 = 0 → returns 0\n\n**Top of the range** - 999999999 (sum 81, product 9^9, 9^9 mod 81 = 0) is beautiful; 999999998 (sum 80, product ≡ 8 mod 80) is not.\n`Input: l = 999999998, r = 999999999` → `Expected: 1`\n⚠️ Bug: letting sum + digit exceed S and wrap around instead of pruning the state → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "How does the solution change if r < 10^18?",
+      "a": "The same rolling digit DP works with D = 19 digits and S ≤ 171; only the array bounds and the count type (64-bit) change. Time stays O(log^4 r), space O(log² r)."
+    },
+    {
+      "q": "How would you answer up to 10^4 (l, r) queries efficiently?",
+      "a": "Precompute, for every S, the suffix DP layers from the right once (O(log^4 r) time, O(log^3 r) space for all layers), then each query is only a tight walk with O(1) suffix lookups, costing O(log^3 r) per query."
+    },
+    {
+      "q": "What if a number must also have an even digit sum to be beautiful?",
+      "a": "Add one parity bit to the DP state (sum, product mod S, sum parity), doubling the layer size; time and space constants double but the asymptotic O(log^4 r) / O(log² r) bounds are unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long F[82][82], G[82][82];\n\n    long long countUpTo(long long N) {\n        if (N <= 0) return 0;\n        int dig[9];\n        for (int i = 8; i >= 0; --i) { dig[i] = (int)(N % 10); N /= 10; }\n        long long ans = 0;\n        for (int S = 1; S <= 81; ++S) {\n            long long (*fp)[82] = F;\n            long long (*gp)[82] = G;\n            for (int s = 0; s <= S; ++s)\n                for (int p = 0; p < S; ++p) fp[s][p] = 0;\n            long long ts = 0, tp = 1 % S;\n            bool alive = true;\n            for (int i = 0; i < 9; ++i) {\n                for (int s = 0; s <= S; ++s)\n                    for (int p = 0; p < S; ++p) gp[s][p] = 0;\n                if (alive) {\n                    for (int d = 0; d < dig[i]; ++d) {\n                        int ns, np;\n                        if (ts == 0 && d == 0) { ns = 0; np = (int)tp; }\n                        else { ns = (int)ts + d; if (ns > S) continue; np = (int)((tp * d) % S); }\n                        gp[ns][np]++;\n                    }\n                }\n                for (int s = 0; s <= S; ++s) {\n                    for (int p = 0; p < S; ++p) {\n                        long long c = fp[s][p];\n                        if (!c) continue;\n                        for (int d = 0; d < 10; ++d) {\n                            int ns, np;\n                            if (s == 0 && d == 0) { ns = 0; np = p; }\n                            else {\n                                ns = s + d;\n                                if (ns > S) continue;\n                                np = (p * d) % S;\n                            }\n                            gp[ns][np] += c;\n                        }\n                    }\n                }\n                long long (*tmp)[82] = fp; fp = gp; gp = tmp;\n                if (alive) {\n                    int d = dig[i];\n                    if (!(ts == 0 && d == 0)) {\n                        ts += d;\n                        tp = (tp * d) % S;\n                        if (ts > S) alive = false;\n                    }\n                }\n            }\n            if (alive && ts == S && tp == 0) ans++;\n            ans += fp[S][0];\n        }\n        return ans;\n    }\n\npublic:\n    int beautifulNumbers(int l, int r) {\n        return (int)(countUpTo(r) - countUpTo((long long)l - 1));\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

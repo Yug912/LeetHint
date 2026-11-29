@@ -1,0 +1,40 @@
+{
+  "slug": "count-the-repetitions",
+  "title": "Count The Repetitions",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Cycle Detection with Hash Map",
+  "tc": "O(|s1| · |s2|)",
+  "sc": "O(|s2|)",
+  "spaceBreakdown": "- unordered_map<int, pair<long long,long long>> memo: at most |s2| entries (one per distinct idx2) → O(|s2|)\n- recursion depth: none\n- not counted: input strings s1/s2, return value",
+  "approach": "Process s1 one copy at a time, tracking the current position in s2 being matched (idx2). Since idx2 has only |s2| possible values, the state at the start of each s1 copy must eventually repeat. When it does, we've found a cycle: we know how many s2 matches occur per cycle and how many s1 copies each cycle consumes, so we can skip ahead in O(1). A hash map records each starting idx2 → (copy index, total matches) for O(1) cycle detection. After skipping, the remaining copies (< one cycle) are processed normally. The final answer is total s2 matches divided by n2.",
+  "hints": [
+    "If you feed copies of s1 into a matcher for s2 one at a time, what single value captures the entire state between copies - and given that s2 has at most 100 characters, how many distinct values can it take?",
+    "Hash map for cycle detection: map each starting position in s2 to (s1-copy index, total matches). In Example 1, position 0 at copy 0 yields 1 match; at copy 1 position 0 recurs - a cycle of length 1 producing 1 match per cycle, so 3 remaining copies give 3 more matches.",
+    "```\nstate = 0, matches = 0, copy = 0\nwhile copy < n1:\n    if state in memo:\n        skip (remaining / cycle_len) cycles, update matches and copy\n        clear memo\n    if copy >= n1: break\n    memo[state] = (copy, matches)\n    for each char c in s1:\n        if c == s2[state]:\n            state = state + 1\n            if state == len(s2):\n                state = 0, matches = matches + 1\n    copy = copy + 1\nreturn matches / n2\n```",
+    "**Partial match across copies** - s2 spans multiple copies of s1.\n`Input: s1 = \"a\", n1 = 5, s2 = \"aa\", n2 = 1` → `Expected: 2`\n⚠️ Bug: resetting idx2 to 0 at the start of each s1 copy → returns 0\n\n**No cycle before n1 exhausted** - n1 is too small for any state to repeat.\n`Input: s1 = \"acb\", n1 = 1, s2 = \"acb\", n2 = 1` → `Expected: 1`\n⚠️ Bug: unconditionally dividing by cycle_len without checking if a cycle was found → division by zero\n\n**All same characters** - multiple s2 matches fit in a single s1 copy.\n`Input: s1 = \"aaa\", n1 = 2, s2 = \"aa\", n2 = 1` → `Expected: 3`\n⚠️ Bug: counting at most one s2 match per s1 copy → returns 2\n\n**n2 exceeds total matches** - fewer than n2 copies of s2 can be obtained.\n`Input: s1 = \"ab\", n1 = 1, s2 = \"ab\", n2 = 5` → `Expected: 0`\n⚠️ Bug: returning count instead of count / n2 → returns 1"
+  ],
+  "followUps": [
+    {
+      "q": "What if s1 and s2 can be up to 10^5 characters long?",
+      "a": "The hash-map cycle detection still applies, but each s1 copy now costs O(|s1|) to scan. Precompute for each starting idx2 the (matches, next_state) pair in O(|s1|·|s2|) total, then simulate cycles in O(|s2|) - overall O(|s1|·|s2|) time, O(|s2|) space."
+    },
+    {
+      "q": "What if s1 and s2 are streaming (you cannot store them fully)?",
+      "a": "Process s1 character by character, maintaining idx2 and a running match count. Without random access you cannot precompute per-state transitions, so cycle detection requires storing (idx2 → first occurrence copy) and detecting when idx2 repeats at a copy boundary - still O(|s2|) space but O(n1) time in the worst case with no skip."
+    },
+    {
+      "q": "What if n1 and n2 can be up to 10^18?",
+      "a": "Use long long throughout (already done). The cycle-skip arithmetic (num_cycles = remaining / cycle_len, count += num_cycles * cycle_count) handles arbitrarily large n1 in O(1) after cycle detection, so the algorithm is unchanged - O(|s1|·|s2|) time, O(|s2|) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int getMaxRepetitions(string s1, int n1, string s2, int n2) {\n        int len1 = s1.size(), len2 = s2.size();\n        \n        unordered_map<int, pair<long long, long long>> memo;\n        \n        int idx2 = 0;\n        long long count = 0;\n        long long i = 0;\n        \n        while (i < n1) {\n            auto it = memo.find(idx2);\n            if (it != memo.end()) {\n                long long prev_i = it->second.first;\n                long long prev_count = it->second.second;\n                long long cycle_len = i - prev_i;\n                long long cycle_count = count - prev_count;\n                long long remaining = (long long)n1 - i;\n                long long num_cycles = remaining / cycle_len;\n                count += num_cycles * cycle_count;\n                i += num_cycles * cycle_len;\n                memo.clear();\n            }\n            if (i >= n1) break;\n            \n            memo[idx2] = {i, count};\n            \n            for (int j = 0; j < len1; j++) {\n                if (s1[j] == s2[idx2]) {\n                    idx2++;\n                    if (idx2 == len2) {\n                        idx2 = 0;\n                        count++;\n                    }\n                }\n            }\n            i++;\n        }\n        \n        return (int)(count / n2);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-deletions-to-make-alternating-substring",
+  "title": "Minimum Deletions to Make Alternating Substring",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Fenwick Tree (BIT) over adjacent-equality array",
+  "tc": "O((n + q) log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> bit: n+1 entries → O(n)\n- answer vector: not counted (output)\n- recursion depth: none (iterative BIT)",
+  "approach": "The minimum deletions to make a substring alternating equals the number of adjacent equal pairs in it (each such pair needs one deletion, and deleting greedily achieves this). Maintain eq[i]=1 iff s[i]==s[i-1] in a Fenwick tree; a range query sums eq[l+1..r], and a flip at j changes at most eq[j] and eq[j+1].",
+  "hints": [
+    "When a substring must become alternating, what single local property of each adjacent pair tells you how many characters must go? With n, q up to 10^5 and flips interleaved with range questions, how could you recompute answers quickly after each single-character change?",
+    "Use a Fenwick tree over eq[i] = (s[i]==s[i-1]). For \"ABB\", eq = [0,1,1]; query [2,0,2] sums eq[1..2] = 2... wait, check: answer is 1 - actually sum eq[l+1..r] counts equal pairs, and \"ABB\" has one equal pair (B,B), so eq=[_,0,1] and the sum is 1. A flip [1,2] makes s=\"ABA\", so eq[2] flips to 0 and the next query returns 0.",
+    "build eq[i] = 1 if s[i]==s[i-1] else 0, insert into BIT\nfor each query:\n  if type 1 (flip j):\n    for k in {j, j+1} within [1, n-1]:\n      new = (s[k]==s[k-1]); if new != old: BIT.add(k, delta); update s\n  else (l, r):\n    answer BIT.sum(r) - BIT.sum(l)",
+    "**Single character string** - n=1, no eq indices exist at all.\n`Input: s = \"A\", queries = [[2,0,0]]` → `Expected: [0]`\n⚠️ Bug: building eq for i=0 or querying eq[0] reads garbage → may return 1 instead of 0.\n\n**Flip at index 0** - only eq[1] is affected, eq[0] does not exist.\n`Input: s = \"AA\", queries = [[1,0],[2,0,1]]` → `Expected: [0]`\n⚠️ Bug: updating eq[j] without checking j>=1 corrupts BIT index 0 → wrong sum or crash.\n\n**Flip at last index** - only eq[n-1] is affected, eq[n] does not exist.\n`Input: s = \"AA\", queries = [[1,1],[2,0,1]]` → `Expected: [0]`\n⚠️ Bug: updating eq[j+1] = eq[2] out of bounds on n=2 → wrong answer or memory error.\n\n**All-equal string, full range** - every adjacent pair is equal, answer is r-l.\n`Input: s = \"AAAA\", queries = [[2,0,3]]` → `Expected: [3]`\n⚠️ Bug: answering with (r-l+1)/2 or counting pairs as r-l+1 → returns 2 instead of 3.\n\n**Flip that changes two eq entries** - flipping an interior character toggles both neighbors.\n`Input: s = \"AAA\", queries = [[2,0,2],[1,1],[2,0,2]]` → `Expected: [2,0]`\n⚠️ Bug: updating only eq[j] and forgetting eq[j+1] → second query returns 1 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if flips were ranges [1, l, r] (flip a whole substring)?",
+      "a": "Use a segment tree with lazy propagation storing, per node, the count of equal adjacent pairs plus the first and last character of the segment; a flip swaps A/B and the pair count is unchanged under a global flip, so merging is easy. Updates and queries are O(log n)."
+    },
+    {
+      "q": "What if the alphabet were all 26 lowercase letters instead of just 'A'/'B'?",
+      "a": "The same eq-array BIT works unchanged, since eq[i] only depends on equality of neighbors; a flip at j still touches only eq[j] and eq[j+1]. Complexity stays O((n+q) log n)."
+    },
+    {
+      "q": "What if q were much larger (10^7) and memory tight - could you stream answers?",
+      "a": "The BIT already uses O(n) ints (~400 KB for n=10^5), which is minimal for this approach; you can process queries streaming and output answers one by one without storing the answer vector. Time remains O((n+q) log n), space O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> bit;\n    int n;\n    void add(int i, int d) {\n        for (++i; i <= n; i += i & (-i)) bit[i] += d;\n    }\n    int sum(int i) {\n        int r = 0;\n        for (++i; i > 0; i -= i & (-i)) r += bit[i];\n        return r;\n    }\npublic:\n    vector<int> minDeletions(string s, vector<vector<int>>& queries) {\n        n = s.size();\n        bit.assign(n + 1, 0);\n        for (int i = 1; i < n; ++i)\n            if (s[i] == s[i-1]) add(i, 1);\n        vector<int> ans;\n        for (auto& q : queries) {\n            if (q[0] == 1) {\n                int j = q[1];\n                s[j] = (s[j] == 'A') ? 'B' : 'A';\n                for (int k = max(j, 1); k <= min(j + 1, n - 1); ++k) {\n                    int nv = (s[k] == s[k-1]) ? 1 : 0;\n                    int cur = sum(k) - sum(k - 1);\n                    if (nv != cur) add(k, nv - cur);\n                }\n            } else {\n                int l = q[1], r = q[2];\n                ans.push_back(sum(r) - sum(l));\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

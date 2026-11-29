@@ -1,0 +1,40 @@
+{
+  "slug": "peaks-in-array-ii",
+  "title": "Peaks in Array II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Fenwick Tree + Ordered Set over \"Leftmost Peak\" Attribution",
+  "tc": "O((n + q) log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> a: n elements → O(n)\n- set<int> pk: up to n-2 peaks → O(n)\n- vector<long long> bit: n+1 elements → O(n)\n- vector<long long> bv: n elements → O(n)\n- recursion depth: none\n- not counted: input nums/queries, returned ans",
+  "approach": "A subarray's peak subarrays can be attributed to their leftmost peak index p: it contributes (p - leftStart)·(r - p) where leftStart is the previous peak (or l). Maintaining the set of peak indices (only idx-1, idx, idx+1 change on a point update) plus a Fenwick tree storing value[p] = p·(p - prev(p)) lets each query be answered with one range sum and O(1) arithmetic: answer = r·(b - l) - W + a·(l - q), where a, b are the first/last peaks strictly inside [l, r] and q = prev(a).",
+  "hints": [
+    "When a single element changes, how many positions can possibly gain or lose the property \"strictly greater than both neighbors\"? With n and the number of queries both up to 10^5, what does that suggest about maintaining this property incrementally instead of rescanning the array per query?",
+    "Keep a sorted set of peak indices and a Fenwick tree over value[p] = p·(p - prev(p)). In Example 1, peaks = {1}; for query [1,0,3]: a = b = 1, q = 0, W = 1·(1-0) = 1, answer = 3·(1-0) - 1 + 1·(0-0) = 2.",
+    "build: for each p, if nums[p] > both neighbors, insert into set and add p*(p - prev(p)) to Fenwick tree\nfor each query:\n  if update: set nums[index] = val; for p in {index-1, index, index+1}: fix peak membership (insert/erase, updating the tree); refresh the tree value of the next peak after index-1 and after index+1\n  if count:\n    a = smallest peak > l; if none or a >= r: answer 0\n    b = largest peak < r; q = peak before a (0 if none)\n    W = tree sum over [a, b]\n    answer = r*(b - l) - W + a*(l - q)",
+    "**Single peak at boundary of query** - peak exactly at l or r is not strictly inside.\n`Input: nums = [1,3,2,4], queries = [[1,1,3],[1,0,2]]` → `Expected: [0, 0]`\n⚠️ Bug: using upper_bound(l-1) or allowing a == r picks peak 1 for [1,1,3] and computes 3·(1-1)... wrong; a peak at index l or r must yield 0, buggy version returns [1, ...].\n\n**All-equal values** - no strict comparisons ever hold.\n`Input: nums = [7,7,7,7], queries = [[1,0,3],[2,1,7],[1,0,3]]` → `Expected: [0, 0]`\n⚠️ Bug: writing the peak test as nums[p] >= nums[p-1] && nums[p] >= nums[p+1] marks index 1 a peak → returns [1, 1].\n\n**Update that changes nothing structurally** - new value equals old or creates no/destroys no peak.\n`Input: nums = [1,3,2,4], queries = [[2,1,3],[1,0,3]]` → `Expected: [2]`\n⚠️ Bug: erasing and re-inserting without recomputing prev(p) leaves a stale tree value → returns 0 instead of 2.\n\n**Overflow in value[p] and answer** - p up to 10^5 and p·(p - prev) up to 10^5 × 10^5 = 10^10 > 2^31 - 1; r·(b - l) also reaches 10^10.\n`Input: nums = [2,100000,1,100000,2], queries = [[1,0,4]]` → `Expected: [8]`\n⚠️ Bug: storing the Fenwick tree or the answer in int overflows (10^10 > 2147483647) → returns a wrong negative/wrapped value instead of 8.\n\n**Two adjacent peaks sharing a boundary** - i may equal the previous peak's index.\n`Input: nums = [5,1,5,1,5], queries = [[1,0,4]]` → `Expected: [5]`\n⚠️ Bug: taking i ∈ [prev+1, p] instead of [prev, p-1] counts subarray [1,4] under the wrong peak → returns 3 instead of 5."
+  ],
+  "followUps": [
+    {
+      "q": "Can we answer the queries offline without a balanced BST (only a Fenwick tree)?",
+      "a": "Yes - process updates and queries offline, and since prev(p) only changes for the successor of a modified position, you can find it with a Fenwick-tree descent over the peak indicator array instead of a std::set. Complexity stays O((n + q) log n) and the set's O(n) pointer overhead is removed."
+    },
+    {
+      "q": "What if updates were range assignments (set nums[l..r] to val) instead of point updates?",
+      "a": "Peak status can then change on O(range) boundary positions plus runs of equal values, so a segment tree with lazy assignment storing per-node peak counts and leftmost/rightmost peak-relative contributions is needed. Each update/query becomes O(log n) amortized with careful merging, but the simple \"only 3 positions change\" trick no longer applies."
+    },
+    {
+      "q": "What if only the count of peak subarrays of length exactly 3 were needed (i.e., just count peaks)?",
+      "a": "That reduces to maintaining the peak indicator array and answering range-sum queries over it - a single Fenwick tree of 0/1 flags suffices, giving O(log n) per operation and O(n) space, with no need for prev(p) bookkeeping."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    vector<int> a;\n    set<int> pk;\n    vector<long long> bit, bv;\n\n    void badd(int i, long long v) {\n        for (i++; i <= n; i += i & (-i)) bit[i] += v;\n    }\n    long long bsum(int i) {\n        long long s = 0;\n        for (i++; i > 0; i -= i & (-i)) s += bit[i];\n        return s;\n    }\n    bool isPeak(int p) {\n        return p > 0 && p + 1 < n && a[p] > a[p - 1] && a[p] > a[p + 1];\n    }\n    void insertPeak(int p) {\n        int prv = 0;\n        auto it = pk.lower_bound(p);\n        if (it != pk.begin()) prv = *prev(it);\n        pk.insert(p);\n        long long v = (long long)p * (p - prv);\n        bv[p] = v;\n        badd(p, v);\n    }\n    void erasePeak(int p) {\n        badd(p, -bv[p]);\n        bv[p] = 0;\n        pk.erase(p);\n    }\n    void refresh(int p) {\n        if (!pk.count(p)) return;\n        badd(p, -bv[p]);\n        int prv = 0;\n        auto it = pk.lower_bound(p);\n        if (it != pk.begin()) prv = *prev(it);\n        long long v = (long long)p * (p - prv);\n        bv[p] = v;\n        badd(p, v);\n    }\npublic:\n    vector<long long> countOfPeaks(vector<int>& nums, vector<vector<int>>& queries) {\n        n = nums.size();\n        a = nums;\n        bit.assign(n + 1, 0);\n        bv.assign(n, 0);\n        for (int p = 1; p < n - 1; p++)\n            if (isPeak(p)) insertPeak(p);\n        vector<long long> ans;\n        for (auto& q : queries) {\n            if (q[0] == 1) {\n                int l = q[1], r = q[2];\n                auto it = pk.upper_bound(l);\n                if (it == pk.end() || *it >= r) { ans.push_back(0); continue; }\n                int A = *it;\n                int B = *prev(pk.lower_bound(r));\n                int prvA = 0;\n                auto it2 = pk.find(A);\n                if (it2 != pk.begin()) prvA = *prev(it2);\n                long long W = bsum(B) - bsum(A - 1);\n                ans.push_back((long long)r * (B - l) - W + (long long)A * (l - prvA));\n            } else {\n                int idx = q[1], val = q[2];\n                if (a[idx] == val) continue;\n                a[idx] = val;\n                int lo = max(idx - 1, 1), hi = min(idx + 1, n - 2);\n                for (int p = lo; p <= hi; p++) {\n                    bool f = isPeak(p), in = pk.count(p) > 0;\n                    if (f && !in) insertPeak(p);\n                    else if (!f && in) erasePeak(p);\n                }\n                for (int x : {idx - 1, idx + 1}) {\n                    auto it = pk.upper_bound(x);\n                    if (it != pk.end()) refresh(*it);\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

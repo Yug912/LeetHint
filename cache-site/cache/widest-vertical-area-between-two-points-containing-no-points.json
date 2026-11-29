@@ -1,0 +1,40 @@
+{
+  "slug": "widest-vertical-area-between-two-points-containing-no-points",
+  "title": "Widest Vertical Area Between Two Points Containing No Points",
+  "difficulty": "Easy",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Pigeonhole Bucket Maximum Gap",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- two vectors bmin/bmax of size n-1 (bucket min/max per bucket) → O(n)\n- sort/recursion: none\n- not counted: input points, returned int",
+  "approach": "Only x-coordinates matter. The answer is the maximum gap between consecutive distinct x values, which can be found in O(n) with the pigeonhole/bucket maximum-gap trick: with n points, n-1 buckets over the x-range guarantee at least one empty bucket, so the max gap never lies entirely inside a bucket - track each bucket's min and max and scan bucket boundaries.",
+  "hints": [
+    "The answer only depends on one coordinate of each point - which one, and what quantity between consecutive values gives the widest empty strip? With n up to 10^5, can you beat comparing every pair?",
+    "Use pigeonhole buckets (like \"Maximum Gap\", LeetCode 164): scatter the x values into n-1 equal-width buckets over [minX, maxX]; the max gap must span a bucket boundary. E.g. for x = {8,9,7,9}: distinct sorted x = 7,8,9 → gaps 1 and 1 → answer 1.",
+    "collect xs = x_i\nlo = min(xs), hi = max(xs)\nif lo == hi return 0\nwidth = ceil((hi-lo)/(n-1)); make n-1 buckets\nfor each x: bucket b = (x-lo)/width; update bmin[b], bmax[b]\nscan buckets in order: gap = bmin[next non-empty] - bmax[last non-empty]; answer = max gap",
+    "**All x equal** - every point shares one x, no positive-width area exists.\n`Input: [[5,1],[5,9]]` → `Expected: 0`\n⚠️ Bug: computing ceil((hi-lo)/(n-1)) with hi==lo gives width 0 → division by zero / infinite loop → crash instead of 0.\n\n**Minimum input** - only two points, one bucket.\n`Input: [[0,0],[1000000000,5]]` → `Expected: 1000000000`\n⚠️ Bug: storing bucket bounds in int after adding width to lo overflows or truncates if using 32-bit mid-steps → wrong gap like 1410065408 or smaller.\n\n**Duplicates** - repeated x values must not create a fake zero gap that hides the real max.\n`Input: [[3,1],[3,2],[9,0],[1,4]]` → `Expected: 6`\n⚠️ Bug: counting gaps between duplicate x's (0) and taking min instead of max, or not skipping empty buckets → returns 0 or 2.\n\n**Unsorted scattered values** - buckets must be scanned in index order, skipping empties.\n`Input: [[1,0],[8,8],[3,1],[9,0]]` → `Expected: 5`\n⚠️ Bug: iterating buckets and treating an empty bucket's stale min (e.g. leftover 0) as a real point → returns 1 instead of 5."
+  ],
+  "followUps": [
+    {
+      "q": "What if memory is limited to O(1) extra space?",
+      "a": "Fall back to sorting the x coordinates in place and scanning adjacent differences - O(n log n) time, O(1) auxiliary space (in-place sort, ignoring its O(log n) stack)."
+    },
+    {
+      "q": "What if the plane is streamed and you must answer after each point?",
+      "a": "Keep a sorted container (e.g. std::multiset or order-statistic tree) of x values; after each insert, the max gap is maintainable in O(log n) per point, O(n) total space."
+    },
+    {
+      "q": "What if we need the widest area containing no points in 2D (a rectangle, not a strip)?",
+      "a": "That becomes the \"largest empty rectangle\" problem, solvable in O(n log n) with a sweep line over sorted coordinates plus a stack-based histogram per strip - much harder than the 1D gap scan."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxWidthOfVerticalArea(vector<vector<int>>& points) {\n        int n = points.size();\n        long long lo = LLONG_MAX, hi = LLONG_MIN;\n        for (auto& p : points) {\n            long long x = p[0];\n            lo = min(lo, x);\n            hi = max(hi, x);\n        }\n        if (lo == hi) return 0;\n        long long range = hi - lo;\n        int nb = n - 1;\n        long long width = (range + nb - 1) / nb; // ceil, width >= 1\n        vector<long long> bmin(nb, LLONG_MAX), bmax(nb, LLONG_MIN);\n        for (auto& p : points) {\n            long long x = p[0];\n            int b = (int)((x - lo) / width);\n            if (b >= nb) b = nb - 1;\n            bmin[b] = min(bmin[b], x);\n            bmax[b] = max(bmax[b], x);\n        }\n        long long ans = 0;\n        long long prevMax = -1;\n        for (int b = 0; b < nb; b++) {\n            if (bmin[b] == LLONG_MAX) continue; // empty bucket\n            if (prevMax >= 0) ans = max(ans, bmin[b] - prevMax);\n            prevMax = bmax[b];\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

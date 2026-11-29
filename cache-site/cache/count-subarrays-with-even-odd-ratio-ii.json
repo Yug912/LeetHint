@@ -1,0 +1,40 @@
+{
+  "slug": "count-subarrays-with-even-odd-ratio-ii",
+  "title": "Count Subarrays With Even Odd Ratio II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prefix Sum + Fenwick Tree (Inversion Counting)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pref: n+1 entries → O(n)\n- vector<long long> sorted: n+1 entries → O(n)\n- vector<int> bit: m+1 entries, m <= n+1 → O(n)\n- recursion depth: none\n- not counted: input nums, returned long long",
+  "approach": "The key insight is that x/y <= a/b (with y, b > 0) is equivalent to b·x − a·y <= 0. Replace each even element with b and each odd with −a; a subarray is valid iff its transformed sum is <= 0 (and y > 0 is automatic since an all-even subarray has positive sum). Using prefix sums, subarray [l, r] is valid iff pref[r+1] <= pref[l], reducing the problem to counting pairs (l, r+1) with l < r+1 and pref[l] >= pref[r+1]. This is solved with coordinate compression and a Fenwick tree: scan left to right, and for each prefix sum, query how many earlier prefix sums are >= it.",
+  "hints": [
+    "Given that y > 0 and b > 0, what single algebraic step rewrites x/y <= a/b into an inequality with no fractions? The constraint n ≤ 10^5 rules out checking all O(n²) subarray pairs directly.",
+    "Use a Fenwick tree (Binary Indexed Tree) with coordinate compression on prefix sums of the transformed array. For nums=[1,2,1,2], a=3, b=2: transform to [−3,2,−3,2], prefix sums are [0,−3,−1,−4,−2]; when processing pref[4]=−2, count how many of the prior prefix sums {0,−3,−1,−4} are ≥ −2.",
+    "```\ntransform: even → b, odd → −a\ncompute prefix sums pref[0..n]\ncompress pref values to ranks\ninsert rank(pref[0]) into BIT\nfor i = 1 to n:\n    id = rank(pref[i])\n    ans += (i − query(id − 1))   // count prior prefs with rank >= id\n    insert id into BIT\nreturn ans\n```",
+    "**Tie at equality** - a subarray where x/y exactly equals a/b.\n`Input: nums=[2,1,2], a=1, b=1` → `Expected: 3`\n⚠️ Bug: using strict `<` instead of `<=` when comparing prefix sums → returns 1\n\n**Overflow in prefix sums** - b × n can reach 10^9 × 10^5 = 10^14.\n`Input: nums=[2]*100000, a=1, b=1000000000` → `Expected: 0`\n⚠️ Bug: storing prefix sums as `int` → 10^14 overflows → returns undefined\n\n**All odd elements** - every subarray is valid.\n`Input: nums=[1,1,1], a=1, b=1` → `Expected: 6`\n⚠️ Bug: starting the main loop at i=0 instead of i=1 (counting pref[0] against itself) → returns 7\n\n**Single odd element** - exactly one valid subarray.\n`Input: nums=[1], a=1, b=1` → `Expected: 1`\n⚠️ Bug: not inserting pref[0] into the BIT before the loop → returns 0"
+  ],
+  "followUps": [
+    {
+      "q": "What if you must count subarrays where x/y falls in a range [c/d, a/b]?",
+      "a": "Run the same transformation and BIT approach twice: once to count subarrays with x/y <= a/b, once to count those with x/y < c/d (strict, so use strict prefix comparison). Subtract the two. Time O(n log n), space O(n)."
+    },
+    {
+      "q": "Can you solve this in O(n log n) time without a Fenwick tree?",
+      "a": "Use merge-sort-based inversion counting on the prefix sum array. During the merge step, count pairs (i, j) with i < j and pref[i] >= pref[j]. Time O(n log n), space O(n) for the merge buffer."
+    },
+    {
+      "q": "What if the array arrives as a stream, one element at a time, and you must report the running count after each element?",
+      "a": "Coordinate compression requires all values upfront, so replace it with a dynamic balanced BST (or an order-statistics tree). Each new prefix sum is inserted and queried in O(log n). Time O(n log n), space O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countRatioSubarrays(vector<int>& nums, int a, int b) {\n        int n = nums.size();\n        vector<long long> pref(n + 1, 0);\n        for (int i = 0; i < n; i++) {\n            pref[i + 1] = pref[i] + (nums[i] % 2 == 0 ? (long long)b : -(long long)a);\n        }\n        vector<long long> sorted = pref;\n        sort(sorted.begin(), sorted.end());\n        sorted.erase(unique(sorted.begin(), sorted.end()), sorted.end());\n        int m = sorted.size();\n        vector<int> bit(m + 1, 0);\n        auto update = [&](int i) {\n            for (++i; i <= m; i += i & (-i)) bit[i]++;\n        };\n        auto query = [&](int i) -> long long {\n            long long s = 0;\n            for (++i; i > 0; i -= i & (-i)) s += bit[i];\n            return s;\n        };\n        auto idx = [&](long long v) {\n            return (int)(lower_bound(sorted.begin(), sorted.end(), v) - sorted.begin());\n        };\n        long long ans = 0;\n        update(idx(pref[0]));\n        for (int i = 1; i <= n; i++) {\n            int id = idx(pref[i]);\n            long long total = i;\n            long long less = (id == 0) ? 0 : query(id - 1);\n            ans += total - less;\n            update(id);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

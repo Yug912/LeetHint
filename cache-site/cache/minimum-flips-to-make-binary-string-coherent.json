@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-flips-to-make-binary-string-coherent",
+  "title": "Minimum Flips to Make Binary String Coherent",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Constant-State Automaton",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- dp array of 5 ints + temporary nd array of 5 ints (rolling) → O(1)\n- recursion depth: none\n- not counted: input string s",
+  "approach": "A string is coherent iff it never contains \"011\" or \"110\" as a subsequence. Scanning left to right, the only information needed to decide if appending a character creates a forbidden subsequence is: how many 1s have been seen (capped at 2) and whether any 0 has appeared before them. Appending '1' is bad iff a 0 was seen and at least one 1 was already seen (forms 011); appending '0' is bad iff two 1s were already seen (forms 110). This gives a DP over just 5 states (2 is unreachable), tracking the minimum flips, processed in one pass.",
+  "hints": [
+    "Every coherent string avoids \"011\" and \"110\" - looking at examples like \"101\", \"1001\", \"111\", what do all coherent strings have in common about how many 1s they contain and where 0s may sit relative to them? With n up to 10^5, checking every subsequence is hopeless - what small amount of information about the prefix you've built so far is enough to know whether the next character is safe?",
+    "Use a DP over 5 states: (number of 1s so far capped at 2, whether a 0 was seen). For s = \"1010\": after reading \"10\" the live cheap state is (ones=1, sawZero=1) with cost 0; appending the third char '1' from that state is forbidden (it completes 011), so we must pay a flip there or elsewhere - the DP ends at cost 1.",
+    "dp[state (ones 0..2, sawZero 0/1)] = min flips, init dp[(0,0)] = 0\nfor each character c in s:\n  for each reachable state with cost d:\n    for v in {0, 1}:\n      cost = d + (v != c)\n      if v == 1 and sawZero and ones >= 1: skip   # forms 011\n      if v == 0 and ones == 2: skip               # forms 110\n      new state: ones = min(ones + (v==1), 2), sawZero |= (v==0)\n      relax dp[new state] = min(dp[new state], cost)\nanswer = min over all final states",
+    "**Single character** - with n = 1 no forbidden subsequence of length 3 can exist.\n`Input: \"1\"` → `Expected: 0`\n⚠️ Bug: initializing the DP assuming a forbidden pattern is always reachable and returning a nonzero default → returns 1 on \"1\".\n\n**All ones** - \"111\" is coherent since \"110\" needs a 0 after two 1s.\n`Input: \"111\"` → `Expected: 0`\n⚠️ Bug: a solution that only considers targets of the form 0*1*0* and forces flipping to \"000\" or \"0111\"-style shapes → returns 2 instead of 0.\n\n**Coherent but non-monotone** - \"1001\" has zeros strictly between the two 1s, which is legal.\n`Input: \"1001\"` → `Expected: 0`\n⚠️ Bug: a greedy that flips whenever it sees a 0 after a 1 (confusing subsequence with substring, i.e. banning \"10\") → returns 2.\n\n**Alternating trap** - \"0101\" contains 011 via positions 1,2,4; the answer needs 2 flips.\n`Input: \"0101\"` → `Expected: 2`\n⚠️ Bug: a DP that tracks only the count of 1s and forgets the \"saw a 0\" flag accepts \"0101\" as-is → returns 0.\n\n**Forbidden at the very start** - \"0110\" needs exactly one flip (e.g. to \"0010\").\n`Input: \"0110\"` → `Expected: 1`\n⚠️ Bug: counting occurrences of the literal substrings \"011\"/\"110\" and flipping inside each occurrence independently → returns 2 (flips two characters) instead of 1."
+  ],
+  "followUps": [
+    {
+      "q": "Return the actual coherent string achieving the minimum, not just the count.",
+      "a": "Keep a parent pointer per (position, state) recording the chosen character, then backtrack from the best final state; time stays O(n) and extra space becomes O(n) for the parent table."
+    },
+    {
+      "q": "Forbid an arbitrary set of patterns of length 3 (given as a list) instead of just \"011\" and \"110\".",
+      "a": "Build the same left-to-right DP but with the state being the longest relevant suffix context (here the last two characters, 4 states, extended by the 0/1-seen trick as needed) and check each appended pair against the forbidden set; time O(n · |states|) and space O(1), still linear."
+    },
+    {
+      "q": "You may rotate s by any amount before flipping; minimize flips over all rotations.",
+      "a": "Concatenate s with itself and run the same 5-state DP on a sliding window of length n, or precompute prefix/suffix DP tables and combine each rotation boundary in O(1); total time O(n) and space O(n) for the tables (O(1) extra with the split trick)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minFlips(string s) {\n        const int INF = INT_MAX / 2;\n        // state: (t = total ones capped at 2, r = ones since last zero capped at 2, z = zero seen)\n        int dp[3][3][2];\n        for (int t = 0; t < 3; t++)\n            for (int r = 0; r < 3; r++)\n                for (int z = 0; z < 2; z++)\n                    dp[t][r][z] = INF;\n        dp[0][0][0] = 0;\n        for (char c : s) {\n            int nd[3][3][2];\n            for (int t = 0; t < 3; t++)\n                for (int r = 0; r < 3; r++)\n                    for (int z = 0; z < 2; z++)\n                        nd[t][r][z] = INF;\n            int w1 = (c == '1') ? 0 : 1; // cost of placing '1'\n            int w0 = (c == '0') ? 0 : 1; // cost of placing '0'\n            for (int t = 0; t < 3; t++) {\n                for (int r = 0; r < 3; r++) {\n                    for (int z = 0; z < 2; z++) {\n                        if (dp[t][r][z] >= INF) continue;\n                        int base = dp[t][r][z];\n                        // place '1': forbidden if a zero was seen and >=1 one after it (\"011\")\n                        if (!(z && r >= 1)) {\n                            int t2 = (t < 2) ? t + 1 : 2;\n                            int r2 = (r < 2) ? r + 1 : 2;\n                            if (base + w1 < nd[t2][r2][z]) nd[t2][r2][z] = base + w1;\n                        }\n                        // place '0': forbidden if total ones >= 2 (\"110\")\n                        if (t < 2) {\n                            if (base + w0 < nd[t][0][1]) nd[t][0][1] = base + w0;\n                        }\n                    }\n                }\n            }\n            for (int t = 0; t < 3; t++)\n                for (int r = 0; r < 3; r++)\n                    for (int z = 0; z < 2; z++)\n                        dp[t][r][z] = nd[t][r][z];\n        }\n        int ans = INF;\n        for (int t = 0; t < 3; t++)\n            for (int r = 0; r < 3; r++)\n                for (int z = 0; z < 2; z++)\n                    if (dp[t][r][z] < ans) ans = dp[t][r][z];\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

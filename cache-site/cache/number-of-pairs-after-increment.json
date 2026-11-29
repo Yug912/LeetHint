@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-pairs-after-increment",
+  "title": "Number of Pairs After Increment",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sqrt Decomposition with Lazy Propagation",
+  "tc": "O(q · m · √n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> base: n entries → O(n)\n- vector<unordered_map<long long,int>> blk: n total entries across √n blocks → O(n)\n- vector<long long> lazy: √n entries → O(√n)\n- unordered_map f1: ≤ 5 entries → O(1)\n- not counted: input arrays, returned answer vector",
+  "approach": "nums1 has at most 5 elements, so each type-2 query only needs, per distinct value a of nums1, the count of `tot - a` in nums2. Range additions on nums2 are handled with sqrt decomposition: block size B = √n, each block keeps a frequency map of its base values plus a lazy add tag. Full-block updates just bump the lazy tag; partial updates fix individual elements; a query scans all √n blocks with one hash lookup per block per value, giving O(q·m·√n).",
+  "hints": [
+    "nums1 has at most 5 elements (constraint: 1 ≤ nums1.length ≤ 5), so a type-2 query really asks only a few questions of the form \"how many elements of nums2 equal v?\" - what makes maintaining those counts expensive given updates like [1, 0, 0, 2] that shift a whole range, and how might grouping positions of nums2 together help?",
+    "Split nums2 into blocks of size √n; each block stores a frequency map of its values plus a lazy add tag. In Example 2, after [1,0,1,1] on [2,2,3] the blocks {2},{2},{3} get lazy tags 1,1,0 - no map is rebuilt; a query for 3 then looks up 3−1=2 in the first two blocks and 3 in the last.",
+    "build blocks of size B = √n, each with freq map + lazy = 0\nfor each query:\n  if update (x, y, val):\n    for each touched block:\n      if fully inside: lazy += val\n      else: for i in overlap: remove base[i]+lazy from map; base[i] += val; reinsert\n  else (tot):\n    answer = 0\n    for each distinct a in nums1:\n      for each block b: answer += freq_b[tot − a − lazy_b] × count_a",
+    "**Smallest nums2 (n = 1)** - B = 1, every block is a single element and the full/partial boundary logic is exercised on every update.\n`Input: nums1 = [1], nums2 = [1], queries = [[1,0,0,100000],[2,100001]]` → `Expected: [1]`\n⚠️ Bug: treating a single-element block as always partial and rebuilding without applying the old lazy first → returns 0.\n\n**Lazy overflow** - val ≤ 10^5 applied to up to 5·10^4 positions gives block values up to 10^5 + 5·10^9, far past 2^31−1.\n`Input: nums1 = [1], nums2 = [1], queries = [[1,0,0,100000],[1,0,0,100000],[2,200001]]` → `Expected: [1]`\n⚠️ Bug: storing base+lazy or the lookup key `tot − a − lazy` in 32-bit int → wraps negative and returns 0.\n\n**Duplicates in nums1** - the same value appearing twice must multiply the pair count.\n`Input: nums1 = [1,1], nums2 = [2], queries = [[2,3]]` → `Expected: [2]`\n⚠️ Bug: iterating over nums1 elements instead of distinct values with counts, or forgetting the multiplier → returns 1.\n\n**Update spanning exactly one full block plus partial neighbors** - boundary indices x and y at block edges.\n`Input: nums1 = [1], nums2 = [1,2,3,4], queries = [[1,1,2,5],[2,8]]` → `Expected: [2]`\n⚠️ Bug: marking a block full when only part of it lies in [x, y] (off-by-one on `hi = min(y, (b+1)·B − 1)`) → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums1.length could also be up to 5·10^4?",
+      "a": "Per-query cost becomes O(|nums1|·√n), too slow; instead keep one global frequency map of nums2 values (adjusted by per-block lazy via \"offset buckets\") and answer each query in O(√n + distinct values touched), or use a FFT-style convolution offline over all type-2 queries. Overall roughly O((n + q)·√n) time."
+    },
+    {
+      "q": "What if updates were point assignments instead of range additions?",
+      "a": "No lazy tags are needed - a point update is two hash-map increments (remove old value, insert new) in O(1), and queries stay O(m·√n) or drop to O(m) with a single global frequency map. Time becomes O(q·m), space O(n)."
+    },
+    {
+      "q": "What if nums2 were streamed and only ~O(√n) memory were allowed beyond the blocks themselves?",
+      "a": "You cannot store all n base values, so process queries offline: batch updates and answers between rebuilds, keeping only block summaries (frequency maps of size √n each is already O(n), so instead keep one global map plus a buffer of ≤ √n pending point-changes, rebuilding every √n operations). This gives O(q·√n) rebuild cost amortized and O(√n) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> numberOfPairs(vector<int>& nums1, vector<int>& nums2, vector<vector<int>>& queries) {\n        int n = nums2.size();\n        int B = max(1, (int)sqrtl((long double)n));\n        int nb = (n + B - 1) / B;\n        vector<long long> base(nums2.begin(), nums2.end());\n        vector<unordered_map<long long,int>> blk(nb);\n        vector<long long> lazy(nb, 0);\n        for (int i = 0; i < n; i++) blk[i / B][base[i]]++;\n        unordered_map<long long,int> f1;\n        for (int v : nums1) f1[v]++;\n        vector<int> ans;\n        for (auto& Q : queries) {\n            if (Q[0] == 1) {\n                int x = Q[1], y = Q[2];\n                long long val = Q[3];\n                int bx = x / B, by = y / B;\n                for (int b = bx; b <= by; b++) {\n                    int lo = max(x, b * B), hi = min(y, (b + 1) * B - 1);\n                    if (lo == b * B && hi == (b + 1) * B - 1) {\n                        lazy[b] += val;\n                    } else {\n                        auto& mp = blk[b];\n                        for (int i = lo; i <= hi; i++) {\n                            auto it = mp.find(base[i] + lazy[b]);\n                            it->second--;\n                            if (it->second == 0) mp.erase(it);\n                            base[i] += val;\n                            mp[base[i] + lazy[b]]++;\n                        }\n                    }\n                }\n            } else {\n                long long tot = Q[1];\n                long long cnt = 0;\n                for (auto& p : f1) {\n                    long long need = tot - p.first;\n                    for (int b = 0; b < nb; b++) {\n                        auto it = blk[b].find(need - lazy[b]);\n                        if (it != blk[b].end()) cnt += (long long)it->second * p.second;\n                    }\n                }\n                ans.push_back((int)cnt);\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

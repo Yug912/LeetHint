@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-effective-subsequences",
+  "title": "Number of Effective Subsequences",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Inclusion-Exclusion over Bitmasks with SOS DP",
+  "tc": "O(n·k + k·2^k)",
+  "sc": "O(2^k + n)",
+  "spaceBreakdown": "- vector<int> F: up to 2^k entries (≤ 2^20) → O(2^k)\n- vector<int> pow2: n+1 entries → O(n)\n- vector<int> bitPos: k entries → O(k)\n- not counted: input nums",
+  "approach": "The total OR `T` has at most 20 set bits (since `nums[i] ≤ 10^6`). Removing a subsequence strictly decreases the remaining OR iff at least one bit of `T` vanishes entirely, which happens iff the subsequence includes **every** element carrying that bit. By inclusion-exclusion over the bits of `T`: for a non-empty subset `B` of bits, the subsequences that remove all occurrences of every bit in `B` are exactly those that keep only elements whose value is a sub-mask of `comp(B)` - there are `2^{F[comp(B)]}` of them, where `F[m]` counts elements fitting inside mask `m` (computed via SOS DP). Sum `(-1)^{|B|+1} · 2^{F[comp(B)]}` over all non-empty `B`.",
+  "hints": [
+    "The total OR has at most 20 set bits since each `nums[i] ≤ 10^6`. For the remaining elements' OR to be strictly smaller, at least one of those bits must disappear entirely from what's left. What must be true about which elements get removed for a specific bit to vanish?",
+    "Use inclusion-exclusion over the bits of the total OR. For a subset of bits `B`, the subsequences that remove every occurrence of all bits in `B` are exactly those that keep only elements having none of `B`' bits - count them with a SOS (sum-over-subsets) DP that gives, for each mask, how many elements fit inside it. In Example 1 (`[1,2,3]`, T=3), for `B={bit0}`, the complement mask `10` fits only element `2`, so `2^1 = 2` subsequences qualify.",
+    "```\nT = OR of all nums\ncompress to k bits; cnt[mask] = #elements == mask\nSOS DP: F[mask] = sum of cnt[sub] for sub ⊆ mask\nfor each non-empty B ⊆ {0..k-1}:\n    comp = (~B) & full\n    ans += (-1)^(popcount(B)+1) * 2^F[comp]\nreturn ans mod 1e9+7\n```",
+    "**Single element** - only removing the sole element leaves an empty array with OR 0.\n`Input: nums = [5]` → `Expected: 1`\n⚠️ Bug: counting the empty subsequence as effective → returns 2\n\n**All equal values** - partial removal leaves the same OR; only full removal works.\n`Input: nums = [3,3,3]` → `Expected: 1`\n⚠️ Bug: counting any non-empty subsequence as effective → returns 7\n\n**Twenty distinct powers of two** - T has 20 bits; inclusion-exclusion sums 2^20−1 terms each up to ~10^9.\n`Input: nums = [1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768,65536,131072,262144,524288]` → `Expected: 1048575`\n⚠️ Bug: storing the running inclusion-exclusion sum in `int` instead of `long long` → overflow, returns garbage\n\n**Overlapping bits with duplicates** - elements share bits, so removing some but not all occurrences of a bit doesn't help.\n`Input: nums = [2,2,1]` → `Expected: 5`\n⚠️ Bug: counting a subsequence as effective whenever it removes any element with a target bit, instead of all of them → returns 7"
+  ],
+  "followUps": [
+    {
+      "q": "What if we want the count of effective subsequences of exactly length L?",
+      "a": "Replace `2^{F[comp]}` (all subsets of safe elements) with `C(F[comp], L - (n - F[comp]))`, since `n - F[comp]` elements must be removed and the rest chosen freely up to length L. Precompute factorials for O(1) binomials. TC becomes O(2^k) per query after O(n) preprocessing."
+    },
+    {
+      "q": "What if nums arrives as a stream too large to store?",
+      "a": "Maintain a hash map of mask→count in one pass (at most min(n, 2^k) distinct masks). Then run SOS DP on the populated masks only. TC unchanged; SC drops to O(distinct masks)."
+    },
+    {
+      "q": "What if elements can be updated (point changes) and you answer after each?",
+      "a": "After each update, adjust the affected mask count, rerun SOS DP (O(k·2^k)) and the inclusion-exclusion loop (O(2^k)). TC: O(k·2^k) per update, feasible for k ≤ 20."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countEffective(vector<int>& nums) {\n        const int MOD = 1000000007;\n        int n = nums.size();\n        int T = 0;\n        for (int x : nums) T |= x;\n        int k = __builtin_popcount((unsigned)T);\n        vector<int> bitPos;\n        bitPos.reserve(k);\n        for (int b = 0; b < 20; b++) {\n            if (T & (1 << b)) bitPos.push_back(b);\n        }\n        int size = 1 << k;\n        vector<int> F(size, 0);\n        for (int x : nums) {\n            int m = 0;\n            for (int j = 0; j < k; j++) {\n                if (x & (1 << bitPos[j])) m |= (1 << j);\n            }\n            F[m]++;\n        }\n        // SOS DP: F[mask] = sum of cnt[sub] for sub ⊆ mask\n        for (int j = 0; j < k; j++) {\n            for (int mask = 0; mask < size; mask++) {\n                if (mask & (1 << j)) {\n                    F[mask] += F[mask ^ (1 << j)];\n                }\n            }\n        }\n        // Precompute powers of 2 up to n\n        vector<int> pow2(n + 1);\n        pow2[0] = 1;\n        for (int i = 1; i <= n; i++) pow2[i] = (pow2[i - 1] * 2) % MOD;\n        // Inclusion-exclusion over non-empty subsets of bits\n        long long ans = 0;\n        int full = size - 1;\n        for (int B = 1; B < size; B++) {\n            int pc = __builtin_popcount((unsigned)B);\n            int comp = full ^ B;\n            long long term = pow2[F[comp]];\n            if (pc & 1) ans += term;\n            else ans -= term;\n        }\n        ans %= MOD;\n        if (ans < 0) ans += MOD;\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "manhattan-distances-of-all-arrangements-of-pieces",
+  "title": "Manhattan Distances of All Arrangements of Pieces",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Combinatorial Counting / Linearity of Expectation",
+  "tc": "O(min(k, m·n − k))",
+  "sc": "O(1)",
+  "spaceBreakdown": "- a few long long scalars (modular exponentiation, running product) → O(1)\n- no arrays, no recursion\n- not counted: input integers",
+  "approach": "By symmetry of identical pieces, each unordered pair of cells appears in exactly C(N-2, k-2) arrangements (N = m·n), so the answer is (sum of Manhattan distances over all cell pairs) × C(N-2, k-2). The pair-distance sum splits by axis: horizontal contribution is n²·Σ_{d=1}^{m-1} d(m-d) = n²·(m-1)m(m+1)/6, vertical is m²·(n-1)n(n+1)/6. The binomial is computed directly by multiplying min(k-2, N-k) terms with modular inverses, giving O(min(k, N-k)) time and O(1) space.",
+  "hints": [
+    "Every arrangement contains many pairs of pieces - when you sum distances over all arrangements, how many arrangements contain one fixed pair of occupied cells?\n(The grid has up to 10^5 cells, so enumerating arrangements is out of the question.)",
+    "Count each fixed pair of cells exactly C(N-2, k-2) times: for m=2, n=2, k=2 the six cell pairs have distances 1,1,1,1,2,2 summing to 8, and C(2,0)=1, so the answer is 8. The pair-distance sum itself has a closed form per axis.",
+    "N = m*n\nSx = n*n * (m-1)*m*(m+1)/6\nSy = m*m * (n-1)*n*(n+1)/6\nC = binom(N-2, k-2) computed as product of min(k-2, N-k) terms with modular inverses\nanswer = (Sx + Sy) * C mod 1e9+7",
+    "**Smallest grid** - m=1, n=2, k=2 has only one cell pair at distance 1.\n`Input: m = 1, n = 2, k = 2` → `Expected: 1`\n⚠️ Bug: summing d from 1 to m instead of m-1 (or treating a 1-row grid's vertical term as nonzero) → returns 0 or a wrong value.\n\n**Full board** - k = m·n means C(N-2, k-2) = C(N-2, N-2) = 1, but the naive ratio a!/b! overflows.\n`Input: m = 2, n = 3, k = 6` → `Expected: 240`\n⚠️ Bug: computing the binomial with plain factorials in 64-bit (25! overflows) → wrong output; use running product with modular inverses.\n\n**Overflow of the raw pair sum** - n²·(m-1)m(m+1)/6 reaches ~10^10·10^15/6 ≈ 10^24 before any reduction.\n`Input: m = 100000, n = 1, k = 2` → `Expected: 333323490`\n⚠️ Bug: computing (m-1)*m*(m+1)/6 in 64-bit without intermediate mod (10^5·10^10 ≈ 10^15 is fine, but n²·that ≈ 10^25 is not) → wrong output; reduce mod p at each multiplication.\n\n**One-dimensional grid** - m = 1 makes the horizontal term n²·(n-1)n(n+1)/6 the whole pair sum.\n`Input: m = 1, n = 4, k = 3` → `Expected: 20`\n⚠️ Bug: forgetting the m² factor on the vertical term (or n² on horizontal) → returns 10 instead of 20."
+  ],
+  "followUps": [
+    {
+      "q": "What if pieces are distinguishable (labeled)?",
+      "a": "Each arrangement of identical pieces corresponds to k! labeled ones, so multiply the answer by k! mod p. Time and space stay O(min(k, N-k)) and O(1)."
+    },
+    {
+      "q": "What if we need the sum over arrangements of only pairs at distance exactly d?",
+      "a": "Count cell pairs at distance d directly (O(m·n) pairs) and multiply by C(N-2, k-2); total time becomes O(m·n) with O(1) space."
+    },
+    {
+      "q": "What if k can be 1 (no pairs)?",
+      "a": "With no pairs the sum is 0; guard the k ≤ 1 case before computing the binomial. Complexity unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    static const long long MOD = 1000000007LL;\n\n    long long mpow(long long b, long long e) {\n        long long r = 1;\n        b %= MOD;\n        while (e > 0) {\n            if (e & 1) r = r * b % MOD;\n            b = b * b % MOD;\n            e >>= 1;\n        }\n        return r;\n    }\n\n    long long binom(long long a, long long b) {\n        if (b < 0 || b > a) return 0;\n        long long r = b < a - b ? b : a - b;\n        long long res = 1;\n        for (long long i = 1; i <= r; ++i) {\n            res = res * ((a - r + i) % MOD) % MOD;\n            res = res * mpow(i, MOD - 2) % MOD;\n        }\n        return res;\n    }\n\npublic:\n    int distanceSum(int m, int n, int k) {\n        long long M = m, N = n;\n        long long sx = N % MOD * (N % MOD) % MOD * ((M - 1) % MOD) % MOD * (M % MOD) % MOD * ((M + 1) % MOD) % MOD * mpow(6, MOD - 2) % MOD;\n        long long sy = M % MOD * (M % MOD) % MOD * ((N - 1) % MOD) % MOD * (N % MOD) % MOD * ((N + 1) % MOD) % MOD * mpow(6, MOD - 2) % MOD;\n        long long total = (sx + sy) % MOD;\n        long long c = binom((long long)m * n - 2, (long long)k - 2);\n        return (int)(total * c % MOD);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

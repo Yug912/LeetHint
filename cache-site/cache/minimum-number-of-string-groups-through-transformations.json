@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-number-of-string-groups-through-transformations",
+  "title": "Minimum Number of String Groups Through Transformations",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Canonical Form / Hashing Signatures (Booth's minimal rotation)",
+  "tc": "O(L)",
+  "sc": "O(L)",
+  "spaceBreakdown": "- even/odd subsequence strings per word: O(word length), reused → O(max word length) live, O(L) if all kept transiently\n- Booth's failure array f of size 2·len per call: O(max word length)\n- canonical rotated strings + hash set of signatures: up to n entries, total chars O(L) → O(L)\n- not counted: input words",
+  "approach": "Two words are equivalent iff their even-index subsequences are cyclic rotations of each other and their odd-index subsequences are cyclic rotations of each other (a transformation shifts E and O independently). So for each word, split into E and O, compute each one's lexicographically smallest rotation with Booth's algorithm (O(len)), and use the pair (minE, minO) as a canonical signature. The answer is the number of distinct signatures, counted with a hash set.",
+  "hints": [
+    "If you cyclically shift the even-index characters of a word by some amount and the odd-index characters by some other amount, which pairs of words land in the same group? With total length up to 5·10^5, what representation of a word would let you decide \"same group\" instantly, without ever comparing rotations pairwise?",
+    "Use Booth's algorithm to get the lexicographically smallest cyclic rotation of each subsequence as its canonical form. For \"abc\": even part \"ac\" and odd part \"b\"; for \"cba\": even \"ca\" → smallest rotation \"ac\", odd \"b\" - identical signatures, so they group together.",
+    "for each word w:\n  E = chars of w at even indices, O = chars at odd indices\n  sig = minRotation(E) + separator + minRotation(O)\n  insert sig into a hash set\nreturn size of the set\n\nminRotation(s) via Booth's algorithm:\n  run Booth's loop over the doubled string, tracking failure links\n  k = returned start index; return s[k..] + s[..k]",
+    "**Single word** - the smallest allowed input; even part has length 1, odd part is empty.\n`Input: words = [\"a\"]` → `Expected: 1`\n⚠️ Bug: running rotation logic on the empty odd string without guarding the loop start → may return a garbage index or crash; a correct Booth loop over an empty string returns 0.\n\n**All duplicates** - every word identical, so all collapse into one group.\n`Input: words = [\"abc\",\"abc\",\"abc\"]` → `Expected: 1`\n⚠️ Bug: counting groups as words.size() when the set insert is skipped or the set is replaced each iteration → returns 3.\n\n**Odd vs even length split** - a length-3 word has even part of length 2 and odd part of length 1; a length-4 word has 2 and 2.\n`Input: words = [\"aab\",\"aba\"]` → `Expected: 2`\n⚠️ Bug: taking odd indices as 0,2,4... (off-by-one on parity) makes \"aab\" → E=\"aa\",O=\"b\" and \"aba\" → E=\"b\",O=\"aa\", still 2 here, but on `[\"ab\",\"ba\"]` it wrongly merges nothing vs everything; correct split gives `Expected: 1` for `[\"ab\",\"ba\"]`.\n\n**Rotation-only equivalence, not full anagram** - words with the same multiset but non-rotatable parts stay separate.\n`Input: words = [\"abb\",\"bab\"]` → `Expected: 2`\n⚠️ Bug: sorting the whole word as the signature (\"abb\" and \"bab\" both → \"abb\") → returns 1 instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if the transformation also allowed reversing E or O?",
+      "a": "Canonicalize each part by the minimum of its smallest rotation and the smallest rotation of its reverse, then hash as before. Time and space stay O(L) total."
+    },
+    {
+      "q": "What if words arrive as a stream and total length is too large to store signatures as strings?",
+      "a": "Replace each canonical rotation with a rolling/polynomial hash (or 128-bit hash) of the string and store hashes in an unordered_set, giving O(1) expected space per word; total time stays O(L) with tiny collision probability using two moduli."
+    },
+    {
+      "q": "What if a transformation allowed shifting E and O by a *linked* amount (same shift k for both)?",
+      "a": "Then equivalence classes are rotations of the whole word by even index offsets only; canonicalize the full string under rotations by even amounts (Booth restricted to even shifts) and count distinct canonical forms, still O(L) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int leastRot(const string& s) {\n        int n = (int)s.size();\n        if (n <= 1) return 0;\n        vector<int> f(2 * n, -1);\n        int k = 0;\n        for (int j = 1; j < 2 * n; j++) {\n            char cj = s[j % n];\n            int i = f[j - k - 1];\n            while (i != -1 && cj != s[(k + i + 1) % n]) {\n                if (cj < s[(k + i) % n]) k = j - i - 1;\n                i = f[i];\n            }\n            if (cj != s[(k + i + 1) % n]) {\n                if (cj < s[k]) k = j;\n                f[j - k] = -1;\n            } else {\n                f[j - k] = i + 1;\n            }\n        }\n        return k;\n    }\n    string canon(const string& s) {\n        if (s.empty()) return \"\";\n        int k = leastRot(s);\n        return s.substr(k) + s.substr(0, k);\n    }\npublic:\n    int minimumGroups(vector<string>& words) {\n        unordered_set<string> sigs;\n        sigs.reserve(words.size() * 2);\n        for (const string& w : words) {\n            string e, o;\n            for (int i = 0; i < (int)w.size(); i += 2) e += w[i];\n            for (int i = 1; i < (int)w.size(); i += 2) o += w[i];\n            sigs.insert(canon(e) + '#' + canon(o));\n        }\n        return (int)sigs.size();\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

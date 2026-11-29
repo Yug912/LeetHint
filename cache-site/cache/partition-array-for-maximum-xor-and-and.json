@@ -1,0 +1,40 @@
+{
+  "slug": "partition-array-for-maximum-xor-and-and",
+  "title": "Partition Array for Maximum XOR and AND",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Subset Enumeration + Linear XOR Basis",
+  "tc": "O(2^n · n · log V)",
+  "sc": "O(2^n)",
+  "spaceBreakdown": "- vector<int> xors: 2^n ints → O(2^n)\n- vector<int> ands: 2^n ints → O(2^n)\n- basis[30] per subset iteration: O(1)\n- recursion depth: none (iterative)\n- not counted: input vector",
+  "approach": "Enumerate all 2^n choices for the AND-group B (n ≤ 19 makes this feasible). For a fixed B, let s = XOR of all elements not in B; splitting the rest into A and C means choosing a subset-XOR x of the rest to maximize x + (s⊕x) = s + 2·(x & ~s). The achievable values of x & ~s are exactly the subset-XORs of the reduced values nums[j] & ~s, so build a linear XOR basis over those and greedily extract the maximum. Answer = max over B of AND(B) + s + 2·(x & ~s).",
+  "hints": [
+    "With n ≤ 19, which one of the three groups is cheap to fix by trying every possible subset of the array?\nOnce that group is fixed, the other two groups are both XOR groups - given their combined XOR is forced, what single choice still remains free, and how does XOR(A) + XOR(C) depend on it?",
+    "Enumerate every subset as the AND-group B. For the remaining elements with total XOR s, build a linear XOR basis over the values nums[j] & ~s and greedily pull out the maximum subset-XOR x; e.g. nums=[2,3,6,7], B={2,3}: s=1, reduced values {6,6} give x=6, total = 2 + 1 + 2·6 = 15.",
+    "precompute xor[S] and and[S] for every subset S of the array\ntotalXor = xor of all elements\nfor each subset B of the array:\n    s = totalXor xor xor[B]\n    build a linear basis by inserting (nums[j] & ~s) for every j not in B\n    x = greedy maximum subset-xor extracted from the basis (high bit to low bit)\n    ans = max(ans, and[B] + x + (s xor x))\nreturn ans",
+    "**Single element** - n = 1, both the empty-B and full-B branches must work.\n`Input: [7]` → `Expected: 7`\n⚠️ Bug: assuming the AND-group must be non-empty and mishandling the empty AND → returns 0.\n\n**Duplicates** - two equal values XOR to 0, so leaving both out of B can be optimal.\n`Input: [5,5]` → `Expected: 10`\n⚠️ Bug: forcing B to be non-empty → returns 5.\n\n**All elements equal** - the best split puts copies in the two XOR groups, not in B.\n`Input: [3,3,3]` → `Expected: 6`\n⚠️ Bug: computing s as xor[B] instead of totalXor xor xor[B] → on [2,3] with B={2} it returns 6 instead of 5.\n\n**Overflow past 2^31 − 1** - AND(B) + x + (s⊕x) can reach ~2.6·10^9.\n`Input: [1000000000,805306368,805306368]` → `Expected: 2610612736`\n⚠️ Bug: accumulating the answer in int (1e9 + 805306368 + 805306368 = 2610612736 > 2147483647) → returns a wrapped negative value.\n\n**Singleton AND** - AND of a one-element B is the element itself, not 0.\n`Input: [2,3]` → `Expected: 5`\n⚠️ Bug: computing and[S] as and[S without lowest bit] & value without special-casing S = single bit (0 & value = 0) → B={2} contributes 0 and the trace yields 3 instead of 5."
+  ],
+  "followUps": [
+    {
+      "q": "How would you handle n up to 25?",
+      "a": "2^25 · 25 ≈ 8·10^8 basis insertions is borderline; prune by noting that once a subset's AND becomes 0, all its supersets keep AND = 0, so their value is just s + 2·max(x&~s) which depends only on s - handle those with a single pass over complement XORs. Time drops to roughly O(2^n) with a much smaller basis-building constant."
+    },
+    {
+      "q": "What if the array must be split into k > 3 groups, all but one being XOR groups?",
+      "a": "The identity x + (s⊕x) works only for two XOR groups; with more groups you must choose several subset-XORs summing maximally, which is not solvable by one basis extraction. Enumerate B as before and use DP over basis-reachable states for the remaining groups, costing O(2^n · 2^30) in the worst case unless the basis is small."
+    },
+    {
+      "q": "Can you avoid the O(2^n) memory of the subset tables?",
+      "a": "Yes - iterate subsets in Gray-code order, maintaining the running XOR and AND in O(1) per step (AND needs care since removal is not invertible; recompute AND of the changed bit's effect by keeping per-subset AND only lazily or accept O(n) per step). Space becomes O(n) for the basis, time stays O(2^n · n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximizeXorAndXor(vector<int>& nums) {\n        int n = nums.size();\n        int full = 1 << n;\n        vector<int> xors(full, 0), ands(full, 0);\n        for (int m = 1; m < full; ++m) {\n            int lb = m & (-m);\n            int i = __builtin_ctz(m);\n            xors[m] = xors[m ^ lb] ^ nums[i];\n            ands[m] = (m == lb) ? nums[i] : (ands[m ^ lb] & nums[i]);\n        }\n        int total = 0;\n        for (int v : nums) total ^= v;\n        long long best = 0;\n        int basis[30];\n        for (int m = 0; m < full; ++m) {\n            int s = total ^ xors[m];\n            for (int b = 0; b < 30; ++b) basis[b] = 0;\n            for (int j = 0; j < n; ++j) {\n                if ((m >> j) & 1) continue;\n                int v = nums[j] & ~s;\n                for (int b = 29; b >= 0 && v; --b) {\n                    if (!((v >> b) & 1)) continue;\n                    if (!basis[b]) { basis[b] = v; v = 0; }\n                    else v ^= basis[b];\n                }\n            }\n            int x = 0;\n            for (int b = 29; b >= 0; --b)\n                if ((x ^ basis[b]) > x) x ^= basis[b];\n            long long val = (long long)ands[m] + (long long)x + (long long)(s ^ x);\n            if (val > best) best = val;\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

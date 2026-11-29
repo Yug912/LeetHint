@@ -1,0 +1,40 @@
+{
+  "slug": "k-th-smallest-in-lexicographical-order",
+  "title": "K-th Smallest in Lexicographical Order",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Denary Trie Prefix Skipping",
+  "tc": "O(log² n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- only scalars cur, k, and count locals (long long) → O(1)\n- no containers, no recursion\n- not counted: inputs n, k",
+  "approach": "Think of numbers 1..n as a 10-ary trie where each node's children are prefix*10..prefix*10+9; lexicographic order is exactly preorder traversal of this trie. Instead of walking k steps one by one, count how many numbers ≤ n lie under a prefix (a level-by-level interval count) and skip whole subtrees whose size fits in the remaining k. Each count is O(log n) and we make O(log n) of them, so it runs in O(log² n) with O(1) space.",
+  "hints": [
+    "If you list 1..n lexicographically, which number follows 19 when n is large - and what does the sequence 1, 10, 100, 101, ..., 109, 11, ... remind you of in terms of how a prefix spawns the next block of numbers?\nWith n up to 10^9, stepping through the list one number at a time is hopeless.",
+    "Model the numbers as a 10-ary trie (children of prefix p are 10p..10p+9); lexicographic order = preorder. For n=13, the subtree rooted at prefix 1 holds {1,10,11,12,13} - 5 numbers - so if k is large you skip all of them at once by counting a prefix's size with level-by-level intervals [p, p+1), [10p, 10p+1), ...",
+    "cur = 1, k = k - 1\nwhile k > 0:\n    cnt = count(cur)          # numbers ≤ n with prefix cur, via intervals [a, a+1) scaled ×10 each level\n    if k >= cnt:\n        k -= cnt\n        cur += 1              # skip whole subtree, go to next sibling\n    else:\n        cur = cur * 10        # descend to first child\n        k -= 1\nreturn cur",
+    "**Smallest input** - n = 1, k = 1 must return immediately without any counting loop.\n`Input: n = 1, k = 1` → `Expected: 1`\n⚠️ Bug: starting the loop with k unchanged (forgetting k-- after cur = 1) → returns 10 (out of range) instead of 1.\n\n**Boundary k = n** - the last lexicographic number is n itself when n is a single digit.\n`Input: n = 9, k = 9` → `Expected: 9`\n⚠️ Bug: using strict > in \"if k >= cnt skip subtree\" → returns 8 instead of 9.\n\n**Overflow in counting** - the right interval endpoint is (cur+1) scaled by 10 each level: cur = 10^9 gives b = 10^9+1, then 10·b ≈ 10^10 > 2^31−1.\n`Input: n = 1000000000, k = 1` → `Expected: 1`\n⚠️ Bug: computing count with int (10·(10^9+1) = 10^10 wraps) → wrong subtree sizes → wrong answer.\n\n**Crossing a decade boundary** - after the last child of a prefix the walk must jump to the parent's next sibling, e.g. after 19 comes 2, not 110.\n`Input: n = 19, k = 11` → `Expected: 19`\n⚠️ Bug: a pointer-walk that does cur++ without subtree counting returns 2 (it treats 19 → 2 as one step, miscounting positions)."
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be up to 10^18 with n up to 10^18?",
+      "a": "The same prefix-counting skip works unchanged - just use unsigned/128-bit-safe arithmetic (or __int128) for the interval endpoints, since counts can reach ~10^18. Time stays O(log² n), space O(1)."
+    },
+    {
+      "q": "Return the full lexicographic order of [1, n] efficiently?",
+      "a": "Do an explicit preorder DFS over the denary trie: for each prefix p from 1..9, recurse p*10+d for d in 0..9 while p*10+d ≤ n, emitting each node. This outputs n numbers in O(n) total time with O(log n) recursion depth."
+    },
+    {
+      "q": "Stream the i-th lexicographic number for many queries (i1, i2, ...) without restarting?",
+      "a": "Keep the current prefix and its remaining subtree count; for each query, walk forward from the current position using the same skip logic, never restarting - total work is O((log n)·q + total skipped distance) since positions only move forward. Space stays O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int findKthNumber(int n, int k) {\n        long long cur = 1;\n        k--; // we are at the 1st number already\n        while (k > 0) {\n            long long cnt = count(cur, n);\n            if ((long long)k >= cnt) {\n                k -= cnt;\n                cur++;          // skip entire subtree of cur, move to next sibling\n            } else {\n                cur *= 10;      // descend to first child\n                k--;\n            }\n        }\n        return (int)cur;\n    }\nprivate:\n    long long count(long long cur, int n) {\n        long long steps = 0;\n        long long a = cur, b = cur + 1;\n        while (a <= (long long)n) {\n            steps += min((long long)n + 1, b) - a;\n            a *= 10;\n            b *= 10;\n        }\n        return steps;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}
