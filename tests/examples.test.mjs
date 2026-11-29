@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cppLiteral, cppType, expectedOutputs, normalise, sameAnswer, runExamples } from '../tools/examples.mjs';
+import { cppLiteral, cppType, expectedOutputs, normalise, sameAnswer, runExamples, statementInputs } from '../tools/examples.mjs';
 
 let hasClang = true;
 try { execFileSync(process.env.CXX || 'clang++', ['--version'], { stdio: 'pipe' }); } catch { hasClang = false; }
@@ -51,9 +51,36 @@ test('a problem the runner cannot drive is skipped, not failed', async () => {
   assert.ok(r.skipped);
 });
 
+test('a custom-judge problem (manual: graph, cycle at pos, Codec) is skipped, not failed', async () => {
+  const metas = [
+    { name: 'cloneGraph', params: [{ name: 'edges', type: 'integer[][]' }], return: { type: 'boolean' }, manual: true },
+    { name: 'hasCycle', params: [{ name: 'head', type: 'ListNode' }, { name: 'pos', type: 'integer' }], return: { type: 'boolean' }, manual: true },
+    { name: 'Codec', params: [{ name: 'root', type: 'TreeNode' }], return: { type: 'string' }, manual: true }
+  ];
+  for (const m of metas) {
+    const r = await runExamples('x', RIGHT, { leetcode: fake({ ...TWO_SUM, metaData: JSON.stringify(m) }) });
+    assert.deepEqual(r, { ok: false, skipped: 'custom judge (graph, cycle or class input)' }, m.name);
+  }
+});
+
 test('"return any of them": a different valid answer is not a failure', { skip: !hasClang && 'needs clang++' }, async () => {
   const anyOf = { ...TWO_SUM, content: TWO_SUM.content + '<p>If multiple answers exist, return any of them.</p>' };
   const r = await runExamples('two-sum-variant', WRONG, { leetcode: fake(anyOf) });
   assert.equal(r.ok, false);
   assert.match(r.skipped, /several answers are valid/);
+});
+
+test('zero-width spaces after an expected output are ignored', () => {
+  assert.deepEqual(expectedOutputs('<pre>Output: ""\u200b\u200b\u200b</pre><pre>Output: "AB"</pre>'), ['""', '"AB"']);
+});
+
+test('an expected list written over several lines is read whole', () => {
+  assert.deepEqual(expectedOutputs('<pre>Output: \n[\n[1,1,6],\n[1,2,5]\n]\nExplanation: x</pre><pre>Output: 3</pre>'), ['[[1,1,6],[1,2,5]]', '3']);
+});
+
+test('statementInputs: the statement\'s own inputs, by parameter name (LeetCode\'s exampleTestcaseList can disagree)', () => {
+  const html = '<p><strong>Input:</strong> poured = 1, query_row = 1, query_glass = 1</p><p><strong>Input:</strong> poured = 2, query_row = 1, query_glass = 1</p>';
+  assert.deepEqual(statementInputs(html, ['poured', 'query_row', 'query_glass']), [[1, 1, 1], [2, 1, 1]]);
+  assert.deepEqual(statementInputs('<p>Input: s = "a, b = c", k = [1,2]</p>', ['s', 'k']), [['a, b = c', [1, 2]]]);
+  assert.equal(statementInputs('<p>Input: n = 10</p><p>Input: m = 3</p>', ['n']), null);   // a line without the name → not used
 });

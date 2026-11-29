@@ -28,7 +28,7 @@ export const ANY_ORDER = {
   'two-sum': 'flat', '3sum': 'deep', '4sum': 'deep', 'group-anagrams': 'deep', 'n-queens': 'outer',
   'permutations': 'outer', 'permutations-ii': 'outer', 'subsets': 'deep', 'subsets-ii': 'deep',
   'combination-sum': 'deep', 'combination-sum-ii': 'deep', 'combinations': 'deep', 'top-k-frequent-elements': 'flat',
-  'find-all-anagrams-in-a-string': 'flat', 'k-closest-points-to-origin': 'outer'
+  'find-all-anagrams-in-a-string': 'flat', 'k-closest-points-to-origin': 'outer', 'concatenated-words': 'flat', 'word-ladder-ii': 'outer'
 };
 
 const base = t => t.replace(/^list<(.+)>$/, '$1[]');
@@ -57,7 +57,43 @@ export function cppLiteral(t, v) {
 
 // "Output: [0,1]" lines of the statement, in order
 export function expectedOutputs(html) {
-  return [...htmlToText(html).matchAll(/Output:?\s*([^\n]+)/g)].map(m => m[1].trim());
+  // LeetCode's statements sometimes hide zero-width spaces after a value (""​…)
+  const text = htmlToText(html).replace(/[​-‍⁠﻿]/g, '');
+  const out = [];
+  for (const m of text.matchAll(/Output:?[ \t]*/g)) {
+    // A list may be written over several lines ("[\n[1,1,6],\n[1,2,5]\n]"): read on until the brackets close
+    let depth = 0, value = '';
+    for (let i = m.index + m[0].length; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '\n' && depth <= 0 && value.trim()) break;
+      if (ch === '[' || ch === '{') depth++;
+      else if (ch === ']' || ch === '}') depth--;
+      value += ch;
+    }
+    out.push(value.replace(/\s*\n\s*/g, '').trim());
+  }
+  return out;
+}
+
+// "Input: poured = 1, query_row = 1" lines of the statement → [[1, 1], …] in the
+// order of `names`, or null when a line can't be read that way
+export function statementInputs(html, names) {
+  const text = htmlToText(html).replace(/[​-‍⁠﻿]/g, '');
+  const out = [];
+  for (const m of text.matchAll(/Input:?[ \t]*([^\n]*)/g)) {
+    const line = m[1];
+    const args = [];
+    for (let j = 0; j < names.length; j++) {
+      const start = line.indexOf(`${names[j]} = `, j ? line.indexOf(`${names[j - 1]} = `) : 0);
+      if (start < 0) return null;
+      const from = start + names[j].length + 3;
+      const to = j + 1 < names.length ? line.lastIndexOf(',', line.indexOf(`${names[j + 1]} = `, from)) : line.length;
+      if (to < from) return null;
+      try { args.push(JSON.parse(line.slice(from, to).trim())); } catch { return null; }
+    }
+    out.push(args);
+  }
+  return out;
 }
 
 const sortRec = x => Array.isArray(x) ? x.map(sortRec).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)) : x;
@@ -109,13 +145,23 @@ export async function runExamples(slug, code, { leetcode, cxx = process.env.CXX 
   try {
     meta = JSON.parse(q.metaData);
     if (!meta.name || !meta.params || !meta.return || meta.return.type === 'void') return { ok: false, skipped: 'in-place or design problem' };
+    // manual: LeetCode's own judge builds the input (a graph from an edge list, a
+    // cycle at pos, a Codec class…), so the examples can't be run as plain calls
+    if (meta.manual || meta.systemdesign || meta.classname) return { ok: false, skipped: 'custom judge (graph, cycle or class input)' };
     cppType(meta.return.type);
     cases = q.exampleTestcaseList.map(c => c.split('\n').map(x => JSON.parse(x)));
+    // LeetCode's exampleTestcaseList sometimes disagrees with its own statement
+    // (count-primes: 0,1,2 for n = 10,0,1). The expected outputs come from the
+    // statement, so its inputs win when every one of them can be read.
+    const stated = statementInputs(q.content, meta.params.map(p => p.name));
+    if (stated?.length === cases.length && JSON.stringify(stated) !== JSON.stringify(cases)) cases = stated;
     program = buildProgram(code, meta, cases);
   } catch (e) {
     return { ok: false, skipped: e.message };
   }
   const expected = expectedOutputs(q.content);
+  // "2, nums = [1,2,_]": the answer AND the array changed in place — judged by LeetCode's own checker
+  if (expected.some(e => /,\s*[A-Za-z_]\w*\s*=/.test(e))) return { ok: false, skipped: 'in-place: the expected output includes the changed input' };
   if (expected.length < cases.length) return { ok: false, skipped: `${expected.length} expected outputs for ${cases.length} examples` };
 
   const dir = join(tmpdir(), 'leethint-examples');

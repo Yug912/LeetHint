@@ -30,3 +30,16 @@ public:
   Node(int v, vector<Node*> c) : val(v), neighbors(c), children(c) {}
   Node(int v, Node* l, Node* r, Node* n) : val(v), next(n), left(l), right(r) {}
 };
+
+// LeetCode's NestedInteger interface (Flatten Nested List Iterator, Nested List
+// Weight Sum…): declared only, so solutions that use it compile
+class NestedInteger {
+public:
+  NestedInteger();
+  NestedInteger(int value);
+  bool isInteger() const;
+  int getInteger() const;
+  void setInteger(int value);
+  void add(const NestedInteger &ni);
+  const vector<NestedInteger> &getList() const;
+};
