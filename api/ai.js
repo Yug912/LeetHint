@@ -550,6 +550,23 @@ export async function fetchStaticHints(slug) {
 }
 
 
+// Verified-only mode (api/config.js VERIFIED_ONLY): tells a missing file (404:
+// not verified yet, or taken down after a report) from no connection.
+// → { hints } | { missing: true } | { offline: true }
+export async function fetchVerifiedHints(slug, { fetchFn = fetch } = {}) {
+  if (!slug || !/^[a-z0-9-]+$/.test(slug)) return { missing: true };
+  try {
+    const res = await fetchFn(`${CACHE_URL}/cache/${slug}.json`, { signal: AbortSignal.timeout(6000), cache: 'no-cache' });
+    if (res.status === 404) return { missing: true };
+    if (!res.ok) return { offline: true };
+    const hints = mapStaticFile(await res.json());
+    return hints ? { hints } : { missing: true };
+  } catch {
+    return { offline: true };
+  }
+}
+
+
 // ─────────────────────────────────────────────
 // 5. MAIN EXPORT — generateHints()
 // ─────────────────────────────────────────────

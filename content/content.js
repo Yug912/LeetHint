@@ -1,6 +1,23 @@
 // content.js
 // Runs directly on LeetCode problem pages
 // Job: Extract problem data and send it to the side panel via service worker
+//
+// This file can be loaded more than once into the same tab: when the extension
+// is reloaded or updated while LeetCode is open, the old copy stays in the page
+// and the service worker injects a new one. So everything runs in its own scope
+// (no "Identifier has already been declared"), and an older copy stops itself
+// once a newer one starts or its extension is gone (no "Extension context invalidated").
+(() => {
+const myCopy = Symbol('leethint');
+globalThis.__leethintCopy = myCopy;
+const isCurrent = () => { try { return globalThis.__leethintCopy === myCopy && !!chrome.runtime?.id; } catch { return false; } };
+const stoppers = [];
+// → true (and every timer / observer / listener of this copy removed) when this copy is stale
+function stopIfStale() {
+  if (isCurrent()) return false;
+  while (stoppers.length) { try { stoppers.pop()(); } catch {} }
+  return true;
+}
 
 // ─────────────────────────────────────────────
 // 1. EXTRACT PROBLEM DATA FROM DOM
@@ -221,6 +238,7 @@ async function sendProblemData(retryCount = 0) {
 
   console.log(`LeetHint: Sending problem "${data.title}", desc length: ${data.description.length}`);
 
+  if (stopIfStale()) return;
   try {
     await chrome.runtime.sendMessage({
       type: 'PROBLEM_DETECTED',
@@ -239,11 +257,45 @@ async function sendProblemData(retryCount = 0) {
 // Side panel can ask: "hey content script, give me current problem data"
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!isCurrent()) return false;   // a newer copy answers
   if (message.type === 'GET_PROBLEM_DATA') {
     getEnrichedProblemData().then(data => sendResponse({ success: true, data }));
+  } else if (message.type === 'GET_SOLVED_ON_LEETCODE') {
+    fetchSolvedOnLeetCode().then(slugs => sendResponse({ success: !!slugs, slugs: slugs || [] }));
   }
   return true; // Keep channel open for async
 });
+
+// Every problem the signed-in user has Accepted on LeetCode — any time, with or
+// without LeetHint — for the Companies tab's ✓ marks. Same-origin, so the
+// user's own session is used; nothing leaves leetcode.com. → slugs, or null
+async function fetchSolvedOnLeetCode() {
+  const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+  const query = `query solved($skip: Int, $limit: Int, $filters: QuestionListFilterInput) {
+    questionList(categorySlug: "", limit: $limit, skip: $skip, filters: $filters) { totalNum data { titleSlug } }
+  }`;
+  const slugs = [];
+  try {
+    for (let skip = 0, page = 0; page < 80; page++) {
+      const res = await fetch('/graphql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
+        body: JSON.stringify({ query, variables: { skip, limit: 100, filters: { status: 'AC' } } }),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!res.ok) return null;
+      const list = (await res.json())?.data?.questionList;
+      if (!list) return null;
+      for (const q of list.data || []) slugs.push(q.titleSlug);
+      skip += (list.data || []).length;
+      if (!list.data?.length || skip >= list.totalNum) break;
+    }
+    return slugs;
+  } catch (e) {
+    console.log('LeetHint: could not read solved problems', e.message);
+    return null;
+  }
+}
 
 
 // ─────────────────────────────────────────────
@@ -296,13 +348,17 @@ function waitForNewProblemAndExtract(expectedSlug) {
 // Patching history.pushState here does NOT work: content scripts run in an
 // isolated JS world, so LeetCode's own pushState calls never hit our patch.
 // A cheap 300ms slug check catches every navigation the other layers miss.
-setInterval(onNavigate, 300);
+const navTimer = setInterval(() => { if (!stopIfStale()) onNavigate(); }, 300);
+stoppers.push(() => clearInterval(navTimer));
 
 // ── Layer 2: popstate (browser back/forward buttons) ─────────────────────────
-window.addEventListener('popstate', onNavigate);
+const onPopState = () => { if (!stopIfStale()) onNavigate(); };
+window.addEventListener('popstate', onPopState);
+stoppers.push(() => window.removeEventListener('popstate', onPopState));
 
 // ── Layer 3: MutationObserver on <title> as final fallback ───────────────────
-const titleObserver = new MutationObserver(onNavigate);
+const titleObserver = new MutationObserver(() => { if (!stopIfStale()) onNavigate(); });
+stoppers.push(() => titleObserver.disconnect());
 const titleEl = document.querySelector('title') || document.head;
 titleObserver.observe(titleEl, { childList: true, subtree: true, characterData: true });
 
@@ -336,7 +392,7 @@ function watchForSolves() {
     sawGone = false;
     if (!checkTimer) checkTimer = setTimeout(check, 400);
   };
-  const ran = () => chrome.runtime.sendMessage({ type: 'CODE_SUBMITTED', slug: getCurrentSlug() }).catch(() => {});
+  const ran = () => { if (!stopIfStale()) chrome.runtime.sendMessage({ type: 'CODE_SUBMITTED', slug: getCurrentSlug() }).catch(() => {}); };
 
   document.addEventListener('click', e => {
     if (e.target.closest?.('[data-e2e-locator="console-submit-button"]')) { arm(); ran(); }
@@ -349,6 +405,7 @@ function watchForSolves() {
 
   // The result panel of THIS submission says "Accepted"
   function check() {
+    if (stopIfStale()) return;
     checkTimer = null;
     if (!armedUntil || Date.now() > armedUntil) { armedUntil = 0; return; }
     const result = document.querySelector('[data-e2e-locator="submission-result"]');
@@ -368,9 +425,11 @@ function watchForSolves() {
   }
 
   // Cheap: only look while a submission is pending, at most every 400ms
-  new MutationObserver(() => {
+  const solveObserver = new MutationObserver(() => {
     if (armedUntil && !checkTimer) checkTimer = setTimeout(check, 400);
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  solveObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+  stoppers.push(() => solveObserver.disconnect());
 }
 
 
@@ -380,4 +439,4 @@ function watchForSolves() {
 lastSlug = getCurrentSlug();
 waitForProblemAndExtract();
 watchForSolves();
-
+})();

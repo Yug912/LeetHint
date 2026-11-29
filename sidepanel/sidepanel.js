@@ -3,7 +3,8 @@
 // Loaded as an ES module (see sidepanel.html)
 
 import { generateHints, validateSolutionCode, compareComplexity, checkBackend,
-         translateSolution, fetchStaticHints, LANGUAGES } from '../api/ai.js';
+         translateSolution, fetchStaticHints, fetchVerifiedHints, LANGUAGES } from '../api/ai.js';
+import { VERIFIED_ONLY, LIVE_FALLBACK } from '../api/config.js';
 import { CACHE_URL } from '../api/config.js';
 import { loadCompanies } from '../api/companies.js';
 import { initInterview, syncInterview, isInterviewActive, hasInterview, startInterview,
@@ -94,6 +95,7 @@ const DOM = {
   btnRetry:       $('btn-retry'),
   btnAddKeyError: $('btn-add-key-error'),
   siteChanged:    $('site-changed-banner'),
+  unverified:     $('unverified-banner'),
   hintsLayout:    $('hints-layout'),
   loadingName:    $('loading-problem-name'),
 
@@ -422,8 +424,14 @@ async function loadHints() {
   DOM.loadingName.textContent = problem.title;
   showState('loading');
 
-  // Check cache first
   const cacheKey = `hints_v3_${problem.slug}`; // v3: verified hint 4 pitfalls + SC breakdown
+  if (DOM.unverified) DOM.unverified.hidden = true;
+  if (VERIFIED_ONLY && await loadVerifiedHints(myId, problem, cacheKey)) return;
+  if (myId !== hintsGenerationId) return;
+  // No verified file: the AI, live — clearly marked as not verified
+  if (DOM.unverified) DOM.unverified.hidden = false;
+
+  // Check cache first
   const cached = await chrome.storage.local.get(cacheKey);
 
   // If a newer loadHints() started while we were awaiting, drop this result
@@ -535,6 +543,40 @@ async function loadHints() {
       DOM.btnAddKeyError.hidden = e.code !== 'trial_used';
     }
   }
+}
+
+// Accuracy first (api/config.js VERIFIED_ONLY): only a verified static file is
+// shown — never an AI answer that no check has seen. The site is asked every
+// time, so a file taken down after a report disappears here too; a verified
+// copy saved earlier is used only when the site can't be reached.
+async function loadVerifiedHints(myId, problem, cacheKey) {
+  const show = async hints => {
+    state.hints = hints;
+    await chrome.storage.local.set({ [cacheKey]: hints }).catch(() => {});   // not saved → still shown
+    renderHints();
+    showState('hints');
+    extras.onHintsReady(state.hints);
+    if (nearSolution()) prefetchMyTranslation();
+  };
+  const r = await fetchVerifiedHints(problem.slug);
+  if (myId !== hintsGenerationId) return true;
+  if (r.hints) { await show(r.hints); return true; }
+  if (r.missing) {
+    // A saved copy that WAS verified but is gone now (taken down after a report) must not come back
+    const saved = (await chrome.storage.local.get(cacheKey).catch(() => ({})))[cacheKey];
+    if (saved?.source === 'static') await chrome.storage.local.remove(cacheKey).catch(() => {});
+    if (LIVE_FALLBACK) return false;
+    showState('error', 'Hints for this problem are still being verified. LeetHint only shows hints and solutions that passed its correctness checks, so every hint you see is right. Check back soon — new problems are usually verified within a day.', '⏳');
+    DOM.btnAddKeyError.hidden = true;
+    return true;
+  }
+  const saved = (await chrome.storage.local.get(cacheKey).catch(() => ({})))[cacheKey];
+  if (myId !== hintsGenerationId) return true;
+  if (saved?.source === 'static') { await show(saved); return true; }
+  if (LIVE_FALLBACK) return false;   // offline for the site: the live path reports its own errors
+  showState('error', 'Can\'t reach LeetHint\'s verified hints right now. Check your connection and try again.');
+  DOM.btnAddKeyError.hidden = true;
+  return true;
 }
 
 // Hints are cached but hint 5 is empty — request only the solution (any
@@ -1523,7 +1565,10 @@ function revisionRow({ slug, item, overdueDays, date }, kind) {
 // ─────────────────────────────────────────────
 
 // Show one of four states: 'loading' | 'noProblem' | 'error' | 'hints'
-function showState(which, errorMsg = '') {
+// icon: the error state's emoji (⏳ for "being verified", which is not an error)
+function showState(which, errorMsg = '', icon = '⚠️') {
+  const iconEl = document.getElementById('error-icon');
+  if (iconEl) iconEl.textContent = icon;
   if (which !== 'error' && DOM.btnAddKeyError) DOM.btnAddKeyError.hidden = true;
   DOM.loadingState.classList.toggle('visible',   which === 'loading');
   DOM.noProblemState.classList.toggle('visible', which === 'noProblem');

@@ -79,3 +79,57 @@ test('the warning: only when it would exceed ~10^8 operations', () => {
   assert.equal(tleWarning(statement, 'for (int i=0;i<n;i++) {}', 'cpp'), null);
   assert.match(tleWarning('1 <= n <= 45', 'int fib(int n) { return fib(n-1) + fib(n-2); }', 'cpp').message, /O\(2ⁿ\)/);
 });
+
+import { loopCost } from '../shared/complexity.js';
+const big = 'Constraints:\n1 <= n <= 10^5';
+const label = (code, lang = 'cpp') => estimateCost(code, lang).label;
+
+test('C++: nested loops that are NOT O(n²) get the right cost and no warning', () => {
+  // binary search inside a loop
+  const bs = `for (int i = 0; i < n; i++) { int lo = 0, hi = n; while (lo < hi) { int mid = (lo + hi) / 2; if (a[mid] < a[i]) lo = mid + 1; else hi = mid; } }`;
+  assert.equal(label(bs), 'O(n log n)');
+  assert.equal(tleWarning(big, bs), null);
+  // halving and doubling
+  assert.equal(label('for (int i = 0; i < n; i++) for (int j = n; j > 0; j /= 2) s++;'), 'O(n log n)');
+  assert.equal(label('for (int i = 0; i < n; i++) { for (int j = 1; j < n; j <<= 1) s++; }'), 'O(n log n)');
+  // harmonic: j += i
+  assert.equal(label('for (int i = 1; i <= n; i++) for (int j = i; j <= n; j += i) cnt[j]++;'), 'O(n log n)');
+  // sliding window: the left pointer never resets
+  const sw = `int l = 0; for (int r = 0; r < n; r++) { cnt[s[r]]++; while (cnt[s[r]] > 1) { cnt[s[l]]--; l++; } best = max(best, r - l + 1); }`;
+  assert.equal(label(sw), 'O(n)');
+  assert.equal(tleWarning(big, sw), null);
+  // BFS: neighbours of a queue being drained
+  const bfs = `queue<int> q; q.push(0); while (!q.empty()) { int u = q.front(); q.pop(); for (int v : adj[u]) if (!seen[v]) { seen[v] = 1; q.push(v); } }`;
+  assert.equal(label(bfs), 'O(n)');
+  // fixed small ranges: 26 letters, 32 bits
+  assert.equal(label('for (int i = 0; i < n; i++) for (int c = 0; c < 26; c++) f[i][c] = 0;'), 'O(n)');
+  assert.equal(label('for (int i = 0; i < n; i++) for (int b = 31; b >= 0; b--) x ^= (a[i] >> b) & 1;'), 'O(n)');
+  assert.equal(label("for (int i = 0; i < n; i++) for (char c = 'a'; c <= 'z'; c++) g[c]++;"), 'O(n)');
+  // sqrt
+  assert.equal(label('for (int i = 0; i < n; i++) for (int d = 1; d * d <= a[i]; d++) s++;'), 'O(n√n)');
+});
+
+test('real O(n²) and O(n³) code is still flagged', () => {
+  const sq = 'for (int i = 0; i < n; i++) { for (int j = i + 1; j < n; j++) { if (a[i] + a[j] == t) c++; } }';
+  assert.equal(label(sq), 'O(n²)');
+  assert.match(tleWarning(big, sq).message, /O\(n²\)/);
+  assert.equal(label('for (int i=0;i<n;i++) for (int j=0;j<n;j++) for (int k=0;k<n;k++) s++;'), 'O(n³)');
+  // an inner pointer that is RESET each outer iteration is a real n²
+  assert.equal(label('for (int i = 0; i < n; i++) { int j = i; while (j < n) { j++; } }'), 'O(n²)');
+  assert.equal(label('for (int i = 0; i < n; i++) { j = 0; while (j < n) { j++; } }'), 'O(n²)');
+});
+
+test('Python, Java and JavaScript patterns', () => {
+  const pyBs = 'def f(a):\n    for x in a:\n        lo, hi = 0, len(a)\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if a[mid] < x: lo = mid + 1\n            else: hi = mid\n';
+  assert.equal(label(pyBs, 'python3'), 'O(n log n)');
+  const pySw = 'def f(s):\n    l = 0\n    for r in range(len(s)):\n        while s[r] in seen:\n            seen.remove(s[l])\n            l += 1\n        seen.add(s[r])\n';
+  assert.equal(label(pySw, 'python3'), 'O(n)');
+  assert.equal(label('def f(n):\n    for i in range(1, n + 1):\n        for j in range(i, n + 1, i):\n            c[j] += 1\n', 'python3'), 'O(n log n)');
+  assert.equal(label('def f(a):\n    for x in a:\n        for c in range(26):\n            pass\n', 'python3'), 'O(n)');
+  assert.equal(label('def f(a):\n    for x in a:\n        for y in a:\n            pass\n', 'python3'), 'O(n²)');
+  assert.equal(label('def f(g):\n    q = deque([0])\n    while q:\n        u = q.popleft()\n        for v in g[u]:\n            q.append(v)\n', 'python3'), 'O(n)');
+  const java = 'for (int i = 0; i < n; i++) { int lo = 0, hi = n - 1; while (lo <= hi) { int mid = lo + (hi - lo) / 2; if (a[mid] < x) lo = mid + 1; else hi = mid - 1; } }';
+  assert.equal(label(java, 'java'), 'O(n log n)');
+  assert.equal(label('for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) { s += a[i] * a[j]; } }', 'javascript'), 'O(n²)');
+  assert.deepEqual(loopCost('for (int i=0;i<n;i++) {}'), { power: 1, logs: 0 });
+});
