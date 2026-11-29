@@ -1,0 +1,40 @@
+{
+  "slug": "super-ugly-number",
+  "title": "Super Ugly Number",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "K-way Merge with Min-Heap",
+  "tc": "O(n log k)",
+  "sc": "O(n + k)",
+  "spaceBreakdown": "- vector<long long> ugly: n entries → O(n)\n- priority_queue heap: at most k entries → O(k)\n- not counted: input primes, returned answer",
+  "approach": "Each super ugly number (after 1) is a previous ugly number multiplied by some prime. Keep a min-heap of candidate products (ugly[i]*p, p, i) for every prime; repeatedly pop the smallest, append it if it differs from the last appended value (dedup), and push that prime's next candidate ugly[idx+1]*p. This is a k-way merge of the sequences p·ugly[0], p·ugly[1], …, producing the sorted sequence in O(n log k).",
+  "hints": [
+    "Every super ugly number after 1 must be some earlier super ugly number times one of the primes - so if you already had the first t numbers, how would you find the (t+1)-th without scanning all products? With n up to 10^5 and up to 100 primes, what does that suggest about how many candidates you need to look at per step?",
+    "Use a min-heap holding one candidate per prime: (value, prime, index). For n=12, primes=[2,7,13,19]: heap starts with (2,2,0),(7,7,0),(13,13,0),(19,19,0); pop 2, append it, push 2·ugly[1]=4; pop 4, append, push 8; … the 12th appended value is 32.",
+    "ugly = [1]\npush (p * ugly[0], p, 0) for each prime p\nwhile size(ugly) < n:\n    (val, p, i) = pop min from heap\n    if val != ugly.last: append val to ugly\n    push (p * ugly[i+1], p, i+1)\nreturn ugly[n-1]",
+    "**Smallest input** - n = 1 must return 1 without ever popping the heap.\n`Input: n = 1, primes = [2,3,5]` → `Expected: 1`\n⚠️ Bug: a loop that pops before checking size, or returning ugly[1], returns 2 instead of 1.\n\n**Duplicate candidates** - the same value can be produced by different primes (e.g. 2·3 = 3·2), so the sequence must not repeat values.\n`Input: n = 5, primes = [2,3]` → `Expected: 6` (sequence 1,2,3,4,6)\n⚠️ Bug: appending every popped value without comparing to the last ugly number appends 6 twice, shifting all later answers and returning 8 instead of 6.\n\n**Overflow in candidates** - the n-th answer fits in int, but a candidate ugly[i]*p computed before the answer can exceed 2^31−1 (e.g. ugly value near 10^9 times prime 997 ≈ 10^12).\n`Input: n = 100000, primes = [2,3,5,...,997]` → `Expected: fits in int, but intermediates do not`\n⚠️ Bug: storing candidates as int overflows and corrupts heap order → wrong answer or runtime error; use long long in the heap.\n\n**Prime larger than early answers** - a large prime's candidates stay far behind for many steps and must not be lost.\n`Input: n = 4, primes = [2,997]` → `Expected: 8` (sequence 1,2,4,8)\n⚠️ Bug: keeping only one candidate per prime but advancing its index wrongly (e.g. always index 0) yields 1,2,2,4 → returns 4 instead of 8."
+  ],
+  "followUps": [
+    {
+      "q": "Can you avoid the O(log k) heap factor?",
+      "a": "Yes - the classic k-pointer DP keeps, for each prime, the smallest index i with ugly[i]*p > last, and takes the overall minimum each step in O(k), giving O(n·k) time but O(n+k) space and no heap. It wins when k is small; the heap wins asymptotically at O(n log k)."
+    },
+    {
+      "q": "What if primes can change dynamically (streamed one at a time)?",
+      "a": "The heap approach adapts naturally: when a new prime arrives, push (p·ugly[0], p, 0) and continue merging; the DP would need its pointer array extended. Time stays O(n log k) with the heap holding one entry per prime seen so far."
+    },
+    {
+      "q": "Can you return only the n-th number using O(k) space?",
+      "a": "Not exactly - generating candidates requires reading earlier ugly values, but you only need the last k·(window) values actually referenced by the pointers, so with careful index tracking you can bound stored history to O(k·log n) instead of O(n); the straightforward heap solution still stores all n values."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int nthSuperUglyNumber(int n, vector<int>& primes) {\n        vector<long long> ugly;\n        ugly.reserve(n);\n        ugly.push_back(1);\n        // min-heap of (value, prime, index into ugly)\n        priority_queue<vector<long long>, vector<vector<long long>>, greater<vector<long long>>> pq;\n        for (int p : primes) pq.push({(long long)p, (long long)p, 0LL});\n        while ((int)ugly.size() < n) {\n            auto top = pq.top(); pq.pop();\n            long long val = top[0], p = top[1], idx = top[2];\n            if (val != ugly.back()) ugly.push_back(val);\n            pq.push({p * ugly[idx + 1], p, idx + 1});\n        }\n        return (int)ugly[n - 1];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

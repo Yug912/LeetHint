@@ -1,0 +1,40 @@
+{
+  "slug": "minimize-the-difference-between-target-and-chosen-elements",
+  "title": "Minimize the Difference Between Target and Chosen Elements",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitset DP",
+  "tc": "O(m · n · S / 64)",
+  "sc": "O(S / 64)",
+  "spaceBreakdown": "- bitset<4901> dp: 4901 bits → O(S)\n- bitset<4901> next: 4901 bits → O(S)\n- not counted: input matrix, return value",
+  "approach": "The maximum possible sum is small (70 rows × max value 70 = 4900), so we can track every reachable sum in a bitset. Starting from {0}, for each row we shift the bitset left by each element value and OR the results - this gives all sums achievable by picking one element from each processed row. After all rows, we scan the bitset for the sum closest to target. Each row update is a batch of shift-and-OR operations on a ~4900-bit bitset, making the whole solution extremely fast.",
+  "hints": [
+    "With m ≤ 70 rows and every mat[i][j] ≤ 70, what is the largest sum you could ever produce by picking one element per row? How many distinct sum values could exist in total?",
+    "Use a bitset as a set of reachable sums, starting from {0}. For row [1,2,3] in Example 1, shift the bitset left by 1, 2, and 3, then OR the results: {0} becomes {1,2,3}.",
+    "```\ndp = bitset with only bit 0 set\nfor each row:\n    next = empty bitset\n    for each value v in row:\n        next |= (dp << v)\n    dp = next\nreturn min |s - target| over all set bits s in dp\n```",
+    "**Single element** - m=1, n=1, only one possible sum\n`Input: mat = [[5]], target = 3` → `Expected: 2`\n⚠️ Bug: starting the row loop at index 1 with dp = {0} → loop never executes, dp stays {0}, returns |0-3| = 3\n\n**All sums exceed target** - minimum sum (140) is far above target (1)\n`Input: mat = [[70,70],[70,70]], target = 1` → `Expected: 139`\n⚠️ Bug: sizing the bitset to target+1 (bitset<2>) → sum 140 is discarded during shift, returns 1000000\n\n**Best sum above target** - 12 rows of [70], sum = 840 > target = 800\n`Input: mat = [[70],[70],[70],[70],[70],[70],[70],[70],[70],[70],[70],[70]], target = 800` → `Expected: 40`\n⚠️ Bug: scanning only s from 0 to target in the final loop → sum 840 is never checked, returns 1000000\n\n**Optimal sum above target in a single row** - sum 5 is closer to 4 than sum 1\n`Input: mat = [[1,5]], target = 4` → `Expected: 1`\n⚠️ Bug: only tracking sums ≤ target → misses sum 5, returns |1-4| = 3"
+  ],
+  "followUps": [
+    {
+      "q": "If mat[i][j] can be up to 10^9, how would you adapt?",
+      "a": "The bitset becomes infeasible. Use an unordered_set<int> of reachable sums, pruning any sum that exceeds 2*target (keep only the single smallest sum above that threshold). Each row update iterates over current sums and adds each row value. TC: O(m · n · target), SC: O(target)."
+    },
+    {
+      "q": "If rows arrive one at a time in a stream and you cannot store the full matrix, can you still solve it?",
+      "a": "Yes - process each row as it arrives, maintaining only the current bitset of reachable sums. The algorithm is identical since each step only needs the previous row's bitset. TC and SC are unchanged."
+    },
+    {
+      "q": "Instead of the minimum difference, return the number of ways to achieve that minimum difference.",
+      "a": "Replace the bitset with an array of integer counts (modulo 10^9+7). For each row, compute new counts by summing contributions from each shifted value. After all rows, find the minimum difference and return the count at that sum. TC: O(m · n · S), SC: O(S)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimizeTheDifference(vector<vector<int>>& mat, int target) {\n        bitset<4901> dp;\n        dp[0] = 1;\n        for (auto& row : mat) {\n            bitset<4901> next;\n            for (int v : row) {\n                next |= (dp << v);\n            }\n            dp = next;\n        }\n        int ans = 1000000;\n        for (int s = 0; s <= 4900; s++) {\n            if (dp[s]) {\n                int diff = s - target;\n                if (diff < 0) diff = -diff;\n                if (diff < ans) ans = diff;\n                if (ans == 0) break;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

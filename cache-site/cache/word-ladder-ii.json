@@ -1,0 +1,40 @@
+{
+  "slug": "word-ladder-ii",
+  "title": "Word Ladder II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "BFS with Parent Tracking + Backtracking",
+  "tc": "O(N·L²·26 + S)",
+  "sc": "O(N·L)",
+  "spaceBreakdown": "- unordered_set<string> dict: up to N entries, each O(L) → O(N·L)\n- unordered_map<string, unordered_set<string>> parents: N keys, each with up to L·26 parents of O(L) → O(N·L²·26)\n- unordered_set<string> visited: up to N entries → O(N·L)\n- queue<string> q: up to N entries → O(N·L)\n- unordered_set<string> levelVisited: up to N entries per level → O(N·L)\n- recursion depth: up to N (shortest path length ≤ N) → O(N) stack frames\n- vector<string> path: up to N entries → O(N·L)\n- not counted: input wordList, returned result",
+  "approach": "Build a BFS from beginWord, processing level by level. For each word discovered, record ALL words at the previous level that can transform into it (its parents). Only mark a word as visited after the entire current level finishes, so that multiple parents at the same level are all captured. Once endWord is reached, backtrack from endWord to beginWord following parent links to enumerate every shortest path.",
+  "hints": [
+    "If a word at distance d from beginWord can be reached from two different words both at distance d−1, what must you remember about both predecessors to later reconstruct every shortest path, not just one?",
+    "BFS from beginWord, level by level, storing for each word a set of all its predecessors at the previous level. In Example 1, \"cog\" is reached from both \"dog\" and \"log\" at the same BFS level, so both are stored as parents of \"cog\".",
+    "```\nBFS from beginWord, processing level by level:\n  for each word at current level:\n    for each 1-char variation in dictionary:\n      if not visited at an earlier level:\n        record current word as a parent of the variation\n        if first discovery this level, enqueue\n  mark all words discovered this level as visited\n  if endWord discovered, stop BFS\nBacktrack from endWord to beginWord, following all parent links, collecting each complete path\n```",
+    "**Multiple parents at same level** - two words at the same BFS level both transform into the same next word\n`Input: beginWord = \"hit\", endWord = \"dog\", wordList = [\"hot\",\"dot\",\"lot\",\"dog\"]` → `Expected: [[\"hit\",\"hot\",\"dot\",\"dog\"],[\"hit\",\"hot\",\"lot\",\"dog\"]]`\n⚠️ Bug: marking a word as visited immediately when first discovered instead of after the entire level → returns `[[\"hit\",\"hot\",\"dot\",\"dog\"]]` (loses the path through \"lot\")\n\n**endWord not in wordList** - no valid transformation exists\n`Input: beginWord = \"hit\", endWord = \"cog\", wordList = [\"hot\",\"dot\",\"dog\",\"lot\",\"log\"]` → `Expected: []`\n⚠️ Bug: not checking endWord membership in the dictionary before BFS → crashes when looking up parents of a non-existent endWord\n\n**No path exists** - endWord is in wordList but unreachable from beginWord\n`Input: beginWord = \"hit\", endWord = \"cog\", wordList = [\"hot\",\"cog\"]` → `Expected: []`\n⚠️ Bug: not tracking whether endWord was actually reached during BFS → attempts backtracking on a word with no parents, returns garbage or crashes\n\n**Direct 1-step transformation** - beginWord differs from endWord by exactly one letter\n`Input: beginWord = \"hit\", endWord = \"hot\", wordList = [\"hot\"]` → `Expected: [[\"hit\",\"hot\"]]`\n⚠️ Bug: special-casing or skipping BFS when beginWord and endWord differ by 1, or not handling 1-step paths in the backtrack → returns `[]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if wordList has 10^5 words - how do you speed up the search?",
+      "a": "Use bidirectional BFS from both beginWord and endWord, stopping when the two frontiers intersect. This cuts the explored frontier from O(b^d) to O(b^(d/2)) where b is the branching factor and d is the shortest path length. Parent tracking and backtracking remain the same. TC improves to roughly O(N·L²·26/2 + S) in practice; SC stays O(N·L)."
+    },
+    {
+      "q": "If you only need the count of shortest paths (not the paths themselves), how do you optimize?",
+      "a": "During BFS, store for each word the number of shortest paths reaching it instead of a parent set. For each word at level d+1, sum the counts of all its parents at level d. This eliminates backtracking entirely. TC drops to O(N·L²·26); SC drops to O(N·L) without the parent map."
+    },
+    {
+      "q": "What if changing a vowel costs 2 and changing a consonant costs 1?",
+      "a": "Replace BFS with Dijkstra's algorithm using a priority queue, since edge weights are no longer uniform. Record parents only for paths achieving the minimum total cost to each word. TC becomes O(N·L²·26·log N) due to the priority queue; SC stays O(N·L)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<string>> findLadders(string beginWord, string endWord, vector<string>& wordList) {\n        unordered_set<string> dict(wordList.begin(), wordList.end());\n        vector<vector<string>> result;\n        if (dict.find(endWord) == dict.end()) return result;\n\n        unordered_map<string, unordered_set<string>> parents;\n        unordered_set<string> visited;\n        queue<string> q;\n        q.push(beginWord);\n        visited.insert(beginWord);\n        bool found = false;\n\n        while (!q.empty() && !found) {\n            int sz = q.size();\n            unordered_set<string> levelVisited;\n            for (int i = 0; i < sz; i++) {\n                string word = q.front();\n                q.pop();\n                string orig = word;\n                for (int j = 0; j < (int)word.size(); j++) {\n                    char c = word[j];\n                    for (char ch = 'a'; ch <= 'z'; ch++) {\n                        if (ch == c) continue;\n                        word[j] = ch;\n                        if (dict.count(word)) {\n                            if (!visited.count(word)) {\n                                if (!levelVisited.count(word)) {\n                                    levelVisited.insert(word);\n                                    q.push(word);\n                                }\n                                parents[word].insert(orig);\n                            }\n                        }\n                    }\n                    word[j] = c;\n                }\n            }\n            visited.insert(levelVisited.begin(), levelVisited.end());\n            if (visited.count(endWord)) found = true;\n        }\n\n        if (!found) return result;\n\n        vector<string> path;\n        path.push_back(endWord);\n        backtrack(endWord, beginWord, parents, path, result);\n        return result;\n    }\n\nprivate:\n    void backtrack(const string& word, const string& beginWord,\n                   unordered_map<string, unordered_set<string>>& parents,\n                   vector<string>& path, vector<vector<string>>& result) {\n        if (word == beginWord) {\n            vector<string> rev = path;\n            reverse(rev.begin(), rev.end());\n            result.push_back(rev);\n            return;\n        }\n        auto it = parents.find(word);\n        if (it == parents.end()) return;\n        for (const string& p : it->second) {\n            path.push_back(p);\n            backtrack(p, beginWord, parents, path, result);\n            path.pop_back();\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

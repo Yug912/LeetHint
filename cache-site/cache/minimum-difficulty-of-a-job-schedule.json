@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-difficulty-of-a-job-schedule",
+  "title": "Minimum Difficulty of a Job Schedule",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Monotonic Stack DP",
+  "tc": "O(n * d)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> dp and ndp: n+1 ints each (rolling, reused across days) → O(n)\n- vector<Frame> st (monotonic stack): at most n entries → O(n)\n- recursion depth: none (iterative)\n- not counted: input jobDifficulty",
+  "approach": "dp[day][i] = min difficulty splitting the first i jobs into `day` days; the transition needs min over split points k of prev[k] + max(A[k..i-1]). While sweeping i left to right for a fixed day, keep a monotonic stack of candidate groups with strictly decreasing day-maximum m, each storing the best prev[k] (p) in its group and the best total (acc) from the stack bottom up to it. A new job a pops and merges every group with m ≤ a (their max becomes a, so only the best p survives), then f[i] = top.acc after pushing (a, pmin). Each job is pushed/popped at most once per day, giving O(n·d) total.",
+  "hints": [
+    "When the job you are adding to the current day is harder than every job already placed in it, all candidate starting points whose day-maximum was smaller now share the same day-maximum - which of those candidates is still worth keeping, and what single number can represent the whole batch? (Constraint: d ≤ 10, n ≤ 300.)",
+    "Monotonic stack DP: for each day, sweep jobs left to right keeping a stack of (day-max m, best previous-day value p, best total so far acc) with strictly decreasing m; a new job pops and merges every entry with m ≤ its difficulty. Trace on [6,5,4,3,2,1], d = 2: during day 2 at the job with difficulty 3, the stack holds maxima 6, 5, 4 and the best total for that prefix is 6 + 3 = 9.",
+    "if n < d: return -1\ndp[0] = 0, dp[i] = INF otherwise\nrepeat day = 1..d:\n    clear stack\n    for i = day..n:\n        a = job[i-1], pmin = dp[i-1]\n        while stack not empty and top.m <= a:\n            pmin = min(pmin, top.p); pop\n        acc = pmin + a\n        if stack not empty: acc = min(acc, top.acc)\n        push (m=a, p=pmin, acc=acc); ndp[i] = acc\n    dp = ndp\nreturn dp[n]",
+    "**Fewer jobs than days** - with 3 jobs and 4 days no schedule exists.\n`Input: jobDifficulty = [9,9,9], d = 4` → `Expected: -1`\n⚠️ Bug: skipping the n < d guard → dp[n] keeps its INF sentinel → returns 1000000000\n\n**Single job, single day** - the smallest valid input; the answer is just that job's difficulty.\n`Input: jobDifficulty = [7], d = 1` → `Expected: 7`\n⚠️ Bug: forgetting dp[0] = 0 (leaving it INF) → pmin at i = 1 is INF → returns 1000000000\n\n**d equals n** - every job must sit alone on its own day, so the answer is the sum.\n`Input: jobDifficulty = [2,1,3], d = 3` → `Expected: 6`\n⚠️ Bug: returning dp[n-1] instead of dp[n] → ndp[n-1] is never written when the loop starts at i = day = n → returns 1000000000\n\n**Strictly increasing difficulties** - every new job pops the whole stack, so the merge path runs every step.\n`Input: jobDifficulty = [1,2,3,4,5], d = 2` → `Expected: 6`\n⚠️ Bug: computing acc = dp[i-1] + a before the pop loop (only \"day starts here\" is considered) → returns 15 instead of 6"
+  ],
+  "followUps": [
+    {
+      "q": "What if the constraint d ≤ 10 is removed and d can be up to n?",
+      "a": "The same monotonic-stack DP runs unchanged for d up to n, giving O(n·d) = O(n²) worst-case time and O(n) space with the rolling arrays. Keep the n < d → -1 guard."
+    },
+    {
+      "q": "Can you also output which jobs are assigned to each day, not just the total?",
+      "a": "Store a parent pointer per (day, i) recording which stack entry (split region) produced ndp[i], then walk back from (d, n) to recover the cuts. Time stays O(n·d); space rises to O(n·d) for the parents."
+    },
+    {
+      "q": "What if a day's difficulty were the sum of its jobs instead of the maximum?",
+      "a": "Then max(A[k..i-1]) becomes a prefix-sum range sum, and f[i] = S[i] + min_k(prev[k] − S[k]), so a running minimum replaces the stack entirely. That is O(n·d) time and O(n) space, simpler than the max version."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minDifficulty(vector<int>& jobDifficulty, int d) {\n        int n = jobDifficulty.size();\n        if (n < d) return -1;\n        const int INF = 1000000000;\n        vector<int> dp(n + 1, INF), ndp(n + 1, INF);\n        dp[0] = 0;\n        struct Frame { int m, p, acc; };\n        vector<Frame> st;\n        for (int day = 1; day <= d; ++day) {\n            st.clear();\n            for (int i = day; i <= n; ++i) {\n                int a = jobDifficulty[i - 1];\n                int pmin = dp[i - 1];\n                while (!st.empty() && st.back().m <= a) {\n                    pmin = min(pmin, st.back().p);\n                    st.pop_back();\n                }\n                int acc = pmin + a;\n                if (!st.empty()) acc = min(acc, st.back().acc);\n                st.push_back({a, pmin, acc});\n                ndp[i] = acc;\n            }\n            swap(dp, ndp);\n        }\n        return dp[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

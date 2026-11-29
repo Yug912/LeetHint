@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-consistent-columns-in-a-grid",
+  "title": "Maximum Consistent Columns in a Grid",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Subsequence DP",
+  "tc": "O(m * n²)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> dp(n, 1): up to n entries → O(n)\n- no recursion, no other containers\n- not counted: input grid, return value",
+  "approach": "The key insight is that only adjacent columns in the remaining subsequence need to be pairwise compatible (|diff| ≤ limit across all rows), not all pairs. This reduces the problem to finding the longest subsequence of columns where each consecutive pair is compatible. We use DP: dp[j] = maximum columns in a valid remaining grid ending at column j. For each j, we try all previous columns i < j; if i and j are compatible (all rows satisfy the limit), we update dp[j] = max(dp[j], dp[i] + 1). The answer is max(dp[j]).",
+  "hints": [
+    "If you keep columns 0, 2, and 5, which pairs of those columns must satisfy the limit condition for the grid to be consistent - all of them, or only specific ones?",
+    "Use dynamic programming: dp[j] = the most columns you can keep ending at column j. In Example 1 (grid = [[-2,0,3]], limit=2), columns 0 and 1 are compatible since |0−(−2)|=2≤2, so dp[1] = dp[0]+1 = 2.",
+    "```\ndp[j] = 1 for all j\nfor j = 1 to n-1:\n    for i = 0 to j-1:\n        if for all rows r: |grid[r][j] - grid[r][i]| <= limit:\n            dp[j] = max(dp[j], dp[i] + 1)\nreturn max(dp)\n```",
+    "**Single column** - n=1, no pairs to check\n`Input: grid = [[5]], limit = 0` → `Expected: 1`\n⚠️ Bug: initializing dp[j] to 0 instead of 1 → returns 0\n\n**All identical columns** - every pair is compatible even with limit=0\n`Input: grid = [[3,3,3]], limit = 0` → `Expected: 3`\n⚠️ Bug: using < instead of <= in the compatibility check → returns 1\n\n**Multi-row partial match** - columns match in one row but not another\n`Input: grid = [[1,1],[1,5]], limit = 0` → `Expected: 1`\n⚠️ Bug: checking only the first row for compatibility → returns 2\n\n**Descending values without abs** - negative raw difference bypasses the limit check\n`Input: grid = [[5,-5]], limit = 0` → `Expected: 1`\n⚠️ Bug: computing grid[r][j] - grid[r][i] without abs() → -10 ≤ 0, returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "If n were up to 10^5 but m = 1, how would you speed up the solution?",
+      "a": "With a single row, compatibility depends only on |grid[0][j] - grid[0][i]| ≤ limit. Process columns left to right, maintaining a segment tree indexed by column value. For column j, query the max dp among previously seen columns with values in [grid[0][j] - limit, grid[0][j] + limit], set dp[j] = that max + 1, then update the tree. This gives O(n log V) time where V is the value range."
+    },
+    {
+      "q": "If columns could be reordered freely (not just a subsequence), what changes?",
+      "a": "The problem becomes finding the longest simple path in the undirected compatibility graph, which is NP-hard in general. If the compatibility relation happens to be transitive (e.g., all rows identical across columns), the graph decomposes into cliques and the answer is the largest clique size, found by sorting and grouping."
+    },
+    {
+      "q": "If the grid is too large to store and columns arrive one at a time in a stream, how would you adapt?",
+      "a": "Maintain dp values and stored column data for all seen columns. For each new column j, check compatibility against every previous column i by comparing row values, then set dp[j] = max(dp[i] + 1) over all compatible i. This uses O(n) space for dp and column storage, with O(m·n²) total time - same complexity but fully incremental."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxConsistentColumns(vector<vector<int>>& grid, int limit) {\n        int m = grid.size();\n        int n = grid[0].size();\n        \n        vector<int> dp(n, 1);\n        \n        for (int j = 1; j < n; j++) {\n            for (int i = 0; i < j; i++) {\n                bool compatible = true;\n                for (int r = 0; r < m; r++) {\n                    if (abs(grid[r][j] - grid[r][i]) > limit) {\n                        compatible = false;\n                        break;\n                    }\n                }\n                if (compatible) {\n                    dp[j] = max(dp[j], dp[i] + 1);\n                }\n            }\n        }\n        \n        return *max_element(dp.begin(), dp.end());\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

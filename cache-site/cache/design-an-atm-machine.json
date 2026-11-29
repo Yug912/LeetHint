@@ -1,0 +1,52 @@
+{
+  "slug": "design-an-atm-machine",
+  "title": "Design an ATM Machine",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Greedy Simulation",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- long long cnt[5]: 5 values → O(1)\n- int denom[5]: 5 values → O(1)\n- vector<int> res in withdraw: 5 ints, returned output (not counted)\n- recursion: none",
+  "approach": "Since the ATM must always use larger banknotes before smaller ones, there is no choice to make during a withdrawal - at most one valid dispensing exists. Simulate greedily from the $500 down to the $20 denomination: at each step take as many notes as possible without exceeding the remaining amount. If the amount reaches zero, commit the withdrawal by decrementing the stored counts; otherwise return [-1] without modifying state. Use `long long` for the counts and the running amount to avoid any overflow risk with values up to 10^9.",
+  "hints": [
+    "The machine must use larger banknotes before smaller ones. With this fixed order, how many different ways can a given withdrawal amount be attempted?",
+    "Store each denomination's count in a 5-element array. For withdraw(600) with counts [0,0,1,2,1]: at $500 take min(1, 600/500)=1, remaining=100; at $200 take 0; at $100 take min(1, 100/100)=1, remaining=0.",
+    "```\nfor i from largest denomination down to smallest:\n    take = min(count[i], amount / denom[i])\n    result[i] = take\n    amount -= take * denom[i]\nif amount != 0:\n    return [-1]\ndecrement count[i] by result[i] for all i\nreturn result\n```",
+    "**Empty ATM** - no banknotes deposited before a withdrawal\n`Input: withdraw(100)` → `Expected: [-1]`\n⚠️ Bug: omitting the final `amt != 0` check and returning the zero-filled result → returns `[0,0,0,0,0]`\n\n**Indivisible amount** - amount not representable by 20,50,100,200,500\n`Input: deposit([1,0,0,0,0]); withdraw(30)` → `Expected: [-1]`\n⚠️ Bug: taking `min(cnt[i], amt/denom[i])` without a final remainder check → takes 1×$20, amt=10, returns `[1,0,0,0,0]`\n\n**Greedy gets stuck** - a large note blocks a valid smaller-note combination\n`Input: deposit([0,0,0,3,1]); withdraw(600)` → `Expected: [-1]`\n⚠️ Bug: backtracking to try $200 notes after $500 fails → returns `[0,0,0,3,0]`\n\n**State not updated** - successful withdrawal must reduce stored counts\n`Input: deposit([0,0,1,2,1]); withdraw(600); withdraw(600)` → `Expected: [0,0,1,0,1]` then `[-1]`\n⚠️ Bug: forgetting to decrement `cnt[i]` after a successful withdrawal → second call returns `[0,0,1,0,1]` again"
+  ],
+  "followUps": [
+    {
+      "q": "What if new denominations could be added at runtime via `addDenomination(int value)`?",
+      "a": "Keep denominations in a sorted vector; withdrawals still iterate from largest to smallest. Each withdrawal is O(d) where d is the number of denominations; insertion is O(d) to keep the vector sorted. Space becomes O(d)."
+    },
+    {
+      "q": "What if the ATM must minimize the number of banknotes dispensed rather than strictly using largest-first?",
+      "a": "For the given canonical denominations (20,50,100,200,500) largest-first greedy already minimizes note count, so the solution is unchanged. For arbitrary denominations this becomes the bounded coin-change problem, solvable with DP on amounts up to the LCM of denominations in O(amount) time per withdrawal."
+    },
+    {
+      "q": "What if withdrawals must be processed atomically under concurrency?",
+      "a": "Wrap the read-check-update sequence in a mutex so no two withdrawals interleave. Time complexity stays O(1) per call; space gains only the lock primitive."
+    }
+  ],
+  "code": {
+    "cpp": "class ATM {\n    long long cnt[5];\n    int denom[5] = {20, 50, 100, 200, 500};\npublic:\n    ATM() {\n        for (int i = 0; i < 5; i++) cnt[i] = 0;\n    }\n    \n    void deposit(vector<int> banknotesCount) {\n        for (int i = 0; i < 5; i++) cnt[i] += banknotesCount[i];\n    }\n    \n    vector<int> withdraw(int amount) {\n        vector<int> res(5, 0);\n        long long amt = amount;\n        for (int i = 4; i >= 0; i--) {\n            long long take = cnt[i] < (amt / denom[i]) ? cnt[i] : (amt / denom[i]);\n            res[i] = (int)take;\n            amt -= take * denom[i];\n        }\n        if (amt != 0) return {-1};\n        for (int i = 0; i < 5; i++) cnt[i] -= res[i];\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T03:47:31.018Z"
+    }
+  }
+}

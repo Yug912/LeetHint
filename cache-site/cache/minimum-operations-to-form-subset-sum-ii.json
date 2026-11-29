@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-operations-to-form-subset-sum-ii",
+  "title": "Minimum Operations to Form Subset Sum II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Knapsack DP with per-element reachable-value candidates",
+  "tc": "O(n · S · log M · log S)",
+  "sc": "O(S)",
+  "spaceBreakdown": "- vector<int> dp: sum+1 ≤ 5001 ints → O(sum)\n- vector<int> best (per-element min-cost table, reused): sum+1 ints → O(sum)\n- vector<pair<int,int>> cand: ≤ ~130 entries per element → O(log² V)\n- recursion depth: none\n- not counted: input nums",
+  "approach": "Any optimal operation sequence on one element is some divisions followed by some multiplications (a multiply before a later divide can be cancelled), so each element can reach value (x >> d) << m at cost d + m. For each element enumerate all reachable values ≤ sum with their minimum cost (deduplicating equal values), then run a 0/1 knapsack over subset sums 0..sum. dp[sum] is the answer, or -1 if unreachable. Deduplication is essential so one element is never counted twice.",
+  "hints": [
+    "Each element can be transformed many ways - what is the full set of values a single element can take, and what is the cheapest cost for each? If one element could reach several useful values, why would using two of them at once be illegal?",
+    "Build a knapsack DP over subset sums: dp[j] = min total operations for a subset summing to j. For nums=[10,2], sum=13: element 10 yields candidates like (5, cost 1), (2, cost 2), (8, cost 4); element 2 yields (8, cost 2); combining 5+8 gives dp[13]=3.",
+    "for each element x:\n  for d = 0,1,2... while v = x>>d ≥ 1:\n    for m = 0,1,2... while w = v<<m ≤ sum:\n      best[w] = min(best[w], d+m)\n  0/1-knapsack: for j from sum down to each candidate value v:\n    dp[j] = min(dp[j], dp[j-v] + cost(v))\nreturn dp[sum] if finite else -1",
+    "**Single element, impossible** - one element can't hit every target.\n`Input: nums = [2], sum = 6` → `Expected: -1`\n⚠️ Bug: keeping both candidates (2, cost 0) and (4, cost 1) of the same element in the knapsack lets 2+4=6 → returns 1 instead of -1.\n\n**Divide then multiply** - floor division loses a bit that doubling must rebuild.\n`Input: nums = [3], sum = 2` → `Expected: 2`\n⚠️ Bug: only enumerating pure divisions or pure multiplications (no divide-then-double) finds no path to 2 → returns -1.\n\n**Large doubling chain** - value grows past the target quickly.\n`Input: nums = [500], sum = 5000` → `Expected: 10`\n⚠️ Bug: capping the multiply loop at fewer than log2(sum) steps (e.g. stopping at 8 doublings) → returns -1.\n\n**Duplicates** - identical elements are independent items.\n`Input: nums = [2,2], sum = 4` → `Expected: 0`\n⚠️ Bug: deduplicating across the whole array instead of per element (treating both 2's as one item) → returns -1.\n\n**Divide to 1 stops** - floor(1/2) = 0 and 0 doubled stays 0.\n`Input: nums = [1], sum = 5000` → `Expected: -1`\n⚠️ Bug: continuing to divide past 1 and treating 0 as a usable value (0 ≤ sum) can mask impossibility or add bogus candidates → wrong answer on unreachable targets."
+  ],
+  "followUps": [
+    {
+      "q": "What if sum can be up to 10^9?",
+      "a": "The knapsack table no longer fits; switch to a DP over reachable sums stored in a hash set of (sum, cost) states pruned by best cost per sum, giving roughly O(n · C · log C) states where C is the candidate count. Space grows to the number of distinct reachable sums."
+    },
+    {
+      "q": "What if you must use ALL elements (partition, not subset)?",
+      "a": "Replace the subset knapsack with a partition DP: dp[j] = min cost making the first i elements split into a group summing j and the rest, still O(n · sum · candidates) time. The candidate generation per element is unchanged."
+    },
+    {
+      "q": "What if each element allows only one operation type (only double or only halve)?",
+      "a": "Each element's candidate list shrinks to a single chain (pure doublings or pure halvings), so the knapsack has O(log) items per element. Total time drops to O(n · log V · sum), space O(sum)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minOperations(vector<int>& nums, int sum) {\n        const int INF = 1e9;\n        vector<int> dp(sum + 1, INF);\n        dp[0] = 0;\n        for (int x : nums) {\n            vector<int> best(sum + 1, INF);\n            long long v = x;\n            for (int d = 0; v >= 1; v /= 2, d++) {\n                long long w = v;\n                for (int m = 0; w <= sum; w *= 2, m++) {\n                    int c = d + m;\n                    if (c < best[(int)w]) best[(int)w] = c;\n                }\n            }\n            // Group knapsack: pick at most one candidate value from this element.\n            // Read transitions from dp (state before this element) so the same\n            // element cannot contribute two different values.\n            vector<int> ndp = dp;\n            for (int val = 1; val <= sum; val++) {\n                if (best[val] >= INF) continue;\n                int c = best[val];\n                for (int j = sum; j >= val; j--) {\n                    if (dp[j - val] + c < ndp[j])\n                        ndp[j] = dp[j - val] + c;\n                }\n            }\n            dp = move(ndp);\n        }\n        return dp[sum] >= INF ? -1 : dp[sum];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

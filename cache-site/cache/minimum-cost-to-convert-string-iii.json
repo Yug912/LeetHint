@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-to-convert-string-iii",
+  "title": "Minimum Cost to Convert String III",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP on Prefixes",
+  "tc": "O(n*m*L)",
+  "sc": "O(n+m)",
+  "spaceBreakdown": "- vector<long long> dp: n+1 entries → O(n)\n- vector<int> wc: R entries → O(R), dominated by O(n)\n- not counted: input strings/vectors",
+  "approach": "Since applied ranges never overlap and length is preserved, each position is either left unchanged (requiring `source[i] == target[i]`) or covered by exactly one rule application. This decomposes cleanly into prefix DP: `dp[i]` = min cost to transform the first `i` characters. From state `i`, either leave position `i` unchanged (if characters match) or try every rule whose pattern matches `source[i..i+len-1]` (with `*` as wildcard) and whose replacement equals `target[i..i+len-1]`, paying `cost + wildcard_count`. The answer is `dp[n]`, or `-1` if unreachable.",
+  "hints": [
+    "Since applied ranges never overlap and every replacement preserves length, what can you say about each character position independently - is it ever affected by a decision made for a non-adjacent position?",
+    "Dynamic programming on prefixes: `dp[i]` = min cost to transform the first `i` characters. In Example 1, from `dp[0]=0`, rule `[\"he\",\"wo\"]` matches `source[0..1]` and its replacement equals `target[0..1]`, so `dp[2] = 3`.",
+    "```\ndp[0] = 0; dp[1..n] = INF\nfor i in 0..n-1:\n    if dp[i] == INF: continue\n    if source[i] == target[i]:\n        dp[i+1] = min(dp[i+1], dp[i])\n    for each rule r with length L:\n        if i+L > n: skip\n        if pattern matches source[i..i+L-1] and replacement == target[i..i+L-1]:\n            dp[i+L] = min(dp[i+L], dp[i] + cost[r] + wildcard_count[r])\nreturn dp[n] if finite else -1\n```",
+    "**Unchanged single char** - source and target match at the only position, no rule needed.\n`Input: source=\"a\", target=\"a\", rules=[[\"b\",\"c\"]], costs=[1]` → `Expected: 0`\n⚠️ Bug: only updating dp via rules, never checking `source[i]==target[i]` for the leave-unchanged case → returns `-1`.\n\n**Replacement mismatch ignored** - pattern matches source but replacement doesn't equal target.\n`Input: source=\"ab\", target=\"bc\", rules=[[\"a*\",\"bd\"]], costs=[9]` → `Expected: -1`\n⚠️ Bug: checking only pattern match, not `replacement == target substring` → applies rule, returns `9`.\n\n**Cheaper rule with wildcard** - two rules both match; the one with a wildcard is cheaper.\n`Input: source=\"ab\", target=\"cd\", rules=[[\"ab\",\"cd\"],[\"a*\",\"cd\"]], costs=[5,2]` → `Expected: 3`\n⚠️ Bug: taking the first matching rule instead of the minimum → returns `5`.\n\n**Rule ending exactly at string end** - rule length exactly reaches `n`.\n`Input: source=\"ab\", target=\"cd\", rules=[[\"ab\",\"cd\"]], costs=[3]` → `Expected: 3`\n⚠️ Bug: using `i + len >= n` instead of `> n` to skip out-of-bounds → skips the valid rule, returns `-1`."
+  ],
+  "followUps": [
+    {
+      "q": "What if pattern and replacement could have different lengths (insertions/deletions)?",
+      "a": "Length changes break the position-preserving prefix DP because indices shift after each application. You'd need an edit-distance-style DP where each state tracks the current offset in both strings, and rule applications shift offsets by different amounts - likely O(n²) states with O(R·L) transitions each."
+    },
+    {
+      "q": "What if used positions were reusable (overlapping applications allowed)?",
+      "a": "Overlapping applications create ordering dependencies and potential cycles (apply, revert, re-apply). You'd model it as a shortest-path problem over string states, but the state space is exponential in string length without additional structure, making it intractable for n=5000."
+    },
+    {
+      "q": "What if source/target length is up to 10^6?",
+      "a": "The O(n·R·L) loop becomes 4×10^9 - too slow. Precompute which rules match at each position using Aho-Corasick on the patterns (treating `*` as a set of transitions), reducing matching to O(n·L + total_matches). The DP itself stays O(n + matches), and space remains O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minCost(string source, string target, vector<vector<string>>& rules, vector<int>& costs) {\n        int n = (int)source.size();\n        const long long INF = (long long)1e18;\n        vector<long long> dp(n + 1, INF);\n        dp[0] = 0;\n\n        int m = (int)rules.size();\n        vector<int> wc(m, 0);\n        for (int r = 0; r < m; r++) {\n            int c = 0;\n            for (char ch : rules[r][0]) if (ch == '*') c++;\n            wc[r] = c;\n        }\n\n        for (int i = 0; i < n; i++) {\n            if (dp[i] >= INF) continue;\n            // Option 1: leave position i unchanged\n            if (source[i] == target[i]) {\n                if (dp[i] < dp[i + 1]) dp[i + 1] = dp[i];\n            }\n            // Option 2: apply a rule starting at position i\n            for (int r = 0; r < m; r++) {\n                int len = (int)rules[r][0].size();\n                if (i + len > n) continue;\n                const string& pat = rules[r][0];\n                const string& rep = rules[r][1];\n                bool ok = true;\n                for (int j = 0; j < len; j++) {\n                    if (pat[j] != '*' && pat[j] != source[i + j]) { ok = false; break; }\n                    if (rep[j] != target[i + j]) { ok = false; break; }\n                }\n                if (ok) {\n                    long long cand = dp[i] + costs[r] + wc[r];\n                    if (cand < dp[i + len]) dp[i + len] = cand;\n                }\n            }\n        }\n\n        return dp[n] >= INF ? -1 : (int)dp[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

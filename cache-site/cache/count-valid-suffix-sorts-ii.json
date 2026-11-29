@@ -1,0 +1,40 @@
+{
+  "slug": "count-valid-suffix-sorts-ii",
+  "title": "Count Valid Suffix Sorts II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window + Z-function",
+  "tc": "O(n + m)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- vector<int> diff of size 100001 for frequency differences → O(V)\n- vector<int> s of size n+1+m for Z-function → O(n+m)\n- vector<int> z of size n+1+m → O(n+m)\n- returned ans vector: not counted (output)\n- no recursion",
+  "approach": "A suffix start i is valid for window k exactly when the window's multiset equals nums', target[k..k+i-1] equals nums[0..i-1], and target[k+i..k+n-1] is non-increasing (then it is forced to be the sorted remainder). Compute the common prefix length p of nums with every target suffix via the Z-function on nums+[0]+target, maintain frequency differences with a running count of nonzero values while sliding the window, and track the last ascent position to get q, the relative start of the window's longest non-increasing suffix. Each window then contributes max(0, min(p, n-1) - q + 1) when frequencies match, else 0.",
+  "hints": [
+    "For a fixed window of target, which starting positions i let the prefix before i stay untouched while the rest becomes sorted? With n, m up to 10^5, how can you answer this for all m-n+1 windows without re-examining each window from scratch?",
+    "Use a Z-array (on nums + separator + target) for prefix matches, a sliding frequency-difference window, and a \"last ascent\" pointer. In Example 1, window k=5 = [3,2,2] has no ascent (q=0) but p=0, so only i=0 counts → ans 1.",
+    "build Z of nums + [0] + target\nfor each window k (sliding right end r):\n    update lastAscent if target[r-1] < target[r]\n    update frequency diffs (add target[r], later remove target[k])\n    if all diffs are zero:\n        p = min(Z[n+1+k], n)\n        q = lastAscent - k + 1 if lastAscent >= k else 0\n        ans[k] = max(0, min(p, n-1) - q + 1)\n    else ans[k] = 0",
+    "**Single element** - n = 1 makes min(p, n-1) = 0, so the formula must still yield 1 on a match.\n`Input: nums = [5], target = [5]` → `Expected: [1]`\n⚠️ Bug: using min(p, n) instead of min(p, n-1) still works here, but capping q at n instead of allowing q = n-1... using q range [q, n] instead of [q, n-1] double-counts i = n → returns [2] on multi-match cases.\n\n**Equal values, no ascent** - all-equal windows have q = 0 and every i with i ≤ p counts.\n`Input: nums = [3,3], target = [3,3]` → `Expected: [2]`\n⚠️ Bug: requiring a strict descent check with < on equal neighbors and setting q = 1 → returns [1].\n\n**Frequency match but wrong order** - a window can be a permutation of nums yet share no prefix.\n`Input: nums = [2,1], target = [1,2]` → `Expected: [0]`\n⚠️ Bug: skipping the prefix (Z) check and only testing frequencies plus non-increasing suffix → returns [1].\n\n**Ascent exactly at window start** - the ascent index j = k must force q = 1, not q = 0.\n`Input: nums = [5,6,5], target = [5,6,5,5,6,5]` → `Expected: [2,1,0,2]`\n⚠️ Bug: computing q as lastAscent - k (off by one) → returns [1,1,0,1] on this input."
+  ],
+  "followUps": [
+    {
+      "q": "What if target is a stream too large to store (streaming limit)?",
+      "a": "Keep the sliding frequency-diff map and the last-ascent pointer online, but the Z-array needs the whole string - replace it with a rolling hash of nums compared against a rolling hash of the current window to get p in O(1) per step. Total O(m) time, O(n + V) space."
+    },
+    {
+      "q": "What if you must count matches for all window lengths L = 1..n, not just n?",
+      "a": "Run the same machinery for each L, or note the per-i validity structure and use a suffix-automaton/Z-array per length; a straightforward rerun gives O(n·(n+m)) time, O(m) space per length."
+    },
+    {
+      "q": "What if values can be up to 10^9 instead of 10^5?",
+      "a": "Replace the fixed-size diff array with a hash map (unordered_map<int,int>) for frequency differences; the nonzero counter logic is unchanged. Time becomes O(n + m) expected, space O(n + m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> countSuffix(vector<int>& nums, vector<int>& target) {\n        int n = nums.size(), m = target.size();\n        const int V = 100001;\n        vector<int> diff(V, 0);\n        int nz = 0;\n        auto add = [&](int v, int d) {\n            if (diff[v] == 0) nz++;\n            diff[v] += d;\n            if (diff[v] == 0) nz--;\n        };\n        for (int v : nums) add(v, -1);\n        for (int i = 0; i < n; i++) add(target[i], 1);\n\n        int L = n + 1 + m;\n        vector<int> s(L);\n        for (int i = 0; i < n; i++) s[i] = nums[i];\n        s[n] = 0; // separator: values are >= 1\n        for (int i = 0; i < m; i++) s[n + 1 + i] = target[i];\n        vector<int> z(L, 0);\n        for (int i = 1, l = 0, r = 0; i < L; i++) {\n            if (i < r) z[i] = min(r - i, z[i - l]);\n            while (i + z[i] < L && s[z[i]] == s[i + z[i]]) z[i]++;\n            if (i + z[i] > r) { l = i; r = i + z[i]; }\n        }\n\n        vector<int> ans(m - n + 1);\n        int lastAsc = -1;\n        for (int i = 1; i < n; i++) {\n            if (target[i - 1] < target[i]) lastAsc = i - 1;\n        }\n        for (int r = n - 1; r < m; r++) {\n            if (r > 0 && target[r - 1] < target[r]) lastAsc = r - 1;\n            int k = r - n + 1;\n            int cnt = 0;\n            if (nz == 0) {\n                int p = min(z[n + 1 + k], n);\n                int q = (lastAsc >= k) ? lastAsc - k + 1 : 0;\n                cnt = max(0, min(p, n - 1) - q + 1);\n            }\n            ans[k] = cnt;\n            if (r + 1 < m) {\n                add(target[r + 1], 1);\n                add(target[k], -1);\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

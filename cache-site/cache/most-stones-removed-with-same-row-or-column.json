@@ -1,0 +1,40 @@
+{
+  "slug": "most-stones-removed-with-same-row-or-column",
+  "title": "Most Stones Removed with Same Row or Column",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Union-Find (Disjoint Set Union)",
+  "tc": "O(n·α(n))",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,int> parent/size: up to 2n entries → O(n)\n- no recursion (iterative find with path compression)\n- not counted: input stones",
+  "approach": "Stones connected by sharing a row or column form components; from each component of size k we can remove k−1 stones, so the answer is n − (number of components). Use union-find over encoded row/column keys (e.g., row x and column y encoded as y offset) stored in unordered_maps, so only touched keys exist. Each union merges a stone's row and column; count distinct roots at the end.",
+  "hints": [
+    "If a group of stones is linked by shared rows/columns, how many of them must stay behind no matter what order you remove in? n ≤ 1000, but coordinates go up to 10^4 - does allocating arrays over the coordinate range pay off?",
+    "Use Union-Find keyed by row and column values (hash map, no fixed arrays). For stones = [[0,0],[0,1]]: union(row 0, col 0) then union(row 0, col 1) - one component, answer 2−1 = 1.",
+    "for each stone (x, y):\n    key_row = x, key_col = y + OFFSET\n    union(key_row, key_col)\ncount = number of distinct roots among all created keys\nreturn n - count",
+    "**Single stone** - no shared row/column, nothing removable.\n`Input: [[0,0]]` → `Expected: 0`\n⚠️ Bug: returning n − 1 unconditionally → returns 0... wait, correct here; instead: counting components as n without any unions → returns 1.\n\n**All stones in one row** - every stone shares row 0.\n`Input: [[0,0],[0,1],[0,2]]` → `Expected: 2`\n⚠️ Bug: uniting a stone with itself only (skipping column unions) → 3 components → returns 0.\n\n**Two disjoint clusters** - rows/columns never overlap between clusters.\n`Input: [[0,0],[0,1],[5,5],[5,6]]` → `Expected: 2`\n⚠️ Bug: assuming one global component → returns 3.\n\n**Same column, different rows** - connectivity via columns only.\n`Input: [[0,0],[1,0],[2,0]]` → `Expected: 2`\n⚠️ Bug: encoding column key as y without an offset collides with row keys (row 0 == col 0) → merges unrelated rows/columns, wrong component count."
+  ],
+  "followUps": [
+    {
+      "q": "What if coordinates go up to 10^9?",
+      "a": "The hash-map DSU already handles this unchanged, since only touched keys are stored - space stays O(n). A fixed array over coordinates would need 2·10^9 entries and is infeasible."
+    },
+    {
+      "q": "What if stones arrive as a stream and you must report the answer after each one?",
+      "a": "Maintain the DSU incrementally: for each new stone, union its row and column; if they were already in the same component the component count is unchanged, otherwise it drops by 1. Answer after each stone is (stones so far − components), O(α(n)) per stone."
+    },
+    {
+      "q": "What if a stone can be removed only if it shares a row AND column pattern restricted to adjacent stones (a harder variant)?",
+      "a": "The simple row/column connectivity no longer applies; you would build an explicit graph with edges between stones sharing a row or column and reason about removal orders (still each connected component loses size−1, but edge construction becomes O(n²) or O(n log n) with sorting by row/column). Time becomes O(n log n) for the graph build plus DSU."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    unordered_map<int,int> parent, sz_;\n    int find(int x) {\n        while (parent[x] != x) {\n            parent[x] = parent[parent[x]];\n            x = parent[x];\n        }\n        return x;\n    }\n    void unite(int a, int b) {\n        a = find(a); b = find(b);\n        if (a == b) return;\n        if (sz_[a] < sz_[b]) swap(a, b);\n        parent[b] = a;\n        sz_[a] += sz_[b];\n    }\npublic:\n    int removeStones(vector<vector<int>>& stones) {\n        parent.clear(); sz_.clear();\n        for (auto& s : stones) {\n            int r = s[0], c = s[1] + 10001;\n            if (!parent.count(r)) { parent[r] = r; sz_[r] = 1; }\n            if (!parent.count(c)) { parent[c] = c; sz_[c] = 1; }\n            unite(r, c);\n        }\n        int comps = 0;\n        for (auto& p : parent) if (find(p.first) == p.first) comps++;\n        return (int)stones.size() - comps;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

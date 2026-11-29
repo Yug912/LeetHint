@@ -1,0 +1,40 @@
+{
+  "slug": "tag-validator",
+  "title": "Tag Validator",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Stack Tag Parsing",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- stack<string> st: up to n/2 tag names → O(n)\n- temporary tag substrings: O(9) each → O(1)\n- not counted: input string",
+  "approach": "Scan the string left to right with a stack of open tag names. At each position, either consume a CDATA block verbatim (find the first `]]>`), an end tag (must match the stack top), a start tag (validate 1-9 uppercase letters, push), or a plain character (skip). The code is valid iff it starts with a start tag, every tag matches, and the stack is empty exactly at the end of the string (nothing outside the outermost tag).",
+  "hints": [
+    "When you meet a `<`, what decides whether the following text is a tag name, a CDATA marker, or just text you should ignore? And once a tag is opened, where must its matching close appear relative to everything opened after it?",
+    "Use a stack of open tag names. For `<DIV>This is the first line <![CDATA[<div>]]></DIV>`: push `DIV`, skip the CDATA up to the first `]]>`, then `</DIV>` pops `DIV` - stack empty at end → true.",
+    "i = 0, stack = empty\nwhile i < n:\n    if stack empty and i > 0: invalid (text outside outer tag)\n    if text starts with \"<![CDATA[\":\n        find first \"]]>\" after it; if none, invalid; jump past it\n    else if text starts with \"</\":\n        read name until \">\"; must equal stack top; pop; if stack now empty, i must be n\n    else if text starts with \"<\":\n        read name until \">\"; must be 1-9 uppercase letters; push\n    else: i = i + 1\nreturn stack is empty and code starts with \"<\"",
+    "**Smallest input** - a single character with no tag at all.\n`Input: \"a\"` → `Expected: false`\n⚠️ Bug: returning true when the stack ends empty without checking the code starts with a tag → returns true.\n\n**Top-level CDATA** - CDATA outside any tag is not a wrapper.\n`Input: \"<![CDATA[abc]]>\"` → `Expected: false`\n⚠️ Bug: treating CDATA as consumable text even when no tag is open → returns true.\n\n**Text after the outer tag closes** - everything must be inside the outermost tag.\n`Input: \"<A></A><B></B>\"` → `Expected: false`\n⚠️ Bug: not checking that the stack is empty only at the very last position → returns true.\n\n**Unbalanced nesting** - close order must mirror open order.\n`Input: \"<A><B></A></B>\"` → `Expected: false`\n⚠️ Bug: matching end tags by name search instead of stack top → returns true.\n\n**Invalid tag name** - lowercase or too long is rejected even if balanced.\n`Input: \"<a></a>\"` → `Expected: false`\n⚠️ Bug: skipping the uppercase/length check on the name → returns true."
+  ],
+  "followUps": [
+    {
+      "q": "How would you handle tags with attributes like `<DIV id=\"x\">`?",
+      "a": "Extend the start-tag parser to accept any characters except `<` and `>` inside the tag, but still validate the name as the first token before whitespace. The stack then stores only the name, keeping the same O(n) scan."
+    },
+    {
+      "q": "What if the input is a stream too large to store (streaming validation)?",
+      "a": "Keep the stack of tag names (bounded by nesting depth) and a small buffer to detect the 9-character CDATA opener and 3-character closer incrementally. Validation stays O(n) time and O(depth) space, never storing the whole input."
+    },
+    {
+      "q": "How would you report the position of the first error instead of just true/false?",
+      "a": "Track the index i through the same scan and return it whenever a rule fails, distinguishing error types (unmatched `<`, bad name, mismatched close, trailing text). Time and space are unchanged at O(n) and O(depth)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool isValid(string code) {\n        stack<string> st;\n        int i = 0, n = code.size();\n        while (i < n) {\n            if (st.empty() && i > 0) return false;\n            if (code.compare(i, 9, \"<![CDATA[\") == 0) {\n                if (st.empty()) return false;\n                size_t j = code.find(\"]]>\", i + 9);\n                if (j == string::npos) return false;\n                i = j + 3;\n            } else if (code.compare(i, 2, \"</\") == 0) {\n                size_t j = code.find('>', i);\n                if (j == string::npos) return false;\n                string tag = code.substr(i + 2, j - i - 2);\n                if (st.empty() || st.top() != tag) return false;\n                st.pop();\n                i = j + 1;\n                if (st.empty() && i != n) return false;\n            } else if (code[i] == '<') {\n                size_t j = code.find('>', i);\n                if (j == string::npos) return false;\n                string tag = code.substr(i + 1, j - i - 1);\n                if (tag.empty() || tag.size() > 9) return false;\n                for (char c : tag)\n                    if (c < 'A' || c > 'Z') return false;\n                st.push(tag);\n                i = j + 1;\n            } else {\n                i++;\n            }\n        }\n        return st.empty() && n > 0 && code[0] == '<';\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

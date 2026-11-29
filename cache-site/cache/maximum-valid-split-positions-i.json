@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-valid-split-positions-i",
+  "title": "Maximum Valid Split Positions I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sparse Table Range GCD + Enumeration of Removals",
+  "tc": "O(n² log V)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> pre: n entries → O(n)\n- vector<int> suf: n+1 entries → O(n)\n- loop scalars (g, h, cnt, best): O(1)\n- no recursion, no heap/sort\n- not counted: input nums, returned int",
+  "approach": "Precompute a sparse table for O(1) range-GCD queries over nums, plus score the untouched array with prefix/suffix gcds. For each candidate removal index r and each split position i of the shortened array, the left gcd and right gcd are each a gcd of at most two O(1) range-gcd queries on the original array (the ranges [0..i or i+1] and [i+1..n-1] with r spliced out). This is correct because removing r only splits the two ranges into contiguous pieces whose gcds combine associatively; total work is O(n²) cheap queries after an O(n log n) build.",
+  "hints": [
+    "When one element is removed, a split position's left part and right part each become one or two contiguous chunks of the original array - what does that suggest about how to get their gcds quickly? n ≤ 1000, and each element can be up to 10^9.",
+    "Build a sparse table for range-GCD queries so any contiguous chunk's gcd is O(1). Example: nums = [10,30,15,10], removing index 2, split i = 0 → left = gcd(10), right = gcd(30)·gcd(10) combined = 10 → valid.",
+    "build sparse table for range gcd on nums\nbest = count of i where gcd(0..i) == gcd(i+1..n-1)   # no removal\nfor each removal index r:\n    for each split index i of the shortened array (i ≤ n-3):\n        if r is inside the left side:  L = gcd(chunk [0..i+1] with r removed)\n        else:                          L = gcd(0..i)\n        if r is inside the right side: R = gcd(chunk [i+1..n-1] with r removed)\n        else:                          R = gcd(i+1..n-1)\n        if L == R: count++\nreturn best",
+    "Smallest input - n = 2: removing either element leaves a length-1 array with no splits, so only the no-removal case can score.\n`Input: nums = [2,4]` → `Expected: 0`\n⚠️ Bug: counting splits for removals as if the shortened array still had length n-1 split positions → returns 1 instead of 0.\n\nAll elements equal - every split of every remaining array is valid, and the best answer comes from removing nothing.\n`Input: nums = [5,5,5]` → `Expected: 2`\n⚠️ Bug: skipping the \"remove no element\" case and only scoring removals → returns 0.\n\nRemoval at the left boundary - when r = 0 the left part of split i covers original indices 0..i+1, not 0..i.\n`Input: nums = [4,2,2]` → `Expected: 1`\n⚠️ Bug: using gcd(0..i) instead of gcd(0..i+1) when r ≤ i → left gcd is 4 instead of 2, returns 0.\n\nRemoval at the right boundary - when r = n-1 there is no chunk after r, so the right gcd must not query past the array.\n`Input: nums = [10,30,15,10]` → `Expected: 2`\n⚠️ Bug: unconditionally combining with the suffix chunk after r → reads sp[k][n] out of bounds / wrong gcd, returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums.length can be up to 10^5?",
+      "a": "The O(n²) enumeration of (removal, split) pairs is too slow. Observe that removing an element only changes the two gcds at O(1) neighboring split positions in a meaningful way if you maintain prefix/suffix gcds incrementally per removal, giving roughly O(n log V) overall with a sparse table and careful case analysis."
+    },
+    {
+      "q": "What if you must remove exactly one element instead of at most one?",
+      "a": "Skip the \"no removal\" scoring pass and initialize best to the score of removing index 0 (or -infinity if n = 2 makes every removal leave no splits, returning 0). The rest of the sparse-table enumeration is unchanged, same O(n² + n log n) time."
+    },
+    {
+      "q": "What if the array arrives as a stream and you can only use O(1) extra space?",
+      "a": "You cannot keep a sparse table; instead recompute prefix gcds on the fly per removal candidate, giving O(n²) time with O(1) auxiliary space. Correctness is identical since each candidate array is scored independently."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxValidSplits(vector<int>& nums) {\n        int n = nums.size();\n        vector<int> pre(n), suf(n + 1);\n        pre[0] = nums[0];\n        for (int i = 1; i < n; i++) pre[i] = gcd(pre[i - 1], nums[i]);\n        suf[n] = 0;\n        for (int i = n - 1; i >= 0; i--) suf[i] = gcd(suf[i + 1], nums[i]);\n        auto G = [](int a, int b) {\n            while (b) { int t = a % b; a = b; b = t; }\n            return a;\n        };\n        int best = 0;\n        // no removal: split at i (original indices)\n        for (int i = 0; i + 1 < n; i++)\n            if (pre[i] == suf[i + 1]) best++;\n        // remove index r; arr has length n-1, split positions i in [0, n-3]\n        for (int r = 0; r < n; r++) {\n            int cnt = 0;\n            // case r <= i: left covers original [0..i+1] minus r, right = [i+2..n-1]\n            int g = 0;\n            for (int i = r; i + 2 < n; i++) {\n                g = G(g, nums[i + 1]);\n                int L = (r == 0) ? g : G(pre[r - 1], g);\n                if (L == suf[i + 2]) cnt++;\n            }\n            // case r == i + 1: left = [0..i], right = [i+2..n-1]\n            if (r - 1 >= 0 && r - 1 <= n - 3 && pre[r - 1] == suf[r + 1]) cnt++;\n            // case r > i + 1: left = [0..i], right covers [i+1..n-1] minus r\n            int h = 0;\n            for (int i = r - 2; i >= 0; i--) {\n                h = G(h, nums[i + 1]);\n                int R = (r == n - 1) ? h : G(h, suf[r + 1]);\n                if (pre[i] == R) cnt++;\n            }\n            if (cnt > best) best = cnt;\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

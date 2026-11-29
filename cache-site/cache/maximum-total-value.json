@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-total-value",
+  "title": "Maximum Total Value",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer + Arithmetic Series",
+  "tc": "O(n log(max value))",
+  "sc": "O(1)",
+  "spaceBreakdown": "- two lambdas over the input arrays: O(1) extra each pass\n- a few scalar long longs (lo, hi, g, ans, sums): O(1)\n- recursion depth: none\n- not counted: input vectors value, decay",
+  "approach": "Each index yields a decreasing arithmetic sequence of gains, so picking the top m gains overall is optimal. Binary search the largest threshold g such that at least m gains are ≥ g; then all gains ≥ g+1 are taken plus (m − count(g+1)) copies of gain g. Count and sum per index use the arithmetic progression formula, all in long long (max total ≈ 10^18 fits).",
+  "hints": [
+    "Each index produces a strictly decreasing list of gains - if you could take any m gains from all lists combined, which gains would you take, and what single number separates the taken gains from the rejected ones? (n ≤ 10^5, m ≤ 10^9, so enumerating gains one by one is hopeless.)",
+    "Binary search the threshold gain g. For value=[6,5,4], decay=[2,1,1], m=4: with g=4 the gains ≥ 4 are {6,4,5,4,4} - five of them, one too many; with g=5 only {6,5} remain, so the answer is 6+5 plus two copies of 4.",
+    "count(g) = Σ over i of (value[i]-g)/decay[i]+1  if value[i] ≥ g\nsum(g)   = Σ over i of t*(first+last)/2 for those t terms\nif count(1) ≤ m: return sum(1)\nbinary search largest g in [1, max value] with count(g) ≥ m\nreturn sum(g+1) + (m - count(g+1)) * g",
+    "**Skip non-positive gains** - a fourth pick may have gain ≤ 0 and must be refused.\n`Input: value = [4,3], decay = [5,4], m = 5` → `Expected: 7`\n⚠️ Bug: taking m selections unconditionally adds gain 4−5 = −1 → returns 6.\n\n**Overflow in the series sum** - t·value reaches 10^9 × 10^9 = 10^18, and decay·t·(t−1)/2 reaches ~5×10^26.\n`Input: value = [1000000000], decay = [1], m = 1000000000` → `Expected: 500000000500000000 mod 1000000007 = 665496237`\n⚠️ Bug: computing t·value − decay·t·(t−1)/2 directly overflows long long → wrong residue; use t·(first+last)/2 instead (always even product).\n\n**Ties at the threshold** - several indices can offer the same boundary gain and only some fit.\n`Input: value = [3,3], decay = [2,1], m = 4` → `Expected: 9`\n⚠️ Bug: taking all terms ≥ g plus forgetting that only m − count(g+1) of the g-valued terms fit → returns 10 (it adds both 1's instead of one).\n\n**Single element, m = 1** - smallest input.\n`Input: value = [1], decay = [1], m = 1` → `Expected: 1`\n⚠️ Bug: binary search hi initialised to 0 or loop excluding g = 1 → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if you must make exactly m selections, even when gains go negative?",
+      "a": "Then after taking all positive gains you keep appending the least-negative next gains; the same threshold binary search works but the threshold can drop to −∞, i.e. binary search g over [−(max decay·m), max value] and always take exactly m terms. Time stays O(n log V)."
+    },
+    {
+      "q": "What if decay[i] can be 0 (gain never decreases)?",
+      "a": "A zero-decay index contributes value[i] infinitely many times, so if m exceeds the count of other positive gains you just fill remaining picks with the largest zero-decay value; handle it by capping t at m in the count/sum formulas. Complexity unchanged, O(n log V)."
+    },
+    {
+      "q": "Can you answer q queries \"max total with budget m_q\" online for many budgets?",
+      "a": "Precompute nothing per query is hard, but you can precompute the count/sum as piecewise-linear functions of g and binary search per query in O(n log V) each, or build a sorted event list of breakpoints (O(n) breakpoints) and answer each query in O(log n) after O(n log n) preprocessing."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxTotalValue(vector<int>& value, vector<int>& decay, int m) {\n        int n = value.size();\n        long long M = m;\n        long long mx = 0;\n        for (int i = 0; i < n; i++) mx = max(mx, (long long)value[i]);\n\n        auto cnt = [&](long long g) -> long long {\n            long long c = 0;\n            for (int i = 0; i < n; i++) {\n                if (value[i] >= g) c += (value[i] - g) / decay[i] + 1;\n            }\n            return c;\n        };\n        auto sum = [&](long long g) -> long long {\n            long long s = 0;\n            for (int i = 0; i < n; i++) {\n                if (value[i] >= g) {\n                    long long t = (value[i] - g) / decay[i] + 1;\n                    long long last = value[i] - decay[i] * (t - 1);\n                    s += t * (value[i] + last) / 2;\n                }\n            }\n            return s;\n        };\n\n        if (cnt(1) <= M) return (int)(sum(1) % 1000000007);\n\n        long long lo = 1, hi = mx;\n        while (lo < hi) {\n            long long mid = (lo + hi + 1) / 2;\n            if (cnt(mid) >= M) lo = mid;\n            else hi = mid - 1;\n        }\n        long long g = lo;\n        long long ans = sum(g + 1) + (M - cnt(g + 1)) * g;\n        return (int)(ans % 1000000007);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

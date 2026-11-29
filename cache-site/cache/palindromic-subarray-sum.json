@@ -1,0 +1,40 @@
+{
+  "slug": "palindromic-subarray-sum",
+  "title": "Palindromic Subarray Sum",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Manacher's Algorithm + Prefix Sum",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pre: n+1 entries → O(n)\n- vector<int> t (transformed array): 2n+1 entries → O(n)\n- vector<int> p (radii): 2n+1 entries → O(n)\n- recursion depth: none\n- not counted: input nums, returned value",
+  "approach": "All values are positive, so for each center the best palindromic subarray is simply the longest one centered there. Run Manacher's algorithm on the array (with separators) to get the maximal radius for every center in O(n), then use prefix sums to read off each maximal palindrome's sum in O(1) and take the maximum. Correctness follows from positivity (longer palindrome at same center ⇒ larger sum) and Manacher's guarantee of maximal radii.",
+  "hints": [
+    "Every palindromic subarray has a center (one element, or between two elements). With n up to 10^5 and all values positive, what single quantity per center fully determines the best sum centered there - and can you compute it for all centers faster than expanding each one independently?",
+    "Use Manacher's algorithm on the array (separated by sentinels) to get the maximal palindrome radius at every center in linear time. In [1,2,3,2,1,5,6], the center at value 3 has radius 2, giving the subarray [1,2,3,2,1] whose sum 9 comes straight from prefix sums.",
+    "build prefix sums pre where pre[i] = sum of first i elements\ntransform nums into t with separators, run Manacher to fill radius p for every position\nfor each center i with p[i] > 0:\n    length = p[i], left = (i - p[i] + 1) / 2, right = (i + p[i] - 1) / 2\n    ans = max(ans, pre[right+1] - pre[left])\nreturn ans",
+    "**Single element** - n = 1 must return that element.\n`Input: [1000]` → `Expected: 1000`\n⚠️ Bug: only checking even centers / requiring length ≥ 2 → returns 0 instead of 1000\n\n**All equal values** - every prefix is a palindrome, so the whole array wins.\n`Input: [5,5,5,5]` → `Expected: 20`\n⚠️ Bug: Manacher radius off by one (using p[i]-1 as length) → returns 10 instead of 20\n\n**Overflow** - sums reach 10^5 × 10^9 = 10^14, far past 2^31 - 1.\n`Input: [1000000000 repeated 100000 times]` → `Expected: 100000000000000`\n⚠️ Bug: storing prefix sums in int → wraps around, returns garbage\n\n**Best palindrome not at array center** - the winner can sit at either boundary.\n`Input: [7,1,2,1,7,3,4,3,4]` → `Expected: 18`\n⚠️ Bug: scanning only the middle of the array or stopping at the first big palindrome → returns 9 (from [1,2,1]) instead of 18\n\n**No multi-element palindrome** - answer is just the maximum single element.\n`Input: [1,2,3,4,5]` → `Expected: 5`\n⚠️ Bug: initialising the answer to 0 and only updating when length ≥ 2 → returns 0 instead of 5"
+  ],
+  "followUps": [
+    {
+      "q": "What if negative numbers were allowed?",
+      "a": "Positivity breaks, so the longest palindrome per center is no longer optimal; you would need, per center, the maximum-sum palindrome over all radii. Using hashing + binary search per radius is too slow; a common approach combines Manacher with per-center range-max queries over prefix-sum differences, roughly O(n log n)."
+    },
+    {
+      "q": "Can you solve it with O(1) extra space?",
+      "a": "Not exactly - Manacher itself needs O(n) for the radius array, but you can avoid the transformed copy and prefix array by running Manacher while maintaining a running sum, recomputing sums by expanding. That still needs the O(n) radius array, so true O(1) space requires Eertrees/other structures and is generally not practical; O(n) space is the standard bound."
+    },
+    {
+      "q": "How would you handle a streaming input where nums cannot be stored?",
+      "a": "Manacher and prefix sums both need the whole array, so a single pass fails; you would fall back to hashing with a rolling window, but palindromes can span the entire stream, so exact answers require storing everything - O(n) memory is unavoidable for the exact problem. For an approximate or bounded-length variant (palindromes of length ≤ L), keep a sliding window of size 2L with rolling hashes, O(L) space and O(n log L) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long getSum(vector<int>& nums) {\n        int n = nums.size();\n        vector<long long> pre(n + 1, 0);\n        for (int i = 0; i < n; i++) pre[i + 1] = pre[i] + nums[i];\n\n        int m = 2 * n + 1;\n        vector<int> t(m, 0);          // 0 = separator (values are >= 1)\n        for (int i = 0; i < n; i++) t[2 * i + 1] = nums[i];\n\n        vector<int> p(m, 0);\n        int c = 0, r = 0;\n        for (int i = 0; i < m; i++) {\n            int mir = 2 * c - i;\n            int start = (i >= r) ? 0 : min(r - i, p[mir]);\n            while (i - start - 1 >= 0 && i + start + 1 < m &&\n                   t[i - start - 1] == t[i + start + 1]) start++;\n            p[i] = start;\n            if (i + start > r) { c = i; r = i + start; }\n        }\n\n        long long ans = nums[0];\n        for (int i = 0; i < m; i++) {\n            if (p[i] == 0) continue;\n            int len = p[i];\n            int l = (i - p[i] + 1) / 2;\n            int rr = (i + p[i] - 1) / 2;\n            ans = max(ans, pre[rr + 1] - pre[l]);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "5/5",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-inversion-count-in-subarrays-of-fixed-length",
+  "title": "Minimum Inversion Count in Subarrays of Fixed Length",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window + Fenwick Tree (BIT)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- sorted copy + unique ranks vector: O(n)\n- compressed value array a: O(n)\n- Fenwick tree bit: O(n)\n- sort() introsort stack: O(log n)\n- not counted: input nums, returned answer",
+  "approach": "Slide a window of length k across the array while maintaining the current inversion count incrementally. Coordinate-compress values and use a Fenwick tree (BIT) over ranks: adding the entering element x adds (current window size − count of elements ≤ x) inversions; removing the leaving element y subtracts (count of elements < y). Track the minimum over all full windows. Each of the n additions/removals costs O(log n), so total O(n log n).",
+  "hints": [
+    "When the window slides one position left-to-right, one element leaves and one enters - how does the inversion count change in terms of just those two elements and the k−2 elements that stay? With n up to 10^5, recounting all pairs inside every window is far too slow.",
+    "Use a Fenwick tree over compressed values holding counts of elements currently in the window. Example 1: window {3,1}, adding 2 contributes 2 − (count of values ≤ 2) = 2 − 1 = 1 inversion.",
+    "compress values to ranks 1..m\ninv = 0, best = infinity, size = 0\nfor i in 0..n-1:\n    inv += size - query(rank[i])      # elements in window greater than rank[i]\n    update(rank[i], +1); size++\n    if size == k:\n        best = min(best, inv)\n        inv -= query(rank[i-k+1] - 1) # elements in window smaller than leaving value\n        update(rank[i-k+1], -1); size--\nreturn best",
+    "**k = 1** - every window is a single element, answer is 0.\n`Input: nums = [2,1], k = 1` → `Expected: 0`\n⚠️ Bug: recording the answer only after a removal step (so the first full window is never checked) → returns 1.\n\n**Duplicates** - equal elements are NOT inversions (need strictly greater / strictly smaller).\n`Input: nums = [2,2,2], k = 2` → `Expected: 0`\n⚠️ Bug: counting \"greater or equal\" when adding (size − query(rank) with ≤ replaced by <) → returns 2.\n\n**Overflow** - worst case k = n = 10^5 reverse sorted gives 10^5·(10^5−1)/2 ≈ 5·10^9 pairs.\n`Input: nums = [100000, 99999, ..., 1] (descending), k = 100000` → `Expected: 4999950000`\n⚠️ Bug: accumulating the inversion count in an int → overflows past 2^31−1 and returns a wrong/negative value.\n\n**Whole array is one window** - k = n means no removal ever happens before the answer is recorded.\n`Input: nums = [5,3,2,1], k = 4` → `Expected: 6`\n⚠️ Bug: recording the minimum only after the slide/removal branch runs → never records the single window, returns garbage like INT_MAX."
+  ],
+  "followUps": [
+    {
+      "q": "Return the inversion count of every window of length k instead of the minimum.",
+      "a": "Same sliding Fenwick tree, but store each window's running count in an output array of size n−k+1 instead of taking a minimum. Time stays O(n log n), extra space becomes O(n) for the answers."
+    },
+    {
+      "q": "The array arrives as a stream and k is given in advance, with memory limited to O(k).",
+      "a": "Keep only the last k compressed values in a circular buffer and the Fenwick tree of size k (compress against the values seen so far, or use a balanced BST / order-statistic tree over the window). Each slide is O(log k), total O(n log k) time and O(k) space."
+    },
+    {
+      "q": "Return the minimum inversion count over all windows whose length is between k1 and k2.",
+      "a": "Extend the slide with two pointers: grow the window while its inversion count stays minimal-friendly and shrink with the same delete rule, checking the minimum every time the length lies in [k1, k2]. Still O(n log n) time and O(n) space, since each element is added and removed exactly once."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> bit;\n    int m;\n    void upd(int i, int d) {\n        for (; i <= m; i += i & (-i)) bit[i] += d;\n    }\n    int qry(int i) {\n        int s = 0;\n        for (; i > 0; i -= i & (-i)) s += bit[i];\n        return s;\n    }\npublic:\n    long long minInversionCount(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<int> s(nums.begin(), nums.end());\n        sort(s.begin(), s.end());\n        s.erase(unique(s.begin(), s.end()), s.end());\n        m = s.size();\n        bit.assign(m + 1, 0);\n        vector<int> a(n);\n        for (int i = 0; i < n; i++)\n            a[i] = lower_bound(s.begin(), s.end(), nums[i]) - s.begin() + 1;\n        long long inv = 0, ans = LLONG_MAX;\n        int size = 0;\n        for (int i = 0; i < n; i++) {\n            inv += (long long)size - qry(a[i]);\n            upd(a[i], 1);\n            size++;\n            if (size == k) {\n                ans = min(ans, inv);\n                inv -= qry(a[i - k + 1] - 1);\n                upd(a[i - k + 1], -1);\n                size--;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

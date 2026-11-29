@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-moves-to-reach-target-in-grid",
+  "title": "Minimum Moves to Reach Target in Grid",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Backward Reduction (Reverse Simulation)",
+  "tc": "O(log(tx) + log(ty))",
+  "sc": "O(1)",
+  "spaceBreakdown": "- two long long variables x, y and counter: O(1)\n- no containers, no recursion (iterative loop) → O(1)\n- not counted: input integers, returned int",
+  "approach": "Coordinates only ever increase, so run the moves backwards from (tx, ty): the previous point is unique - if the larger coordinate is ≥ 2× the smaller it must have been doubled (undo by halving, impossible if odd), otherwise it must have been the smaller added to it (undo by subtracting). Since every state has exactly one valid predecessor (the x==y case gives two predecessors that are mirror images), counting these forced undo-steps until (sx, sy) is exact; falling below the start or hitting an un-undoable state means -1. Done iteratively with two long longs.",
+  "hints": [
+    "A forward move adds the current max to one coordinate - from a given point, how many earlier points could possibly have led to it? With sx ≤ tx ≤ 10^9, how many forward moves could a path even have?",
+    "Simulate the moves backwards from the target, undoing one move per step. Example 1: (5,4) → larger is 5 < 2·4, so undo by subtraction → (1,4) → larger is 4 ≥ 2·1, undo by halving → (1,2) = start, answer 2.",
+    "x = tx, y = ty, count = 0\nwhile (x, y) != (sx, sy):\n    if x < sx or y < sy: return -1\n    make x the larger coordinate\n    if x >= 2*y:\n        if x is odd: return -1\n        x = x / 2\n    else:\n        x = x - y\n    count += 1\nreturn count",
+    "**Start equals target** - no moves are needed at all.\n`Input: sx = 1, sy = 2, tx = 1, ty = 2` → `Expected: 0`\n⚠️ Bug: reducing before checking equality, e.g. halving (1,2)'s larger coordinate first → returns -1 or a wrong positive count.\n\n**Odd larger coordinate with zero smaller** - the larger can only be undone by halving, which fails when odd.\n`Input: sx = 0, sy = 0, tx = 5, ty = 0` → `Expected: -1`\n⚠️ Bug: allowing the \"subtract the smaller\" undo when the smaller is 0 → x -= 0 loops forever (TLE) instead of returning -1.\n\n**int overflow in the doubling comparison** - 2 × 10^9 exceeds 2^31 - 1.\n`Input: sx = 0, sy = 0, tx = 1000000000, ty = 1000000000` → `Expected: -1`\n⚠️ Bug: computing x >= 2*y in 32-bit int overflows to a negative number → the halving branch is skipped and the wrong branch runs.\n\n**Equal coordinates that never hit the start** - x == y must be undone by subtraction to (0, x), then the chain continues.\n`Input: sx = 1, sy = 1, tx = 2, ty = 2` → `Expected: -1`\n⚠️ Bug: declaring -1 whenever x == y instead of undoing to (0, x) first → breaks cases like sx = 0, sy = 2, tx = 2, ty = 2, which is 1."
+  ],
+  "followUps": [
+    {
+      "q": "How would you solve it if sx, sy could be greater than tx, ty (target possibly behind the start)?",
+      "a": "Coordinates never decrease, so any strict decrease in either coordinate makes it impossible; if start equals target return 0, otherwise return -1 immediately. This is O(1) time and space."
+    },
+    {
+      "q": "What if you also allowed a third move, (x, y) → (x + m, y + m)?",
+      "a": "Backwards, a state could then come from halving both coordinates or from the two single-coordinate undos, so the predecessor is no longer unique and you must branch (memoize states or bound the search). With values up to 10^9 the state space along reduction chains stays small, giving roughly O(log^2 V) time with memoization."
+    },
+    {
+      "q": "Can you return the actual move sequence, not just the count, under a memory limit?",
+      "a": "Record the undo operation type (halve vs subtract, and which coordinate) during the backward pass - O(log V) entries - then replay it reversed to emit the forward moves. Time stays O(log V), extra space O(log V) for the operation list."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minMoves(int sx, int sy, int tx, int ty) {\n        long long x = tx, y = ty, a = sx, b = sy;\n        int cnt = 0;\n        while (x != a || y != b) {\n            if (x < a || y < b) return -1;\n            if (x == y) {\n                // Only predecessors of (v, v) are (0, v) and (v, 0);\n                // from a zero coordinate only halving can continue.\n                if (a == 0) {\n                    if (y < b) return -1;\n                    ++cnt;\n                    while (y > b) {\n                        if (y & 1) return -1;\n                        y >>= 1;\n                        ++cnt;\n                    }\n                    return y == b ? cnt : -1;\n                } else if (b == 0) {\n                    if (x < a) return -1;\n                    ++cnt;\n                    while (x > a) {\n                        if (x & 1) return -1;\n                        x >>= 1;\n                        ++cnt;\n                    }\n                    return x == a ? cnt : -1;\n                }\n                return -1;\n            }\n            if (x < y) {\n                if (y >= 2 * x) {\n                    if (y & 1) return -1;\n                    y >>= 1;\n                } else {\n                    y -= x;\n                }\n            } else {\n                if (x >= 2 * y) {\n                    if (x & 1) return -1;\n                    x >>= 1;\n                } else {\n                    x -= y;\n                }\n            }\n            ++cnt;\n        }\n        return cnt;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

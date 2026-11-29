@@ -1,0 +1,40 @@
+{
+  "slug": "count-subarrays-with-distant-sums",
+  "title": "Count Subarrays with Distant Sums",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Fenwick Tree with Coordinate Compression",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> pref: n+1 entries → O(n)\n- vector<long long> vals: up to n+1 entries → O(n)\n- vector<int> bit: m+2 entries where m ≤ n+1 → O(n)\n- recursion depth: none\n- not counted: input nums, returned long long",
+  "approach": "A subarray nums[i..j] has sum = pref[j] − pref[i]. The condition |sum − goal| ≥ k becomes pref[i] ≤ pref[j] − goal − k OR pref[i] ≥ pref[j] − goal + k. We process prefix sums left to right, maintaining a Fenwick tree (BIT) over coordinate-compressed prefix sums. For each new prefix sum s, we query how many earlier prefix sums fall in each of the two distant ranges, add them to the answer, then insert s. When k = 0 every subarray is distant, so we return n(n+1)/2 directly to avoid double-counting the boundary p = s − goal.",
+  "hints": [
+    "For a subarray ending at index j with sum S, what condition on an earlier prefix sum P makes |S − goal| ≥ k true? The array can have up to 10^5 elements, so checking every pair is too slow.",
+    "Use a Fenwick tree (BIT) over coordinate-compressed prefix sums. In Example 1 (nums = [1,2,1], goal = 4, k = 1), at prefix sum s = 4 we count earlier prefix sums p ≤ 4−4−1 = −1 (zero) or p ≥ 4−4+1 = 1 (p = 1 and 3, giving 2), adding 2 to the answer.",
+    "```\ncompute prefix sums pref[0..n], pref[0] = 0\ncompress all prefix sum values into sorted unique array\nfor j from 0 to n:\n    s = pref[j]\n    lo = s - goal - k\n    hi = s - goal + k\n    c1 = count of earlier prefix sums <= lo\n    c2 = count of earlier prefix sums >= hi\n    ans += c1 + c2\n    insert s into Fenwick tree\nreturn ans\n```",
+    "**k = 0** - every subarray is distant since absolute value is always ≥ 0.\n`Input: nums = [0], goal = 0, k = 0` → `Expected: 1`\n⚠️ Bug: not special-casing k = 0, so p = s − goal is counted in both the ≤ and ≥ queries → returns 2\n\n**Missing initial prefix sum** - pref[0] = 0 must be inserted before any subarray is counted.\n`Input: nums = [5], goal = 0, k = 1` → `Expected: 1`\n⚠️ Bug: starting the loop at j = 1 without inserting pref[0] = 0 → returns 0\n\n**Duplicate prefix sums** - prefix sums repeat when subarrays sum to zero.\n`Input: nums = [1,-1,1,-1], goal = 0, k = 1` → `Expected: 6`\n⚠️ Bug: using a set of unique prefix sums instead of a multiset/BIT → returns 4\n\n**Prefix sum overflow** - n × 10^9 = 10^14 exceeds int32 range (max ≈ 2.1 × 10^9).\n`Input: nums = [1000000000,1000000000,1000000000], goal = 1000000000, k = 1` → `Expected: 3`\n⚠️ Bug: using int for prefix sums → pref[3] = 3×10^9 overflows to −1294967296 → returns 4"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums arrives as a stream too large to store entirely?",
+      "a": "Process each element as it arrives, maintaining the running prefix sum and a Fenwick tree of all prefix sums seen so far. Coordinate compression needs all values upfront, so replace it with a balanced BST or a dynamic Fenwick tree that expands coordinates on the fly. Time stays O(n log n), space O(n) for the tree."
+    },
+    {
+      "q": "What if k can be negative?",
+      "a": "Since absolute value is always ≥ 0, any k ≤ 0 makes every subarray distant. Check k ≤ 0 at the start and return n(n+1)/2 immediately. For k > 0 the rest of the algorithm is unchanged."
+    },
+    {
+      "q": "What if we must count subarrays with |sum − goal| exactly equal to k?",
+      "a": "Replace the range queries with exact-value lookups: count earlier prefix sums equal to s − goal − k or s − goal + k. Use a hash map of prefix sum frequencies instead of a Fenwick tree. Time becomes O(n) expected, space O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long distantSubarrays(vector<int>& nums, int goal, int k) {\n        int n = nums.size();\n        if (k == 0) return (long long)n * (n + 1) / 2;\n        \n        vector<long long> pref(n + 1);\n        pref[0] = 0;\n        for (int i = 0; i < n; i++) pref[i + 1] = pref[i] + nums[i];\n        \n        vector<long long> vals = pref;\n        sort(vals.begin(), vals.end());\n        vals.erase(unique(vals.begin(), vals.end()), vals.end());\n        int m = vals.size();\n        \n        vector<int> bit(m + 2, 0);\n        \n        auto queryLE = [&](long long v) -> long long {\n            int i = (int)(upper_bound(vals.begin(), vals.end(), v) - vals.begin());\n            long long s = 0;\n            for (; i > 0; i -= i & (-i)) s += bit[i];\n            return s;\n        };\n        \n        long long ans = 0;\n        for (int j = 0; j <= n; j++) {\n            long long s = pref[j];\n            long long lo = s - (long long)goal - k;\n            long long hi = s - (long long)goal + k;\n            long long c1 = queryLE(lo);\n            long long c2 = (long long)j - queryLE(hi - 1);\n            ans += c1 + c2;\n            int i = (int)(lower_bound(vals.begin(), vals.end(), s) - vals.begin()) + 1;\n            for (; i <= m; i += i & (-i)) bit[i]++;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

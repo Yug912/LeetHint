@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-possible-maximum-waiting-time",
+  "title": "Minimum Possible Maximum Waiting Time",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Memoized DP (state = index + dispenser fuel + residual busy times)",
+  "tc": "O(n · F · D²)",
+  "sc": "O(n · F · D²)",
+  "spaceBreakdown": "- memo[51][51][21][21] of int: ≈ 4.6 MB → O(n · F · D²)\n- prefix sum array pre[51]: O(n)\n- recursion stack: depth ≤ n = 50 → O(n)\n- not counted: input vectors, returned int",
+  "approach": "Cars must be served in order, so a DP over the car index works: a state is (car i, fuel left in dispenser 0, busy time of each dispenser measured from the current moment). The busy time of a dispenser at any decision point is always the demand of the last car it served (≤ 20), because it only counts down between assignments - this keeps the state space tiny. Also fuel1 = totalFuel − prefixSum(i) − fuel0, so fuel1 is not a state dimension. Each state tries both dispensers (when fuel suffices), takes waiting = that dispenser's busy time, sets its busy time to demand[i], clamps the other's busy time by subtracting the wait, and optimizes lexicographically: first maximize served count, then minimize the maximum wait.",
+  "hints": [
+    "Car i becomes allowed exactly when car i−1 *starts*, so at every decision moment each dispenser has some \"minutes until free\" left. Right after a car starts on a dispenser, what is that dispenser's remaining busy time - and what can it ever be when the next decision is made, given demand[i] ≤ 20?",
+    "Memoized DP over (car index, fuel0, busy0, busy1). In Example 1, after cars 0,1 start (t=0) and car 2 waits 6 for dispenser 0, dispenser 1's busy time 0 drops to max(0, 0−6) = 0, letting car 4 start there instantly at t=10.",
+    "solve(i, f0, b0, b1):\n    f1 = totalFuel − prefix(i) − f0\n    if i == n: return (0 served, 0 wait)\n    best = (0, 0)\n    for each dispenser d with fuel ≥ demand[i]:\n        wait = busy(d)\n        r = solve(i+1, f0 − demand[i] if d==0 else f0,\n                  demand[i] for d, max(0, busy(other) − wait) for other)\n        cand = (r.count + 1, max(wait, r.maxWait))\n        best = lexicographically better (more count, then less wait)\n    return best\nanswer = best.count > 0 ? best.maxWait : −1",
+    "**No car servable** - car 0's demand exceeds both dispensers' fuel.\n`Input: demand = [10,5], fuel = [8,8]` → `Expected: -1`\n⚠️ Bug: returning 0 when the DP yields count = 0 instead of mapping count 0 to −1 → returns 0.\n\n**Single car, tight fuel** - n = 1 with demand exactly equal to one dispenser's fuel.\n`Input: demand = [20], fuel = [20,1]` → `Expected: 0`\n⚠️ Bug: requiring fuel strictly greater than demand (using > instead of ≥) → returns -1.\n\n**Busy-time clamp** - a long wait on one dispenser must pull the other's residual busy time to 0, never negative.\n`Input: demand = [5,2,3], fuel = [7,5]` → `Expected: 2`\n⚠️ Bug: computing otherBusy − wait without max(0, ·) → memo index −5 / negative wait, wrong answer or crash.\n\n**Count beats wait** - an assignment with more served cars wins even if its max wait is larger.\n`Input: demand = [6,8,4,6,5], fuel = [16,13]` → `Expected: 6`\n⚠️ Bug: a greedy that always picks the immediately free dispenser serves only 4 cars (car 4 unservable) and reports a smaller wait → returns 4 instead of 6.\n\n**All-equal demands, forced alternation** - identical values still create a unique optimal split.\n`Input: demand = [1,1,1], fuel = [1,2]` → `Expected: 1`\n⚠️ Bug: assuming symmetric dispensers and caching only (i, f0, b0) without b1 → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if there were k dispensers instead of 2?",
+      "a": "The same DP extends with a state per dispenser's fuel and busy time, giving O(n · F^k · D^k) states - exponential in k, so it is practical only for small k; for larger k you would need to search assignments with branch-and-bound on the max wait."
+    },
+    {
+      "q": "What if cars could be skipped (serving fewer cars allowed if it lowers the max wait)?",
+      "a": "Add a third transition \"skip car i\" that just advances the index while subtracting 0 from busy times, and optimize max wait alone without the count-first lexicographic order; same state space, same O(n · F · D²) time."
+    },
+    {
+      "q": "What if demand.length were up to 10^5 with demand[i] ≤ 20?",
+      "a": "The state space stays bounded (fuel ≤ 50, busy ≤ 20), but the index dimension grows, so switch the memo to a hash map keyed by (i, f0, b0, b1) or an iterative DP layer over i; time becomes O(n · F · D²) with only two layers of states kept, i.e. O(F · D²) memory."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n, F, pre[51], d[50];\n    int memo[51][51][21][21];\n\n    pair<int,int> dfs(int i, int f0, int b0, int b1) {\n        if (i == n) return {0, 0};\n        int &m = memo[i][f0][b0][b1];\n        if (m >= 0) return {m / 1001, m % 1001};\n        int f1 = F - pre[i] - f0;\n        int bc = 0, bw = 0;\n        if (f0 >= d[i]) {\n            pair<int,int> r = dfs(i + 1, f0 - d[i], d[i], b1 > b0 ? b1 - b0 : 0);\n            int c = r.first + 1, w = b0 > r.second ? b0 : r.second;\n            if (c > bc || (c == bc && w < bw)) { bc = c; bw = w; }\n        }\n        if (f1 >= d[i]) {\n            pair<int,int> r = dfs(i + 1, f0, b0 > b1 ? b0 - b1 : 0, d[i]);\n            int c = r.first + 1, w = b1 > r.second ? b1 : r.second;\n            if (c > bc || (c == bc && w < bw)) { bc = c; bw = w; }\n        }\n        m = bc * 1001 + bw;\n        return {bc, bw};\n    }\n\npublic:\n    int minMaxWaitingTime(vector<int>& demand, vector<int>& fuel) {\n        n = demand.size();\n        F = fuel[0] + fuel[1];\n        pre[0] = 0;\n        for (int i = 0; i < n; i++) {\n            d[i] = demand[i];\n            pre[i + 1] = pre[i] + d[i];\n        }\n        memset(memo, -1, sizeof(memo));\n        pair<int,int> r = dfs(0, fuel[0], 0, 0);\n        return r.first > 0 ? r.second : -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "rearrange-array-by-removing-distinct-values",
+  "title": "Rearrange Array by Removing Distinct Values",
+  "difficulty": "Easy",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Linked List Simulation with Lazy Deletion",
+  "tc": "O(n + V)",
+  "sc": "O(V)",
+  "spaceBreakdown": "- int cnt[101]: frequency array indexed by value, size V+1 → O(V)\n- int nxt[102]: next-pointers for doubly linked list (sentinels + values) → O(V)\n- int prv[102]: prev-pointers for doubly linked list → O(V)\n- vector<int> ans: returned output, not counted (LeetCode convention)\n- recursion depth: none (iterative)",
+  "approach": "The key insight is that once a value's count reaches zero, it should never be visited again. We maintain a doubly linked list of distinct values in sorted order (built from a frequency count). Each round, we traverse the list head-to-tail, appending each live value once and decrementing its count; when a count hits zero we unlink that node in O(1). Since each occurrence is appended exactly once (O(n) total) and each node is unlinked exactly once (O(V) total), the overall work is O(n + V), avoiding the O(n + R·V) cost of rescanning exhausted values every round.",
+  "hints": [
+    "With nums[i] ≤ 100, the set of distinct values is small and bounded. After each round, which values drop out of nums, and what work does a naive round-by-round scan keep wasting on them?",
+    "Use a doubly linked list of distinct values in sorted order, with lazy deletion: when a value's count hits zero, unlink it. For nums = [3,1,3,2,1,3], build list 1→2→3 with counts {1:2, 2:1, 3:3}; round 1 appends [1,2,3] and unlinks 2.",
+    "```\ncount frequencies of each value\nbuild sorted doubly linked list of values with positive count\nwhile list is not empty:\n    cur = head.next\n    while cur != tail:\n        append cur to ans\n        decrement count[cur]\n        save next = cur.next\n        if count[cur] == 0:\n            unlink cur from list\n        cur = next\nreturn ans\n```",
+    "**Single element** - n=1, one distinct value, one occurrence.\n`Input: nums = [5]` → `Expected: [5]`\n⚠️ Bug: outer loop `while (maxCount-- > 0)` with maxCount computed as 0 due to off-by-one → returns `[]`\n\n**All equal** - single distinct value, multiple copies.\n`Input: nums = [3,3,3]` → `Expected: [3,3,3]`\n⚠️ Bug: unlinking `cur` before saving `next = nxt[cur]`, then reading `nxt[cur]` after unlink → infinite loop\n\n**Descending input** - distinct values appear in reverse sorted order.\n`Input: nums = [3,1,2]` → `Expected: [1,2,3]`\n⚠️ Bug: building the linked list in first-appearance order instead of sorted order → returns `[3,1,2]`\n\n**Unequal frequencies** - one value exhausts before the others.\n`Input: nums = [1,2,2]` → `Expected: [1,2,2]`\n⚠️ Bug: not unlinking value 1 when count hits 0, and appending without rechecking count → returns `[1,2,1,2]`"
+  ],
+  "followUps": [
+    {
+      "q": "If nums[i] can be up to 10^9 (unbounded values), how does the solution change?",
+      "a": "Replace the fixed-size cnt array with a hash map for counts, and sort the distinct values once to build the linked list. Time becomes O(n + V log V) for the sort; the simulation stays O(n + V). Space is O(V)."
+    },
+    {
+      "q": "If nums.length ≤ 10^6, does this approach still hold?",
+      "a": "Yes - the algorithm is O(n + V) time and O(V) space, both linear in input size. Each occurrence is appended once and each node is unlinked once, so the total traversal work scales linearly."
+    },
+    {
+      "q": "If you only need the last element of ans (not the full array), can you avoid building it?",
+      "a": "Yes - the last round appends only values with the maximum frequency, in ascending order. So the answer is the largest value whose count equals the maximum frequency. This is O(n) time and O(V) space with no output array."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> rearrangeArray(vector<int>& nums) {\n        int cnt[101] = {0};\n        for (int x : nums) cnt[x]++;\n\n        // Doubly linked list with sentinels: index 0 = head, index 101 = tail.\n        // Values 1..100 are list nodes; only those with cnt > 0 are linked.\n        int nxt[102], prv[102];\n        nxt[0] = 101;   // head -> tail (empty list)\n        prv[101] = 0;   // tail -> head\n\n        // Build sorted list by scanning values 1..100 in ascending order.\n        for (int v = 1; v <= 100; v++) {\n            if (cnt[v] > 0) {\n                int last = prv[101];   // current tail node (or head sentinel)\n                nxt[v] = 101;          // v -> tail\n                prv[v] = last;         // v -> last\n                nxt[last] = v;         // last -> v\n                prv[101] = v;          // tail -> v\n            }\n        }\n\n        vector<int> ans;\n        ans.reserve(nums.size());\n\n        // Simulate rounds: traverse list, append each live value, unlink dead nodes.\n        while (nxt[0] != 101) {                 // list non-empty?\n            int cur = nxt[0];                   // first real node\n            while (cur != 101) {\n                ans.push_back(cur);\n                cnt[cur]--;\n                int next = nxt[cur];            // save before potential unlink\n                if (cnt[cur] == 0) {\n                    // Lazy deletion: unlink cur in O(1).\n                    nxt[prv[cur]] = nxt[cur];\n                    prv[nxt[cur]] = prv[cur];\n                }\n                cur = next;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

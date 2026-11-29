@@ -1,0 +1,40 @@
+{
+  "slug": "subtree-inversion-sum",
+  "title": "Subtree Inversion Sum",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Tree DP with ancestor-state (parity + capped distance)",
+  "tc": "O(n · k)",
+  "sc": "O(n · k)",
+  "spaceBreakdown": "- dp vector of long long, size 2·n·(k+1) ≤ 5.1·10^7 bytes ≈ 41 MB → O(n·k)\n- CSR adjacency arrays (deg/start/adj/pos): O(n)\n- BFS order, parent, visited arrays: O(n)\n- per-node scratch cur[2][51]: O(k) = O(1)\n- recursion depth: none (iterative BFS + reverse-order processing)\n- not counted: input edges/nums, returned value",
+  "approach": "Tree DP where each node's state is (parity of flips from ancestors, distance to the nearest inverted ancestor capped at k). At each node we either skip inversion (children inherit parity, distance+1 capped at k) or invert it (allowed only when distance ≥ k), which flips the node's own contribution and gives children opposite parity with distance 1. Capping distance at k is valid because distances ≥ k are equivalent for the constraint. Process nodes in reverse BFS order for an iterative O(n·k) solution.",
+  "hints": [
+    "An inversion at a node flips its whole subtree - so a node's final sign depends only on how many of its ancestors were inverted, and a descendant can be inverted only based on how far away the *closest* inverted ancestor is. With k ≤ 50, how many distinct \"situations\" can a node be in when you decide its subtree from the bottom up?",
+    "Use DP on the tree with state (node, parity, distance-to-nearest-inverted-ancestor capped at k). Example 2 (chain, k=2): leaf 4 has dp = max(-5, 5) = 5 when free to invert; node 3 then gets max(4 + 5, -4 + 5) = 9 on the \"free\" branch, and this 9 propagates to the root's answer.",
+    "build parent array and BFS order from root\nfor v in reverse BFS order:\n    for p in {0,1}:\n        cur[p][d] = (p ? -nums[v] : nums[v]) for all d in 0..k\n        for each child c:\n            cur[p][d] += dp[c][p][min(d+1, k)]\n        if d == k: candidate = -sign·nums[v] + sum of dp[c][p^1][1]\n        dp[v][p][k] = max(cur[p][k], candidate); dp[v][p][d<k] = cur[p][d]\nreturn dp[root][0][k]",
+    "**Child distance after inversion** - a child of an inverted node sits at distance 1 from it, not 0.\n`Input: edges = [[0,1]], nums = [-5,-5], k = 1` → `Expected: 10`\n⚠️ Bug: setting children of an inverted node to distance 0 forbids inverting the child (0 < k) → returns 5 instead of 10.\n\n**Distance cap** - once no inverted ancestor is within k edges, the distance must stay at k, not keep growing.\n`Input: edges = [[0,1],[0,2]], nums = [0,-1,-2], k = 3` → `Expected: 3`\n⚠️ Bug: incrementing distance without capping at k means leaves of a k-tall tree never reach \"free\" state → returns -3.\n\n**Inversion flips the whole subtree** - inverting a node also flips every descendant, not just the node.\n`Input: edges = [[0,1]], nums = [-5,-5], k = 2` → `Expected: 10`\n⚠️ Bug: treating inversion as flipping only the chosen node gives -5+5 = 0 instead of 10.\n\n**Overflow** - n = 5·10^4 nodes each with |nums[i]| = 5·10^4 gives a sum up to 2.5·10^9.\n`Input: edges = [[0,1]], nums = [-50000,-50000], k = 1` → `Expected: 100000`\n⚠️ Bug: accumulating subtree sums in int overflows past 2^31 − 1 (5·10^4 × 5·10^4 = 2.5·10^9) → returns a negative/garbage value."
+  ],
+  "followUps": [
+    {
+      "q": "What if the distance constraint applied to ALL pairs of inverted nodes, not just ancestor-descendant pairs?",
+      "a": "Then choices in sibling subtrees interact, so the per-node (parity, distance) state is insufficient; you would need to track the set of recently inverted nodes on the root-to-node path, e.g. a bitmask of the last k levels, giving roughly O(n · 2^k) time and space. For k ≤ 50 this becomes infeasible, so the variant needs a different idea or much smaller k."
+    },
+    {
+      "q": "What if k can be up to n instead of 50?",
+      "a": "The O(n·k) table no longer fits, but note dp[v][p][d] for all d ≥ 1 differs only through whether the node itself may invert; one can show the dependence is \"monotone with one breakpoint\" and compress the distance dimension using prefix maxima per node, yielding O(n) or O(n log n) time and O(n) space."
+    },
+    {
+      "q": "Can the solution be done with O(k) auxiliary memory (streaming, no full dp table)?",
+      "a": "Yes - process the tree with an iterative post-order and, since a parent merges children one at a time, keep only the current child's 2·(k+1) table plus the accumulated sum, discarding it immediately. Combined with an explicit stack of O(h) nodes, total extra space is O(h + k) instead of O(n·k), with time unchanged at O(n·k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long subtreeInversionSum(vector<vector<int>>& edges, vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<int> deg(n, 0);\n        for (auto& e : edges) { deg[e[0]]++; deg[e[1]]++; }\n        vector<int> start(n + 1, 0);\n        for (int i = 0; i < n; i++) start[i + 1] = start[i] + deg[i];\n        vector<int> adj(start[n]);\n        vector<int> pos(start.begin(), start.begin() + n);\n        for (auto& e : edges) {\n            adj[pos[e[0]]++] = e[1];\n            adj[pos[e[1]]++] = e[0];\n        }\n        vector<int> par(n, -1), order;\n        order.reserve(n);\n        vector<char> vis(n, 0);\n        order.push_back(0); vis[0] = 1;\n        for (int i = 0; i < n; i++) {\n            int u = order[i];\n            for (int j = start[u]; j < start[u + 1]; j++) {\n                int w = adj[j];\n                if (!vis[w]) { vis[w] = 1; par[w] = u; order.push_back(w); }\n            }\n        }\n        int K = k + 1;\n        vector<long long> dp((long long)n * 2 * K);\n        auto idx = [&](long long v, int p, int d) -> long long {\n            return (v * 2 + p) * K + d;\n        };\n        for (int i = n - 1; i >= 0; i--) {\n            int v = order[i];\n            long long cur[2][51];\n            for (int p = 0; p < 2; p++) {\n                long long s = p ? -(long long)nums[v] : (long long)nums[v];\n                for (int d = 0; d < K; d++) cur[p][d] = s;\n            }\n            for (int j = start[v]; j < start[v + 1]; j++) {\n                int c = adj[j];\n                if (c == par[v]) continue;\n                for (int p = 0; p < 2; p++)\n                    for (int d = 0; d < K; d++)\n                        cur[p][d] += dp[idx(c, p, min(d + 1, k))];\n            }\n            for (int p = 0; p < 2; p++) {\n                long long s = p ? -(long long)nums[v] : (long long)nums[v];\n                for (int d = 0; d < k; d++) dp[idx(v, p, d)] = cur[p][d];\n                long long inv = -s;\n                for (int j = start[v]; j < start[v + 1]; j++) {\n                    int c = adj[j];\n                    if (c == par[v]) continue;\n                    inv += dp[idx(c, p ^ 1, 1 < K ? 1 : 1)];\n                }\n                dp[idx(v, p, k)] = max(cur[p][k], inv);\n            }\n        }\n        return dp[idx(0, 0, k)];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

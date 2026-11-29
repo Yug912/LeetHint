@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-length-of-repeated-subarray",
+  "title": "Maximum Length of Repeated Subarray",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer + Rolling Hash",
+  "tc": "O((n+m) log(min(n,m)))",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<long long, vector<int>> pos: up to n entries (one per window of nums1) → O(n)\n- rolling-hash temporaries (h, p): O(1)\n- binary search stack: O(1)\n- not counted: input arrays nums1, nums2",
+  "approach": "Binary search on the answer length L: if a common subarray of length L exists, one of length L-1 does too, so the predicate is monotone. For each candidate L, roll a polynomial hash over all length-L windows of both arrays, put nums1's window hashes in a hash map, and on a hash match verify the actual subarray element-by-element to rule out collisions. Total time O((n+m)·log(min(n,m))), space O(n) for the map.",
+  "hints": [
+    "The answer is a length - what happens to the answer when you delete the first element of both arrays? If a shared subarray of some length exists, is every shorter length also achievable? With lengths up to 1000 and arrays up to 1000 each, what does that monotonicity let you search over instead of testing every pair of starting positions?",
+    "Binary search the length L; for each L, use a rolling hash to fingerprint every length-L window of nums1 into a hash map, then slide over nums2. Example: for L=3 on [1,2,3,2,1] vs [3,2,1,4,7], the window [3,2,1] from nums2 matches nums1's window starting at index 2.",
+    "lo = 0, hi = min(n, m)\nwhile lo < hi:\n    mid = (lo + hi + 1) / 2\n    if existsCommon(mid): lo = mid\n    else: hi = mid - 1\nreturn lo\n\nexistsCommon(L):\n    roll hash over all L-windows of nums1, store hash -> start indices in map\n    roll hash over all L-windows of nums2\n    on hash hit, compare the two subarrays element by element; return true if equal",
+    "**Single element match** - arrays of length 1, the smallest possible input.\n`Input: nums1 = [5], nums2 = [5]` → `Expected: 1`\n⚠️ Bug: initialising hi to min(n,m)-1 so length 1 is never tested → returns 0.\n\n**No common subarray** - disjoint values, answer is 0.\n`Input: nums1 = [1,2,3], nums2 = [4,5,6]` → `Expected: 0`\n⚠️ Bug: returning 1 when no length-1 match is found (assuming an answer always exists) → returns 1.\n\n**All elements equal** - every window of every length matches.\n`Input: nums1 = [0,0,0,0,0], nums2 = [0,0,0,0,0]` → `Expected: 5`\n⚠️ Bug: breaking the inner scan after the first hash hit without verifying, or capping L below min(n,m) → returns 4.\n\n**Match at the very end** - the common run starts at the last positions.\n`Input: nums1 = [9,9,1,2,3], nums2 = [7,8,1,2,3]` → `Expected: 3`\n⚠️ Bug: iterating windows only up to n-L (off by one, skipping the last window) → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if the arrays can be up to 10^5 long with values up to 10^9?",
+      "a": "The same binary search + rolling hash still works in O((n+m) log(min(n,m))); use a double hash (two different mod/base pairs) or a random base to make collisions negligible, since element-by-element verification of many false hits could degrade to O(n·m·log n). Space stays O(n)."
+    },
+    {
+      "q": "Can you avoid storing all of nums1's window hashes (streaming / low memory)?",
+      "a": "Yes - replace the hash map with a sorted vector of nums1's window hashes and binary search it per nums2 window, giving O(n log n + m log n · log(min(n,m))) time but the same O(n) space; true O(1)-extra-space streaming needs suffix-automaton-style structures and is a different pattern."
+    },
+    {
+      "q": "What if you must return the actual subarray, not just its length?",
+      "a": "During the successful check(L), record the matching start indices (i in nums1, j in nums2) before returning true, and keep them through the binary search; the final lo gives the indices of the longest common subarray. Time and space are unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int findLength(vector<int>& nums1, vector<int>& nums2) {\n        int lo = 0, hi = min((int)nums1.size(), (int)nums2.size());\n        while (lo < hi) {\n            int mid = lo + (hi - lo + 1) / 2;\n            if (check(mid, nums1, nums2)) lo = mid;\n            else hi = mid - 1;\n        }\n        return lo;\n    }\nprivate:\n    bool check(int L, vector<int>& A, vector<int>& B) {\n        const long long MOD = 1000000007LL, BASE = 1000037LL;\n        int n = A.size(), m = B.size();\n        long long p = 1;\n        for (int i = 1; i < L; i++) p = p * BASE % MOD;\n        unordered_map<long long, vector<int>> pos;\n        long long h = 0;\n        for (int i = 0; i < L; i++) h = (h * BASE + A[i]) % MOD;\n        pos[h].push_back(0);\n        for (int i = L; i < n; i++) {\n            h = ((h - A[i - L] * p % MOD + MOD) % MOD * BASE + A[i]) % MOD;\n            pos[h].push_back(i - L + 1);\n        }\n        auto eq = [&](int i, int j) {\n            for (int k = 0; k < L; k++)\n                if (A[i + k] != B[j + k]) return false;\n            return true;\n        };\n        h = 0;\n        for (int i = 0; i < L; i++) h = (h * BASE + B[i]) % MOD;\n        auto it = pos.find(h);\n        if (it != pos.end())\n            for (int i : it->second) if (eq(i, 0)) return true;\n        for (int j = L; j < m; j++) {\n            h = ((h - B[j - L] * p % MOD + MOD) % MOD * BASE + B[j]) % MOD;\n            it = pos.find(h);\n            if (it != pos.end())\n                for (int i : it->second) if (eq(i, j - L + 1)) return true;\n        }\n        return false;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

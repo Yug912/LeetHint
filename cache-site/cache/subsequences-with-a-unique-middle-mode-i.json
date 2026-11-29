@@ -1,0 +1,40 @@
+{
+  "slug": "subsequences-with-a-unique-middle-mode-i",
+  "title": "Subsequences with a Unique Middle Mode I",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Per-Index Combinatorial Counting with Frequency Maps (Inclusion-Exclusion)",
+  "tc": "O(n^2)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map left: up to n entries → O(n)\n- unordered_map right: up to n entries → O(n)\n- C2 lambda, scalar accumulators: O(1)\n- no recursion, no extra containers\n- not counted: input vector",
+  "approach": "Fix each index i as the middle (value v); with a = copies of v on the left, b on the right, a pick of 2 left + 2 right elements is valid iff, with x = number of extra v's picked, every other value appears at most x times. Only x = 0 (always invalid) and x = 1 with a repeated value among the 3 non-v picks can be invalid, and a repeat can involve only one value (3 slots), so inclusion-exclusion is a simple subtraction. Maintain left/right frequency hash maps while sweeping i, and for each i sum the \"bad\" configurations over the distinct values on each side. Total per middle: C(L,2)·C(R,2) − C(L−a,2)·C(R−b,2) − a·Σ_w[C(q,2)(L−a)+p·q(R−b−q)] − b·Σ_w[C(p,2)(R−b)+q·p(L−a−p)], where p, q are w's left/right counts.",
+  "hints": [
+    "The middle element of the size-5 subsequence sits at one fixed index of nums - with n ≤ 1000, what if you counted the valid subsequences separately for every possible middle index? For one fixed middle, what would you need to know about the multiset of values to its left and to its right?",
+    "Sweep the array once keeping hash maps of value frequencies on the left and right of the current index, then use combination counting with subtraction of invalid picks. Example: nums = [1,2,2,3,3,4], middle index 2 (value 2): total picks = C(2,2)·C(3,2) = 3; the pick {2 | 3,3} makes 3 tie the middle, so it is subtracted, leaving 2 valid subsequences.",
+    "for each index i (middle):\n    v = nums[i]; update right map to exclude i\n    a, b = count of v on left / right; L, R = sizes of left / right\n    if L >= 2 and R >= 2:\n        total = C(L,2)*C(R,2)\n        bad  = C(L-a,2)*C(R-b,2)                 # zero extra copies of v\n        bad += a * sum over w != v on right of ( C(q,2)*(L-a) + p*q*(R-b-q) )\n        bad += b * sum over w != v on left  of ( C(p,2)*(R-b) + q*p*(L-a-p) )\n        answer += total - bad\n    left[v] += 1",
+    "**All elements equal** - every pick is valid since the middle value dominates.\n`Input: nums = [1,1,1,1,1,1]` → `Expected: 6`\n⚠️ Bug: subtracting \"bad\" cases even when no other value exists (empty sum mishandled as 1) → returns 0 instead of 6.\n\n**All distinct values** - the middle value never repeats, so every pick ties or loses.\n`Input: nums = [0,1,2,3,4,5,6,7,8]` → `Expected: 0`\n⚠️ Bug: forgetting the x = 0 subtraction C(L−a,2)·C(R−b,2) → returns C(4,2)·C(4,2)-style positive counts instead of 0.\n\n**Tie with a duplicated neighbor** - the middle value appears twice but another value also appears twice.\n`Input: nums = [1,2,2,3,3]` → `Expected: 0`\n⚠️ Bug: only checking that the middle value is *a* mode, not the *unique* mode → returns 1.\n\n**Overflow in binomials** - C(1000,2) = 499500, and C(L,2)·C(R,2) ≈ 2.5·10^11 exceeds 2^31 − 1.\n`Input: nums = [i for i in range(1000)] pattern with n = 1000` → `Expected: 0`\n⚠️ Bug: computing C2(L)*C2(R) in int → wraps around and returns a garbage nonzero value."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 (Subsequences with a Unique Middle Mode II)?",
+      "a": "The O(n·D) scan of all distinct values per index is too slow, but the bad sums only involve values with p ≥ 1 or q ≥ 1 on the relevant side; a value needs frequency ≥ 2 somewhere to contribute, and at most O(√(2n)) distinct values have frequency ≥ 2 in an array of size n. Iterating only those heavy values gives O(n·√n) overall."
+    },
+    {
+      "q": "What if the subsequence size were 7 with the middle at index 3?",
+      "a": "The same per-middle framework works but the case analysis grows: with x extra copies of the middle value, other values may appear up to x times, so for x = 1 you must subtract picks where a pair repeats, for x = 2 where a triple or two pairs occur, etc. It stays polynomial per index using nested frequency counting, roughly O(n·D·k) for subsequence size k."
+    },
+    {
+      "q": "What if the values span the full 64-bit range and memory must stay O(1) auxiliary?",
+      "a": "You cannot keep hash maps of arbitrary values, so first coordinate-compress the values by sorting a copy (O(n log n) time, O(log n) stack), then keep plain count arrays of size n. Total extra space becomes O(n) for the compressed arrays, which is unavoidable since per-index left/right counts of arbitrary values require stored state."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int subsequencesWithMiddleMode(vector<int>& nums) {\n        const long long MOD = 1000000007LL;\n        int n = nums.size();\n        unordered_map<int,int> left, right;\n        for (int x : nums) right[x]++;\n        long long ans = 0;\n        auto C2 = [](long long k) -> long long {\n            return k < 2 ? 0 : k * (k - 1) / 2;\n        };\n        for (int i = 0; i < n; i++) {\n            int v = nums[i];\n            if (--right[v] == 0) right.erase(v);\n            int L = i, R = n - 1 - i;\n            if (L >= 2 && R >= 2) {\n                long long a = left.count(v) ? left[v] : 0;\n                long long b = right.count(v) ? right[v] : 0;\n                long long la = L - a, rb = R - b;\n                long long total = C2(L) * C2(R);\n                long long sub0 = C2(la) * C2(rb);\n                long long badA = 0, badB = 0;\n                for (auto& pr : right) {\n                    if (pr.first == v) continue;\n                    long long q = pr.second;\n                    long long p = left.count(pr.first) ? left[pr.first] : 0;\n                    badA += C2(q) * la + p * q * (rb - q);\n                }\n                for (auto& pr : left) {\n                    if (pr.first == v) continue;\n                    long long p = pr.second;\n                    long long q = right.count(pr.first) ? right[pr.first] : 0;\n                    badB += C2(p) * rb + q * p * (la - p);\n                }\n                long long bad = ((badA % MOD) * (a % MOD) + (badB % MOD) * (b % MOD)) % MOD;\n                long long cur = ((total - sub0) % MOD - bad + 2 * MOD) % MOD;\n                ans = (ans + cur) % MOD;\n            }\n            left[v]++;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

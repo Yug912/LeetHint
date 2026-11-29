@@ -1,0 +1,40 @@
+{
+  "slug": "k-th-smallest-remaining-even-integer-in-subarray-queries",
+  "title": "K-th Smallest Remaining Even Integer in Subarray Queries",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Prefix Count",
+  "tc": "O(n + q log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> ev prefix even-counts: n+1 entries → O(n)\n- answer vector: not counted (returned output)\n- no recursion, no other containers → SC = O(n)",
+  "approach": "The k-th remaining even is the smallest even y with y/2 − (#removed evens ≤ y) = k. Since nums is sorted, precompute a prefix count of even values; then for a query the removed-even count below a candidate y is a prefix-count difference. Binary search the index j in [l, r+1]: candidate y = 2(k + ev[j] − ev[l]) is valid iff y < nums[j] (or j = r+1); this predicate is monotone because parity forces nums[j] ≥ y+2 whenever nums[j] is even, so one binary search per query suffices.",
+  "hints": [
+    "If y is the answer, how many evens of the subarray are ≤ y, and what does that force y/2 to equal? Note k can be 10^9 while the subarray holds at most 10^5 values - where must the answer live relative to the removed evens?",
+    "Use a prefix count of even numbers. For query [0,2,4] on nums=[2,5,8]: at prefix index j the candidate is y = 2(k + evens before j); at j=3 that gives 2(4+2)=12, which is exactly the expected answer.",
+    "build ev[i] = number of even nums[0..i-1]\nfor each query (l, r, k):\n    binary search smallest j in [l, r+1] with\n        y = 2*(k + ev[j] - ev[l]) satisfying (j == r+1 or y < nums[j])\n    answer = 2*(k + ev[lo] - ev[l])",
+    "**Single element, no evens** - subarray of one odd number removes nothing.\n`Input: nums = [3,6], queries = [[0,0,3]]` → `Expected: [6]`\n⚠️ Bug: assuming at least one even is always removed → returns 8.\n\n**Answer lands exactly on a removed even** - candidate y equals a subarray value.\n`Input: nums = [1,4,7], queries = [[1,1,2]]` → `Expected: [6]`\n⚠️ Bug: accepting y = 2(k+c) when the removed-count only satisfies ≤ instead of the strict y < nums[j] check → returns 4 (which is removed).\n\n**Overflow past 2^31−1** - k = 10^9 with evens removed gives y = 2(k+c) ≈ 2×10^9.\n`Input: nums = [2], queries = [[0,0,1000000000]]` → `Expected: [2000000002]`\n⚠️ Bug: computing y with 32-bit int → 2×(10^9+1) overflows → wrong/negative result.\n\n**Even at the right boundary** - last element of the subarray is even and ≤ candidate.\n`Input: nums = [2,5,8], queries = [[0,2,4]]` → `Expected: [12]`\n⚠️ Bug: searching j only over [l, r] and never allowing j = r+1 → returns 10 instead of 12."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums were not sorted?",
+      "a": "Sorting destroys index-based queries, so build a sorted copy plus a merge-sort-tree / offline BIT over query ranges to count evens ≤ y in [l,r]; each query still binary searches, giving O((n+q) log n) time and O(n) space."
+    },
+    {
+      "q": "What if values could be updated between queries (point updates)?",
+      "a": "Keep the even-count in a segment tree over positions; counting evens in a range stays O(log n), so total time becomes O(n + q log n) with O(n) space, same binary-search-per-query structure."
+    },
+    {
+      "q": "What if all queries were given offline and memory were limited to O(q)?",
+      "a": "Sort queries by l, sweep r while maintaining a Fenwick tree of even positions, answering each query's count in O(log n); time O((n+q) log n), extra space O(q) instead of O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> kthRemainingInteger(vector<int>& nums, vector<vector<int>>& queries) {\n        int n = nums.size();\n        vector<int> ev(n + 1, 0);\n        for (int i = 0; i < n; i++)\n            ev[i + 1] = ev[i] + (nums[i] % 2 == 0 ? 1 : 0);\n        vector<int> ans;\n        ans.reserve(queries.size());\n        for (auto& q : queries) {\n            int l = q[0], r = q[1];\n            long long k = q[2];\n            int lo = l, hi = r + 1;\n            while (lo < hi) {\n                int j = lo + (hi - lo) / 2;\n                long long y = 2LL * (k + (long long)(ev[j] - ev[l]));\n                if (j == r + 1 || y < (long long)nums[j]) hi = j;\n                else lo = j + 1;\n            }\n            ans.push_back((int)(2LL * (k + (long long)(ev[lo] - ev[l]))));\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

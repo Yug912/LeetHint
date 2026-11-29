@@ -1,0 +1,40 @@
+{
+  "slug": "smallest-substring-with-identical-characters-ii",
+  "title": "Smallest Substring With Identical Characters II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer + Greedy Check",
+  "tc": "O(n log n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- run-length scan uses only a few scalars → O(1)\n- no containers allocated\n- recursion depth: none\n- not counted: input string",
+  "approach": "Binary search the answer L. For L≥2, a run of m identical chars needs floor(m/(L+1)) flips to make every length-L window contain a flip (place flips every L+1 positions). For L=1 the string must be alternating, costing min(mismatches vs \"0101...\", mismatches vs \"1010...\"). Check(L) ≤ numOps is monotone, so binary search gives O(n log n).",
+  "hints": [
+    "If the longest identical block must be at most L, how few flips does a run of m equal characters actually need - and does needing fewer flips for bigger L mean the feasibility flips at some threshold?\nn can be 10^5, so testing every possible final string is out of the question.",
+    "Binary search on the answer length; the check greedily counts flips per run. For \"000001\" with L=2: the run of five 0s needs floor(5/3)=1 flip, which numOps=1 allows.",
+    "lo = 1, hi = n\nwhile lo < hi:\n    mid = (lo + hi) / 2\n    if feasible(mid): hi = mid\n    else: lo = mid + 1\nreturn lo\n\nfeasible(L):\n    if L == 1: return min(mismatches vs \"0101...\", vs \"1010...\") <= numOps\n    total = 0\n    for each maximal run of length m: total += m / (L + 1)\n    return total <= numOps",
+    "**Single character** - n = 1 with numOps = 0; answer is 1 and the L=1 check must not require a flip.\n`Input: s = \"0\", numOps = 0` → `Expected: 1`\n⚠️ Bug: forcing an alternating pattern check that counts a mismatch on a length-1 string → returns 2\n\n**Answer exactly 1** - alternating is achievable only when numOps covers the cheaper of the two phase patterns.\n`Input: s = \"0000\", numOps = 2` → `Expected: 1`\n⚠️ Bug: checking only the pattern starting with '0' (4 mismatches > 2) instead of min of both phases → returns 2\n\n**Run length exactly L+1** - floor division must give 1 flip for a run of 3 when L = 2, not 0.\n`Input: s = \"000\", numOps = 1` → `Expected: 2`\n⚠️ Bug: using ceil-style or (m-1)/(L+1) giving 0 flips → returns 3\n\n**Zero operations on mixed string** - answer is the longest existing run when numOps = 0.\n`Input: s = \"0110\", numOps = 0` → `Expected: 2`\n⚠️ Bug: binary search lower bound initialised to 0 or check ignoring runs → returns 1\n\n**All same, numOps = n** - every position flippable; L = 1 must be reachable.\n`Input: s = \"00000\", numOps = 5` → `Expected: 1`\n⚠️ Bug: L=1 check counting mismatches against only one phase (3 > ... wrong branch) → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "Return the actual modified string achieving the minimum, not just the length?",
+      "a": "During the final check for the optimal L, record flip positions: every L+1-th index inside each run for L≥2, or the mismatch set of the cheaper alternating phase for L=1. Rebuild the string in O(n) time and O(n) extra space."
+    },
+    {
+      "q": "What if characters come from an alphabet of size 26 instead of binary?",
+      "a": "Runs are still maximal blocks of one character, and the same flip-count formula per run works since a flip just needs to differ from its neighbours; binary search stays O(n log n). For L=1 you can no longer try two phases - instead greedily recolour each position differing from its predecessor, costing sum over runs of floor(m/2) flips."
+    },
+    {
+      "q": "Solve with O(1) extra memory and a single pass after knowing L (streaming check)?",
+      "a": "The check is already streaming: keep only the current run length and accumulate floor(len/(L+1)), so feasibility runs in O(n) time and O(1) space per candidate L. Only the outer binary search's O(log n) iterations remain, giving O(n log n) time, O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    bool feasible(const string& s, long long L, long long numOps) {\n        int n = s.size();\n        if (L == 1) {\n            long long c0 = 0, c1 = 0;\n            for (int i = 0; i < n; i++) {\n                if ((s[i] - '0') != (i & 1)) c0++;      // pattern 0101...\n                else c1++;                               // pattern 1010...\n            }\n            return min(c0, c1) <= numOps;\n        }\n        long long total = 0;\n        int i = 0;\n        while (i < n) {\n            int j = i;\n            while (j < n && s[j] == s[i]) j++;\n            long long m = j - i;\n            total += m / (L + 1);\n            if (total > numOps) return false;\n            i = j;\n        }\n        return total <= numOps;\n    }\npublic:\n    int minLength(string s, int numOps) {\n        long long lo = 1, hi = (long long)s.size();\n        while (lo < hi) {\n            long long mid = lo + (hi - lo) / 2;\n            if (feasible(s, mid, numOps)) hi = mid;\n            else lo = mid + 1;\n        }\n        return (int)lo;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

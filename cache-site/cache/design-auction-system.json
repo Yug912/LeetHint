@@ -1,0 +1,52 @@
+{
+  "slug": "design-auction-system",
+  "title": "Design Auction System",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Dual Index / Synchronized Data Structures",
+  "tc": "O(log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<long long, int> bidMap: up to n entries → O(n)\n- unordered_map<int, set<pair<int,int>>> itemBids: up to n total entries across all sets → O(n)\n- recursion depth: none\n- not counted: input, returned output",
+  "approach": "Maintain two synchronized data structures: a hash map from (userId, itemId) to bidAmount for O(1) lookup of any user's current bid, and a `std::set` of (bidAmount, userId) pairs per item for O(log n) max retrieval. The set orders lexicographically by bidAmount first, then userId, so `rbegin()` always gives the highest bidder with ties broken by highest userId. Every modification (add/update/remove) erases the old entry from the set before inserting the new one, keeping both structures consistent.",
+  "hints": [
+    "When a user who already bid on an item calls addBid again, what old information must be removed from the item's ranking before the new bid is inserted?",
+    "Use a hash map from (userId, itemId) → bidAmount for O(1) lookup, and a `std::set` of (bidAmount, userId) per item for O(log n) max retrieval. On addBid(1,7,5): insert pair (5,1) into item 7's set; getHighestBidder(7) returns the last element's userId.",
+    "```\naddBid(user, item, amount):\n    if (user, item) exists in bidMap:\n        erase (oldAmount, user) from itemBids[item]\n    bidMap[(user, item)] = amount\n    insert (amount, user) into itemBids[item]\n\ngetHighestBidder(item):\n    if itemBids[item] is empty: return -1\n    return last element's userId in itemBids[item]\n```",
+    "**Tie-breaking** - Two users bid the same amount on the same item\n`addBid(1,7,5), addBid(2,7,5), getHighestBidder(7)` → `Expected: 2`\n⚠️ Bug: storing only bidAmount in the set without userId → returns 1 (first inserted) instead of 2\n\n**Stale entry on re-bid** - User re-bids lower, then another user bids between old and new amounts\n`addBid(1,7,5), addBid(1,7,3), addBid(2,7,4), getHighestBidder(7)` → `Expected: 2`\n⚠️ Bug: not erasing old (5,1) before inserting (3,1) → stale (5,1) remains as max, returns 1\n\n**Remove highest bidder** - Remove the current highest bidder, leaving a lower bid\n`addBid(1,7,5), addBid(2,7,6), removeBid(2,7), getHighestBidder(7)` → `Expected: 1`\n⚠️ Bug: caching highest bidder in a variable without recomputing on remove → returns 2 (stale) instead of 1\n\n**Empty item query** - Querying an item that has never received a bid\n`getHighestBidder(3)` → `Expected: -1`\n⚠️ Bug: using operator[] on a map which inserts 0 for missing keys → returns 0 instead of -1"
+  ],
+  "followUps": [
+    {
+      "q": "What if we also need to get the top-K bidders for an item?",
+      "a": "Iterate from `rbegin()` K times in the `std::set`. Each step is O(1) amortized, so the query is O(K). Space remains O(n). Alternatively, maintain a separate max-heap per item with lazy deletion for O(K log n) retrieval."
+    },
+    {
+      "q": "What if bidAmount can be updated by a delta instead of an absolute value?",
+      "a": "Look up the old amount from the hash map, compute new = old + delta, then remove the old (oldAmount, userId) pair and insert (new, userId) into the set. Time and space complexity unchanged."
+    },
+    {
+      "q": "What if we need to support 10⁹ items with sparse bids in a distributed system?",
+      "a": "Shard by itemId using consistent hashing across servers. Each server maintains its own bidMap and itemBids for its shard. Each operation routes to one server in O(1) and executes in O(log n) locally. Total space is O(n) distributed across servers."
+    }
+  ],
+  "code": {
+    "cpp": "class AuctionSystem {\nprivate:\n    unordered_map<long long, int> bidMap;\n    unordered_map<int, set<pair<int,int>>> itemBids;\n    \n    long long makeKey(int userId, int itemId) {\n        return ((long long)userId << 32) | (unsigned int)itemId;\n    }\n    \npublic:\n    AuctionSystem() {}\n    \n    void addBid(int userId, int itemId, int bidAmount) {\n        long long key = makeKey(userId, itemId);\n        auto it = bidMap.find(key);\n        if (it != bidMap.end()) {\n            int oldAmount = it->second;\n            itemBids[itemId].erase({oldAmount, userId});\n        }\n        bidMap[key] = bidAmount;\n        itemBids[itemId].insert({bidAmount, userId});\n    }\n    \n    void updateBid(int userId, int itemId, int newAmount) {\n        long long key = makeKey(userId, itemId);\n        int oldAmount = bidMap[key];\n        itemBids[itemId].erase({oldAmount, userId});\n        bidMap[key] = newAmount;\n        itemBids[itemId].insert({newAmount, userId});\n    }\n    \n    void removeBid(int userId, int itemId) {\n        long long key = makeKey(userId, itemId);\n        int oldAmount = bidMap[key];\n        itemBids[itemId].erase({oldAmount, userId});\n        bidMap.erase(key);\n    }\n    \n    int getHighestBidder(int itemId) {\n        auto it = itemBids.find(itemId);\n        if (it == itemBids.end() || it->second.empty()) {\n            return -1;\n        }\n        return it->second.rbegin()->second;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 2,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T03:50:51.577Z"
+    }
+  }
+}

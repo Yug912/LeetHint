@@ -1,0 +1,40 @@
+{
+  "slug": "count-cells-in-overlapping-horizontal-and-vertical-substrings",
+  "title": "Count Cells in Overlapping Horizontal and Vertical Substrings",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "KMP String Matching with Difference Array",
+  "tc": "O(m * n)",
+  "sc": "O(m * n)",
+  "spaceBreakdown": "- string H: total chars → O(m*n)\n- string V: total chars → O(m*n)\n- vector<int> fail: plen ints → O(plen) ≤ O(m*n)\n- vector<int> diffH: (total+1) ints → O(m*n)\n- vector<int> diffV: (total+1) ints → O(m*n)\n- vector<char> hCovered: total chars → O(m*n)\n- vector<char> vCovered: total chars → O(m*n)\n- recursion depth: none\n- not counted: input grid, returned int",
+  "approach": "Flatten the grid into two 1D strings: H in row-major order (horizontal traversal) and V in column-major order (vertical traversal). Run KMP pattern matching on each to find all match start positions. For each match, mark the covered cell range using a difference array (one per direction). After prefix-summing, a cell is \"horizontally covered\" if its row-major index has a positive count, and \"vertically covered\" if its column-major index has a positive count - map each vertical index back to its cell index via `(i % m) * n + (i / m)`. Count cells covered by both.",
+  "hints": [
+    "If you write out every grid cell in the order a horizontal substring visits them, and separately in the order a vertical substring visits them, what kind of sequence does each traversal produce?",
+    "Use KMP string matching on two 1D strings: one row-major (horizontal) and one column-major (vertical). Mark each match's covered cell range with a difference array, then count cells covered by both. In Example 1, the row-major string is `aaccbbbcaabacaacaaba` and `abaca` appears at index 9.",
+    "```\nH = flatten grid row-major\nV = flatten grid column-major\nfail = KMP failure function for pattern\ndiffH = KMP search H, mark [start, start+plen) in diff array\ndiffV = KMP search V, mark [start, start+plen) in diff array\nprefix-sum diffH → hCovered[cellIndex = i]\nprefix-sum diffV → vCovered[cellIndex = (i%m)*n + i/m]\ncount cells where hCovered and vCovered are both true\n```",
+    "**Single cell** - smallest grid, pattern length equals total\n`grid = [[\"a\"]], pattern = \"a\"` → `Expected: 1`\n⚠️ Bug: returning 0 when `plen == total` (assuming pattern cannot fit) → returns 0\n\n**Vertical cell mapping** - vertical position i maps to cell (i%m, i/m), not (i/n, i%n)\n`grid = [[\"a\",\"b\"],[\"b\",\"a\"]], pattern = \"ab\"` → `Expected: 1`\n⚠️ Bug: mapping vertical position i to cell `(i/n, i%n)` instead of `(i%m, i/m)` → returns 2\n\n**All equal with overlapping matches** - every cell is the same character, multiple overlapping matches\n`grid = [[\"a\",\"a\",\"a\"]], pattern = \"aa\"` → `Expected: 3`\n⚠️ Bug: only recording the first match per direction instead of using a difference array → returns 2\n\n**Pattern longer than grid** - no match possible, wrapping is forbidden\n`grid = [[\"a\",\"b\"]], pattern = \"aba\"` → `Expected: 0`\n⚠️ Bug: wrapping the search around the flattened string circularly → returns 1"
+  ],
+  "followUps": [
+    {
+      "q": "Given K different patterns, count cells covered by at least one horizontal match of any pattern AND at least one vertical match of any pattern.",
+      "a": "Build an Aho-Corasick automaton from all K patterns. Run it once on H and once on V, accumulating coverage via difference arrays as before. TC: O(sum of pattern lengths + m*n), SC: O(sum of pattern lengths + m*n)."
+    },
+    {
+      "q": "The grid arrives row by row as a stream and is too large to store entirely. Count the same cells.",
+      "a": "Use a rolling hash with a sliding window of size plen for horizontal matches on the current row. For vertical matches, maintain plen rolling hashes (one per column offset within the pattern) updated incrementally as each row arrives. TC: O(m*n), SC: O(n * plen)."
+    },
+    {
+      "q": "Count cells where the number of overlapping horizontal matches equals the number of overlapping vertical matches.",
+      "a": "Replace the boolean difference arrays with integer difference arrays. After prefix-summing, compare the integer coverage counts per cell instead of checking positivity. TC: O(m*n), SC: O(m*n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> kmpSearch(const string& text, const string& pat,\n                          const vector<int>& fail, int total, int plen) {\n        vector<int> diff(total + 1, 0);\n        int j = 0;\n        for (int i = 0; i < total; i++) {\n            while (j > 0 && text[i] != pat[j]) j = fail[j - 1];\n            if (text[i] == pat[j]) j++;\n            if (j == plen) {\n                int start = i - plen + 1;\n                diff[start]++;\n                diff[start + plen]--;\n                j = fail[j - 1];\n            }\n        }\n        return diff;\n    }\npublic:\n    int countCells(vector<vector<char>>& grid, string pattern) {\n        int m = grid.size();\n        int n = grid[0].size();\n        int total = m * n;\n        int plen = (int)pattern.size();\n\n        string H(total, ' '), V(total, ' ');\n        for (int i = 0; i < total; i++) {\n            H[i] = grid[i / n][i % n];\n            V[i] = grid[i % m][i / m];\n        }\n\n        vector<int> fail(plen, 0);\n        for (int i = 1; i < plen; i++) {\n            int j = fail[i - 1];\n            while (j > 0 && pattern[i] != pattern[j]) j = fail[j - 1];\n            if (pattern[i] == pattern[j]) j++;\n            fail[i] = j;\n        }\n\n        vector<int> diffH = kmpSearch(H, pattern, fail, total, plen);\n        vector<int> diffV = kmpSearch(V, pattern, fail, total, plen);\n\n        vector<char> hCovered(total, 0), vCovered(total, 0);\n        int run = 0;\n        for (int i = 0; i < total; i++) {\n            run += diffH[i];\n            hCovered[i] = run > 0 ? 1 : 0;\n        }\n        run = 0;\n        for (int i = 0; i < total; i++) {\n            run += diffV[i];\n            int cellIndex = (i % m) * n + (i / m);\n            vCovered[cellIndex] = run > 0 ? 1 : 0;\n        }\n\n        int count = 0;\n        for (int i = 0; i < total; i++) {\n            if (hCovered[i] && vCovered[i]) count++;\n        }\n        return count;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

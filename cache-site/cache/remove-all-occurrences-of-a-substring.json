@@ -1,0 +1,40 @@
+{
+  "slug": "remove-all-occurrences-of-a-substring",
+  "title": "Remove All Occurrences of a Substring",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "KMP on a Stack",
+  "tc": "O(n + m)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- vector<char> st (stack of kept characters): up to n entries → O(n)\n- vector<int> match (KMP state per stack position): up to n entries → O(n)\n- pi array of size m → O(m)\n- not counted: input strings, returned string (built from st)",
+  "approach": "Process s left to right, keeping a stack of characters plus, for each stack position, the length of the longest prefix of part that ends there (KMP automaton state). When the matched length reaches m = |part|, pop m characters and restore the matched length stored just below them. KMP failure links make each push O(1) amortized, so total time is O(n + m) instead of O(n·m) re-scans.",
+  "hints": [
+    "When removing one occurrence creates a brand-new occurrence that spans characters on both sides of the deleted piece (like \"ababcc\" with \"abc\"), what property of the surviving left part determines how much of \"abc\" is already matched at the new junction?\nWith n ≤ 1000 and m ≤ 1000, a naive rescan after every removal costs up to 10^6 comparisons per removal.",
+    "Use a character stack where each slot also stores the current KMP match length of part ending there. Example: s = \"axxxxyyyyb\", part = \"xy\" - after pushing \"axxxxy\", the stored match length hits 2, so \"xy\" pops and the slot below (\"x\") already knows its match length is 1.",
+    "build pi (failure) array of part\nfor each character c in s:\n    j = match length stored on top of stack (0 if empty)\n    while j > 0 and part[j] != c: j = pi[j-1]\n    if part[j] == c: j = j + 1\n    push c and j onto the stack\n    if j == m: pop m characters, j = match length now on top (0 if empty)\nreturn stack contents as a string",
+    "**Smallest input** - s and part of length 1.\n`Input: s = \"a\", part = \"a\"` → `Expected: \"\"`\n⚠️ Bug: checking part match only after the whole loop or forgetting j==m triggers on the very first push → returns \"a\" instead of \"\".\n\n**Removal creates a new match across the seam** - the deleted block glued two halves into a new occurrence.\n`Input: s = \"ababcc\", part = \"abc\"` → `Expected: \"ab\"`\n⚠️ Bug: after popping \"abc\", restarting the match length at 0 instead of reading the stored value below the popped block → returns \"abcc\" leftover \"c\" mismatch handling gives \"abcc\"→ wrong \"abcc\" scan leaves \"abcc\" trimmed wrongly as \"abcc\" minus nothing → returns \"abcc\".\n\n**Repeated overlapping matches** - same character can end multiple prefixes of part.\n`Input: s = \"axxxxyyyyb\", part = \"xy\"` → `Expected: \"ab\"`\n⚠️ Bug: using a plain string find-and-erase loop that restarts scanning from index 0 each time is fine here, but a buggy stack that compares only the last m chars by equality without failure links mis-tracks j after a mismatch on the third 'x' → returns \"axxyyb\".\n\n**No occurrence at all** - part never appears.\n`Input: s = \"aaaa\", part = \"b\"` → `Expected: \"aaaa\"`\n⚠️ Bug: assuming j must reach m and popping unconditionally when j resets → underflows the stack or returns \"\".\n\n**All characters equal** - pi array is all shifts by one, maximal self-overlap.\n`Input: s = \"aaaaa\", part = \"aa\"` → `Expected: \"a\"`\n⚠️ Bug: greedy removal of non-leftmost/overlapping pairs (clearing every other char) → returns \"\" instead of \"a\"."
+  ],
+  "followUps": [
+    {
+      "q": "What if s can be up to 10^7 characters and part up to 10^5?",
+      "a": "The same KMP-on-stack solution scales directly: O(n + m) time and O(n) space, roughly 10^7 stack entries. Avoid per-push function-call overhead by inlining the failure-link loop."
+    },
+    {
+      "q": "What if you may remove any occurrence (not just the leftmost) and want the lexicographically smallest result?",
+      "a": "That becomes a different problem (LeetCode 1209-style variants / \"remove substring to minimize result\") usually needing DP or a greedy with a different stack rule; the plain KMP-stack no longer suffices. A DP over positions gives O(n·m) or O(n log n) with careful state design."
+    },
+    {
+      "q": "What if s arrives as a stream and you must emit output incrementally?",
+      "a": "The stack approach is already streaming-friendly: push characters as they arrive, and whenever the match length hits m, pop m characters - but already-emitted output cannot be retracted, so you can only emit a character once it is guaranteed never to be part of a future match (e.g., emit only after m more safe characters, using O(m) lookahead buffer)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string removeOccurrences(string s, string part) {\n        int m = part.size();\n        if (m > (int)s.size()) return s;\n        vector<int> pi(m, 0);\n        for (int i = 1, k = 0; i < m; ++i) {\n            while (k > 0 && part[i] != part[k]) k = pi[k - 1];\n            if (part[i] == part[k]) ++k;\n            pi[i] = k;\n        }\n        vector<char> st;\n        vector<int> match;\n        st.reserve(s.size());\n        match.reserve(s.size());\n        for (char c : s) {\n            int j = st.empty() ? 0 : match.back();\n            while (j > 0 && part[j] != c) j = pi[j - 1];\n            if (part[j] == c) ++j;\n            st.push_back(c);\n            match.push_back(j);\n            if (j == m) {\n                for (int t = 0; t < m; ++t) { st.pop_back(); match.pop_back(); }\n            }\n        }\n        return string(st.begin(), st.end());\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

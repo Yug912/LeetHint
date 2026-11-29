@@ -1,0 +1,40 @@
+{
+  "slug": "elevator-requests-iii",
+  "title": "Elevator Requests III",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask DP (TSP-style)",
+  "tc": "O(2^m · m^2)",
+  "sc": "O(2^m · m)",
+  "spaceBreakdown": "- dp array of size 2^m × m long long (m ≤ 16): 65536×16×8 bytes → O(2^m · m)\n- no recursion, no queues\n- not counted: input requests",
+  "approach": "With at most 16 requests, a bitmask DP over subsets works: dp[mask][i] = minimum time at which all requests in mask are fulfilled with request i served last. Transition to request j costs max(|floor_i − floor_j|, arrival_j − t) added to t (the elevator can move while waiting). Initialize singles from start with max(|start − floor_i|, arrival_i); answer is the minimum over full-mask states.",
+  "hints": [
+    "There can be up to 16 requests, but a floor's request stays valid forever once its arrival time passes - what does the final answer depend on beyond which requests are done? In particular, what single piece of information about the \"last\" request fully determines the future?",
+    "Bitmask DP: dp[mask][i] = earliest time all requests in mask are done, i last. Example 1: dp[{req0}][0] = max(8, 0) = 8, dp[{req1}][1] = max(|0−5|, 6) = 6; then dp[{0,1}][1] = max(6 + 3, 0) = 9.",
+    "for each mask:\n  for each i in mask with dp[mask][i] finite:\n    for each j not in mask:\n      t = dp[mask][i] + abs(floor[i] - floor[j])\n      cand = max(t, arrival[j])\n      dp[mask | bit(j)][j] = min(..., cand)\ninit dp[bit(i)][i] = max(abs(start - floor[i]), arrival[i])\nanswer = min over dp[full][i]",
+    "**Single request** - one request whose arrival is later than travel time.\n`Input: n = 10, start = 0, requests = [[9,1]]` → `Expected: 9`\n⚠️ Bug: returning only |start − floor| = 1 (ignoring arrival) → returns 1.\n\n**Waiting before first move** - arrival later than distance from start.\n`Input: n = 9, start = 0, requests = [[6,5]]` → `Expected: 6`\n⚠️ Bug: initializing dp as |start − floor| without max with arrival → returns 5.\n\n**Overflow with int** - arrival 10^9 plus 16 hops of 10^9 distance each.\n`Input: n = 1000000000, start = 0, requests = [[1000000000,999999999],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0]]` → `Expected: 1999999999`\n⚠️ Bug: storing dp in int → intermediate ~2×10^9 exceeds 2^31−1, wraps negative → wrong answer.\n\n**Duplicate floors** - two requests on the same floor, zero-cost move.\n`Input: n = 5, start = 2, requests = [[0,3],[1,3]]` → `Expected: 3`\n⚠️ Bug: assuming each move changes floor and adding 1 → returns 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if the elevator must return to start at the end?",
+      "a": "Add a final step: answer = min over i of dp[full][i] + |floor_i − start|. Complexity stays O(2^m·m^2) time, O(2^m·m) space."
+    },
+    {
+      "q": "What if there can be up to 10^5 requests?",
+      "a": "Bitmask DP is infeasible; a greedy sweep (sort by floor, serve in an order minimizing total travel, e.g. elevator-scan pattern respecting arrivals) gives an approximate/polynomial heuristic, and the exact problem becomes NP-hard-like scheduling - typical answer: sort by floor and sweep in O(m log m)."
+    },
+    {
+      "q": "What if memory is limited to O(m)?",
+      "a": "Compute dp layer by layer over popcount(mask): keep only masks with k and k+1 bits set (Held-Karp layering), reducing space to O(C(m, m/2) · m) ≈ O(2^m/√m · m), still time O(2^m·m^2)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long elevatorRequests(int n, int start, vector<vector<int>>& requests) {\n        int m = requests.size();\n        int full = (1 << m) - 1;\n        vector<vector<long long>> dp(1 << m, vector<long long>(m, LLONG_MAX));\n        for (int i = 0; i < m; i++) {\n            long long d = abs((long long)start - requests[i][1]);\n            dp[1 << i][i] = max(d, (long long)requests[i][0]);\n        }\n        for (int mask = 1; mask <= full; mask++) {\n            for (int i = 0; i < m; i++) {\n                if (!(mask >> i & 1) || dp[mask][i] == LLONG_MAX) continue;\n                long long t = dp[mask][i];\n                for (int j = 0; j < m; j++) {\n                    if (mask >> j & 1) continue;\n                    long long cand = max(t + abs((long long)requests[i][1] - requests[j][1]),\n                                         (long long)requests[j][0]);\n                    int nm = mask | (1 << j);\n                    if (cand < dp[nm][j]) dp[nm][j] = cand;\n                }\n            }\n        }\n        long long ans = LLONG_MAX;\n        for (int i = 0; i < m; i++) ans = min(ans, dp[full][i]);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

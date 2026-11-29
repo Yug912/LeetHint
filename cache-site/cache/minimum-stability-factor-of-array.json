@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-stability-factor-of-array",
+  "title": "Minimum Stability Factor of Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer + Two-Stack Sliding Window GCD",
+  "tc": "O(n log n log M)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vectors fa, fga, ba, bga in each feasibility check: up to n entries total → O(n)\n- copy of nums into member vector a: O(n)\n- no recursion\n- not counted: input nums",
+  "approach": "Binary search the answer k: feasibility means we can break every window of length k+1 whose GCD ≥ 2, since a modification (set an element to 1) kills any bad window containing it. For a fixed k, greedily scan windows left to right with a two-stack (queue) sliding-window GCD; when a bad window isn't already covered by the last modification, modify its rightmost element - the classic optimal interval-stabbing greedy. Monotonicity holds because the GCD of a larger window divides the GCD of any of its subwindows, so a bad bigger window implies a bad smaller one.",
+  "hints": [
+    "If you fix a length L, what decides whether some edit can destroy every window of length L whose elements share a common divisor - and does a window of length L+1 with GCD ≥ 2 force one of its length-L subwindows to also have GCD ≥ 2? (n ≤ 10^5, so per-length work must be near linear.)",
+    "Binary search the answer; for each candidate length use a two-stack queue that answers sliding-window GCD in O(log M) per step. In [2,4,9,6] with maxC=1, length-2 windows [2,4] and [9,6] are both bad and disjoint, so one edit can't cover both - length 2 is the answer.",
+    "lo = 0, hi = n\nwhile lo < hi:\n    mid = (lo + hi) / 2\n    if feasible(mid): hi = mid\n    else: lo = mid + 1\nreturn lo\n\nfeasible(k):\n    w = k + 1, cnt = 0, last = -1\n    for each right end j (sliding window GCD of size w):\n        if windowGCD > 1 and last < j - w + 1:\n            cnt++, last = j\n            if cnt > maxC: return false\n    return true",
+    "**Single element** - n = 1 with value ≥ 2 and maxC = 0: the answer is 1, not 0.\n`Input: nums = [7], maxC = 0` → `Expected: 1`\n⚠️ Bug: starting the binary search range at k=1 or skipping the w=1 window check → returns 0.\n\n**All equal, one edit** - [2,2,2] with maxC=1: the second size-2 window is covered by the edit at index 1, so answer is 1.\n`Input: nums = [2,2,2], maxC = 1` → `Expected: 1`\n⚠️ Bug: not tracking the last modification position (counting every bad window) → returns 2.\n\n**No stable subarray at all** - all ones need no edits.\n`Input: nums = [1,1,1], maxC = 0` → `Expected: 0`\n⚠️ Bug: assuming the answer is at least 1 → returns 1.\n\n**Unmodifiable whole array** - maxC = 0 with the entire array sharing a factor: hi must allow k = n.\n`Input: nums = [4,6], maxC = 0` → `Expected: 2`\n⚠️ Bug: binary searching only k in [0, n-1] → returns 1 instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "Can you avoid binary search and compute the answer in one pass?",
+      "a": "Yes - for each right endpoint, the farthest left endpoint with window GCD ≥ 2 is monotone, so a two-pointer sweep with the same two-stack GCD queue finds, for every j, the longest bad window ending at j; combining with the greedy covering gives O(n log M) time, O(n) space."
+    },
+    {
+      "q": "What if modifications must set elements to a specific value v instead of anything?",
+      "a": "Setting to 1 no longer always works; a modification fixes a window only if replacing that element makes the window GCD 1, so feasibility needs checking GCD of the window excluding each position (prefix/suffix GCD per window). This adds an O(1) per-window factor with sparse tables, keeping O(n log n log M) time but O(n log n) space for the table."
+    },
+    {
+      "q": "Stream the array (only O(√M) memory) - still solvable?",
+      "a": "The two-stack queue already holds at most O(window) elements, but the window can be length n, so exact answers need O(n). With O(√M) memory you can only approximate, e.g. via trial division of candidate primes p ≤ √M tracking longest runs of multiples of each prime in O(n · π(√M)) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> a;\n\n    int gcd(int x, int y) { while (y) { int t = x % y; x = y; y = t; } return x; }\n\n    bool check(int k, int maxC) {\n        int w = k + 1, n = a.size();\n        vector<int> fa, fga, ba, bga;\n        int cnt = 0, last = -1;\n        for (int j = 0; j < n; j++) {\n            ba.push_back(a[j]);\n            bga.push_back(bga.empty() ? a[j] : gcd(bga.back(), a[j]));\n            if ((int)fa.size() + (int)ba.size() > w) {\n                if (fa.empty()) {\n                    for (int i = 0; i < (int)ba.size(); i++) {\n                        fa.push_back(ba[i]);\n                        fga.push_back(fga.empty() ? ba[i] : gcd(fga.back(), ba[i]));\n                    }\n                    ba.clear(); bga.clear();\n                }\n                fa.pop_back(); fga.pop_back();\n            }\n            if ((int)fa.size() + (int)ba.size() == w) {\n                int g = 0;\n                if (!fga.empty()) g = fga.back();\n                if (!bga.empty()) g = g ? gcd(g, bga.back()) : bga.back();\n                if (g > 1 && last < j - w + 1) {\n                    if (++cnt > maxC) return false;\n                    last = j;\n                }\n            }\n        }\n        return true;\n    }\n\n    int minStable(vector<int>& nums, int maxC) {\n        a = nums;\n        int n = a.size(), lo = 0, hi = n;\n        while (lo < hi) {\n            int mid = lo + (hi - lo) / 2;\n            if (check(mid, maxC)) hi = mid;\n            else lo = mid + 1;\n        }\n        return lo;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

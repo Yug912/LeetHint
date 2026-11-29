@@ -1,0 +1,40 @@
+{
+  "slug": "count-shadow-pairs-i",
+  "title": "Count Shadow Pairs I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Monotonic Stack",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<pair<int,long long>> st: up to n entries → O(n)\n- long long ans, total, eqCount: O(1) scalars\n- loop variable int x: O(1)\n- recursion depth: none\n- not counted: input vector, returned long long",
+  "approach": "The disqualifying condition \"nums[k] < nums[i] < nums[j]\" simplifies to \"nums[k] < nums[i]\" since nums[i] < nums[j] is already required - so a pair (i, j) is valid iff every element between them is ≥ nums[i]. This means once a value x appears, any earlier candidate larger than x is permanently blocked (x would sit between it and any future j, violating the condition). We maintain a monotonic non-decreasing stack of (value, count) pairs: pop entries > x (permanently blocked), count all remaining entries < x as shadow pairs with the current index, and merge equal values. Each element is pushed and popped at most once, giving O(n) time.",
+  "hints": [
+    "Between indices i and j, what values would disqualify the pair? The constraint n ≤ 10^5 rules out checking every pair directly.",
+    "Use a monotonic non-decreasing stack of (value, count) pairs. In example 1, when processing the final 5, the stack holds [(1,2)]; both 1's are smaller than 5, contributing 2 to the answer.",
+    "```\nstack = empty, total = 0, ans = 0\nfor each x in nums:\n    while stack not empty and top.value > x:\n        total -= top.count; pop\n    eq = 0\n    while stack not empty and top.value == x:\n        total -= top.count; eq += top.count; pop\n    ans += total\n    push (x, eq + 1)\n    total += eq + 1\nreturn ans\n```",
+    "**All equal values** - no strict inequality ever holds\n`Input: nums = [5,5,5,5]` → `Expected: 0`\n⚠️ Bug: adding eqCount to the contribution (`ans += total + eqCount` instead of `ans += total`) → returns 6\n\n**Strictly decreasing** - every later element is smaller\n`Input: nums = [4,3,2,1]` → `Expected: 0`\n⚠️ Bug: popping entries with value `< x` instead of `> x` → returns 6\n\n**Large increasing array** - n(n−1)/2 pairs overflow 32-bit int\n`Input: nums = [1,2,3,...,100000]` → `Expected: 4999950000`\n⚠️ Bug: accumulating the answer in `int` instead of `long long` → returns 704982704\n\n**Duplicate values interleaved** - equal values must not pair with each other\n`Input: nums = [6,7,6,6,7]` → `Expected: 4`\n⚠️ Bug: popping with `>=` instead of `>` removes equal-value candidates prematurely → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "What if the condition allows nums[i] == nums[j] (non-strict inequality)?",
+      "a": "Equal values now form valid pairs. Change the contribution from `ans += total` to `ans += total + eqCount`, since entries equal to x also qualify. Time O(n), space O(n)."
+    },
+    {
+      "q": "How would you also return one example shadow pair (i, j) for each valid j?",
+      "a": "Store the most recent index alongside each (value, count) stack entry. When contributors exist for x, the nearest smaller entry's stored index gives a valid i. Time O(n), space O(n)."
+    },
+    {
+      "q": "What if elements arrive one at a time in a stream - can you maintain the running count?",
+      "a": "The algorithm already processes left to right with no lookahead. After each element, the running total is the count of shadow pairs seen so far. Time O(1) amortized per element, space O(n) for the stack."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long shadowPairs(vector<int>& nums) {\n        long long ans = 0;\n        vector<pair<int, long long>> st;\n        long long total = 0;\n        for (int x : nums) {\n            while (!st.empty() && st.back().first > x) {\n                total -= st.back().second;\n                st.pop_back();\n            }\n            long long eqCount = 0;\n            while (!st.empty() && st.back().first == x) {\n                total -= st.back().second;\n                eqCount += st.back().second;\n                st.pop_back();\n            }\n            ans += total;\n            st.push_back({x, eqCount + 1});\n            total += eqCount + 1;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

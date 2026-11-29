@@ -1,0 +1,40 @@
+{
+  "slug": "best-time-to-buy-and-sell-stock-iv",
+  "title": "Best Time to Buy and Sell Stock IV",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "State-Machine DP (Buy/Sell Stock with at most k transactions)",
+  "tc": "O(n·k)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- vector<int> buy: k+1 ints → O(k)\n- vector<int> sell: k+1 ints → O(k)\n- recursion depth: none\n- not counted: input prices",
+  "approach": "Track, for each transaction count j from 1 to k, the best \"holding\" profit buy[j] (bought stock, cost amortized) and best \"sold\" profit sell[j] while scanning prices once. Each day, buy[j] = max(buy[j], sell[j-1] - price) and sell[j] = max(sell[j], buy[j] + price). If k ≥ n/2, unlimited transactions apply, which reduces to summing every positive daily gain - this keeps the DP table small.",
+  "hints": [
+    "A transaction is a pair (buy day, sell day) - with at most k of them, what state do you need to remember about each \"in-progress\" transaction as you walk through the days one by one?\nThe constraints are tiny (n ≤ 1000, k ≤ 100), so even n·k work is far under the limit.",
+    "DP with two arrays of size k+1: buy[j] and sell[j], updated per day. On prices = [3,2,6,5,0,3], k=2: after day 6, sell[1] = 4 (bought 2, sold 6); after the final day 3, sell[2] = 7.",
+    "if k >= n/2: return sum of max(0, prices[i] - prices[i-1])\ninit buy[1..k] = -INF, sell[1..k] = 0\nfor each price p:\n  for j in 1..k:\n    buy[j]  = max(buy[j],  sell[j-1] - p)\n    sell[j] = max(sell[j], buy[j] + p)\nreturn sell[k]",
+    "**Single day** - n = 1 means no transaction is possible.\n`Input: k = 1, prices = [1]` → `Expected: 0`\n⚠️ Bug: skipping the n < 2 guard and running the DP still works, but an \"unlimited\" branch computing prices[1]-prices[0] reads out of bounds.\n\n**k larger than n/2** - with n = 3 and k = 5 you can never use more than 1 transaction, so the greedy sum of positive daily diffs is the answer.\n`Input: k = 5, prices = [2,2,2]` → `Expected: 0`\n⚠️ Bug: running the O(nk) DP with buy initialized to INT_MIN and computing buy[j] + p overflows int (INT_MIN + 2 wraps) → returns garbage instead of 0.\n\n**All decreasing prices** - no profitable transaction exists; the answer must stay 0.\n`Input: k = 2, prices = [5,4,3,2,1]` → `Expected: 0`\n⚠️ Bug: initializing sell[j] to a negative \"impossible\" value instead of 0 forces taking a loss → returns a negative number.\n\n**Buy and sell on the same day** - the update order buy[j] then sell[j] within one day allows a zero-profit same-day round trip, which must not corrupt later states.\n`Input: k = 2, prices = [3,2,6,5,0,3]` → `Expected: 7`\n⚠️ Bug: updating sell[j] before buy[j] using the previous day's buy only is fine, but updating sell[j-1] inside the j loop before buy[j] reads it lets one day count as two transactions → returns 8 here."
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be up to 10^9?",
+      "a": "When k ≥ n/2 the answer equals the sum of all positive consecutive differences, so cap k at n/2 and run the same DP - total time stays O(n) after that check, space O(min(k, n/2))."
+    },
+    {
+      "q": "Can you reduce space to O(k) with a rolling structure or even O(1) per transaction?",
+      "a": "The solution already uses only two arrays of size k+1, which is O(k); you cannot do better than O(k) in general since the k transaction states are all live simultaneously during the scan."
+    },
+    {
+      "q": "What if you must also report the actual buy/sell days, not just the profit?",
+      "a": "Keep a parent/decision pointer per (day, j, state) recording whether buy[j] or sell[j] improved and from which previous state, then backtrack from sell[k] on the last day; time stays O(nk) with O(nk) extra space (or O(k) by re-running after the profit is known)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxProfit(int k, vector<int>& prices) {\n        int n = prices.size();\n        if (n < 2 || k == 0) return 0;\n        if (k >= n / 2) {\n            int p = 0;\n            for (int i = 1; i < n; i++)\n                p += max(0, prices[i] - prices[i - 1]);\n            return p;\n        }\n        const int NEG = -1000000;\n        vector<int> buy(k + 1, NEG), sell(k + 1, 0);\n        for (int p : prices) {\n            for (int j = 1; j <= k; j++) {\n                buy[j] = max(buy[j], sell[j - 1] - p);\n                sell[j] = max(sell[j], buy[j] + p);\n            }\n        }\n        return sell[k];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

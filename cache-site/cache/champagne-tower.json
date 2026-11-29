@@ -1,0 +1,40 @@
+{
+  "slug": "champagne-tower",
+  "title": "Champagne Tower",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "1D Dynamic Programming (Rolling Array)",
+  "tc": "O(query_row²)",
+  "sc": "O(query_row)",
+  "spaceBreakdown": "- double cur[101]: fixed 101 elements → O(1) (conceptually O(query_row))\n- double next[101]: fixed 101 elements → O(1) (conceptually O(query_row))\n- recursion depth: none\n- not counted: input parameters, returned double",
+  "approach": "Each glass's champagne amount depends only on the two glasses directly above it, so we simulate the tower row by row from the top. Start with all `poured` cups in glass (0,0); for each row, any glass holding more than 1 cup sends half of its excess to each of the two glasses below. We only keep the current row in memory (rolling array). The answer is `min(1.0, amount)` for the query glass, since no glass can be more than full.",
+  "hints": [
+    "After 4 cups are poured, the third row has 0.25, 0.5, 0.25. Where does the champagne in each of those glasses come from?",
+    "Simulate row by row with a 1D array (rolling array DP). Track the amount entering each glass; if it exceeds 1, split the excess equally to the two glasses below. Example: row 0 = [2], glass 0 has 2 > 1, excess 0.5 each → row 1 = [0.5, 0.5].",
+    "```\nrow = [poured]\nrepeat query_row times:\n    next = array of zeros, size = len(row) + 1\n    for each glass c in row:\n        if row[c] > 1:\n            excess = (row[c] - 1) / 2\n            next[c] += excess\n            next[c+1] += excess\n    row = next\nreturn min(1, row[query_glass])\n```",
+    "**Zero poured** - no champagne enters the tower at all.\n`Input: poured = 0, query_row = 0, query_glass = 0` → `Expected: 0.00000`\n⚠️ Bug: initializing the top glass to 1 instead of `poured` → returns `1.00000`\n\n**Top glass overfilled** - poured exceeds 1 but the query is still row 0.\n`Input: poured = 5, query_row = 0, query_glass = 0` → `Expected: 1.00000`\n⚠️ Bug: returning `cur[query_glass]` without capping at 1.0 → returns `5.00000`\n\n**Fractional excess** - excess produces non-integer amounts that must be preserved.\n`Input: poured = 4, query_row = 2, query_glass = 1` → `Expected: 0.50000`\n⚠️ Bug: using `int` for the amount array → `(4-1)/2` truncates to 1, row 1 = [1, 1], no further excess → returns `0.00000`\n\n**Wrong excess formula** - forgetting to subtract 1 before halving.\n`Input: poured = 2, query_row = 1, query_glass = 1` → `Expected: 0.50000`\n⚠️ Bug: computing excess as `cur[c] / 2` instead of `(cur[c] - 1) / 2` → excess = 1.0, row 1 = [1.0, 1.0] → returns `1.00000`"
+  ],
+  "followUps": [
+    {
+      "q": "What if `query_row` could be up to 10⁵ instead of 100?",
+      "a": "The O(query_row²) simulation becomes 10¹⁰ operations - too slow. Narrow the simulation to only the \"cone\" of glasses that can reach the query: at row r, track glasses from `max(0, query_glass - (query_row - r))` to `min(r, query_glass)`. For edge glasses this drops to O(query_row), but middle glasses remain O(query_row²). For truly large rows, approximate the binomial flow with a normal distribution for O(1) estimation."
+    },
+    {
+      "q": "What if each glass could hold `k` cups instead of 1?",
+      "a": "Replace the threshold 1 with `k`: excess = `max(0, amount - k) / 2`. The simulation structure is identical. TC stays O(query_row²), SC stays O(query_row)."
+    },
+    {
+      "q": "What if multiple online queries arrive for different `(row, glass)` pairs with the same `poured`?",
+      "a": "Precompute the full tower up to the maximum queried row in one pass - O(max_row²) time and space. Each subsequent query is an O(1) lookup returning `min(1.0, tower[row][glass])`. If memory is tight, store only the last two rows and recompute per query, keeping O(query_row) space but O(query_row²) time per query."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    double champagneTower(int poured, int query_row, int query_glass) {\n        double cur[101] = {0};\n        cur[0] = poured;\n        for (int r = 0; r < query_row; r++) {\n            double next[101] = {0};\n            for (int c = 0; c <= r; c++) {\n                if (cur[c] > 1) {\n                    double excess = (cur[c] - 1) / 2.0;\n                    next[c] += excess;\n                    next[c + 1] += excess;\n                }\n            }\n            for (int c = 0; c <= r + 1; c++) cur[c] = next[c];\n        }\n        return cur[query_glass] > 1.0 ? 1.0 : cur[query_glass];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

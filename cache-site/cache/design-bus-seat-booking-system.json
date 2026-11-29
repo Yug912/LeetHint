@@ -1,0 +1,52 @@
+{
+  "slug": "design-bus-seat-booking-system",
+  "title": "Design Bus Seat Booking System",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "State Tracking with Running Aggregate",
+  "tc": "O(L)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<vector<int>> cost: 4 × (n+1) entries → O(n)\n- long long totalCost: O(1)\n- int bookedCount: O(1)\n- not counted: input, returned int",
+  "approach": "Store each seat's cost at the moment it is booked (0 means free; 1 or 3 means booked with that cost). Maintain a running `totalCost` and a `bookedCount`. On toggle: if free, compute cost (1 for middle, 1 or 3 for window depending on adjacent middle's current state), store it, and add to total; if booked, subtract its stored cost and mark free. `getTotalTime` returns the running total. `getMinTime` returns `bookedCount` because booking all window seats before all middle seats makes every seat cost exactly 1.",
+  "hints": [
+    "What single condition at the moment of booking determines whether a window seat costs 1 or 3 seconds?",
+    "Use a 2D array indexed by seat letter (0-3) and row to store each seat's cost at booking time (0 = free). For `toggle(\"A3\")` when B3 is already booked, store 3 for A3 and add it to a running total.",
+    "```\ntoggle(seat):\n  if cost[seat] == 0:\n    c = 1\n    if seat is window and adjacent middle is booked:\n      c = 3\n    cost[seat] = c\n    totalCost += c\n    count++\n  else:\n    totalCost -= cost[seat]\n    cost[seat] = 0\n    count--\ngetTotalTime(): return totalCost\ngetMinTime(): return count\n```",
+    "**Window freed, middle stays** - Window seat freed but its adjacent middle remains booked.\n`Input: toggle(\"B1\"), toggle(\"A1\"), toggle(\"B1\"), getTotalTime()` → `Expected: 3`\n⚠️ Bug: recalculating cost at query time based on current state → returns 1\n\n**Window before middle** - Window seat booked before its adjacent middle seat.\n`Input: toggle(\"A1\"), toggle(\"B1\"), getTotalTime()` → `Expected: 2`\n⚠️ Bug: always charging 3 for window seats → returns 4\n\n**Toggle same seat twice** - Book then immediately free the same seat.\n`Input: toggle(\"A1\"), toggle(\"A1\"), getTotalTime()` → `Expected: 0`\n⚠️ Bug: not checking booked status before booking → returns 2\n\n**Suboptimal order, min time** - All four seats in a row booked in worst order.\n`Input: toggle(\"B1\"), toggle(\"A1\"), toggle(\"C1\"), toggle(\"D1\"), getMinTime()` → `Expected: 4`\n⚠️ Bug: returning totalCost for getMinTime → returns 8"
+  ],
+  "followUps": [
+    {
+      "q": "What if the bus had a 2-2 configuration with an aisle between seats B and C?",
+      "a": "The adjacency pairs change (A-B and C-D remain adjacent, but B-C are no longer adjacent). Store an adjacency list per seat letter and check the correct neighbor when computing window cost. TC stays O(1) per call; SC stays O(n)."
+    },
+    {
+      "q": "What if there were multiple delay tiers (e.g., 2s and 5s) based on different conditions?",
+      "a": "The cost calculation in toggle would check multiple conditions and pick the highest applicable delay. The stored-cost approach still works for getTotalTime. For getMinTime, you would need to analyze which ordering minimizes total delay, which may no longer be simply \"windows before middles.\" TC for getMinTime could become O(k) where k is the number of booked seats."
+    },
+    {
+      "q": "What if n could be up to 10^9 (too large for arrays)?",
+      "a": "Replace the 2D array with an unordered_map keyed by seat string (or a packed integer). Since total calls ≤ 10^5, at most 10^5 entries exist. TC: O(1) average per call. SC: O(min(n, total_calls)) = O(10^5)."
+    }
+  ],
+  "code": {
+    "cpp": "class BusBooking {\n    vector<vector<int>> cost;\n    long long totalCost;\n    int bookedCount;\npublic:\n    BusBooking(int n) {\n        cost.assign(4, vector<int>(n + 1, 0));\n        totalCost = 0;\n        bookedCount = 0;\n    }\n    \n    void toggle(string seat) {\n        int s = seat[0] - 'A';\n        int row = stoi(seat.substr(1));\n        \n        if (cost[s][row] == 0) {\n            int c = 1;\n            if (s == 0 && cost[1][row] > 0) c = 3;\n            else if (s == 3 && cost[2][row] > 0) c = 3;\n            cost[s][row] = c;\n            totalCost += c;\n            bookedCount++;\n        } else {\n            totalCost -= cost[s][row];\n            cost[s][row] = 0;\n            bookedCount--;\n        }\n    }\n    \n    int getTotalTime() {\n        return (int)totalCost;\n    }\n    \n    int getMinTime() {\n        return bookedCount;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 1,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T03:56:45.938Z"
+    }
+  }
+}

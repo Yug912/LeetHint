@@ -1,0 +1,40 @@
+{
+  "slug": "perfect-rectangle",
+  "title": "Perfect Rectangle",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Corner Parity + Area Sum (Hash Set Toggle)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_set<long long> corners: up to 4n entries → O(n)\n- few scalar accumulators (area, bbox) → O(1)\n- not counted: input vector",
+  "approach": "The union is an exact cover iff the total rectangle area equals the bounding-box area (rules out gaps/overlaps in aggregate) and the corner multiset condition holds: every interior/T-junction point must appear an even number of times, leaving exactly the 4 bounding-box corners with odd count. Toggle each of the 4 corners of every rectangle in a hash set (insert, or erase if present); at the end the set must contain exactly the 4 bbox corners. Area equality plus this corner condition is a known necessary-and-sufficient criterion for an exact cover.",
+  "hints": [
+    "If the small rectangles tile a big rectangle with no gaps and no overlaps, what must be true about the points where rectangle corners land - how many times can a point that is not one of the 4 outer corners appear as a corner?\nWith n up to 2·10^4, checking every pair of rectangles is too slow.",
+    "Use a hash set of encoded corner points: for each rectangle, toggle its 4 corners (insert if absent, erase if present). In Example 1, point (3,3) is a corner of [1,1,3,3] and [3,2,4,4], so it toggles twice and disappears from the set.",
+    "for each rectangle:\n  add its area to total, update bounding box\n  for each of its 4 corners:\n    toggle corner in set\nreturn total == bbox area AND set == {4 bbox corners exactly}",
+    "**Single rectangle** - n = 1 must return true with the set holding exactly its 4 corners.\n`Input: [[0,0,1,1]]` → `Expected: true`\n⚠️ Bug: checking only area and forgetting the set must have exactly 4 corners → still true here, but on `[[0,0,2,1],[0,1,2,2]]` a set-size check missing lets a stray interior corner pass → returns true instead of false.\n\n**Overlap detected only by area** - overlapping rectangles make the area sum exceed the bbox area.\n`Input: [[1,1,3,3],[3,1,4,2],[1,3,2,4],[2,2,4,4]]` → `Expected: false`\n⚠️ Bug: skipping the area check and relying only on corner toggles → returns true on this input.\n\n**Negative coordinates** - coordinates go down to -10^5, so encoding must shift them.\n`Input: [[-100000,-100000,100000,100000]]` → `Expected: true`\n⚠️ Bug: encoding as x*400001+y without the +100000 shift collides -100000 with 100000 patterns → may return false.\n\n**Area overflow** - one rectangle can be 2·10^5 × 2·10^5 = 4·10^10, past 2^31-1.\n`Input: [[-100000,-100000,100000,100000]]` → `Expected: true`\n⚠️ Bug: accumulating area in int overflows → wrong comparison → returns false.\n\n**Gap with matching corners** - a gap can still leave 4 odd corners, so area is required too.\n`Input: [[1,1,2,3],[1,3,2,4],[3,1,4,2],[3,2,4,4]]` → `Expected: false`\n⚠️ Bug: checking only the corner set (which ends with exactly the 4 bbox corners here) → returns true."
+  ],
+  "followUps": [
+    {
+      "q": "What if rectangles can be given as a stream and you must answer after each one?",
+      "a": "Maintain the running area sum, the bounding box, and the corner-toggle set incrementally; after each rectangle check the same O(1) condition. Each update is O(1) expected time and O(n) total space for the set."
+    },
+    {
+      "q": "What if you must also report the covering rectangle's dimensions?",
+      "a": "Track min/max x and y while scanning, then return (maxx-minx) × (maxy-miny) once the cover check passes. This adds O(1) time and space."
+    },
+    {
+      "q": "What if rectangles may overlap but you only need the total covered area?",
+      "a": "Use a sweep line over x-events with a multiset/segment tree over compressed y-intervals to compute the union area in O(n log n) time and O(n) space, replacing the exact-cover criterion."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool isRectangleCover(vector<vector<int>>& rectangles) {\n        long long area = 0;\n        long long minx = LLONG_MAX, miny = LLONG_MAX, maxx = LLONG_MIN, maxy = LLONG_MIN;\n        unordered_set<long long> corners;\n        for (auto& r : rectangles) {\n            long long x = r[0], y = r[1], a = r[2], b = r[3];\n            area += (a - x) * (b - y);\n            minx = min(minx, x); miny = min(miny, y);\n            maxx = max(maxx, a); maxy = max(maxy, b);\n            long long pts[4] = { enc(x, y), enc(a, y), enc(x, b), enc(a, b) };\n            for (long long p : pts) {\n                if (!corners.insert(p).second) corners.erase(p);\n            }\n        }\n        return corners.size() == 4\n            && corners.count(enc(minx, miny))\n            && corners.count(enc(maxx, miny))\n            && corners.count(enc(minx, maxy))\n            && corners.count(enc(maxx, maxy))\n            && area == (maxx - minx) * (maxy - miny);\n    }\nprivate:\n    long long enc(long long x, long long y) {\n        return (x + 100000LL) * 400001LL + (y + 100000LL);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

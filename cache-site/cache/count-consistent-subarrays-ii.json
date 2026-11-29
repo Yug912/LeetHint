@@ -1,0 +1,40 @@
+{
+  "slug": "count-consistent-subarrays-ii",
+  "title": "Count Consistent Subarrays II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Monotonic Stack",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> L: n ints → O(n)\n- vector<int> R: n ints → O(n)\n- stack vector st: at most n indices → O(n)\n- recursion depth: none\n- not counted: input nums, returned long long",
+  "approach": "AND of a subarray is ≤ its minimum numerically, so AND equals min iff every element contains all set bits of the minimum. Charge each consistent subarray to the leftmost occurrence of its minimum at index i: then every element of the subarray must contain all bits of nums[i], the left extension stops at the nearest element missing a bit of nums[i] or equal to nums[i], and the right extension stops at the nearest element missing a bit (equal is fine on the right). Both boundaries are computed with one monotonic-stack scan each (stack masks form a subset chain, so checking the top suffices), and index i contributes (i−L)·(R−i).",
+  "hints": [
+    "The AND of a group of numbers is never larger than the smallest of them - so when exactly does the AND land equal to that minimum? With n up to 2·10^5, what does that equality condition say about the bits every element of the subarray must carry?",
+    "Use a monotonic stack of indices whose values form a bit-inclusion chain, scanned once for right boundaries and once (right-to-left) for left boundaries. In [5,3,1,2], index 2 (value 1) gets L=−1 and R=3, contributing (2−(−1))·(3−2)=3 subarrays.",
+    "for i from 0 to n−1:\n    while stack not empty and nums[i] does not contain all bits of nums[top]:\n        R[top] = i, pop\n    push i\nfor i from n−1 down to 0:\n    while stack not empty and (nums[i] misses a bit of nums[top] or nums[i] == nums[top]):\n        L[top] = i, pop\n    push i\nanswer = sum over i of (i − L[i]) * (R[i] − i)",
+    "**All elements equal** - every subarray is consistent and equal values must stop the left extension.\n`Input: nums = [1,1,1]` → `Expected: 6`\n⚠️ Bug: omitting the `nums[i] == nums[top]` pop condition in the left scan → L[2] stays −1, giving 3+2+3=8 instead of 6.\n\n**Equal value on the left only** - an equal element to the left must bound the leftmost-minimum choice, but an equal element on the right must not.\n`Input: nums = [2,3,2]` → `Expected: 6`\n⚠️ Bug: also stopping the right extension at equal values → R[0]=2, contributions 1·2+1·1+2·1=5 instead of 6.\n\n**Single element** - the smallest input; boundaries default to −1 and n.\n`Input: nums = [0]` → `Expected: 1`\n⚠️ Bug: initializing L to 0 instead of −1 → contribution (0−0)·(1−0)=0 instead of 1.\n\n**Overflow of the answer** - with n = 2·10^5 all equal, the count is 200000·200001/2 ≈ 2·10^10, past 2^31−1.\n`Input: nums = [1]*200000` → `Expected: 20000100000`\n⚠️ Bug: accumulating (i−L)·(R−i) in int → wraps around and returns a wrong negative/small value.\n\n**Zero as minimum** - mask 0 is contained in everything, so only equal zeros block the left side.\n`Input: nums = [0,0]` → `Expected: 3`\n⚠️ Bug: treating 0 as \"missing bits stop everything\" → returns 2 instead of 3."
+  ],
+  "followUps": [
+    {
+      "q": "Can you return the count as a stream, recomputing after each append to nums, in O(1) amortized per element?",
+      "a": "Keep the stack of (index, value) right boundaries persistently; on each append, pop tops whose bits the new element lacks, assign their R, and add the new index's contribution incrementally. Left boundaries still need the reverse scan, so a fully online answer needs a different decomposition (e.g., contribution-of-left-endpoint segment tree), giving O(log n) per append."
+    },
+    {
+      "q": "What if the condition becomes \"bitwise OR equals the maximum of the subarray\"?",
+      "a": "By symmetry, charge each subarray to its rightmost maximum and require every element to contain... actually OR ≥ max, so OR equals max iff every element's bits are contained in the max, i.e., the OR equals the max. The same two stack scans work with subset tests flipped: stop where an element has a bit outside nums[i], yielding the same O(n) time and space."
+    },
+    {
+      "q": "What if you must count consistent subarrays with AND equal to min AND length exactly k?",
+      "a": "For each i, the valid starts form the intersection of (L[i], i] with starts ≥ R[i]−k... concretely, count starts s in [max(L[i]+1, R[i]−k), i], computable in O(1) per index with the same L and R arrays, keeping O(n) time and space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countConsistent(vector<int>& nums) {\n        int n = nums.size();\n        vector<int> L(n, -1), R(n, n);\n        vector<int> st;\n        for (int i = 0; i < n; i++) {\n            while (!st.empty() && ((nums[i] & nums[st.back()]) != nums[st.back()])) {\n                R[st.back()] = i;\n                st.pop_back();\n            }\n            st.push_back(i);\n        }\n        st.clear();\n        for (int i = n - 1; i >= 0; i--) {\n            while (!st.empty() &&\n                   (((nums[i] & nums[st.back()]) != nums[st.back()]) ||\n                    nums[i] == nums[st.back()])) {\n                L[st.back()] = i;\n                st.pop_back();\n            }\n            st.push_back(i);\n        }\n        long long ans = 0;\n        for (int i = 0; i < n; i++) {\n            ans += (long long)(i - L[i]) * (R[i] - i);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

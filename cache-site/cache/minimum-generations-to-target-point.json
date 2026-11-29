@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-generations-to-target-point",
+  "title": "Minimum Generations to Target Point",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "BFS / Simulation on a bounded state space",
+  "tc": "O(R · S²)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- gen[343] array of generation labels: O(1) (constant 343)\n- list of active point codes: at most 343 entries → O(1)\n- not counted: input vectors",
+  "approach": "All coordinates stay in [0,6], so at most 7³=343 distinct points can ever exist. The point set only grows over generations, so simulate generation by generation: each round, take every pair of points known so far, compute the floor-midpoint, and any newly appearing point gets generation = current round. The first round at which the target appears is the answer; if a round adds nothing new, it's impossible (-1). Correctness: a point is available from its generation onward, so the set of points available before round r is exactly everything generated in rounds < r, which the simulation maintains.",
+  "hints": [
+    "Since every coordinate is between 0 and 6, how many *distinct* points can ever exist in all generations combined - and what does that suggest about simulating the process directly?\n(Constraint: 0 ≤ x, y, z ≤ 6, and points.length ≤ 20.)",
+    "Treat each generation as a BFS level: keep every point discovered so far with the round it first appeared. Example 2: round 1 produces [2,2,2] from [0,0,0] and [5,5,5]; round 2 pairs [0,0,0] with [2,2,2] to produce the target [1,1,1].",
+    "encode each point as x*49 + y*7 + z\nmark initial points with generation 0; if target marked, return 0\nfor round = 1, 2, ...:\n    newFound = false\n    for every pair (a, b) of currently known points:\n        c = floor midpoint of a and b\n        if c not yet marked:\n            mark c with generation = round; newFound = true\n            if c == target: return round\n    if not newFound: return -1",
+    "**Single initial point** - no pair exists, so nothing can ever be generated.\n`Input: points = [[1,2,3]], target = [5,5,5]` → `Expected: -1`\n⚠️ Bug: looping pairs with i ≤ j (allowing a point paired with itself) → returns 2 instead of -1.\n\n**Target already present** - must return 0 before any simulation.\n`Input: points = [[0,0,0],[2,2,2],[3,3,3]], target = [2,2,2]` → `Expected: 0`\n⚠️ Bug: checking the target only after generating round 1 → returns 1 instead of 0.\n\n**Floor midpoint with odd sum** - floor((0+5)/2) = 2, not 2.5 rounded up.\n`Input: points = [[0,0,0],[5,5,5]], target = [1,1,1]` → `Expected: 2`\n⚠️ Bug: using (a+b+1)/2 (round-half-up) → round 1 gives [3,3,3], wrong chain, returns 3 or -1.\n\n**Termination check** - must stop when a round creates no new point.\n`Input: points = [[0,0,0],[6,6,6]], target = [6,5,0]` → `Expected: -1`\n⚠️ Bug: looping a fixed large number of rounds without the no-new-point break → wasted iterations but same answer; looping without tracking new points at all can loop forever."
+  ],
+  "followUps": [
+    {
+      "q": "What if coordinates could be up to 10^9?",
+      "a": "The state space is no longer bounded by 343, so plain simulation can explode; you would instead work per-coordinate, since the midpoint operation acts independently on x, y, z, and characterize reachability via binary/interval structure of floor-midpoints. Time becomes roughly O(n² · rounds) with rounds bounded by the bit-length (≈30) of the coordinate range."
+    },
+    {
+      "q": "What if only points from the immediately previous generation could be paired?",
+      "a": "Then the cumulative-set BFS is wrong - you must track the frontier set per generation and pair only frontier points, still bounded by 343 states so TC stays O(R·S²) but the reachable set can be smaller and answers only grow. Space stays O(S)."
+    },
+    {
+      "q": "What if points.length were up to 10^5 with coordinates in [0,6]?",
+      "a": "Deduplicate initial points first (at most 343 distinct ones matter), then run the same simulation - TC O(n + R·S²), SC O(S). The dedup pass is O(n) with a hash set or a 343-size boolean array."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minGenerations(vector<vector<int>>& points, vector<int>& target) {\n        int gen[343];\n        for (int i = 0; i < 343; i++) gen[i] = -1;\n        int active[343];\n        int cnt = 0;\n        int tcode = target[0] * 49 + target[1] * 7 + target[2];\n        for (auto &p : points) {\n            int code = p[0] * 49 + p[1] * 7 + p[2];\n            if (gen[code] == -1) {\n                gen[code] = 0;\n                active[cnt++] = code;\n            }\n        }\n        if (gen[tcode] != -1) return 0;\n        for (int round = 1; ; round++) {\n            int newCnt = cnt;\n            bool found = false;\n            for (int i = 0; i < cnt; i++) {\n                for (int j = i + 1; j < cnt; j++) {\n                    int a = active[i], b = active[j];\n                    int ax = a / 49, ay = (a / 7) % 7, az = a % 7;\n                    int bx = b / 49, by = (b / 7) % 7, bz = b % 7;\n                    int cx = (ax + bx) / 2, cy = (ay + by) / 2, cz = (az + bz) / 2;\n                    int c = cx * 49 + cy * 7 + cz;\n                    if (gen[c] == -1) {\n                        gen[c] = round;\n                        active[newCnt++] = c;\n                        if (c == tcode) found = true;\n                    }\n                }\n            }\n            if (found) return round;\n            if (newCnt == cnt) return -1;\n            cnt = newCnt;\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

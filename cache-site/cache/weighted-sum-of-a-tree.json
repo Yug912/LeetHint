@@ -1,0 +1,40 @@
+{
+  "slug": "weighted-sum-of-a-tree",
+  "title": "Weighted Sum of a Tree",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "BFS on Tree",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- children adjacency vector<vector<int>>: n-1 entries total → O(n)\n- depth array: n ints → O(n)\n- BFS queue: up to O(n) (widest level)\n- not counted: input arrays",
+  "approach": "Build children lists from parent, BFS from root to get each node's depth and the height h. Then sum nums[i] * (h - depth[i] + 1) using long long. This is a single traversal, O(n).",
+  "hints": [
+    "Each node's weight depends on how deep it is - but the deepest node isn't known until you've seen the whole tree. What single pass could record every node's depth first, so the multiplier can be applied afterward?\nWith n ≤ 10^5, per-node work must stay constant.",
+    "Build children lists and run a BFS from node 0, recording depth of each node and the maximum depth h. Example 1: BFS gives depths [1,2,2,2,3,3], h=3, so node 0 contributes 5*(3-1+1)=15.",
+    "build children lists from parent\nqueue = [0], depth[0] = 1, h = 1\nwhile queue not empty:\n    pop u\n    h = max(h, depth[u])\n    for each child c of u:\n        depth[c] = depth[u] + 1\n        push c\nanswer = sum over i of nums[i] * (h - depth[i] + 1)",
+    "**Single node** - tree with only the root.\n`Input: parent = [-1], nums = [7]` → `Expected: 7`\n⚠️ Bug: assuming h ≥ 2 or children lists non-empty → returns 0 or crashes.\n\n**Skewed tree** - a chain of 10^5 nodes; recursion-based DFS overflows the stack.\n`Input: parent = [-1,0,1,2,...] (chain), nums = [1,1,...,1]` → `Expected: sum of 1..n = n(n+1)/2`\n⚠️ Bug: recursive DFS → stack overflow on 10^5-deep chain; iterative BFS is safe.\n\n**Overflow** - n = 10^5, all nums[i] = 10^6, chain: max weight ≈ 10^6 × 10^5 = 10^11.\n`Input: parent = chain of 10^5, nums = all 10^6` → `Expected: ≈ 5×10^11`\n⚠️ Bug: accumulating in int → wraps past 2^31 - 1; must use long long.\n\n**Star tree** - root with 10^5 - 1 leaves, h = 2.\n`Input: parent = [-1,0,0,...,0], nums = [1,1,...,1]` → `Expected: 1*2 + (10^5-1)*1 = 100000`\n⚠️ Bug: computing h as depth of last node in parent order instead of max depth → wrong multipliers."
+  ],
+  "followUps": [
+    {
+      "q": "What if you must answer for many different trees streamed one at a time with O(1) extra memory per tree?",
+      "a": "You can't store children lists; instead compute depth by walking parent pointers with path compression, or note depth[i] = depth[parent[i]] + 1 processed in an order where parents come first (parent[i] < i often holds). Time O(n) per tree, space O(n) for depths or O(1) if parent[i] < i lets you reuse a running pass."
+    },
+    {
+      "q": "What if instead of the total sum you must return, for each node, the weighted sum of its subtree?",
+      "a": "Do one post-order traversal accumulating subtree sums: each node's answer = its own weight plus sum of children's answers. Time O(n), space O(h) for the traversal stack."
+    },
+    {
+      "q": "What if the tree can have up to 10^7 nodes but memory is capped at a few MB?",
+      "a": "Avoid the children adjacency list: process nodes in index order if parents precede children, keeping only a depth array (or recompute by pointer jumping with binary lifting in O(n log n) time, O(n) bits). Space drops to O(n) ints for depths, which is the minimum needed since h and all depths are required."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long weightedSum(vector<int>& parent, vector<int>& nums) {\n        int n = parent.size();\n        vector<vector<int>> children(n);\n        for (int i = 1; i < n; i++) children[parent[i]].push_back(i);\n        vector<int> depth(n, 0);\n        vector<int> q;\n        q.reserve(n);\n        q.push_back(0);\n        depth[0] = 1;\n        int h = 1;\n        for (size_t head = 0; head < q.size(); head++) {\n            int u = q[head];\n            if (depth[u] > h) h = depth[u];\n            for (int c : children[u]) {\n                depth[c] = depth[u] + 1;\n                q.push_back(c);\n            }\n        }\n        long long ans = 0;\n        for (int i = 0; i < n; i++)\n            ans += (long long)nums[i] * (h - depth[i] + 1);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

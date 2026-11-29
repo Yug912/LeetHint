@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-edge-toggles-on-a-tree",
+  "title": "Minimum Edge Toggles on a Tree",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Post-order Tree Traversal",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- adj (vector of pairs): 2(n−1) entries → O(n)\n- parent, parentEdge, order, visited: each size n → O(n) total\n- toggle: n−1 entries → O(n)\n- childParity: n entries → O(n)\n- stk (iterative DFS stack): up to n entries → O(n)\n- not counted: input edges/start/target, returned result vector",
+  "approach": "Each edge toggle flips exactly two endpoints, so we need a subset of edges where each node's incident-toggle count has parity equal to `diff[node] = start[node] XOR target[node]`. On a tree with n−1 edges and n nodes, this system over GF(2) has a unique solution when consistent (the incidence matrix has rank n−1). Root the tree at node 0 and process bottom-up: each non-root node's parent-edge toggle is forced by its `diff` and the XOR of its children's already-decided toggles. The root has no parent edge, so it serves as a consistency check - if its accumulated child parity doesn't match its `diff`, return [−1].",
+  "hints": [
+    "For a leaf node with exactly one incident edge, what determines whether that edge must be toggled? The tree has n−1 edges and n nodes, with n up to 10^5.",
+    "Root the tree at node 0 and traverse in post-order (children before parent). For each non-root node u, set toggle[u's parent edge] = diff[u] XOR (XOR of children's toggle decisions). In Example 1, leaf 2 has diff=0 so edge [1,2] stays off; node 1 has diff=1 with no child toggles, so edge [0,1] is toggled.",
+    "```\nroot tree at node 0\ndiff[u] = start[u] XOR target[u]\nfor u in post-order:\n    if u is root:\n        if childParity[u] != diff[u]: return [-1]\n    else:\n        t = diff[u] XOR childParity[u]\n        toggle[parentEdge[u]] = t\n        childParity[parent[u]] XOR= t\nreturn indices where toggle == 1\n```",
+    "**Impossible (odd mismatches)** - odd number of nodes where start ≠ target.\n`n=2, edges=[[0,1]], start=\"00\", target=\"01\"` → `[-1]`\n⚠️ Bug: skipping the root consistency check → returns `[0]`\n\n**No operations needed** - start already equals target.\n`n=3, edges=[[0,1],[1,2]], start=\"101\", target=\"101\"` → `[]`\n⚠️ Bug: initializing toggle array to 1 by default → returns `[0,1]`\n\n**Skewed tree** - n=10^5 nodes in a line, recursive traversal overflows the call stack.\n⚠️ Bug: using recursive DFS → stack overflow / TLE\n\n**All nodes mismatched (even n)** - every node needs flipping.\n`n=4, edges=[[0,1],[1,2],[2,3]], start=\"0000\", target=\"1111\"` → `[0,2]`\n⚠️ Bug: computing toggle as `diff[u]` instead of `diff[u] XOR childParity[u]` → returns `[0,1,2]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if the graph is a general undirected graph with possible cycles?",
+      "a": "The incidence matrix over GF(2) may be underdetermined (multiple solutions) or inconsistent. Use Gaussian elimination with bitsets to find a particular solution, then optimize over the null space for minimum weight. TC: O(V·E²/64)."
+    },
+    {
+      "q": "What if each edge has a positive integer cost and we minimize total cost instead of edge count?",
+      "a": "On a tree the solution is unique, so cost is fixed. On a general graph, after finding a particular solution and null space basis, choosing the best null-space combination is a minimum-weight codeword problem - NP-hard in general but tractable when the null space dimension is small."
+    },
+    {
+      "q": "What if target values change one node at a time and we must answer after each update?",
+      "a": "A single node's diff flip changes its parent-edge toggle, which cascades up to the root. Recompute along the root path in O(h) per update where h is tree height. With heavy-light decomposition and XOR segment trees, each update drops to O(log²n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> minimumFlips(int n, vector<vector<int>>& edges, string start, string target) {\n        vector<vector<pair<int,int>>> adj(n);\n        for (int i = 0; i < (int)edges.size(); i++) {\n            int u = edges[i][0], v = edges[i][1];\n            adj[u].push_back({v, i});\n            adj[v].push_back({u, i});\n        }\n        \n        vector<int> diff(n);\n        for (int i = 0; i < n; i++) {\n            diff[i] = (start[i] != target[i]) ? 1 : 0;\n        }\n        \n        vector<int> parent(n, -1);\n        vector<int> parentEdge(n, -1);\n        vector<int> order;\n        order.reserve(n);\n        vector<char> visited(n, 0);\n        \n        vector<int> stk;\n        stk.reserve(n);\n        stk.push_back(0);\n        visited[0] = 1;\n        \n        while (!stk.empty()) {\n            int u = stk.back();\n            stk.pop_back();\n            order.push_back(u);\n            for (int j = 0; j < (int)adj[u].size(); j++) {\n                int v = adj[u][j].first;\n                int eidx = adj[u][j].second;\n                if (!visited[v]) {\n                    visited[v] = 1;\n                    parent[v] = u;\n                    parentEdge[v] = eidx;\n                    stk.push_back(v);\n                }\n            }\n        }\n        \n        vector<int> toggle(n - 1, 0);\n        vector<int> childParity(n, 0);\n        \n        for (int i = (int)order.size() - 1; i >= 0; i--) {\n            int u = order[i];\n            int par = parent[u];\n            int pe = parentEdge[u];\n            \n            if (par == -1) {\n                if (childParity[u] != diff[u]) {\n                    return {-1};\n                }\n            } else {\n                int t = diff[u] ^ childParity[u];\n                toggle[pe] = t;\n                childParity[par] ^= t;\n            }\n        }\n        \n        vector<int> result;\n        for (int i = 0; i < n - 1; i++) {\n            if (toggle[i]) result.push_back(i);\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

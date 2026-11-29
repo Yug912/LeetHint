@@ -1,0 +1,40 @@
+{
+  "slug": "count-connected-subgraphs-with-even-node-sum",
+  "title": "Count Connected Subgraphs with Even Node Sum",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask Enumeration with Connectivity Check",
+  "tc": "O(2^n · (n + E))",
+  "sc": "O(n + E)",
+  "spaceBreakdown": "- vector<vector<int>> adj: stores every edge twice → O(n + E)\n- vector<int> stk (DFS stack): at most n nodes → O(n)\n- scalar locals (mask, sum, visited, start, u, v, ans): O(1)\n- not counted: input nums/edges, returned int",
+  "approach": "Since n ≤ 13, we can enumerate all 2^n non-empty subsets via bitmasks. For each mask, compute the parity of the sum of nums[i] over set bits; if odd, skip. Otherwise verify the induced subgraph is connected by starting a DFS from any set bit and traversing only edges whose endpoints are both in the mask; the subset is connected iff the number of visited nodes equals the popcount of the mask. Count masks that pass both checks.",
+  "hints": [
+    "The constraint n ≤ 13 is unusually small for a graph problem. What does that bound on n imply about the total number of node subsets you could afford to inspect one by one?",
+    "Use bitmask enumeration of all 2^n subsets; for each mask, run a DFS/BFS restricted to set bits to test connectivity. Example: mask = 111 (nodes {0,1,2}) in Example 1 starts DFS at node 0, reaches 1 then 2, visiting 3 nodes = popcount(111), so it is connected.",
+    "ans = 0\nfor mask in 1 .. (1<<n)-1:\n    if parity of sum of nums[i] for i in mask is odd: continue\n    start = lowest set bit of mask\n    visited = DFS from start, only crossing edges (u,v) with both u,v in mask\n    if popcount(visited) == popcount(mask): ans += 1\nreturn ans",
+    "**Single node, value 1** - only one subset exists and its sum is odd.\n`Input: nums = [1], edges = []` → `Expected: 0`\n⚠️ Bug: forgetting to skip the empty mask by starting the loop at 0 instead of 1 → returns 1 (counts the empty subset as connected with sum 0).\n\n**Disconnected pair with even sum** - two nodes, no edge, both value 0.\n`Input: nums = [0,0], edges = []` → `Expected: 2` (only {0} and {1} qualify; {0,1} is disconnected)\n⚠️ Bug: counting a mask as connected whenever DFS visits at least one node instead of comparing visited popcount to mask popcount → returns 3.\n\n**All-ones path of length 3** - every odd-size subset has odd sum, every even-size connected subset has even sum.\n`Input: nums = [1,1,1], edges = [[0,1],[1,2]]` → `Expected: 3` (subsets {0,1}, {1,2}, {0,1,2})\n⚠️ Bug: checking only `sum & 1 == 0` against the full array sum instead of the masked sum → returns 0.\n\n**Single node, value 0** - trivial connected subset with even sum.\n`Input: nums = [0], edges = []` → `Expected: 1`\n⚠️ Bug: requiring at least one edge before counting a subset as connected → returns 0.\n\n**Triangle with two zeros** - cycle graph, n = 3.\n`Input: nums = [0,0,1], edges = [[0,1],[1,2],[0,2]]` → `Expected: 4` ({0},{1},{0,1},{0,1,2})\n⚠️ Bug: DFS that marks visited only on push but checks equality on a separate counter incremented after pop → off-by-one returns 3."
+  ],
+  "followUps": [
+    {
+      "q": "If n grows to 20, how would you keep it feasible?",
+      "a": "Split the node set into two halves of size ≤ 10, enumerate connected even/odd-sum subsets within each half plus subsets crossing the cut, and combine via meet-in-the-middle over the boundary. Time becomes roughly O(2^(n/2) · poly(n)) instead of O(2^n)."
+    },
+    {
+      "q": "If the graph is guaranteed to be a tree, can you do better than O(2^n)?",
+      "a": "Yes - root the tree and run tree DP storing, for each subtree, the count of connected subsets rooted there with even and odd sum; transitions merge child DP states. This gives O(n) states with O(degree) work each, so O(n) total time and O(n) space."
+    },
+    {
+      "q": "If edges arrive in a streaming fashion and you must answer after each insertion, how do you adapt?",
+      "a": "Maintain a DSU over the current graph and, for each root, the multiset of node-value parities in its component; a query recomputes the count of even-sum connected subsets incrementally by tracking per-component even/odd subset counts that update on union. Each update is O(α(n)) amortized, but recomputing the full answer still costs O(2^|component|) in the worst case, so this is only practical while components stay small."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int evenSumSubgraphs(vector<int>& nums, vector<vector<int>>& edges) {\n        int n = nums.size();\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        int ans = 0;\n        for (int mask = 1; mask < (1 << n); ++mask) {\n            int sum = 0;\n            for (int i = 0; i < n; ++i) {\n                if (mask & (1 << i)) sum += nums[i];\n            }\n            if (sum & 1) continue;\n            int start = __builtin_ctz((unsigned)mask);\n            int visited = 0;\n            vector<int> stk;\n            stk.push_back(start);\n            visited |= (1 << start);\n            while (!stk.empty()) {\n                int u = stk.back();\n                stk.pop_back();\n                for (int v : adj[u]) {\n                    if ((mask & (1 << v)) && !(visited & (1 << v))) {\n                        visited |= (1 << v);\n                        stk.push_back(v);\n                    }\n                }\n            }\n            if (visited == mask) ++ans;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "sum-of-decoded-numbers",
+  "title": "Sum of Decoded Numbers",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Fast Exponentiation + Digit Simulation",
+  "tc": "O(n(log V + log y))",
+  "sc": "O(1)",
+  "spaceBreakdown": "- no containers allocated, only a few scalar temporaries per iteration → O(1)\n- recursion depth: none (iterative modpow)\n- not counted: input vector",
+  "approach": "Decode each number: width is the last digit, d = nums[i]/10, and d's decimal length L tells us to split d into x = d / 10^(L-width) and y = d % 10^(L-width). Then compute x^y mod 1e9+7 with fast binary exponentiation and sum. Each element costs O(log y) ≤ 30 multiplications, so total is O(n log y).",
+  "hints": [
+    "The last digit of each encoded value tells you where to cut the remaining digits - but how do you know how many digits remain in total, and what power of ten sits at the cut?",
+    "Use binary exponentiation for the power. For 2522: width=2, d=252 has 3 digits, so the cut is at 10^1 → x=25, y=2, and 25^2=625.",
+    "for each v in nums:\n  width = v % 10\n  d = v / 10\n  L = count decimal digits of d\n  p = 10^(L - width)\n  x = d / p, y = d % p\n  ans += modpow(x, y, MOD)\nreturn ans mod MOD",
+    "**Largest values** - nums[i] up to 10^15−1, so d has up to 14 digits and x, y up to 10^9.\n`Input: [999999999999998]` → `Expected: 999999999^999999999 mod 1000000007` (compute via modpow; naive multiplication overflows)\n⚠️ Bug: computing x^y with repeated long long multiplication without taking mod each step → overflows 64-bit and returns a wrong value.\n\n**Smallest input** - n = 1 with the minimum valid encoding.\n`Input: [231]` → `Expected: 8`\n⚠️ Bug: computing digit length of nums[i] instead of d (counting the width digit too) → splits at the wrong power of ten, returns 2^31 = 2147483648 mod 1e9+7 = 147483634.\n\n**y = 10^9 boundary** - y can be as large as 10^9 − 1, so the exponent loop runs ~30 iterations.\n`Input: [2999999999]` → `Expected: 2^999999999 mod 1000000007`\n⚠️ Bug: using int for the exponent or shifting y right by 2 → wrong exponent, wrong residue.\n\n**All elements equal** - every element decodes identically; the sum is n copies of the same residue.\n`Input: [231,231,231]` → `Expected: 24`\n⚠️ Bug: adding residues without reducing the running sum each time is fine, but adding full decoded values (e.g. 2^30 = 1073741824) in an int accumulator overflows after one addition → wrong sum."
+  ],
+  "followUps": [
+    {
+      "q": "What if y_i could be up to 10^18?",
+      "a": "Nothing changes - binary exponentiation already runs in O(log y) steps, so 10^18 just means ~60 iterations instead of 30. Time stays O(n log y), space O(1)."
+    },
+    {
+      "q": "What if nums is streamed and cannot be stored (memory limit)?",
+      "a": "Process each element as it arrives, keeping only the running sum modulo 1e9+7. Time stays O(n log y), auxiliary space drops to O(1) regardless of stream length."
+    },
+    {
+      "q": "What if you must answer many queries \"decode value of nums[i]\" after preprocessing?",
+      "a": "Precompute each decoded residue once in O(n log y) and store the answers in an array; each query is then O(1). Space becomes O(n) for the answer table."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    static const long long MOD = 1000000007LL;\n\n    long long modpow(long long base, long long exp) {\n        long long result = 1;\n        base %= MOD;\n        while (exp > 0) {\n            if (exp & 1) result = result * base % MOD;\n            base = base * base % MOD;\n            exp >>= 1;\n        }\n        return result;\n    }\n\npublic:\n    int sumDecoded(vector<long long>& nums) {\n        long long ans = 0;\n        for (long long v : nums) {\n            long long width = v % 10;\n            long long d = v / 10;\n            long long L = 0, t = d;\n            while (t > 0) { ++L; t /= 10; }\n            long long p = 1;\n            for (long long i = 0; i < L - width; ++i) p *= 10;\n            long long x = d / p;\n            long long y = d % p;\n            ans = (ans + modpow(x, y)) % MOD;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

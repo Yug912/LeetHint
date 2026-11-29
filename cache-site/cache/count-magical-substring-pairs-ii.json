@@ -1,0 +1,40 @@
+{
+  "slug": "count-magical-substring-pairs-ii",
+  "title": "Count Magical Substring Pairs II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window (at-most-d counting, subtract at-most-(d−1))",
+  "tc": "O(26 · n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<array<int,27>> R: n × 27 ints → O(n)\n- vector<int> fprev, fcur (right pass reused as buffers): 2 × n ints → O(n)\n- cnt[26] per pass: O(1)\n- not counted: input string",
+  "approach": "For a fixed split j, the answer contribution is Σ_d L[j][d]·R[j+1][d], where L[j][d] = number of i with s[i..j] having exactly d distinct chars, and R[p][d] = number of k with s[p..k] having exactly d distinct chars. Exact-d window counts ending at each position equal f_d − f_{d−1}, where f_d (windows with at most d distinct) is computed by a per-d two-pointer pass. Run these 26 passes on s (left side) and on the reversed string (right side, since a right substring starting at p is a reversed-string window ending at n−1−p), then combine with 64-bit arithmetic.",
+  "hints": [
+    "A split point j can pair many left starts with many right ends - with n up to 10^5, what single number describing s[i..j] and s[j+1..k] decides whether the triplet counts?\nOnly 26 distinct lowercase letters exist.",
+    "Two-pointer sliding window: for each d, count windows ending at each position with at most d distinct characters; subtracting the at-most-(d−1) counts gives exactly-d counts. E.g. in \"aba\", windows ending at index 1: at most 1 → 1 window, at most 2 → 2 windows, so exactly-2 = 1 (\"ba\").",
+    "for each d in 1..26:\n    two-pointer pass: f_d[e] = number of windows ending at e with ≤ d distinct\n    exact[e][d] = f_d[e] − f_{d−1}[e]\ndo the same on the reversed string (window ending at e there = substring starting at n−1−e here)\nans = Σ over splits j, over d: left[j][d] × right[j+1][d]",
+    "**Smallest input** - n = 2 has exactly one triplet (0,0,1).\n`Input: \"ab\"` → `Expected: 1`\n⚠️ Bug: looping the split j only up to n−2 exclusive (j < n−2) skips the only split → returns 0.\n\n**All equal characters** - every window has exactly 1 distinct char, so all left/right counts collapse to d = 1.\n`Input: \"kkk\"` → `Expected: 4`\n⚠️ Bug: computing exact counts as f_d alone (forgetting to subtract f_{d−1}) gives at-most counts → returns 9 instead of 4.\n\n**Overflow** - L and R counts each reach ~10^5 and their product reaches ~10^10 for a single (j, d).\n`Input: \"a\"*100000` → `Expected: 4999833332833250` (≈ n³/2 scale)\n⚠️ Bug: multiplying two int counts before widening → wrong answer past 2^31 − 1.\n\n**Reversed-string index mapping** - a right substring starting at p is a window ending at n−1−p in the reversed string, i.e. combine left[j] with reversed-count at index n−2−j.\n`Input: \"aba\"` → `Expected: 2`\n⚠️ Bug: indexing the reversed counts by the start position p instead of n−1−p pairs the wrong ends → returns 3 on \"aba\"."
+  ],
+  "followUps": [
+    {
+      "q": "Can you avoid storing the full n×26 table for one side?",
+      "a": "Compute the right-side table first (it must be fully available), then run the left-side 26 passes while accumulating the answer on the fly at each position - this halves the peak memory but stays O(26n) time and O(n) space."
+    },
+    {
+      "q": "What if the alphabet were not 26 but up to 10^5 distinct symbols?",
+      "a": "The per-d pass over all d values becomes O(Σ) which is too slow; instead maintain, for the current window, the ordered list of last occurrences (left side) and first occurrences (right side) - advancing the split changes only one character's list, and the gap distribution over distinct-counts is updated in O(distinct) per step, giving roughly O(n · √Σ) or O(n log n) with a balanced structure."
+    },
+    {
+      "q": "Can the answer be computed in a single streaming pass over the string?",
+      "a": "Not exactly, because right-substring counts depend on future characters; however, processing the reversed string first is a single backward pass, and the left pass is a single forward pass, so two sequential passes (O(n) extra space for one table) is the streaming-style limit of this technique."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    void computeExact(const string& t, vector<array<int,27>>& out) {\n        int n = t.size();\n        vector<int> fprev(n, 0), fcur(n, 0);\n        for (int d = 1; d <= 26; d++) {\n            int cnt[26] = {0};\n            int distinct = 0, l = 0;\n            for (int e = 0; e < n; e++) {\n                if (cnt[t[e]-'a']++ == 0) distinct++;\n                while (distinct > d) {\n                    if (--cnt[t[l]-'a'] == 0) distinct--;\n                    l++;\n                }\n                fcur[e] = e - l + 1;\n            }\n            for (int e = 0; e < n; e++) out[e][d] = fcur[e] - fprev[e];\n            swap(fprev, fcur);\n        }\n    }\npublic:\n    long long countMagicalPairs(string s) {\n        int n = s.size();\n        vector<array<int,27>> R(n);\n        for (int i = 0; i < n; i++) R[i].fill(0);\n        string t(s.rbegin(), s.rend());\n        computeExact(t, R);\n        long long ans = 0;\n        vector<int> fprev(n, 0), fcur(n, 0);\n        for (int d = 1; d <= 26; d++) {\n            int cnt[26] = {0};\n            int distinct = 0, l = 0;\n            for (int j = 0; j < n; j++) {\n                if (cnt[s[j]-'a']++ == 0) distinct++;\n                while (distinct > d) {\n                    if (--cnt[s[l]-'a'] == 0) distinct--;\n                    l++;\n                }\n                fcur[j] = j - l + 1;\n            }\n            for (int j = 0; j + 1 < n; j++) {\n                long long a = fcur[j] - fprev[j];\n                if (a) ans += a * (long long)R[n - 2 - j][d];\n            }\n            swap(fprev, fcur);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

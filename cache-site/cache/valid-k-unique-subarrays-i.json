@@ -1,0 +1,40 @@
+{
+  "slug": "valid-k-unique-subarrays-i",
+  "title": "Valid K-Unique Subarrays I",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Mo's Algorithm (Offline Query Processing)",
+  "tc": "O((n+q)·√n)",
+  "sc": "O(V+q)",
+  "spaceBreakdown": "- vector<int> cnt(100001): up to max(nums[i]) = 10^5 entries → O(10^5)\n- vector<int> order(q): q entries → O(q)\n- sort(): introsort uses O(log q) stack\n- not counted: input nums, queries, returned vector<bool> ans",
+  "approach": "Mo's algorithm processes queries offline by sorting them by (left/blockSize, right) with alternating right-order for odd blocks, then slides a window across the array. We maintain a frequency array, the count of distinct values, and the count of values with odd frequency. Adding an element flips its frequency parity (odd↔even), and removing does the reverse. A query is valid exactly when distinct count equals k and odd-frequency count is 0.",
+  "hints": [
+    "What happens to the parity of each value's frequency when you add or remove exactly one occurrence of it from a subarray? Both n and queries.length can reach 10^5.",
+    "Mo's algorithm: sort queries offline by (left/blockSize, right), then slide a window maintaining frequency counts. Adding nums[0]=1 to an empty window in Example 1: count[1] goes 0→1, distinctCount becomes 1, oddCount becomes 1.",
+    "```\nsort queries by (l/blockSize, r) with alternating r-order for odd blocks\nmaintain freq[], distinctCount, oddFreqCount\nfor each query (l, r):\n    expand/shrink window to [l, r], updating freq, distinctCount, oddFreqCount\n    on add(v): if freq[v]==0 distinctCount++; if freq[v] odd then oddFreqCount-- else oddFreqCount++; freq[v]++\n    on remove(v): freq[v]--; if freq[v]==0 distinctCount--; if freq[v] odd then oddFreqCount++ else oddFreqCount--\n    answer = (distinctCount == k and oddFreqCount == 0)\n```",
+    "**All equal, odd count** - Every element is the same value appearing an odd number of times.\n`Input: nums = [3,3,3], k = 1, queries = [[0,2]]` → `Expected: [false]`\n⚠️ Bug: checking only `distinctCount == k`, ignoring `oddFreqCount` → returns `[true]`\n\n**k exceeds distinct** - k is larger than the number of distinct values in the subarray.\n`Input: nums = [1,1,2,2], k = 3, queries = [[0,3]]` → `Expected: [false]`\n⚠️ Bug: checking only `oddFreqCount == 0` → returns `[true]`\n\n**Minimum subarray** - Smallest valid subarray with exactly two elements.\n`Input: nums = [5,5], k = 1, queries = [[0,1]]` → `Expected: [true]`\n⚠️ Bug: initializing `curR = 0` instead of `curR = -1` → first element never added, returns `[false]`\n\n**All equal, even count, wrong k** - All frequencies even but distinct count ≠ k.\n`Input: nums = [7,7,7,7], k = 2, queries = [[0,3]]` → `Expected: [false]`\n⚠️ Bug: checking only `oddFreqCount == 0` → returns `[true]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if queries must be answered online (no offline reordering)?",
+      "a": "Assign each distinct value a random 64-bit hash and compute a prefix XOR array; XOR over [l,r] is zero iff every frequency is even. For the distinct-count check, precompute previous-occurrence positions and use a persistent segment tree to count distinct values in any range. TC: O((n + q) log n), SC: O(n log n)."
+    },
+    {
+      "q": "What if the array supports point updates between queries?",
+      "a": "Use Mo's algorithm with updates (3D Mo's), treating the update timestamp as a third coordinate alongside left and right. Each update is applied or rolled back as the time pointer moves. TC: O(n^(5/3)), SC: O(n)."
+    },
+    {
+      "q": "What if k is given per-query instead of globally?",
+      "a": "The Mo's algorithm structure is unchanged - maintain distinctCount and oddFreqCount exactly as before, then compare distinctCount against each query's individual k value. TC: O((n + q) · √n), SC: O(n + q)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<bool> validSubarrays(vector<int>& nums, int k, vector<vector<int>>& queries) {\n        int n = nums.size();\n        int q = queries.size();\n        int blockSize = max(1, (int)sqrt((double)n));\n        \n        vector<int> order(q);\n        for (int i = 0; i < q; i++) order[i] = i;\n        \n        sort(order.begin(), order.end(), [&](int a, int b) {\n            int ba = queries[a][0] / blockSize;\n            int bb = queries[b][0] / blockSize;\n            if (ba != bb) return ba < bb;\n            if (ba & 1) return queries[a][1] > queries[b][1];\n            return queries[a][1] < queries[b][1];\n        });\n        \n        vector<int> cnt(100001, 0);\n        int distinct = 0;\n        int oddCount = 0;\n        \n        int curL = 0, curR = -1;\n        vector<bool> ans(q);\n        \n        for (int i = 0; i < q; i++) {\n            int qi = order[i];\n            int l = queries[qi][0], r = queries[qi][1];\n            while (curL > l) {\n                curL--;\n                int v = nums[curL];\n                if (cnt[v] == 0) distinct++;\n                if (cnt[v] & 1) oddCount--;\n                else oddCount++;\n                cnt[v]++;\n            }\n            while (curR < r) {\n                curR++;\n                int v = nums[curR];\n                if (cnt[v] == 0) distinct++;\n                if (cnt[v] & 1) oddCount--;\n                else oddCount++;\n                cnt[v]++;\n            }\n            while (curL < l) {\n                int v = nums[curL];\n                cnt[v]--;\n                if (cnt[v] == 0) distinct--;\n                if (cnt[v] & 1) oddCount++;\n                else oddCount--;\n                curL++;\n            }\n            while (curR > r) {\n                int v = nums[curR];\n                cnt[v]--;\n                if (cnt[v] == 0) distinct--;\n                if (cnt[v] & 1) oddCount++;\n                else oddCount--;\n                curR--;\n            }\n            ans[qi] = (distinct == k && oddCount == 0);\n        }\n        \n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

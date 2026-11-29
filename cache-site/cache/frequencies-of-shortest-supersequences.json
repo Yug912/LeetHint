@@ -1,0 +1,40 @@
+{
+  "slug": "frequencies-of-shortest-supersequences",
+  "title": "Frequencies of Shortest Supersequences",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask Subset DP + Topological Sort Feasibility",
+  "tc": "O(n + 2^k · k + 26 · A)",
+  "sc": "O(2^k)",
+  "spaceBreakdown": "- vector<char> dag of size 2^k → O(2^k)\n- vector<int> inM of size k → O(k)\n- id/letterOf arrays of size 26 → O(1)\n- per-answer freq vector of size 26 (output, not counted)\n- recursion: none (iterative DP and submask enumeration)\n- not counted: input words, returned result",
+  "approach": "In a shortest supersequence each letter appears once or twice; a letter must appear twice iff removing it from the \"one copy\" set leaves a cycle (including self-loops like \"aa\"). Model each word \"xy\" as edge x→y, precompute with subset DP which letter subsets induce an acyclic graph (a subset is a DAG iff it has a vertex with no in-neighbor inside it whose removal is also a DAG), then enumerate every subset S of letters to double: S is valid iff the complement is a DAG, giving length |letters|+|S|. All valid S of minimum size give exactly the distinct SCS frequency vectors.",
+  "hints": [
+    "Each word has only two letters and all words together use at most 16 distinct letters - in a shortest supersequence, how many copies of a letter can appear, and what decides which letters get the extra copy?",
+    "Turn each word \"xy\" into an edge x→y; the letters kept at one copy must be arrangeable in a linear order, i.e. induce a topological-sortable DAG. Precompute acyclicity for all 2^k subsets: a subset is a DAG iff it contains a vertex with no incoming edge from inside the subset whose removal is also a DAG. For \"ab\",\"ba\": {a,b} is a cycle, but {a} alone is fine, so doubling a works.",
+    "build edge masks: for each letter v, inMask[v] = letters that must precede v\ndag[empty] = true\nfor each subset mask:\n    dag[mask] = exists v in mask with (inMask[v] AND mask) empty and dag[mask without v]\nbest = infinity\nfor each subset S of used letters:\n    if dag[used XOR S]:\n        length = popcount(used) + popcount(S)\n        keep S if length == best, reset list if smaller\nemit frequency vector (1 or 2 per used letter) for each kept S",
+    "**Self-loop word** - \"aa\" forces its letter to appear twice.\n`Input: [\"aa\"]` → `Expected: [[2,0,0,...,0]]`\n⚠️ Bug: treating \"aa\" as an ordinary edge and allowing one copy → returns [[1,0,...,0]] (length-1 \"SCS\" that doesn't contain \"aa\").\n\n**Two-letter cycle** - both orders of the same pair appear.\n`Input: [\"ab\",\"ba\"]` → `Expected: [[2,1,0,...],[1,2,0,...]]`\n⚠️ Bug: doubling only the first letter of the cycle or breaking at only one fixed vertex → returns just one vector, missing [[1,2,0,...]].\n\n**Three-letter cycle** - a cycle longer than two still needs a doubled letter.\n`Input: [\"ab\",\"bc\",\"ca\"]` → `Expected: [[2,1,1,0,...],[1,2,1,0,...],[1,1,2,0,...]]`\n⚠️ Bug: only checking whether the whole graph is a DAG once and returning empty or one answer → wrong count (must be 3).\n\n**Mixed cycle plus tail** - a cycle sharing a letter with an extra word.\n`Input: [\"ab\",\"ba\",\"ac\"]` → `Expected: [[2,1,1,0,...],[1,2,1,0,...]]`\n⚠️ Bug: requiring doubled letters to also avoid edges among themselves (over-constraining S) → drops [[2,1,1,0,...]] because a has an outgoing edge to c."
+  ],
+  "followUps": [
+    {
+      "q": "What if words could have arbitrary length, not just 2?",
+      "a": "SCS of many strings is NP-hard in general, but with ≤16 distinct letters you can still DP over subsets: for each subset compute the shortest supersequence length of the projections of the words onto that subset, then combine. Time becomes O(2^k · k + n) with the same bitmask flavor, replacing the DAG check with subset DP on lengths."
+    },
+    {
+      "q": "What if we must return the actual supersequence strings, not frequencies?",
+      "a": "For each optimal S, run a real topological sort on the complement and insert the second copy of each doubled letter right after its first occurrence; reconstruct in O(|used| + n) per answer. Total extra time O(A · L) where L is the SCS length."
+    },
+    {
+      "q": "What if there can be up to 20 distinct letters instead of 16?",
+      "a": "The 2^k DAG table grows to 2^20 · 20 ≈ 2·10^7 entries, still feasible in ~O(2^k · k) time and O(2^k) bytes if stored as a bitset-packed char array; beyond ~24 letters the subset enumeration itself becomes the bottleneck and you would need to prune to subsets that intersect every cycle."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> supersequences(vector<string>& words) {\n        int id[26], letterOf[16];\n        memset(id, -1, sizeof(id));\n        int k = 0;\n        for (auto& w : words)\n            for (char c : w)\n                if (id[c - 'a'] < 0) { id[c - 'a'] = k; letterOf[k] = c - 'a'; k++; }\n        vector<int> inM(k, 0);\n        for (auto& w : words) {\n            int a = id[w[0] - 'a'], b = id[w[1] - 'a'];\n            inM[b] |= 1 << a;\n        }\n        int full = (k == 26) ? -1 : ((1 << k) - 1);\n        int N = 1 << k;\n        vector<char> dag(N, 0);\n        dag[0] = 1;\n        for (int mask = 1; mask < N; mask++) {\n            for (int v = 0; v < k; v++) {\n                if (!((mask >> v) & 1)) continue;\n                if ((inM[v] & mask) == 0 && dag[mask ^ (1 << v)]) { dag[mask] = 1; break; }\n            }\n        }\n        vector<vector<int>> res;\n        int best = INT_MAX;\n        for (int S = full; ; S = (S - 1) & full) {\n            int rest = full ^ S;\n            if (dag[rest]) {\n                int len = __builtin_popcount(full) + __builtin_popcount(S);\n                if (len < best) { best = len; res.clear(); }\n                if (len == best) {\n                    vector<int> f(26, 0);\n                    for (int v = 0; v < k; v++) f[letterOf[v]] = 1 + ((S >> v) & 1);\n                    res.push_back(f);\n                }\n            }\n            if (S == 0) break;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

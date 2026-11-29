@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-integers-with-popcount-depth-equal-to-k-ii",
+  "title": "Number of Integers With Popcount-Depth Equal to K II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Fenwick Tree (BIT) with value bucketing",
+  "tc": "O((n+q)(log n + log V))",
+  "sc": "O(n)",
+  "spaceBreakdown": "- six Fenwick trees of size n each → O(n)\n- depth array of size n → O(n)\n- answer vector: not counted (returned output)\n- recursion depth: none (iterative depth computation)",
+  "approach": "Precompute the popcount-depth of each nums[i] (depth(1)=0, else 1+depth(popcount(x)); for x ≤ 10^15 the depth is at most 5). Maintain six Fenwick trees indexed by position, one per depth value d=0..5. Updates move a point between two trees; range queries are prefix-sum differences on tree k.",
+  "hints": [
+    "Each element's depth is a small number in a fixed range - how could you count, for any range [l, r], how many elements have a particular depth, while single elements keep changing between updates?",
+    "Use six Fenwick trees (BITs), one per depth value 0..5. Example 2: after update [2,1,4], nums[1]=4 has depth 1, so query [1,1,2,1] reads tree 1 over positions 1..2 → answer 1.",
+    "depth(x): if x==1 return 0 else return 1 + depth(popcount(x))\nbuild: for each i, add 1 to tree[depth[nums[i]]] at position i\nfor query [1,l,r,k]: answer = tree[k].prefix(r) - tree[k].prefix(l-1)\nfor update [2,idx,val]: remove 1 from tree[old] at idx, add 1 to tree[new] at idx",
+    "**Depth of 1** - nums[i]=1 has depth 0, not 1.\n`Input: nums = [1,2], queries = [[1,0,1,1],[1,0,1,0]]` → `Expected: [1,1]`\n⚠️ Bug: treating depth(1) as 1 → returns [0,1] instead of [1,1].\n\n**Boundary indices** - query touching l=0 or r=n-1 must use prefix(l-1) safely.\n`Input: nums = [1], queries = [[1,0,0,0]]` → `Expected: [1]`\n⚠️ Bug: reading prefix(-1) or off-by-one in range → returns 0.\n\n**Update to same depth** - an update may not change the depth.\n`Input: nums = [3,5], queries = [[2,0,7],[1,0,1,2]]` → `Expected: [2]`\n⚠️ Bug: removing from old tree but skipping re-insert when depths match → returns 1.\n\n**Large values** - nums[i] up to 10^15 exceeds int.\n`Input: nums = [1000000000000000], queries = [[1,0,0,3]]` → `Expected: [1]`\n⚠️ Bug: using int for values/popcount loop → wrong depth, returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if k could be up to 60 instead of 5?",
+      "a": "Keep the same design with 60 Fenwick trees, or use one BIT storing per-index counts in a small vector-of-counts segment tree; time becomes O((n+q) log n) with a larger constant, space O(n·maxDepth)."
+    },
+    {
+      "q": "What if updates were range assignments (set nums[l..r] to val)?",
+      "a": "Use a segment tree with lazy assignment tags; on a range-assign push the tag down and rebuild counts per node, giving O(n) build and roughly O(log n) amortized per query with O(n) space."
+    },
+    {
+      "q": "What if the array arrived as a stream and only updates/point queries were needed (no range queries)?",
+      "a": "A simple count-per-depth hash map over current values suffices: O(1) per update and O(1) per \"how many have depth k\" query, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    vector<vector<int>> fenw;\n\n    void add(int d, int i, int v) {\n        for (++i; i <= n; i += i & (-i)) fenw[d][i] += v;\n    }\n    int query(int d, int i) { // prefix sum [0..i]\n        int s = 0;\n        for (++i; i > 0; i -= i & (-i)) s += fenw[d][i];\n        return s;\n    }\n    int getDepth(long long x) {\n        int d = 0;\n        while (x != 1) {\n            x = __builtin_popcountll(x);\n            ++d;\n        }\n        return d;\n    }\npublic:\n    vector<int> popcountDepth(vector<long long>& nums, vector<vector<long long>>& queries) {\n        n = nums.size();\n        fenw.assign(6, vector<int>(n + 1, 0));\n        vector<int> dep(n);\n        for (int i = 0; i < n; ++i) {\n            dep[i] = getDepth(nums[i]);\n            add(dep[i], i, 1);\n        }\n        vector<int> ans;\n        for (auto& q : queries) {\n            if (q[0] == 1) {\n                int l = (int)q[1], r = (int)q[2], k = (int)q[3];\n                ans.push_back(query(k, r) - query(k, l - 1));\n            } else {\n                int idx = (int)q[1];\n                long long val = q[2];\n                int nd = getDepth(val);\n                if (nd != dep[idx]) {\n                    add(dep[idx], idx, -1);\n                    add(nd, idx, 1);\n                    dep[idx] = nd;\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

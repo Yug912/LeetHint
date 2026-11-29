@@ -1,0 +1,40 @@
+{
+  "slug": "count-good-integers-in-a-range",
+  "title": "Count Good Integers in a Range",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit DP",
+  "tc": "O(log r)",
+  "sc": "O(log r)",
+  "spaceBreakdown": "- memo[20][11][2]: fixed 440 longs → O(1)\n- string num: up to 16 chars → O(log r)\n- recursion depth: up to 16 → O(log r)",
+  "approach": "Count good integers ≤ x via digit DP, then answer = count(r) − count(l−1). The DP scans the decimal digits of x left to right, tracking (position, previous digit, tight, started). At each position it tries every digit 0..limit; if a number has already started, the digit is allowed only when |d − prev| ≤ k. Leading zeros keep the number \"not started\" so that single-digit values and 0 are handled correctly. Memoization on (pos, prev, started) for the non-tight branch makes each call O(digits · 11 · 10).",
+  "hints": [
+    "A number is good based only on pairs of adjacent digits. If you fix the first few digits of a number, what determines whether the next digit keeps it good? The bound r reaches 10^15.",
+    "Use digit DP with state (position, previous digit, tight, started). For x = 15, k = 1: place '1' first, then only digits within 1 of it (0, 1, 2) are allowed at the next position.",
+    "```\nfunction count(x, k):\n    digits = string of x\n    function dp(pos, prev, tight, started):\n        if pos == len(digits): return 1\n        limit = tight ? digits[pos] : 9\n        total = 0\n        for d in 0..limit:\n            ntight = tight and (d == limit)\n            if not started and d == 0:\n                total += dp(pos+1, prev, ntight, false)\n            else if not started:\n                total += dp(pos+1, d, ntight, true)\n            else if abs(d - prev) <= k:\n                total += dp(pos+1, d, ntight, true)\n        return total\n    return dp(0, -, true, false)\nanswer = count(r, k) - count(l-1, k)\n```",
+    "**Minimum input** - l = r = 10, the smallest allowed range.\n`Input: l = 10, r = 10, k = 1` → `Expected: 1`\n⚠️ Bug: subtracting count(l) instead of count(l−1) → returns 0.\n\n**k = 0 repdigits** - only numbers whose adjacent digits are equal qualify.\n`Input: l = 11, r = 22, k = 0` → `Expected: 2`\n⚠️ Bug: checking abs(d − prev) ≤ k for the first placed digit with prev = −1 → abs(d + 1) ≤ 0 never holds → returns 0.\n\n**Tight flag propagation** - the bound 12 restricts the second digit only on the exact-prefix path.\n`Input: l = 10, r = 12, k = 1` → `Expected: 3`\n⚠️ Bug: recursing with `tight` instead of the updated `ntight` → count(12) = 6, count(9) = 10, returns −4.\n\n**Large count overflow** - r = 10^15 with k = 9 makes every number good, so the count reaches 10^15 − 9.\n`Input: l = 10, r = 1000000000000000, k = 9` → `Expected: 999999999999991`\n⚠️ Bug: accumulating the result in a 32-bit `int` → 999999999999991 mod 2^32 = 245942007, returns 245942007."
+  ],
+  "followUps": [
+    {
+      "q": "Count good integers in [l, r] that are also palindromes.",
+      "a": "Add a palindrome constraint by building the number from both ends: fix the first half of digits and mirror them. The state must track the chosen prefix and how many positions remain unfilled on each side, roughly doubling the position dimension. Time becomes O(D^2 · 10) per call, space O(D^2)."
+    },
+    {
+      "q": "Answer many queries [l_i, r_i] with the same k.",
+      "a": "Precompute, for each digit-length and each (prev, started) state, a table of counts so any prefix sum is answerable without re-running the DP per query. Each query then costs O(D · 11) after O(D · 11 · 10) precomputation; space O(D · 11)."
+    },
+    {
+      "q": "Numbers can have up to 10^5 digits (given as strings).",
+      "a": "Convert the recursion to an iterative bottom-up DP over positions with a rolling array of size 11 · 2 · 2 (prev, started, tight), since tight is only true along one path. Time O(D · 11 · 10), space O(11 · 2) = O(1) auxiliary."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long goodIntegers(long long l, long long r, int k) {\n        return countUpTo(r, k) - countUpTo(l - 1, k);\n    }\nprivate:\n    long long memo[20][11][2];\n    string num;\n    int K;\n\n    long long countUpTo(long long x, int k) {\n        if (x < 0) return 0;\n        num = to_string(x);\n        K = k;\n        memset(memo, -1, sizeof(memo));\n        return dp(0, 10, true, false);\n    }\n\n    long long dp(int pos, int prev, bool tight, bool started) {\n        if (pos == (int)num.size()) return 1;\n        if (!tight && memo[pos][prev][started] != -1) return memo[pos][prev][started];\n        int limit = tight ? (num[pos] - '0') : 9;\n        long long res = 0;\n        for (int d = 0; d <= limit; d++) {\n            bool ntight = tight && (d == limit);\n            if (!started && d == 0) {\n                res += dp(pos + 1, 10, ntight, false);\n            } else if (!started) {\n                res += dp(pos + 1, d, ntight, true);\n            } else {\n                if (abs(d - prev) <= K) {\n                    res += dp(pos + 1, d, ntight, true);\n                }\n            }\n        }\n        if (!tight) memo[pos][prev][started] = res;\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

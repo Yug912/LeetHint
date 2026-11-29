@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-good-caption",
+  "title": "Minimum Cost Good Caption",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP over positions with run-length state + greedy lexicographic reconstruction",
+  "tc": "O(26 · n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- g table: (n+1)·26 entries of array<int,3> → O(n)\n- bestH: single int per row (local, not stored) → O(1)\n- answer string: not counted (returned output)\n- recursion depth: none",
+  "approach": "Every good caption is a concatenation of runs of length ≥3, so scan positions left to right with state (index, current run's letter, current run length capped at 3). A new (different) letter may only start when the current run has already reached length 3. Compute g[i][c][r] = minimum cost to finish positions i..n-1 from that state (backward DP), then greedily rebuild the answer choosing the smallest feasible letter at each step, which yields the lexicographically smallest optimal string. For n ≥ 3 a solution always exists (make everything one letter); for n < 3 return \"\".",
+  "hints": [
+    "A block of equal letters may only end once it has grown to length 3 - as you walk the string left to right, what is the smallest amount of information about the current block you must remember to know which letters are still legal at the next position?\nn can be 5·10^4, so trying every character independently at every index without summarizing the past cannot work.",
+    "Use DP with state (index, letter, run length capped at 3), filled from right to left; run length 3 means \"3 or more\". On \"cdcd\": from state (i=2, 'c', length 3) you may either keep 'c' at index 3 (cost 1) or switch - the table lets the reconstruction pick, letter by letter, the smallest choice that still hits the minimum total (2), giving \"cccc\".",
+    "if n < 3: return \"\"\ng[n][c][3] = 0, g[n][c][1 or 2] = INF\nfor i from n-1 down to 0:\n    bestSwitch = min over c' of (|c'-s[i]| + g[i+1][c'][1])\n    g[i][c][1] = |c-s[i]| + g[i+1][c][2]\n    g[i][c][2] = |c-s[i]| + g[i+1][c][3]\n    g[i][c][3] = min(|c-s[i]| + g[i+1][c][3], bestSwitch)\ntotal = min over c of (|c-s[0]| + g[1][c][1])\nwalk forward from the smallest such c; at each step output the smallest letter whose cost keeps the remaining budget equal to the table value",
+    "**Too-short input** - a group needs 3 consecutive equal letters, so 1 or 2 characters can never form one.\n`Input: \"bc\"` → `Expected: \"\"`\n⚠️ Bug: returning a single/double-character \"run\" like \"bb\" → returns \"bb\" instead of \"\".\n\n**Middle letter wins** - the cheapest target letter is not the alphabetically smallest one.\n`Input: \"abc\"` → `Expected: \"bbb\"`\n⚠️ Bug: greedily steering everything to 'a' → returns \"aaa\" with cost 3 instead of the optimal cost 2 \"bbb\".\n\n**Cost tie** - two target letters can cost the same; the smaller must win.\n`Input: \"aabb\"` → `Expected: \"aaaa\"`\n⚠️ Bug: breaking ties by the last-best letter or by first-found-in-loop order over 'z'..'a' → returns \"bbbb\".\n\n**Alphabet boundary** - 'a' cannot be decreased, so a trailing stray letter may have to join the run above it.\n`Input: \"ddda\"` → `Expected: \"dddd\"`\n⚠️ Bug: allowing a new length-1 run at the very end (forgetting g[n][c][1] = g[n][c][2] = INF) → returns \"ddda\" or \"dddc\" instead of \"dddd\".\n\n**Run already long** - once a run has length ≥3 it may either continue or switch, and the switch option must be compared against continuing.\n`Input: \"aaab\"` → `Expected: \"aaaa\"`\n⚠️ Bug: forcing a switch exactly when length hits 3 (capping length at 2 instead of 3) → returns \"aab?\" with a higher cost."
+  ],
+  "followUps": [
+    {
+      "q": "What if groups must have length at least k (given, k ≥ 1) instead of 3?",
+      "a": "Cap the run-length state at k instead of 3, so the DP has 26·k states per position: O(26·k·n) time and O(26·k·n) memory (reducible to O(26·k) with parent tracking for reconstruction). Everything else, including the greedy lexicographic rebuild, is unchanged."
+    },
+    {
+      "q": "Can the reconstruction be done in O(1) extra space beyond the DP table?",
+      "a": "Yes - the forward walk only needs the current state (letter, run length) and the remaining budget, reading g on the fly; the output string is the required return value. So auxiliary space stays O(n) purely for the table, or O(26·k) if the table is compressed to two rows plus a stored decision per position."
+    },
+    {
+      "q": "What if the string is streamed and n does not fit in memory?",
+      "a": "A single backward pass is required, so with one pass you cannot finish exactly; with two passes you can store only the per-position best-switch value and the row of 26·3 values needed (O(26·k) memory) by processing the string twice, keeping the same O(26·k·n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string minCostGoodCaption(string caption) {\n        int n = caption.size();\n        if (n < 3) return \"\";\n        const int INF = 1000000000;\n        // g[(i*26+c)][r]: r=0 -> run length 1, r=1 -> length 2, r=2 -> length >=3\n        vector<array<int,3>> g((n + 1) * 26);\n        for (int c = 0; c < 26; c++) g[n * 26 + c] = {INF, INF, 0};\n        for (int i = n - 1; i >= 0; i--) {\n            int si = caption[i] - 'a';\n            int bestSwitch = INF;\n            for (int c = 0; c < 26; c++) {\n                int v = abs(c - si) + g[(i + 1) * 26 + c][0];\n                if (v < bestSwitch) bestSwitch = v;\n            }\n            for (int c = 0; c < 26; c++) {\n                int d = abs(c - si);\n                int cont = d + g[(i + 1) * 26 + c][2];\n                g[i * 26 + c][2] = min(cont, bestSwitch);\n                g[i * 26 + c][1] = d + g[(i + 1) * 26 + c][2];\n                g[i * 26 + c][0] = d + g[(i + 1) * 26 + c][1];\n            }\n        }\n        int si0 = caption[0] - 'a';\n        int total = INF;\n        for (int c = 0; c < 26; c++) {\n            int v = abs(c - si0) + g[26 + c][0];\n            if (v < total) total = v;\n        }\n        int startC = -1;\n        for (int c = 0; c < 26; c++) {\n            if (abs(c - si0) + g[26 + c][0] == total) { startC = c; break; }\n        }\n        string ans;\n        ans.push_back('a' + startC);\n        int cur = startC, r = 0, rem = g[26 + startC][0], i = 1;\n        while (i < n) {\n            int si = caption[i] - 'a';\n            if (r < 2) {\n                int nxt = g[(i + 1) * 26 + cur][r + 1];\n                ans.push_back('a' + cur);\n                rem = nxt;\n                r++;\n                i++;\n            } else {\n                bool found = false;\n                for (int c = 0; c < 26 && !found; c++) {\n                    int delta = abs(c - si);\n                    int nxt;\n                    if (c == cur) nxt = g[(i + 1) * 26 + cur][2];\n                    else nxt = g[(i + 1) * 26 + c][0];\n                    if (delta + nxt == rem) {\n                        ans.push_back('a' + c);\n                        if (c == cur) rem = nxt;\n                        else { cur = c; r = 0; rem = nxt; }\n                        found = true;\n                        i++;\n                    }\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

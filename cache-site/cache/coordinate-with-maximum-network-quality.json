@@ -1,0 +1,40 @@
+{
+  "slug": "coordinate-with-maximum-network-quality",
+  "title": "Coordinate With Maximum Network Quality",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Brute-force Enumeration over small grid",
+  "tc": "O(51·51·n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- only a few scalar variables (best quality, best x/y, loop counters) → O(1)\n- not counted: input towers, returned 2-element vector",
+  "approach": "Coordinates are bounded by 0..50, so enumerate all 51×51 candidate points and sum ⌊q_i/(1+d)⌋ over towers within radius. Keep the point with strictly greater quality (first found in x-then-y order wins ties, giving lexicographically smallest). Use a small epsilon when flooring to avoid floating-point error like 4.999999→4.",
+  "hints": [
+    "The answer must be an integer coordinate - but over how large a region do you need to search for it? Look at the constraints: what are the maximum possible values of x_i, y_i, and could a point outside the bounding box of all towers ever beat a point inside it?",
+    "Just evaluate every candidate point on a 51×51 grid. For towers=[[23,11,21]], radius=9, at (23,11): d=0, quality=⌊21/1⌋=21 - the tower's own cell.",
+    "```\nbest = -1, ans = (0,0)\nfor x in 0..50:\n  for y in 0..50:\n    total = 0\n    for each tower (tx,ty,q):\n      d = sqrt((x-tx)^2 + (y-ty)^2)\n      if d <= radius:\n        total += floor(q / (1 + d) + tiny_epsilon)\n    if total > best:\n      best = total, ans = (x,y)\nreturn ans\n```",
+    "**Single tower at origin of quality 0** - a tower with q=0 contributes nothing anywhere.\n`Input: towers = [[0,0,0]], radius = 1` → `Expected: [0,0]`\n⚠️ Bug: initialising best quality to -1 but skipping the update when total equals it is fine, but initialising ans to (1,1) instead of (0,0) and only updating on `>=` returns [1,1] instead of [0,0].\n\n**Tie broken lexicographically** - many cells can share the maximum quality.\n`Input: towers = [[2,0,1],[0,0,1]], radius = 50` → `Expected: [0,0]` (both tower cells give 1; (0,0) is scanned first)\n⚠️ Bug: updating on `>=` instead of `>` returns [2,0], the later tie.\n\n**Floating-point floor error** - q/(1+d) can land a hair below an integer.\n`Input: towers = [[0,0,50]], radius = 50` → at d=0, 50/1 must floor to 50\n⚠️ Bug: plain `floor(50/(1+0.0))` is safe here, but for d where the quotient is an exact integer like ⌊9/(1+√1)⌋=4, a tiny negative error gives 3; add 1e-9 before flooring.\n\n**Distance exactly equal to radius** - reachability is inclusive.\n`Input: towers = [[3,0,10]], radius = 3` → at (0,0): d=3 ≤ 3, quality ⌊10/4⌋=2 → `Expected: [0,0]`\n⚠️ Bug: using `<` instead of `<=` in the reachability check gives quality 0 everywhere, returning [0,0] with best=0 but a version tracking \"any reachable\" logic could mis-skip; with strict `<` the max stays 0 and a buggy \"first point with best\" tie logic still returns [0,0] - but a variant requiring positive quality returns garbage.\n\n**All coordinates at max 50** - candidate grid must include 50.\n`Input: towers = [[50,50,7]], radius = 1` → `Expected: [50,50]`\n⚠️ Bug: looping x,y only to 49 misses the tower's own cell and returns [49,50] (quality ⌊7/(1+√2)⌋=2 there vs 0 elsewhere scanned)."
+  ],
+  "followUps": [
+    {
+      "q": "What if coordinates could be up to 10^9?",
+      "a": "Enumeration is impossible; the optimum lies at a tower's cell or a vertex of an arrangement of circles, so you'd check O(n²) candidate intersection points plus tower cells, giving O(n³) with n towers. Space stays O(1)."
+    },
+    {
+      "q": "What if you needed the quality over a continuous region (real coordinates)?",
+      "a": "The quality function is a sum of piecewise-smooth terms; the maximum over a region occurs at a tower location or on a circle boundary intersection, so again check O(n²) critical points. Time becomes O(n³), space O(1)."
+    },
+    {
+      "q": "What if towers arrived in a stream and you must answer after each one?",
+      "a": "Maintain the 51×51 quality grid incrementally: each new tower updates only cells within its radius, at most O(51·51) cells per insertion, and keep a running best (recompute argmax lazily or with a multiset). Each update is O(R²·cells) ≈ O(2601) time, O(2601) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> bestCoordinate(vector<vector<int>>& towers, int radius) {\n        int best = -1, bx = 0, by = 0;\n        for (int x = 0; x <= 50; ++x) {\n            for (int y = 0; y <= 50; ++y) {\n                long long total = 0;\n                for (auto& t : towers) {\n                    long long dx = x - t[0], dy = y - t[1];\n                    long long d2 = dx * dx + dy * dy;\n                    if (d2 > (long long)radius * radius) continue;\n                    double d = sqrt((double)d2);\n                    total += (long long)floor(t[2] / (1.0 + d) + 1e-9);\n                }\n                if (total > best) {\n                    best = total;\n                    bx = x; by = y;\n                }\n            }\n        }\n        return {bx, by};\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

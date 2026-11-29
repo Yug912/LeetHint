@@ -1,0 +1,40 @@
+{
+  "slug": "erect-the-fence",
+  "title": "Erect the Fence",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Convex Hull (Monotone Chain)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- two hull vectors (lower/upper): up to n entries each → O(n)\n- result set<pair> for dedup: up to 2n entries → O(n)\n- sort(): O(log n) stack\n- not counted: input, returned vector",
+  "approach": "The minimum rope enclosing all trees is the convex hull, and trees lying exactly on hull edges must also be returned. Use Andrew's monotone chain: sort points, build lower and upper hulls popping only on strict right turns (cross < 0) so collinear points stay on the fence, then concatenate and deduplicate (interior endpoints of collinear runs appear in both chains).",
+  "hints": [
+    "If the rope must touch every tree on its boundary while staying as short as possible, which trees end up lying on the rope - only the \"corner\" ones, or also trees sitting straight between two corners? With n ≤ 3000, what geometric shape of minimum perimeter contains a set of points?",
+    "Build the convex hull with Andrew's monotone chain: sort points, sweep twice (left→right and right→left) keeping a chain where every turn is a non-left turn. For example 1, the lower chain walks (1,1)→(2,0)→(4,2), and collinear points are kept by popping only on strict turns.",
+    "sort points by (x, y)\nbuild(points):\n    chain = empty\n    for p in points:\n        while size(chain) >= 2 and cross(chain[-2], chain[-1], p) < 0:\n            pop chain\n        push p\n    return chain\nlower = build(points), upper = build(reversed points)\nanswer = lower without last point  +  upper without last point, remove duplicates",
+    "Single tree - hull loops produce an empty concatenation when n = 1.\n`Input: [[5,5]]` → `Expected: [[5,5]]`\n⚠️ Bug: skipping the n ≤ 2 early return → returns [] because lower[0..-1] and upper[0..-1] are both empty.\n\nAll collinear - the middle point must be on the fence, so popping must use strict cross < 0.\n`Input: [[1,2],[2,2],[4,2]]` → `Expected: [[1,2],[2,2],[4,2]]`\n⚠️ Bug: popping on cross <= 0 (standard hull) discards collinear points → returns [[1,2],[4,2]].\n\nDuplicate in answer - with collinear points the middle vertex appears in both chains.\n`Input: [[0,0],[1,1],[2,2],[2,0]]` → `Expected: [[0,0],[1,1],[2,2],[2,0]]`\n⚠️ Bug: concatenating lower and upper without dedup → returns [[0,0],[1,1],[2,0],[2,2],[2,0]] with [2,0] twice.\n\nTwo trees - both are on the \"fence\" (a segment).\n`Input: [[0,0],[3,4]]` → `Expected: [[0,0],[3,4]]`\n⚠️ Bug: requiring hull size ≥ 3 before answering → returns []."
+  ],
+  "followUps": [
+    {
+      "q": "What if coordinates go up to 10^9?",
+      "a": "The cross product (b-a)×(c-a) can reach ~ (2·10^9)^2 = 4·10^18, which overflows even 32-bit but fits in 64-bit signed (max ~9.2·10^18) - use long long for cross products. Time/space stay O(n log n)/O(n)."
+    },
+    {
+      "q": "What if only the corner vertices (strict hull) are needed, not collinear boundary trees?",
+      "a": "Change the pop condition to cross <= 0 so collinear points are removed, keeping only true corners. Same O(n log n) time and O(n) space."
+    },
+    {
+      "q": "What if the points arrive as a stream and n is too large to store (e.g. 10^8 points)?",
+      "a": "Keep only the current monotone chains plus a small buffer per chunk, but a single pass can't finish a hull without sorted order - use an external sort (O(n log n) I/O) then stream the chain build with O(h) memory for the hull itself, where h is the hull size."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long cross(const vector<int>& o, const vector<int>& a, const vector<int>& b) {\n        return (long long)(a[0]-o[0])*(b[1]-o[1]) - (long long)(a[1]-o[1])*(b[0]-o[0]);\n    }\n\n    vector<vector<int>> outerTrees(vector<vector<int>>& trees) {\n        int n = trees.size();\n        if (n <= 2) return trees;\n        sort(trees.begin(), trees.end());\n        vector<vector<int>> lower, upper;\n        for (int i = 0; i < n; i++) {\n            while (lower.size() >= 2 && cross(lower[lower.size()-2], lower[lower.size()-1], trees[i]) < 0)\n                lower.pop_back();\n            lower.push_back(trees[i]);\n        }\n        for (int i = n - 1; i >= 0; i--) {\n            while (upper.size() >= 2 && cross(upper[upper.size()-2], upper[upper.size()-1], trees[i]) < 0)\n                upper.pop_back();\n            upper.push_back(trees[i]);\n        }\n        set<pair<int,int>> seen;\n        vector<vector<int>> res;\n        for (int i = 0; i + 1 < (int)lower.size(); i++) {\n            if (seen.insert({lower[i][0], lower[i][1]}).second)\n                res.push_back(lower[i]);\n        }\n        for (int i = 0; i + 1 < (int)upper.size(); i++) {\n            if (seen.insert({upper[i][0], upper[i][1]}).second)\n                res.push_back(upper[i]);\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}
