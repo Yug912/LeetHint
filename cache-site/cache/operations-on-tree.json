@@ -1,0 +1,52 @@
+{
+  "slug": "operations-on-tree",
+  "title": "Operations on Tree",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Tree Traversal Design",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> par: n entries → O(n)\n- vector<vector<int>> children: n vectors, n-1 total entries → O(n)\n- vector<int> locked: n entries → O(n)\n- vector<int> toUnlock: up to n entries (temporary, inside upgrade) → O(n)\n- DFS recursion stack: up to h (tree height), worst case O(n) for skewed tree\n- not counted: input parent vector",
+  "approach": "Store the parent array for upward ancestor traversal and build a children adjacency list for downward descendant traversal. Maintain a `locked` array where `locked[i] = 0` means unlocked, otherwise it stores the user ID. Lock and unlock are O(1) checks. For upgrade, walk up the parent chain to verify no locked ancestors, DFS through children to find and collect all locked descendants, then lock the node and unlock all collected descendants. With n ≤ 2000 and ≤ 2000 calls, the O(n) per-operation cost is well within budget.",
+  "hints": [
+    "Given only the parent array, how can you efficiently reach both the ancestors and the descendants of any node? The constraints allow n ≤ 2000 and at most 2000 calls total.",
+    "Store the parent array for upward traversal and build a children adjacency list for downward traversal. For `upgrade(0, 1)` in the example, walk up from node 0 (no ancestors), then DFS through children [1, 2] to find locked descendant node 4.",
+    "```\nupgrade(num, user):\n  if locked[num] != 0: return false\n  p = parent[num]\n  while p != -1:\n    if locked[p] != 0: return false\n    p = parent[p]\n  lockedDescendants = DFS collect from children of num\n  if lockedDescendants is empty: return false\n  locked[num] = user\n  for d in lockedDescendants: locked[d] = 0\n  return true\n```",
+    "**Upgrade on leaf** - leaf has no descendants, so no locked descendants can exist\n`Input: [\"LockingTree\",\"lock\",\"upgrade\"], [[[-1,0]],[1,1],[1,2]]` → `Expected: [null,true,false]`\n⚠️ Bug: skipping the empty check on lockedDescendants → returns true, wrongly locks node 1\n\n**Locked ancestor blocks upgrade** - an ancestor is locked, violating condition 3\n`Input: [\"LockingTree\",\"lock\",\"lock\",\"upgrade\"], [[[-1,0,1]],[0,1],[2,3],[1,2]]` → `Expected: [null,true,true,false]`\n⚠️ Bug: not walking up the parent chain to check ancestors → returns true, wrongly upgrades node 1\n\n**Unlock by wrong user** - a different user attempts to unlock\n`Input: [\"LockingTree\",\"lock\",\"unlock\"], [[[-1,0]],[0,1],[0,2]]` → `Expected: [null,true,false]`\n⚠️ Bug: checking `locked[num] != 0` instead of `locked[num] == user` → returns true, wrongly unlocks\n\n**Upgrade unlocks all descendants** - regardless of which user locked them\n`Input: [\"LockingTree\",\"lock\",\"lock\",\"upgrade\",\"lock\"], [[[-1,0,0]],[1,5],[2,3],[0,1],[2,4]]` → `Expected: [null,true,true,true,true]`\n⚠️ Bug: only unlocking descendants locked by the upgrading user → node 2 stays locked, `lock(2,4)` returns false"
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^6 and you need O(log n) per operation?",
+      "a": "Use Euler tour (DFS entry/exit times) to map each subtree to a contiguous range [tin, tout]. A segment tree over this range supports range-sum (locked descendant count) and range-update (unlock all descendants) in O(log n). For ancestor checks, store tout[v] at position tin[v] in a segment tree and query the maximum in [0, tin[v]-1]; if it exceeds tout[v], an ancestor is locked."
+    },
+    {
+      "q": "What if the tree structure can change (nodes added or removed) between operations?",
+      "a": "Dynamic tree modifications require a link-cut tree or Euler tour tree to maintain subtree structure under link/cut operations. Each structural update and query would be O(log n), but implementation complexity increases significantly compared to the static adjacency list approach."
+    },
+    {
+      "q": "What if you need to support \"lock all nodes in a subtree\" as a new operation?",
+      "a": "With the Euler tour + segment tree approach, this becomes a range update: set all values in [tin[num], tout[num]] to the user ID. The segment tree's lazy propagation handles this in O(log n), compared to O(n) with the current DFS approach."
+    }
+  ],
+  "code": {
+    "cpp": "class LockingTree {\npublic:\n    vector<int> par;\n    vector<vector<int>> children;\n    vector<int> locked;\n\n    LockingTree(vector<int>& parent) {\n        int n = parent.size();\n        par = parent;\n        children.assign(n, {});\n        locked.assign(n, 0);\n        for (int i = 0; i < n; i++) {\n            if (parent[i] != -1) {\n                children[parent[i]].push_back(i);\n            }\n        }\n    }\n\n    bool lock(int num, int user) {\n        if (locked[num] != 0) return false;\n        locked[num] = user;\n        return true;\n    }\n\n    bool unlock(int num, int user) {\n        if (locked[num] != user) return false;\n        locked[num] = 0;\n        return true;\n    }\n\n    bool upgrade(int num, int user) {\n        if (locked[num] != 0) return false;\n        int p = par[num];\n        while (p != -1) {\n            if (locked[p] != 0) return false;\n            p = par[p];\n        }\n        vector<int> toUnlock;\n        dfs(num, toUnlock);\n        if (toUnlock.empty()) return false;\n        locked[num] = user;\n        for (int d : toUnlock) locked[d] = 0;\n        return true;\n    }\n\n    void dfs(int node, vector<int>& toUnlock) {\n        for (int c : children[node]) {\n            if (locked[c] != 0) toUnlock.push_back(c);\n            dfs(c, toUnlock);\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T17:05:33.050Z"
+    }
+  }
+}

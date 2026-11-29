@@ -1,0 +1,40 @@
+{
+  "slug": "count-valid-paths-in-a-tree",
+  "title": "Count Valid Paths in a Tree",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Tree DP on Prime/Non-Prime Paths",
+  "tc": "O(n log log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- isPrime sieve array: n+1 bytes → O(n)\n- adjacency list: 2(n−1) entries → O(n)\n- order, parent, visited arrays: n ints each → O(n)\n- d0, d1 arrays: n longs each → O(n)\n- explicit DFS stack: up to n ints → O(n)\n- recursion depth: none (iterative DFS)\n- not counted: input edges, returned value",
+  "approach": "Sieve which labels ≤ n are prime, root the tree, and process nodes in reverse BFS/DFS order keeping two counts per node: d0 = number of downward paths starting at that node containing zero primes, d1 = one prime. Each node contributes pairs whose LCA is that node: a prime node pairs non-prime branches (C(s,2)+s), a non-prime node pairs (0-prime × 1-prime) branches across children plus its endpoint pairs. Every valid path is counted exactly once at its LCA.",
+  "hints": [
+    "With n up to 10^5, checking every pair of nodes is far too slow - what does the path between two nodes \"pass through\" that lets you count many pairs at once? Which single node on a path is unique once you pick a root?",
+    "Root the tree and do a tree DP: for node 2 in Example 1, its downward paths are {2} and 2-4, so d1 = 2, d0 = 0; a prime node combines its children's zero-prime paths pairwise. Use a sieve to know which labels are prime.",
+    "sieve primes up to n\nroot the tree, get a processing order (children before parents)\nfor each node u in reverse order:\n    if u is prime:\n        s = sum of d0 of children\n        answer += s*(s-1)/2 + s\n        d1[u] = s + 1, d0[u] = 0\n    else:\n        cross = 0, endsum = 0, s0 = 0, s1 = 0\n        for each child v:\n            cross += s1*d0[v] + s0*d1[v]\n            endsum += d1[v]\n            s0 += d0[v], s1 += d1[v]\n        answer += cross + endsum\n        d0[u] = s0 + 1, d1[u] = s1",
+    "**Smallest input** - n = 1, no edges, answer must be 0.\n`Input: n = 1, edges = []` → `Expected: 0`\n⚠️ Bug: assuming at least one edge exists and dereferencing edges[0] → runtime error.\n\n**Star with prime center** - n = 3, edges [[2,1],[2,3]]: only pairs (1,2),(2,3),(1,3)? Path 1-2-3 has two primes, so answer is 2.\n`Input: n = 3, edges = [[2,1],[2,3]]` → `Expected: 2`\n⚠️ Bug: counting pairs (a,b) whose path has ≥1 prime instead of exactly 1 → returns 3.\n\n**Prime node endpoint pairs** - Example 1: node 2 is prime and pairs with each non-prime node in its subtrees (2,4) plus cross pairs; forgetting the \"+s\" endpoint term at prime nodes loses (2,4).\n`Input: n = 5, edges = [[1,2],[1,3],[2,4],[2,5]]` → `Expected: 4`\n⚠️ Bug: only adding s*(s-1)/2 at prime nodes → returns 3.\n\n**Overflow** - a path graph 1-2(non-prime chain) can give s ≈ 10^5 at one node, and s*(s-1)/2 ≈ 5×10^9 exceeds 2^31−1.\n`Input: n = 100000, edges = [i,i+1 for i in 1..99999]` → `Expected: 4999950000`\n⚠️ Bug: accumulating the answer or s*(s-1)/2 in int → wrong negative/overflowed value.\n\n**Skewed tree recursion** - a path-shaped tree with n = 10^5 is 10^5 deep.\n`Input: n = 100000, edges = [[1,2],[2,3],...]` → `Expected: <large value>`\n⚠️ Bug: plain recursive DFS → stack overflow on LeetCode."
+  ],
+  "followUps": [
+    {
+      "q": "What if the tree could have up to 10^6 nodes and you must avoid any O(n) extra arrays beyond the adjacency list?",
+      "a": "You still need parent/order arrays for an iterative traversal, so true O(1) extra space is impossible; the practical answer is the same iterative tree DP at O(n) space, just with smaller constants (bitsets for the sieve, flat CSR adjacency). Time stays O(n log log n)."
+    },
+    {
+      "q": "What if a path is valid when it contains exactly k primes for a general k?",
+      "a": "Extend the DP to d[j] = number of downward paths with j primes for j = 0..k, and at each node convolve child distributions so the two branches sum to exactly k; with small k this is O(n·k) time and space. For large k, a small-to-large merging of hash maps gives O(n log n) total."
+    },
+    {
+      "q": "What if the graph is a general graph (not a tree) and you must count paths with exactly one prime?",
+      "a": "Simple paths in general graphs are #P-hard to count in general, so the tree argument breaks; if the graph is a cactus or has bounded treewidth, the same per-node DP extends over the block/tree decomposition. For arbitrary graphs you would fall back to exponential DP over subsets or count only paths up to a bounded length L in O(n·L) with BFS layers."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countPaths(int n, vector<vector<int>>& edges) {\n        vector<char> isP(n + 1, 1);\n        isP[0] = 0;\n        if (n >= 1) isP[1] = 0;\n        for (int i = 2; (long long)i * i <= n; i++)\n            if (isP[i])\n                for (int j = i * i; j <= n; j += i) isP[j] = 0;\n        vector<vector<int>> adj(n + 1);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        vector<int> order;\n        order.reserve(n);\n        vector<int> par(n + 1, 0);\n        vector<char> vis(n + 1, 0);\n        vector<int> st;\n        st.reserve(n);\n        st.push_back(1);\n        vis[1] = 1;\n        while (!st.empty()) {\n            int u = st.back();\n            st.pop_back();\n            order.push_back(u);\n            for (int v : adj[u])\n                if (!vis[v]) {\n                    vis[v] = 1;\n                    par[v] = u;\n                    st.push_back(v);\n                }\n        }\n        vector<long long> d0(n + 1, 0), d1(n + 1, 0);\n        long long ans = 0;\n        for (int i = (int)order.size() - 1; i >= 0; i--) {\n            int u = order[i];\n            if (isP[u]) {\n                long long s = 0;\n                for (int v : adj[u])\n                    if (v != par[u]) s += d0[v];\n                ans += s * (s - 1) / 2 + s;\n                d0[u] = 0;\n                d1[u] = s + 1;\n            } else {\n                long long cross = 0, endsum = 0, s0 = 0, s1 = 0;\n                for (int v : adj[u]) {\n                    if (v == par[u]) continue;\n                    cross += s1 * d0[v] + s0 * d1[v];\n                    endsum += d1[v];\n                    s0 += d0[v];\n                    s1 += d1[v];\n                }\n                ans += cross + endsum;\n                d0[u] = s0 + 1;\n                d1[u] = s1;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

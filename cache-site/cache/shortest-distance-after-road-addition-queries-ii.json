@@ -1,0 +1,40 @@
+{
+  "slug": "shortest-distance-after-road-addition-queries-ii",
+  "title": "Shortest Distance After Road Addition Queries II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Ordered Set / Laminar Interval Management",
+  "tc": "O(q log q)",
+  "sc": "O(q)",
+  "spaceBreakdown": "- map<int,int> maxIntervals: up to q entries → O(q)\n- vector<int> ans: up to q entries (returned output, not counted)\n- recursion depth: none\n- not counted: input, returned vector",
+  "approach": "The key observation is that the no-crossing constraint makes all shortcut intervals laminar (either disjoint or nested). In a laminar family, a shortcut that contains another always saves more, so inner shortcuts are redundant. The optimal path uses exactly the \"maximal\" shortcuts - those not contained in any other. These are pairwise disjoint, so the answer is (n−1) minus the sum of (v−u−1) over all maximal shortcuts. We maintain maximal shortcuts in an ordered map keyed by start city: for each new query (u,v), check if an existing maximal shortcut contains it; if not, remove all maximal shortcuts it contains and insert it.",
+  "hints": [
+    "The constraint guarantees no two query intervals cross. If one shortcut spans cities 2→8 and another spans 3→7, which would you always prefer to use in a shortest path, and what does that say about the inner one?",
+    "Maintain only \"maximal\" shortcuts (not contained in any other) in an ordered map keyed by start city. For query (2,4) with n=5: no existing maximal shortcut contains it, so insert it - savings = 1, answer = 4−1 = 3.",
+    "```\nmaxIntervals = empty ordered map (start -> end)\nsavings = 0\nfor each query (u, v):\n    find entry with largest start <= u\n    if found and its end >= v: skip\n    else:\n        erase all entries with start >= u and end <= v, subtract their savings\n        insert (u -> v), add (v - u - 1) to savings\n    output (n - 1) - savings\n```",
+    "**Same start city** - Two queries share u but differ in v, so one contains the other.\n`Input: n=4, queries=[[0,3],[0,2]]` → `Expected: [1,1]`\n⚠️ Bug: inserting all intervals into a set<pair> without checking containment → both (0,2) and (0,3) counted, savings = 3, returns [1,0]\n\n**Nested then superseded** - A maximal shortcut is later swallowed by a larger one.\n`Input: n=10, queries=[[2,5],[0,8]]` → `Expected: [6,2]`\n⚠️ Bug: not erasing contained maximal intervals on insert → savings = 2+7 = 9, returns [6,0]\n\n**Disjoint shortcuts** - Two non-overlapping shortcuts should both contribute.\n`Input: n=10, queries=[[1,4],[5,8]]` → `Expected: [6,4]`\n⚠️ Bug: keeping only the most recently added shortcut → savings = 2 after second query, returns [6,6]"
+  ],
+  "followUps": [
+    {
+      "q": "What if the no-crossing constraint is removed - intervals may cross freely?",
+      "a": "The problem becomes weighted interval scheduling: sort all shortcuts by end city, then DP with binary search to find the latest non-overlapping predecessor. Offline this is O(q log q); online insertion requires a dynamic segment tree or similar structure to recompute the DP on the fly, raising per-query cost to O(log² q)."
+    },
+    {
+      "q": "What if queries can also remove previously added roads?",
+      "a": "Deletion breaks the \"insert-only\" amortized argument. We would need a fully dynamic interval management structure, such as a segment tree with lazy propagation over the city line that tracks the best savings in each range, giving O(log n) per add/remove query."
+    },
+    {
+      "q": "What if we must answer shortest-path queries between arbitrary city pairs (a, b), not just 0 to n−1?",
+      "a": "We need the sum of savings from maximal shortcuts whose ranges fall within [a, b]. A segment tree indexed by city, storing maximal shortcut savings per segment, can answer range-sum queries in O(log n) after O(q log q) preprocessing, with each query/update in O(log n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> shortestDistanceAfterQueries(int n, vector<vector<int>>& queries) {\n        map<int,int> maxIntervals;\n        long long totalSavings = 0;\n        vector<int> ans;\n        ans.reserve(queries.size());\n        \n        for (auto& q : queries) {\n            int u = q[0], v = q[1];\n            \n            // Check if (u,v) is contained in an existing maximal interval\n            auto it = maxIntervals.upper_bound(u);\n            bool contained = false;\n            if (it != maxIntervals.begin()) {\n                --it;\n                if (it->second >= v) contained = true;\n            }\n            \n            if (!contained) {\n                // Remove all maximal intervals contained in (u,v)\n                auto it2 = maxIntervals.lower_bound(u);\n                while (it2 != maxIntervals.end() && it2->second <= v) {\n                    totalSavings -= (it2->second - it2->first - 1);\n                    it2 = maxIntervals.erase(it2);\n                }\n                // Add (u,v) as a new maximal interval\n                maxIntervals[u] = v;\n                totalSavings += (v - u - 1);\n            }\n            \n            ans.push_back(static_cast<int>((n - 1) - totalSavings));\n        }\n        \n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "bricks-falling-when-hit",
+  "title": "Bricks Falling When Hit",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Reverse Time Union-Find (Time-Travel DSU)",
+  "tc": "O((m·n + k)·α(m·n))",
+  "sc": "O(m·n)",
+  "spaceBreakdown": "- parent array: m·n + 1 ints → O(m·n)\n- size array: m·n + 1 ints → O(m·n)\n- result vector: not counted (output)\n- recursion depth: none (iterative find with path halving)\n- not counted: input grid (modified in place), returned vector",
+  "approach": "Process hits in reverse: instead of removing bricks and recounting stability, start from the final grid (all hits applied) and add bricks back one by one, using union-find with a virtual \"top\" node. When a brick is re-added, union it with the top node (if row 0) and with any adjacent present bricks; the number of bricks that fell at that hit equals the growth of the top-connected component minus 1 (the hit brick itself). This is correct because stability is monotone under adding bricks: a brick connected to top in the final state was connected at every earlier stage too, so reverse addition recovers exactly the bricks that fell at each step.",
+  "hints": [
+    "When a brick is erased, several bricks may lose stability - but if you imagine running the erasures backwards, adding a brick back can only make things MORE stable, never less. What quantity, measured before and after each reverse addition, tells you exactly how many bricks had fallen at that step?",
+    "Use a Disjoint Set Union with a virtual \"top\" node representing the grid's top edge. In Example 1, after erasing (1,0) the top component holds only (0,0); adding (1,0) back merges (1,1),(1,2) into it, so the component grows by 2 beyond the re-added brick - answer 2.",
+    "mark every hit cell as erased in the grid\nunion all remaining bricks with each other and with top (row 0)\nrecord current size of top's component\nfor hits from last to first:\n    restore the brick\n    union it with top if row 0, and with each adjacent present brick\n    answer = new top-component size − old size − 1\n    update old size",
+    "**Hit on an empty cell**\nThe erasure lands where there is no brick, so nothing can fall.\n`Input: grid = [[1,0]], hits = [[0,1]]` → `Expected: [0]`\n⚠️ Bug: unconditionally subtracting 1 for the erased brick → returns [-1].\n\n**Single top-row brick**\nRemoving a row-0 brick leaves nothing to fall, and re-adding it must not count it as fallen.\n`Input: grid = [[1]], hits = [[0,0]]` → `Expected: [0]`\n⚠️ Bug: counting the re-added brick itself as fallen → returns [1].\n\n**Hit brick must not be counted**\nThe erased brick itself never counts toward the fallen total.\n`Input: grid = [[1,0,0,0],[1,1,1,0]], hits = [[1,0]]` → `Expected: [2]`\n⚠️ Bug: reporting component growth without subtracting the hit brick → returns [3].\n\n**Removal that drops nothing**\nA brick can be erased while all remaining bricks stay stable.\n`Input: grid = [[1,0],[1,0]], hits = [[1,0]]` → `Expected: [0]`\n⚠️ Bug: assuming any removal disconnects something and returning 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if bricks could also be added (mixed add/erase queries)?",
+      "a": "Pure reverse replay no longer works since additions break the monotone timeline; handle additions with a separate DSU that only merges (never splits), and restart the reverse-erase phase whenever an addition occurs, giving O((m·n + k)·α) per segment between additions."
+    },
+    {
+      "q": "What if the grid is huge (streamed row by row) and m·n cannot fit in memory?",
+      "a": "Union-find over the whole grid is impossible, so process with per-hit BFS/DFS from the hit cell over the current grid, marking fallen bricks - O(m·n) per hit, O(k·m·n) total, but only O(m·n) transient BFS memory (or O(n) with row streaming plus re-scans)."
+    },
+    {
+      "q": "What if instead of counting fallen bricks you must list which bricks fall at each hit?",
+      "a": "Use the same reverse DSU, but before each union snapshot the members of the top component (or, forward, run one BFS from the top after each erase) - listing costs O(fallen) extra per hit, total O(m·n + k + total fallen) with the reverse approach."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> par, sz;\n    int find(int x) {\n        while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n        return x;\n    }\n    void uni(int a, int b) {\n        a = find(a); b = find(b);\n        if (a == b) return;\n        if (sz[a] < sz[b]) swap(a, b);\n        par[b] = a;\n        sz[a] += sz[b];\n    }\npublic:\n    vector<int> hitBricks(vector<vector<int>>& grid, vector<vector<int>>& hits) {\n        int m = grid.size(), n = grid[0].size();\n        int N = m * n, top = N;\n        par.resize(N + 1);\n        sz.assign(N + 1, 1);\n        for (int i = 0; i <= N; ++i) par[i] = i;\n        // mark hit bricks as erased (2)\n        for (auto& h : hits)\n            if (grid[h[0]][h[1]] == 1) grid[h[0]][h[1]] = 2;\n        // union remaining bricks\n        int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};\n        for (int i = 0; i < m; ++i)\n            for (int j = 0; j < n; ++j) {\n                if (grid[i][j] != 1) continue;\n                if (i == 0) uni(i * n + j, top);\n                for (int d = 0; d < 4; ++d) {\n                    int x = i + dx[d], y = j + dy[d];\n                    if (x >= 0 && x < m && y >= 0 && y < n && grid[x][y] == 1)\n                        uni(i * n + j, x * n + y);\n                }\n            }\n        int cnt = sz[find(top)] - 1; // bricks connected to top\n        vector<int> res(hits.size());\n        for (int i = (int)hits.size() - 1; i >= 0; --i) {\n            int x = hits[i][0], y = hits[i][1];\n            if (grid[x][y] != 2) { res[i] = 0; continue; }\n            grid[x][y] = 1;\n            if (x == 0) uni(x * n + y, top);\n            for (int d = 0; d < 4; ++d) {\n                int nx = x + dx[d], ny = y + dy[d];\n                if (nx >= 0 && nx < m && ny >= 0 && ny < n && grid[nx][ny] == 1)\n                    uni(x * n + y, nx * n + ny);\n            }\n            int nc = sz[find(top)] - 1;\n            res[i] = max(0, nc - cnt - 1);\n            cnt = nc;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

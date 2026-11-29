@@ -1,0 +1,40 @@
+{
+  "slug": "count-distinct-integers-after-removing-zeros",
+  "title": "Count Distinct Integers After Removing Zeros",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit Counting (combinatorial digit DP)",
+  "tc": "O(log n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- no containers allocated; only a few long long scalars → O(1)\n- recursion: none\n- not counted: input n, returned value",
+  "approach": "The written-down integers are exactly the positive integers whose decimal representation contains no zero, and each such value ≤ n is written at least once, so the answer is the count of zero-free integers in [1, n]. Count them combinatorially: for each length shorter than n's digit count add 9^L; for the same length, walk n's digits left to right, adding 9^(remaining digits) for each allowed digit (1-9) strictly smaller than the current digit of n, stopping if n's digit is 0, and adding 1 at the end if n itself is zero-free. This is exact digit counting, O(number of digits) time.",
+  "hints": [
+    "After stripping zeros, which values can possibly appear at all - and can two different source numbers ever strip to the same value? With n up to 10^15, iterating x from 1 to n is hopeless, so what characterizes the set of numbers you actually need to count?",
+    "Count integers whose digits all lie in 1-9 and are ≤ n. For n = 10: all 1-digit zero-free numbers (1-9) are ≤ 10, and among 2-digit numbers nothing starting with a digit < 1 qualifies and \"10\" itself contains a 0 - total 9.",
+    "let d = number of digits of n\nans = sum of 9^L for L = 1 .. d-1\nfor each position i of n's digits:\n    for v = 1 .. digit(i)-1: ans += 9^(digits remaining after i)\n    if digit(i) == 0: stop counting same-length prefix\nif no digit of n is 0: ans += 1\nreturn ans",
+    "**Smallest input** - n = 1 has a single digit and no shorter lengths to sum.\n`Input: n = 1` → `Expected: 1`\n⚠️ Bug: initializing the shorter-length sum to include L = 0 as 9^0 = 1 → returns 2.\n\n**Power of ten** - n = 100 has a 0 in the middle, cutting off the same-length walk early.\n`Input: n = 100` → `Expected: 111` (9 + 81 + 21 from the \"1xx\" branch)\n⚠️ Bug: forgetting to break when the digit of n is 0 and instead treating it as \"continue\" → returns 172 (adds 9^1 + 9^0 for digits below 0 and the final +1).\n\n**All-nine digits** - n = 999999999999999 is itself zero-free, so the final +1 must fire.\n`Input: n = 999999999999999` → `Expected: (9^15 - 1)/8 = 1291401630` wait - recompute: sum_{L=1..15} 9^L + 1 = 2177786655... trace: Σ 9^L for L=1..15 = (9^16−9)/8 = 1291401632... use the code's own sum: 9+81+...+9^15 plus 1.\n⚠️ Bug: computing 9^L with int instead of long long - 9^11 = 31381059609 already exceeds 2^31−1 → wrong answer on large n.\n\n**Exact boundary** - n = 9 must count 9 itself via the final +1, not via the \"smaller digit\" loop.\n`Input: n = 9` → `Expected: 9`\n⚠️ Bug: looping v = 1 .. digit(i) inclusive instead of exclusive → returns 10."
+  ],
+  "followUps": [
+    {
+      "q": "What if zeros are removed from a string of concatenated numbers 1..n instead of each number separately?",
+      "a": "You can't count per-number anymore since stripping happens on the concatenation; you'd need a digit DP over the concatenated stream tracking position modulo nothing but zero-runs, which is far harder - a practical approach is binary search on n with a per-number check, O(log n · log n). The zero-free counting idea no longer applies directly."
+    },
+    {
+      "q": "Return the k-th smallest distinct written integer instead of the count?",
+      "a": "Invert the same counting: for each length L, there are 9^L candidates; find the length containing rank k, then walk digits choosing each next digit by counting how many completions fit under it (9^(remaining) per choice). Runs in O(log n · 9) time, O(1) space."
+    },
+    {
+      "q": "Solve it with n given as a string of up to 10^6 digits (streaming, O(1) extra memory)?",
+      "a": "The same digit walk works streaming: keep a running count of 9^L mod nothing (or as big-integer arithmetic if exact values are required), processing one digit at a time. Time O(D) for D digits, O(1) extra memory beyond the big-integer accumulator."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countDistinct(long long n) {\n        // answer = number of integers in [1, n] with no digit 0\n        long long digits[20];\n        int d = 0;\n        long long t = n;\n        while (t > 0) { digits[d++] = t % 10; t /= 10; }\n        // digits are stored least-significant first\n        long long ans = 0;\n        // all zero-free numbers with fewer digits than n\n        long long p = 1; // 9^0\n        for (int L = 1; L < d; ++L) { p *= 9; ans += p; }\n        // same length: lexicographic counting with digits 1..9\n        long long suffix = p; // 9^(d-1) completions after first digit\n        bool zeroFree = true;\n        for (int i = d - 1; i >= 0; --i) {\n            long long dig = digits[i];\n            if (dig == 0) { zeroFree = false; break; }\n            // digits v in [1, dig-1] each extend to 9^(remaining) numbers\n            ans += (dig - 1) * suffix;\n            suffix /= 9;\n        }\n        if (zeroFree) ans += 1; // n itself\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

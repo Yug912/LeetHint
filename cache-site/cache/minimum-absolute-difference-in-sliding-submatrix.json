@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-absolute-difference-in-sliding-submatrix",
+  "title": "Minimum Absolute Difference in Sliding Submatrix",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Brute Force + Sorting",
+  "tc": "O((m-k+1)(n-k+1) · k² log k)",
+  "sc": "O(k²)",
+  "spaceBreakdown": "- vector<int> vals: up to k² elements → O(k²)\n- sort(): introsort, O(log k) stack frames → O(log k)\n- not counted: input grid, returned ans",
+  "approach": "The constraints (m, n ≤ 30) make brute force over all k×k submatrices cheap: at most 900 submatrices, each with at most 900 cells. For each submatrix, collect its values, sort them, remove duplicates (the problem asks for distinct values), and scan adjacent pairs - the minimum absolute difference between any two distinct values is always achieved by some adjacent pair in sorted order. If fewer than two distinct values remain, the answer is 0.",
+  "hints": [
+    "For a collection of numbers, must every pair be compared to find the smallest absolute difference, or does arranging them in a single order reveal a much smaller candidate set? The grid is at most 30×30, so each k×k window holds at most 900 values.",
+    "Sort the window's values, drop duplicates, then scan adjacent pairs. Example 1 window [1,8,3,-2] → sorted [-2,1,3,8] → adjacent diffs 3,2,5 → answer 2.",
+    "for each top-left (i,j) of a k×k window:\n    collect all grid[x][y] for x in [i,i+k), y in [j,j+k)\n    sort and deduplicate the collected values\n    best = 0\n    for each consecutive pair (a,b):\n        best = min(best, b - a)\n    ans[i][j] = best",
+    "**k = 1** - submatrix contains a single cell, so no two distinct values exist.\n`Input: grid = [[5]], k = 1` → `Expected: [[0]]`\n⚠️ Bug: initializing `best = INT_MAX` and returning it without checking `vals.size() < 2` → returns `[[2147483647]]`\n\n**Duplicate values** - repeated cells must not produce a zero difference unless all values coincide.\n`Input: grid = [[-2,3],[3,5]], k = 2` → `Expected: [[2]]`\n⚠️ Bug: skipping the deduplicate step, sorted [-2,3,3,5] yields adjacent diff 0 → returns `[[0]]`\n\n**Boundary submatrix** - the last valid top-left corner must still cover a full k×k block.\n`Input: grid = [[1,-2,3],[2,3,5]], k = 2` → `Expected: [[1,2]]`\n⚠️ Bug: writing the inner loop as `y < j+k-1` instead of `y < j+k` drops the last column, so window (0,1) collects only [-2,3] → returns `[[1,5]]`\n\n**All equal values** - every cell identical, distinct set has size 1.\n`Input: grid = [[7,7],[7,7]], k = 2` → `Expected: [[0]]`\n⚠️ Bug: leaving `best` uninitialized when the deduplicated list has one element → returns `[[undefined]]`"
+  ],
+  "followUps": [
+    {
+      "q": "What if m, n can be up to 1000 with k up to 1000?",
+      "a": "Brute force becomes too slow. Maintain a sorted multiset of the k×k window and slide it column-by-column: remove the left column's values, add the right column's values, and query the minimum adjacent gap via an order-statistics structure. Time O(m·n·k·log k), space O(k²)."
+    },
+    {
+      "q": "What if k equals min(m, n), so there is exactly one submatrix?",
+      "a": "Flatten the entire grid once, sort, deduplicate, and scan adjacent pairs. Time O(m·n·log(m·n)), space O(m·n)."
+    },
+    {
+      "q": "What if the grid arrives as a stream of rows and you cannot store the whole matrix?",
+      "a": "Keep only the k most recent rows in a circular buffer; for each new row, slide the k×k window across columns using per-column sorted structures. Time O(m·n·k·log k), space O(k·n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> minAbsDiff(vector<vector<int>>& grid, int k) {\n        int m = (int)grid.size();\n        int n = (int)grid[0].size();\n        int R = m - k + 1;\n        int C = n - k + 1;\n        vector<vector<int>> ans(R, vector<int>(C, 0));\n        vector<int> vals;\n        vals.reserve((size_t)k * k);\n        for (int i = 0; i < R; i++) {\n            for (int j = 0; j < C; j++) {\n                vals.clear();\n                for (int x = i; x < i + k; x++) {\n                    for (int y = j; y < j + k; y++) {\n                        vals.push_back(grid[x][y]);\n                    }\n                }\n                sort(vals.begin(), vals.end());\n                vals.erase(unique(vals.begin(), vals.end()), vals.end());\n                int best = INT_MAX;\n                for (int t = 1; t < (int)vals.size(); t++) {\n                    int d = vals[t] - vals[t - 1];\n                    if (d < best) best = d;\n                    if (best == 0) break;\n                }\n                ans[i][j] = ((int)vals.size() < 2) ? 0 : best;\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

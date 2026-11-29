@@ -1,0 +1,40 @@
+{
+  "slug": "count-pairs-with-xor-in-a-range",
+  "title": "Count Pairs With XOR in a Range",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Trie",
+  "tc": "O(N \\log(\\max A))",
+  "sc": "O(N \\log(\\max A))",
+  "spaceBreakdown": "- vector<TrieNode> trie: up to $N \\times 15$ nodes $\\approx 300000 \\to O(N \\log(\\max A))$\n- recursion depth: none\n- not counted: input vector, returned integer",
+  "approach": "The problem asks for the number of pairs whose XOR falls within the inclusive range $[low, high]$. We can break this down into finding the number of pairs with XOR $\\le high$ and subtracting the number of pairs with XOR $\\le low - 1$. To count pairs with XOR $\\le K$ efficiently, we use a binary Trie. As we iterate through the array, we insert each number into the Trie and query it to find how many previously inserted numbers yield an XOR $\\le K$ with the current number. Since the maximum value is $2 \\cdot 10^4 < 2^{15}$, a Trie of depth 15 is sufficient.",
+  "hints": [
+    "Given a range $[low, high]$, how can you express the count of pairs in this range using counts of pairs bounded by a single upper limit?",
+    "Use a binary Trie to store the numbers bit by bit. For each number $x$, query the Trie to find how many existing numbers $y$ satisfy $x \\oplus y \\le K$.",
+    "```\nfunction countLessOrEqual(K):\n    ans = 0\n    trie = empty\n    for x in nums:\n        ans += query(trie, x, K)\n        insert(trie, x)\n    return ans\n\nfunction query(trie, x, K):\n    node = root, count = 0\n    for i from 14 down to 0:\n        b_x = bit i of x\n        b_K = bit i of K\n        if b_K == 1:\n            count += size of trie[node][b_x]  # XOR bit is 0 < 1\n            node = trie[node][1 - b_x]       # XOR bit is 1 == 1\n        else:\n            node = trie[node][b_x]            # XOR bit is 0 == 0\n    if node exists: count += size of node\n    return count\n```",
+    "**Smallest input** - Only one element exists, so no pairs can be formed.\n`Input: nums = [5], low = 1, high = 10` → `Expected: 0`\n⚠️ Bug: Not checking if there are at least 2 elements or returning 1 if logic is flawed → returns 1\n\n**Boundary values** - The maximum value is $16384$ ($2^{14}$), which requires bit 14 to be represented.\n`Input: nums = [16384, 1], low = 16385, high = 16385` → `Expected: 1`\n⚠️ Bug: Iterating bits from 13 down to 0 instead of 14 down to 0 → returns 0\n\n**Low = 1** - The lower bound is 1, so we must subtract pairs with XOR $\\le 0$.\n`Input: nums = [1, 1], low = 1, high = 1` → `Expected: 0`\n⚠️ Bug: `query(x, 0)` failing to count exact matches at the leaf node → returns 1"
+  ],
+  "followUps": [
+    {
+      "q": "What if the array is too large to fit in memory and arrives as a stream of integers?",
+      "a": "The binary Trie approach is naturally online. We can process each integer as it arrives by querying the Trie for the current element and then inserting it, maintaining the counts for `high` and `low - 1` simultaneously. The time and space complexity remain the same."
+    },
+    {
+      "q": "What if we need to support deletion of elements from the array?",
+      "a": "Instead of just storing a count of elements passing through a node, we maintain the exact count of active elements in each node. To delete an element, we traverse its bit path and decrement the count at each node. The query logic remains unchanged. Time complexity remains $O(\\log(\\max A))$ per operation."
+    },
+    {
+      "q": "What if the constraints were $1 \\le nums[i] \\le 10^9$?",
+      "a": "The depth of the Trie would increase to 30 (since $2^{30} > 10^9$). The time complexity becomes $O(N \\cdot 30)$ and space complexity becomes $O(N \\cdot 30)$, which is still efficient enough for $N \\le 2 \\cdot 10^4$."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    struct TrieNode {\n        int children[2];\n        int count;\n        TrieNode() : children{-1, -1}, count(0) {}\n    };\n    \n    vector<TrieNode> trie;\n    \n    void insert(int x) {\n        int node = 0;\n        for (int i = 14; i >= 0; --i) {\n            int b = (x >> i) & 1;\n            if (trie[node].children[b] == -1) {\n                trie.push_back(TrieNode());\n                trie[node].children[b] = trie.size() - 1;\n            }\n            node = trie[node].children[b];\n            trie[node].count++;\n        }\n    }\n    \n    int query(int x, int K) {\n        int node = 0;\n        int ans = 0;\n        for (int i = 14; i >= 0; --i) {\n            if (node == -1) break;\n            int bx = (x >> i) & 1;\n            int bK = (K >> i) & 1;\n            if (bK == 1) {\n                int same_bit_child = trie[node].children[bx];\n                if (same_bit_child != -1) {\n                    ans += trie[same_bit_child].count;\n                }\n                node = trie[node].children[1 - bx];\n            } else {\n                node = trie[node].children[bx];\n            }\n        }\n        if (node != -1) {\n            ans += trie[node].count;\n        }\n        return ans;\n    }\n    \n    int countLessOrEqual(vector<int>& nums, int K) {\n        if (K < 0) return 0;\n        trie.clear();\n        trie.push_back(TrieNode());\n        int ans = 0;\n        for (int x : nums) {\n            ans += query(x, K);\n            insert(x);\n        }\n        return ans;\n    }\n    \npublic:\n    int countPairs(vector<int>& nums, int low, int high) {\n        return countLessOrEqual(nums, high) - countLessOrEqual(nums, low - 1);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

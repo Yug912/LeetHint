@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-total-distance-traveled",
+  "title": "Minimum Total Distance Traveled",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP on Sorted Assignment (rolling 1D)",
+  "tc": "O(n·m·L)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> dp: n+1 entries → O(n)\n- vector<long long> ndp: n+1 entries → O(n)\n- sort(): O(log n) stack\n- not counted: input vectors",
+  "approach": "Sort robots and factories by position; in an optimal assignment each factory repairs a contiguous block of robots. DP over factories with dp[i] = min cost to repair the first i robots; for each factory, extend by assigning its last k ≤ limit robots as a block, accumulating the block cost incrementally. Rolling the factory dimension into a 1D array gives O(n) space.",
+  "hints": [
+    "After arranging robots and factories in order of position, what shape does the set of robots handled by any single factory have?\nBoth arrays have at most 100 elements, and a factory's limit can be up to 100.",
+    "Use DP: dp[i] = min cost to fix the first i robots, updated factory by factory with a rolling 1D array. Example 1: after factory at 2, dp = [0, 2, 4, 6]; after factory at 6, dp[3] drops to 4 via k=1 (dp[2] + |6−6|) or k=2 (dp[1] + 2 + 0).",
+    "sort robots, sort factories by position\ndp = [0, INF, ..., INF]\nfor each factory (pos, limit):\n    ndp = copy of dp\n    for i in 1..n:\n        cost = 0\n        for k in 1..min(limit, i):\n            cost += |robot[i-k] - pos|\n            ndp[i] = min(ndp[i], dp[i-k] + cost)\n    dp = ndp\nreturn dp[n]",
+    "**Limit 0 factory** - a factory that can repair nothing must be skippable.\n`Input: robot = [5], factory = [[0,0],[10,1]]` → `Expected: 5`\n⚠️ Bug: forcing every factory to take ≥1 robot (loop k from 1 without keeping ndp = dp) → returns 10 instead of 5.\n\n**Robot on factory position** - a robot already at a factory adds zero cost.\n`Input: robot = [3], factory = [[3,1]]` → `Expected: 0`\n⚠️ Bug: computing cost as |robot[i−k] − pos| with int subtraction reordered as pos − robot[i−k] is fine here, but using `abs` on int before widening is fine too - the real bug is initializing dp[0] to a large value instead of 0 → returns garbage/large value instead of 0.\n\n**Overflow** - positions up to 10^9 with 100 robots: 100 × 10^9 = 10^11 > 2^31 − 1.\n`Input: robot = [-1000000000,1000000000], factory = [[0,1],[1000000000,1]]` → `Expected: 2000000000`\n⚠️ Bug: accumulating cost in an int → wraps to negative, returns a wrong negative total.\n\n**Unsorted input** - robots and factories arrive in arbitrary order.\n`Input: robot = [6,0,4], factory = [[6,2],[2,2]]` → `Expected: 4`\n⚠️ Bug: skipping the sort breaks the contiguous-block invariant → returns 8 instead of 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if some robots may be left unrepaired for a penalty p each?",
+      "a": "Add a \"skip robot\" transition: ndp[i] = min(ndp[i], ndp[i−1] + p) within each factory pass (or a virtual factory with unlimited capacity and cost p per robot). Time stays O(n²·m), space O(n)."
+    },
+    {
+      "q": "Can space be reduced further if m is huge but total limit is small?",
+      "a": "Only factories with limit > 0 matter; compress them first, then the same rolling DP runs in O(n²·T) time and O(n) space where T is the number of usable factories."
+    },
+    {
+      "q": "What if each factory repairs robots within a radius r (|robot − pos| ≤ r)?",
+      "a": "The block transition is only valid if every robot in the block is within r of the factory; add that check inside the k-loop and break early when the farthest robot exceeds r. Time stays O(n²·m), space O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minimumTotalDistance(vector<int>& robot, vector<vector<int>>& factory) {\n        sort(robot.begin(), robot.end());\n        sort(factory.begin(), factory.end(),\n             [](const vector<int>& a, const vector<int>& b) { return a[0] < b[0]; });\n        int n = robot.size(), m = factory.size();\n        const long long INF = LLONG_MAX / 4;\n        vector<long long> dp(n + 1, INF), ndp(n + 1);\n        dp[0] = 0;\n        for (int j = 0; j < m; j++) {\n            ndp = dp;\n            long long pos = factory[j][0];\n            int limit = factory[j][1];\n            for (int i = 1; i <= n; i++) {\n                long long cost = 0;\n                for (int k = 1; k <= limit && k <= i; k++) {\n                    cost += llabs((long long)robot[i - k] - pos);\n                    if (dp[i - k] < INF && dp[i - k] + cost < ndp[i])\n                        ndp[i] = dp[i - k] + cost;\n                }\n            }\n            dp = ndp;\n        }\n        return dp[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

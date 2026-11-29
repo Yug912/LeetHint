@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-value-of-function-in-a-ball-passing-game",
+  "title": "Maximize Value of Function in a Ball Passing Game",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Lifting",
+  "tc": "O(n log k)",
+  "sc": "O(n log k)",
+  "spaceBreakdown": "- nxt table (vector<vector<int>>): LOG × n ints → O(n log k)\n- sm table (vector<vector<long long>>): LOG × n long longs → O(n log k)\n- recursion depth: none (iterative)\n- not counted: input receiver, returned value",
+  "approach": "The path is a fixed functional graph, so use binary lifting: for each player x and each power 2^i, precompute the player reached after 2^i passes and the sum of all players touched in those 2^i passes. Then decompose k into bits and jump accordingly, accumulating the sum plus the starting index x; the answer is the max over all x. This is correct because jumps of powers of two compose exactly, covering any k ≤ 10^10 with ~34 levels.",
+  "hints": [
+    "k can be up to 10^10 but n ≤ 10^5 - how can you simulate k passes for every starting player without ever taking k steps one at a time?",
+    "Build binary-lifting tables: nxt[x][i] = player reached after 2^i passes, sm[x][i] = sum of ids touched in those passes. E.g. in receiver=[1,1,1,2,3], from player 4 one pass gives (nxt=3, sm=3), two passes give (nxt=1, sm=3+1=4).",
+    "```\nfor each x: nxt[x][0]=receiver[x], sm[x][0]=receiver[x]\nfor i in 1..LOG:\n    for each x:\n        m = nxt[x][i-1]\n        nxt[x][i] = nxt[m][i-1]\n        sm[x][i]  = sm[x][i-1] + sm[m][i-1]\nans = 0\nfor each start x:\n    cur = x, total = x\n    for each set bit i of k:\n        total += sm[cur][i], cur = nxt[cur][i]\n    ans = max(ans, total)\nreturn ans\n```",
+    "**Smallest input** - n = 1, the only player passes to himself.\n`Input: receiver = [0], k = 10000000000` → `Expected: 0`\n⚠️ Bug: initializing ans to a nonzero value or assuming a pass always moves → returns a wrong positive value instead of 0.\n\n**Overflow of the score** - n = 10^5 and k = 10^10 gives a score up to ~10^5 × 10^10 = 10^15.\n`Input: receiver = [0,0,...,0] (n=10^5), k = 10000000000` → `Expected: 99990000000000` (start x = n-1 = 99999, score = 99999 + 99999×10^10)\n⚠️ Bug: storing sm or total in int → overflows 2^31−1 and returns a garbage/negative value.\n\n**Self-loop at index 0** - receiver[0] = 0 makes player 0 touch himself every pass.\n`Input: receiver = [0,1], k = 2` → `Expected: 3` (start x=1: 1+1+1=3; start x=0: 0+0+0=0)\n⚠️ Bug: skipping the starting player's own id in the total (starting total at 0 instead of x) → returns 2 instead of 3.\n\n**k exactly a power of two** - only one bit set, so the top table level must exist.\n`Input: receiver = [2,0,1], k = 4` → `Expected: 6`\n⚠️ Bug: building levels only up to floor(log2(k)) exclusive of bit 2 (LOG too small by one) → reads out of range or misses the jump, wrong answer."
+  ],
+  "followUps": [
+    {
+      "q": "What if k could be up to 10^18?",
+      "a": "The same binary lifting works unchanged - just raise LOG to ~60, giving O(n log k) time and O(n log k) space (~60 levels). No other change is needed since jumps compose for any k."
+    },
+    {
+      "q": "What if memory is limited to O(n)?",
+      "a": "Process the bits of k from the most significant downward, keeping only two O(n) arrays for the current level and updating (cur, total) per start - but that requires restarting per start, so instead keep one O(n) level table and re-derive: actually keep nxt and sm for the current level only, iterating starts bit by bit is not composable per start; the standard trick is to answer all starts simultaneously by carrying (cur, total) vectors through the bits, using O(n) extra space and O(n log k) time."
+    },
+    {
+      "q": "What if you must return the starting player achieving the maximum, with ties broken by smallest index?",
+      "a": "Track argmax during the same final loop: update the answer only when total is strictly greater, so the first (smallest) x with the maximum is kept. Time and space stay O(n log k) / O(n log k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long getMaxFunctionValue(vector<int>& receiver, long long k) {\n        int n = receiver.size();\n        int LOG = 1;\n        while ((1LL << LOG) <= k) LOG++;\n        vector<vector<int>> nxt(LOG, vector<int>(n));\n        vector<vector<long long>> sm(LOG, vector<long long>(n));\n        for (int x = 0; x < n; x++) {\n            nxt[0][x] = receiver[x];\n            sm[0][x] = receiver[x];\n        }\n        for (int i = 1; i < LOG; i++) {\n            for (int x = 0; x < n; x++) {\n                int m = nxt[i - 1][x];\n                nxt[i][x] = nxt[i - 1][m];\n                sm[i][x] = sm[i - 1][x] + sm[i - 1][m];\n            }\n        }\n        long long ans = 0;\n        for (int x = 0; x < n; x++) {\n            long long total = x;\n            int cur = x;\n            for (int i = 0; i < LOG; i++) {\n                if ((k >> i) & 1) {\n                    total += sm[i][cur];\n                    cur = nxt[i][cur];\n                }\n            }\n            ans = max(ans, total);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

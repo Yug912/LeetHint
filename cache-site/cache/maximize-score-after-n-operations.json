@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-score-after-n-operations",
+  "title": "Maximize Score After N Operations",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask DP",
+  "tc": "O(4^n * n^2 * log V)",
+  "sc": "O(4^n)",
+  "spaceBreakdown": "- vector<int> dp: 2^n entries (≤ 16384) → O(2^n)\n- vector<int> a: copy of input, n elements → O(n)\n- recursion call stack: up to n/2 = 7 levels → O(n)\n- int n, full: O(1)",
+  "approach": "With at most 14 elements, we can represent the set of \"already used\" indices as a bitmask. The state is fully determined by this mask: the operation number is `popcount(mask)/2 + 1`, and we try every pair of unused indices, recursing on the new mask. Memoizing on the mask gives us O(2^n · n²) time, which is trivial for n ≤ 14. The DP naturally explores every matching and every ordering, so it finds the optimal assignment of multipliers to pairs without any greedy assumption.",
+  "hints": [
+    "After some pairs have been removed, what is the only thing that affects all future operation scores? The array has at most 14 elements since n ≤ 7.",
+    "Bitmask DP over used indices, memoized. For nums=[3,4,6,8], state mask=0101 (used indices 0,2 = values 3,6) at operation 2 tries pair (4,8): 2×gcd(4,8)=8, plus solve(1111)=0, giving 8.",
+    "```\nsolve(mask):\n  if mask == full: return 0\n  if memo[mask] exists: return memo[mask]\n  op = popcount(mask) / 2 + 1\n  best = 0\n  for each pair (i, j) with both bits unset in mask:\n    best = max(best, op * gcd(nums[i], nums[j]) + solve(mask | (1<<i) | (1<<j)))\n  memo[mask] = best\n  return best\nreturn solve(0)\n```",
+    "**Smallest input** - n=1, only one pair possible.\n`Input: nums = [1,2]` → `Expected: 1`\n⚠️ Bug: using `op = popcount(mask) / 2` without `+ 1` → returns 0 × gcd(1,2) = 0.\n\n**Greedy by largest gcd fails** - the largest gcd should get the largest multiplier, not the first.\n`Input: nums = [3,4,6,8]` → `Expected: 11`\n⚠️ Bug: greedy picks (4,8) gcd 4 at operation 1 → 1×4 + 2×3 = 10.\n\n**All elements equal** - every pair has the same gcd, all matchings tie.\n`Input: nums = [6,6,6,6]` → `Expected: 18`\n⚠️ Bug: 0-indexed operation number → returns 0×6 + 1×6 = 6.\n\n**Duplicates with non-obvious optimal pairing** - pairing equal values together beats mixing.\n`Input: nums = [2,2,4,4]` → `Expected: 10`\n⚠️ Bug: greedy by largest gcd picks (4,4) first → 1×4 + 2×2 = 8."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 14 (28 elements)?",
+      "a": "2^28 ≈ 268M states is too large for bitmask DP. The problem becomes finding a perfect matching that maximizes a sum where multipliers are assigned by sorted gcd order - a nonlinear matching objective. A Blossom-algorithm variant or integer programming would be needed, with time complexity at least O(n³)."
+    },
+    {
+      "q": "What if the multiplier for operation i is i² instead of i?",
+      "a": "The same DP works unchanged - replace `op * gcd` with `op * op * gcd` in the recurrence. State space and transitions are identical. TC remains O(2^n · n²), SC O(2^n)."
+    },
+    {
+      "q": "What if elements can be reused (not removed after pairing)?",
+      "a": "Each operation independently picks any two elements. Compute all C(n,2) gcd values, sort them, and assign the largest gcd to the largest multiplier by the rearrangement inequality. TC: O(n² log n) for computing and sorting all pairs."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    int full;\n    vector<int> a;\n    vector<int> dp;\n\n    int gcd(int x, int y) {\n        while (y) {\n            int t = y;\n            y = x % y;\n            x = t;\n        }\n        return x;\n    }\n\n    int solve(int mask) {\n        if (mask == full) return 0;\n        if (dp[mask] != -1) return dp[mask];\n        int bits = __builtin_popcount(mask);\n        int op = bits / 2 + 1;\n        int best = 0;\n        for (int i = 0; i < n; i++) {\n            if (mask & (1 << i)) continue;\n            for (int j = i + 1; j < n; j++) {\n                if (mask & (1 << j)) continue;\n                int newMask = mask | (1 << i) | (1 << j);\n                int cand = op * gcd(a[i], a[j]) + solve(newMask);\n                if (cand > best) best = cand;\n            }\n        }\n        return dp[mask] = best;\n    }\n\npublic:\n    int maxScore(vector<int>& nums) {\n        a = nums;\n        n = (int)nums.size();\n        full = (1 << n) - 1;\n        dp.assign(1 << n, -1);\n        return solve(0);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

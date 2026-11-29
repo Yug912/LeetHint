@@ -1,0 +1,40 @@
+{
+  "slug": "kth-smallest-product-of-two-sorted-arrays",
+  "title": "Kth Smallest Product of Two Sorted Arrays",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer + Two-Pointer Counting",
+  "tc": "O((n + m) log(2·10^10))",
+  "sc": "O(1)",
+  "spaceBreakdown": "- neg2/pos2 buffers: none - sign segments of nums2 are accessed by index boundaries (nz, z2, pz) directly in the sorted input\n- two-pointer integers p, q, r, counters: O(1)\n- recursion: none\n- not counted: input arrays nums1, nums2",
+  "approach": "Binary search on the answer value V over [-10^10, 10^10]: the count of pairs with product ≤ V is monotone non-decreasing in V, so the k-th smallest is the smallest V with count(V) ≥ k. Counting pairs ≤ V is done in O(n+m) with monotone two pointers over the four sign combinations (a<0/a>0 × b<0/b>0), since within each sign class the qualifying set of nums2 is a prefix or suffix that only grows/shrinks monotonically as a increases. Zero products are counted directly as a0·m + (n−a0)·z2 when V ≥ 0. Total O((n+m)·log V), O(1) extra space.",
+  "hints": [
+    "If I fix a candidate value V, is there an order in which the products a·b fall relative to V that repeats predictably as a walks through nums1 in sorted order? With up to 5·10^4 × 5·10^4 = 2.5·10^9 pairs, generating them individually is hopeless - what property of the sorted arrays lets you count pairs below V without listing them?",
+    "Binary search the answer V in [-10^10, 10^10]; for each V count pairs with product ≤ V in O(n+m) using two pointers that slide monotonically over each sign segment of nums2. Example 1: counting V=8 gives a=2 → both 3,4 qualify (count 2), a=5 → none; count(7)=1, so the 2nd smallest is 8.",
+    "lo = -10^10, hi = 10^10\nwhile lo < hi:\n    mid = lo + (hi - lo) / 2\n    if countPairs(mid) >= k: hi = mid\n    else: lo = mid + 1\nreturn lo\n\ncountPairs(x):\n    c = (x >= 0) ? zeroPairs : 0        # a0*m + (n-a0)*z2\n    for a in negatives of nums1 (ascending):\n        advance pointer over positives while a*b > x   → add suffix size\n        retreat pointer over negatives while a*b <= x  → add suffix size\n    for a in positives of nums1 (ascending):\n        retreat pointer over positives while a*b > x   → add prefix size\n        advance pointer over negatives while a*b <= x  → add prefix size\n    return c",
+    "**Single negative × single positive, k=1** - smallest input with a negative product.\n`Input: nums1 = [-2], nums2 = [3], k = 1` → `Expected: -6`\n⚠️ Bug: binary searching only [0, 10^10] or using int for the mid value → returns 0 or wraps; the answer -6 is never reachable.\n\n**Ties across sign boundaries** - duplicate products from different sign pairs.\n`Input: nums1 = [-1,1], nums2 = [-1,1], k = 2` → `Expected: -1`\n⚠️ Bug: counting strict inequality (< instead of ≤) in the pointer condition → count(-1) = 0 instead of 2 → returns 1.\n\n**All-equal values** - every product identical, pointer must not overshoot on equal elements.\n`Input: nums1 = [1,1], nums2 = [1], k = 2` → `Expected: 1`\n⚠️ Bug: advancing the pointer with `a*b >= x` (excluding ties) → count(1) = 0 → returns 2, a value that is not even a product.\n\n**Overflow past 2^31 − 1** - 10^5 × 10^5 = 10^10 ≫ 2^31 − 1 ≈ 2.1·10^9.\n`Input: nums1 = [100000], nums2 = [100000], k = 1` → `Expected: 10000000000`\n⚠️ Bug: computing a*b or the search bounds in int → 10^10 overflows to a wrong/negative value → returns garbage such as 1410065408.\n\n**Zeros on both sides** - zero products come from a=0 or b=0 and must all be counted when V ≥ 0.\n`Input: nums1 = [-4,-2,0,3], nums2 = [2,4], k = 6` → `Expected: 0`\n⚠️ Bug: counting only a=0 pairs (a0·m = 2) but forgetting (n−a0)·z2-style coverage of b=0, or skipping zeros entirely → count(0) = 4 < 6 → returns 2 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the arrays are unsorted?",
+      "a": "Sort them first; sorting dominates at O(n log n + m log m), then the same binary search + two-pointer counting runs unchanged. Total O(n log n + m log m + (n+m) log V), still O(1) auxiliary beyond sorting."
+    },
+    {
+      "q": "Can you return the k smallest products, not just the k-th?",
+      "a": "Binary search the k-th value V, then walk the same four sign-segment pointer passes a second time collecting every pair with product ≤ V (ties included), stopping once k are gathered. This is O((n+m) log V + k) time and O(k) space for the output."
+    },
+    {
+      "q": "What if nums2 is given as a stream (only m values fit in memory)?",
+      "a": "Precompute the boundary counts of nums2's sign segments and its extreme values via a streaming pass, then run the identical binary search - the two-pointer count only ever needs nums2 in sorted order, which a stream can supply if pre-sorted externally, otherwise replace pointers with per-a binary searches at O(n log m log V) time and O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long kthSmallestProduct(vector<int>& nums1, vector<int>& nums2, long long k) {\n        int n = nums1.size(), m = nums2.size();\n        int nz = 0, z2 = 0;\n        while (nz < m && nums2[nz] < 0) nz++;\n        int t = nz;\n        while (t < m && nums2[t] == 0) { z2++; t++; }\n        int pz = nz + z2;          // positives of nums2 start here\n        int ps = m - pz;           // positives count\n        int na = 0, a0 = 0;\n        while (na < n && nums1[na] < 0) na++;\n        int i = na;\n        while (i < n && nums1[i] == 0) { a0++; i++; }\n\n        auto count = [&](long long x) -> long long {\n            long long c = 0;\n            if (x >= 0) c += (long long)a0 * m + (long long)(n - na - a0) * z2;\n            // a < 0 (ascending: most negative first)\n            int p = 0, q = nz;\n            for (int t2 = 0; t2 < na; t2++) {\n                long long a = nums1[t2];\n                while (p < ps && a * nums2[pz + p] > x) p++;   // suffix of positives\n                c += ps - p;\n                while (q > 0 && a * nums2[q - 1] <= x) q--;    // suffix of negatives\n                c += nz - q;\n            }\n            // a > 0 (ascending)\n            p = ps;\n            int r = 0;\n            for (int t2 = na + a0; t2 < n; t2++) {\n                long long a = nums1[t2];\n                while (p > 0 && a * nums2[pz + p - 1] > x) p--; // prefix of positives\n                c += p;\n                while (r < nz && a * nums2[r] <= x) r++;        // prefix of negatives\n                c += r;\n            }\n            return c;\n        };\n\n        long long lo = -10000000000LL, hi = 10000000000LL;\n        while (lo < hi) {\n            long long mid = lo + (hi - lo) / 2;\n            if (count(mid) >= k) hi = mid;\n            else lo = mid + 1;\n        }\n        return lo;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

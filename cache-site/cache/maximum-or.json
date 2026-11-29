@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-or",
+  "title": "Maximum OR",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prefix/Suffix OR",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> suffix: n+1 entries → O(n)\n- int prefix: single variable → O(1)\n- long long ans: single variable → O(1)\n- not counted: input nums, returned value",
+  "approach": "The key insight is that all k operations should be applied to a single element: multiplying by 2 shifts bits left, and concentrating all k shifts on one element pushes its highest bit to position h+k, which dominates any split configuration (2^(h+k) exceeds the sum of all lower bits). For each element i, the candidate is (nums[i] << k) | (OR of all other elements). We compute the OR of all other elements efficiently using a suffix OR array and a running prefix OR, then take the maximum candidate over all i.",
+  "hints": [
+    "Each operation doubles one element, shifting all its set bits one position higher. With k operations to distribute, what determines the highest bit position reachable in the final OR?",
+    "Use prefix OR and suffix OR arrays. For nums = [12, 9] with k = 1: suffix[1] = 9, so candidate for index 1 is (9 << 1) | 12 | 0 = 30.",
+    "```\nsuffix[i] = OR of nums[i..n-1]\nprefix = 0, ans = 0\nfor i = 0 to n-1:\n    candidate = (nums[i] << k) | prefix | suffix[i+1]\n    ans = max(ans, candidate)\n    prefix = prefix | nums[i]\nreturn ans\n```",
+    "**Single element** - n = 1, both prefix and suffix are 0.\n`Input: nums = [5], k = 3` → `Expected: 40`\n⚠️ Bug: allocating suffix with size n instead of n+1 → suffix[1] out of bounds, undefined behavior\n\n**Overflow** - 10^9 shifted left by 15 gives ~3.28 × 10^13, exceeding INT_MAX.\n`Input: nums = [1000000000], k = 15` → `Expected: 32768000000000`\n⚠️ Bug: storing candidate in `int` → overflow, returns 0\n\n**Concentration choice** - concentrating on index 0 gives 2, but index 1 gives 5.\n`Input: nums = [1,2], k = 1` → `Expected: 5`\n⚠️ Bug: only trying the first element → returns (1<<1)|2 = 2\n\n**Last element optimal** - the best element to concentrate on is the last one.\n`Input: nums = [1,2,4], k = 1` → `Expected: 11`\n⚠️ Bug: only trying the first element → returns (1<<1)|2|4 = 6"
+  ],
+  "followUps": [
+    {
+      "q": "What if you could split the k operations among multiple elements instead of concentrating on one?",
+      "a": "This becomes a harder combinatorial optimization. A greedy approach would iteratively pick the element whose next shift adds the most new bits to the running OR, repeating k times. Each step costs O(n · B) where B is the bit-width, giving TC O(k · n · B), SC O(1)."
+    },
+    {
+      "q": "What if k can be up to 10^9?",
+      "a": "Since k > 30, the shifted bits never overlap with existing bits, so candidate for element i equals (prefix[i] | suffix[i+1]) + (nums[i] << k) with no OR collision. The shifted term dominates, so the best i is the one with the largest nums[i]. The answer requires big-integer representation. TC O(n), SC O(n) for prefix/suffix plus O(k/64) for the output."
+    },
+    {
+      "q": "What if the array arrives as a stream with only O(1) storage?",
+      "a": "Replace prefix/suffix arrays with a total OR and a 30-element bit-frequency count. For each element, the OR of all others has bit p set iff count[p] > (nums[i] has bit p). Compute candidate on the fly and track the max. TC O(n · 30), SC O(30) = O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximumOr(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<int> suffix(n + 1, 0);\n        for (int i = n - 1; i >= 0; --i) {\n            suffix[i] = suffix[i + 1] | nums[i];\n        }\n        long long ans = 0;\n        int prefix = 0;\n        for (int i = 0; i < n; ++i) {\n            long long cand = ((long long)nums[i] << k) | prefix | suffix[i + 1];\n            ans = max(ans, cand);\n            prefix |= nums[i];\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

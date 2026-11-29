@@ -1,0 +1,40 @@
+{
+  "slug": "gcd-sort-of-an-array",
+  "title": "GCD Sort of an Array",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Union-Find with Prime Factorization",
+  "tc": "O(V log log V + n log V + n log n)",
+  "sc": "O(V + n)",
+  "spaceBreakdown": "- vector<int> spf(MAXV): 100001 ints → O(V)\n- vector<int> parent(MAXV): 100001 ints → O(V)\n- vector<int> rnk(MAXV): 100001 ints → O(V)\n- vector<int> sorted_nums: copy of nums → O(n)\n- sort() stack: introsort uses O(log n) → O(log n)\n- not counted: input nums",
+  "approach": "Two elements can be swapped (transitively) iff they share a common prime factor, so we build a union-find over numbers and their prime factors. Using a smallest-prime-factor (SPF) sieve up to 10^5, each element is factorized in O(log V) and unioned with all its prime factors. After processing all elements, we sort a copy of the array and verify that for every position, the original and sorted values share the same union-find root - if so, they can be swapped into place; otherwise, sorting is impossible.",
+  "hints": [
+    "Two numbers have GCD > 1 exactly when they share a common prime factor. Given that swaps are transitive, which groups of array elements can freely rearrange among themselves?",
+    "Use a union-find (disjoint set union). For each number, union it with every prime factor found via an SPF sieve. For nums = [7,21,3]: 21's primes are 3 and 7, so 7, 21, and 3 all land in one component and can be rearranged freely.",
+    "```\nsieve smallest prime factor up to max value\nfor each x in nums:\n    v = x\n    while v > 1:\n        p = spf[v]\n        union(x, p)\n        while v % p == 0: v /= p\nsorted = sort(nums)\nfor i in 0..n-1:\n    if find(nums[i]) != find(sorted[i]):\n        return false\nreturn true\n```",
+    "**Single element** - n=1, already sorted.\n`Input: nums = [2]` → `Expected: true`\n⚠️ Bug: guard clause `if (n < 2) return false;` → returns false\n\n**Composite with multiple prime factors** - must union with ALL prime factors, not just the smallest.\n`Input: nums = [7, 21, 3]` → `Expected: true`\n⚠️ Bug: unioning 21 only with spf[21]=3, skipping prime factor 7 → 7 and 21 stay disconnected → returns false\n\n**Already sorted, disconnected elements** - no swaps needed, must return true.\n`Input: nums = [2, 3, 5]` → `Expected: true`\n⚠️ Bug: returning false when no two elements share a common factor → returns false\n\n**Largest allowed value** - nums[i] = 10^5, tests SPF array bounds.\n`Input: nums = [100000, 50000]` → `Expected: true`\n⚠️ Bug: SPF array sized to 100000 instead of 100001 → out-of-bounds read on spf[100000] → undefined behavior"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10^12? How would you factorize efficiently?",
+      "a": "An SPF sieve up to 10^12 is infeasible (too much memory). Use Pollard's rho algorithm for factorization, which runs in O(V^(1/4)) per number with high probability. The union-find structure stays the same, but the overall time becomes O(n · V^(1/4) + n log n)."
+    },
+    {
+      "q": "Instead of returning true/false, output the minimum number of swaps needed to sort the array.",
+      "a": "Within each connected component, the minimum swaps to sort equals (component size − number of cycles in the permutation mapping original positions to sorted positions). Compute cycle decomposition per component and sum (size − cycles). Time stays O(V log log V + n log V + n log n); space unchanged."
+    },
+    {
+      "q": "What if elements arrive in a stream and you must answer after each insertion whether the current array is sortable?",
+      "a": "Maintain the union-find incrementally: for each new element, factorize and union as before. Keep a sorted multiset of current elements and check that each original value's root matches its sorted counterpart's root. Each insertion costs O(log V) for factorization plus O(log n) for multiset operations, giving O(n log V + n log n) total."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool gcdSort(vector<int>& nums) {\n        const int MAXV = 100001;\n        // Smallest prime factor sieve\n        vector<int> spf(MAXV);\n        for (int i = 0; i < MAXV; i++) spf[i] = i;\n        for (int i = 2; i * i < MAXV; i++) {\n            if (spf[i] == i) {\n                for (int j = i * i; j < MAXV; j += i) {\n                    if (spf[j] == j) spf[j] = i;\n                }\n            }\n        }\n        // Union-Find\n        vector<int> parent(MAXV), rnk(MAXV, 0);\n        for (int i = 0; i < MAXV; i++) parent[i] = i;\n\n        auto find = [&](int x) -> int {\n            while (parent[x] != x) {\n                parent[x] = parent[parent[x]];\n                x = parent[x];\n            }\n            return x;\n        };\n\n        auto unite = [&](int a, int b) {\n            int ra = find(a), rb = find(b);\n            if (ra == rb) return;\n            if (rnk[ra] < rnk[rb]) { int t = ra; ra = rb; rb = t; }\n            parent[rb] = ra;\n            if (rnk[ra] == rnk[rb]) rnk[ra]++;\n        };\n\n        // Union each number with all its prime factors\n        for (int x : nums) {\n            int v = x;\n            while (v > 1) {\n                int p = spf[v];\n                unite(x, p);\n                while (v % p == 0) v /= p;\n            }\n        }\n\n        // Sort a copy and verify component membership\n        vector<int> sorted_nums = nums;\n        sort(sorted_nums.begin(), sorted_nums.end());\n\n        int n = (int)nums.size();\n        for (int i = 0; i < n; i++) {\n            if (find(nums[i]) != find(sorted_nums[i])) return false;\n        }\n        return true;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

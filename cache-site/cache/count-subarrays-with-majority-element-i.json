@@ -1,0 +1,40 @@
+{
+  "slug": "count-subarrays-with-majority-element-i",
+  "title": "Count Subarrays With Majority Element I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prefix Sum + Fenwick Tree (BIT)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> prefix: n+1 entries → O(n)\n- vector<long long> vals: n+1 entries (sorted copy for coordinate compression) → O(n)\n- vector<int> bit: m+1 entries, m ≤ n+1 → O(n)\n- recursion depth: none\n- not counted: input nums, returned int",
+  "approach": "Transform each element: `target` → `+1`, everything else → `−1`. A subarray has `target` as majority iff its transformed sum is strictly positive. With prefix sums `P`, subarray `nums[i..j]` is valid iff `P[j+1] − P[i] > 0`, i.e. `P[i] < P[j+1]` for `0 ≤ i ≤ j`. We sweep `j` left to right, maintaining a Fenwick tree (BIT) over coordinate-compressed prefix values; for each `j` we query how many previously-seen prefix values are strictly less than `P[j+1]`, then insert `P[j+1]`.",
+  "hints": [
+    "If you replace every `target` occurrence with `+1` and every other element with `−1`, what does the sum of a subarray tell you about whether `target` is its majority? The array length can be up to 1000.",
+    "Use a Fenwick tree (BIT) over coordinate-compressed prefix sums. For `nums = [1,2,2,3], target = 2`, the prefix sums are `[0,−1,0,1,0]`; at `j=2` we query how many earlier prefix values are `< 1` (the value `P[3]`), which is 3, contributing subarrays ending at index 2.",
+    "```\nP[0] = 0\nfor i in 1..n: P[i] = P[i-1] + (nums[i-1]==target ? 1 : -1)\ncompress P values to ranks 1..m\ninsert rank(P[0]) into BIT\nans = 0\nfor j in 0..n-1:\n    r = rank(P[j+1])\n    ans += BIT_query(r - 1)   # count P[i] < P[j+1], i in [0,j]\n    BIT_update(r)\nreturn ans\n```",
+    "**Single element** - n = 1, the smallest valid input\n`Input: nums = [2], target = 2` → `Expected: 1`\n⚠️ Bug: not inserting `P[0]` into the BIT before the loop → returns 0\n\n**Target absent** - target never appears, all prefix sums strictly decreasing\n`Input: nums = [1,2,3], target = 4` → `Expected: 0`\n⚠️ Bug: using raw prefix-sum values as array indices without coordinate compression → out-of-bounds access on negative sums\n\n**Tied prefix sums** - the same prefix value appears at multiple positions\n`Input: nums = [2,1,1], target = 2` → `Expected: 1`\n⚠️ Bug: calling `query(r)` instead of `query(r-1)`, counting `P[i] ≤ P[j+1]` instead of `<` → returns 2\n\n**All elements equal to target** - every subarray is valid, answer is n(n+1)/2\n`Input: nums = [1,1,1,1], target = 1` → `Expected: 10`\n⚠️ Bug: querying with `P[j]` instead of `P[j+1]` (off-by-one on the right endpoint) → returns 6"
+  ],
+  "followUps": [
+    {
+      "q": "What if `nums.length` can be up to 10^5 - does the approach still work?",
+      "a": "Yes. The BIT approach is O(n log n) time and O(n) space, which handles 10^5 comfortably. Coordinate compression keeps the BIT size at most n+1 regardless of the value range of prefix sums."
+    },
+    {
+      "q": "What if we must answer for multiple different targets on the same array?",
+      "a": "Each target defines its own +1/−1 transform and prefix-sum sequence, so run the same BIT sweep independently per target. Total time is O(k · n log n) for k targets; the BIT and prefix arrays are reused between queries so space stays O(n)."
+    },
+    {
+      "q": "What if `nums` arrives as a stream and we must report the running count after each new element?",
+      "a": "Maintain the running prefix sum and a BIT of all prefix values seen so far. After appending element `j`, query the BIT for the count of past prefix values strictly less than the new prefix sum and add it to the running answer. Each step is O(log n), total O(n log n) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countMajoritySubarrays(vector<int>& nums, int target) {\n        int n = nums.size();\n        vector<long long> prefix(n + 1, 0);\n        for (int i = 0; i < n; i++) {\n            prefix[i + 1] = prefix[i] + (nums[i] == target ? 1LL : -1LL);\n        }\n        vector<long long> vals = prefix;\n        sort(vals.begin(), vals.end());\n        vals.erase(unique(vals.begin(), vals.end()), vals.end());\n        int m = (int)vals.size();\n        vector<int> bit(m + 1, 0);\n        auto rankOf = [&](long long v) -> int {\n            return (int)(lower_bound(vals.begin(), vals.end(), v) - vals.begin()) + 1;\n        };\n        auto update = [&](int r) {\n            for (; r <= m; r += r & (-r)) bit[r]++;\n        };\n        auto query = [&](int r) -> int {\n            int s = 0;\n            for (; r > 0; r -= r & (-r)) s += bit[r];\n            return s;\n        };\n        long long ans = 0;\n        update(rankOf(prefix[0]));\n        for (int j = 0; j < n; j++) {\n            int r = rankOf(prefix[j + 1]);\n            ans += query(r - 1);\n            update(r);\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "longest-palindrome-after-substring-concatenation-ii",
+  "title": "Longest Palindrome After Substring Concatenation II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Manacher + Rolling-Row Pair DP",
+  "tc": "O(n·m + n + m)",
+  "sc": "O(n + m)",
+  "spaceBreakdown": "- Manacher d1/d2 + add/best arrays for s: O(n) (freed before t's, but peak O(n))\n- same arrays for reversed t plus q array: O(m)\n- two rolling dp rows of size m: O(m)\n- recursion: none (iterative)\n- not counted: inputs s, t",
+  "approach": "For every pair (i, j), let dp[i][j] be the best palindrome whose s-part starts exactly at i and whose t-part ends exactly at j: if s[i]==t[j] it is max(p[i], q[j], 2+dp[i+1][j-1]), else max(p[i], q[j]), where p[i] is the longest palindrome starting at i in s and q[j] the longest ending at j in t. p and q come from Manacher's algorithm (odd+even radii, then a left-to-right sweep of decreasing-by-2 contributions), in O(n+m). The dp table only reads the previous anti-diagonal (row i+1), so two rolling rows of size m suffice; the answer is the maximum over all cells (≥1 always).",
+  "hints": [
+    "Every candidate string is a piece of s followed by a piece of t, so its first character sits at some index of s and its last at some index of t. If you fix that (start, end) pair of positions, what single property must those two boundary characters satisfy before the inside can even matter?",
+    "Use a DP table over (i in s, j in t) plus Manacher's algorithm to get, for each i, the longest palindrome starting at i in s, and for each j, the longest one ending at j in t. In example 4, cell (0,4) matches 'a'...'a' and becomes 2 + cell(1,3), which chains 'b'...'b' and 'c'...'c' down to 5.",
+    "p[i] = longest palindrome starting at i in s      # via Manacher radii + sweep\nq[j] = longest palindrome ending at j in t        # Manacher on reversed t\nfor i from n-1 down to 0:\n    for j from 0 to m-1:\n        best = max(p[i], q[j])\n        if s[i] == t[j]:\n            inner = (i+1 < n and j > 0) ? row_below[j-1] : 0\n            best = max(best, 2 + inner)\n        answer = max(answer, best)\n    row_below = current row",
+    "**Smallest input** - both strings length 1, answer comes only from the combined case.\n`Input: s = \"a\", t = \"a\"` → `Expected: 2`\n⚠️ Bug: initialising the inner value to an impossible sentinel like -1 instead of 0 when i+1==n or j==0 → returns 1.\n\n**All-equal block in t** - the whole answer lives inside t, s contributes nothing.\n`Input: s = \"b\", t = \"aaaa\"` → `Expected: 4`\n⚠️ Bug: computing q directly on t instead of on reversed t (mixing up \"ending at j\") → returns 1.\n\n**Cross-boundary even palindrome** - the inner part is itself a cross concat, not a plain substring.\n`Input: s = \"ab\", t = \"ba\"` → `Expected: 4`\n⚠️ Bug: only extending with palindromic inner substrings (forgetting the 2+dp chain for a non-palindromic inner like \"bb\" split across both strings) → returns 3.\n\n**Fallback terms in the max** - a matched cell must still allow a one-sided palindrome deeper inside.\n`Input: s = \"abcde\", t = \"ecdba\"` → `Expected: 5`\n⚠️ Bug: omitting p[i] and q[j] from the max so a mismatched inner cell yields 0 → dp[0][4] becomes 4 instead of 5.\n\n**Reversed-index mapping** - q[j] must read the reversed string's value at m-1-j.\n`Input: s = \"aa\", t = \"aa\"` → `Expected: 4`\n⚠️ Bug: indexing qr[j] instead of qr[m-1-j] → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if |s|, |t| can be up to 10^5?",
+      "a": "The O(n·m) pair DP no longer fits; you would need to group by character and, for each matching pair of positions, query the best inner extension with palindromic-height structures (e.g. Eertree/hashing + binary search per offset), reaching roughly O((n+m)√(n+m)) or O((n+m) log) depending on the bound used. Manacher preprocessing stays O(n+m)."
+    },
+    {
+      "q": "What if t arrives as a stream and only s is fully known?",
+      "a": "Keep Manacher-derived p for s and a single rolling dp row over the columns processed so far, updating q[j] for the arriving prefix of t incrementally (extend palindromes ending at the new character via Manacher-style border extension amortised O(1)). Time becomes O(n·m) total with O(n + m) live memory, same as now, but t is never stored in full."
+    },
+    {
+      "q": "What if memory is capped at O(min(n, m)) beyond the inputs?",
+      "a": "Iterate the outer loop over the shorter string and roll the dp rows over the shorter dimension, while the Manacher arrays for the longer string are recomputed or kept as O(longer) - instead, run Manacher on the longer string streaming its p values row by row so live state is O(min(n,m)). Total time stays O(n·m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestPalindrome(string s, string t) {\n        int n = s.size(), m = t.size();\n        vector<int> p = bestPalStarts(s);\n        reverse(t.begin(), t.end());\n        vector<int> qr = bestPalStarts(t);\n        vector<int> q(m);\n        for (int j = 0; j < m; j++) q[j] = qr[m - 1 - j];\n\n        int ans = 1;\n        vector<int> nxt(m, 0), cur(m, 0);\n        for (int i = n - 1; i >= 0; i--) {\n            for (int j = 0; j < m; j++) {\n                int v = max(p[i], q[j]);\n                if (s[i] == t[j]) {\n                    int inner = (i + 1 < n && j > 0) ? nxt[j - 1] : 0;\n                    v = max(v, 2 + inner);\n                }\n                cur[j] = v;\n                if (v > ans) ans = v;\n            }\n            swap(cur, nxt);\n        }\n        return ans;\n    }\nprivate:\n    vector<int> manacherOdd(const string& str) {\n        int n = str.size();\n        vector<int> d1(n);\n        for (int i = 0, l = 0, r = -1; i < n; i++) {\n            int k = (i > r) ? 1 : min(d1[l + r - i], r - i + 1);\n            while (i - k >= 0 && i + k < n && str[i - k] == str[i + k]) k++;\n            d1[i] = k--;\n            l = i - k; r = i + k;\n        }\n        return d1;\n    }\n    vector<int> manacherEven(const string& str) {\n        int n = str.size();\n        vector<int> d2(n);\n        for (int i = 0, l = 0, r = -1; i < n; i++) {\n            int k = (i > r) ? 0 : min(d2[l + r - i + 1], r - i + 1);\n            while (i + k < n && i - 1 - k >= 0 && str[i + k] == str[i - 1 - k]) k++;\n            d2[i] = k--;\n            l = i - k - 1; r = i + k;\n        }\n        return d2;\n    }\n    vector<int> bestPalStarts(const string& str) {\n        int n = str.size();\n        vector<int> d1 = manacherOdd(str), d2 = manacherEven(str);\n        vector<int> add(n, 0), res(n, 1);\n        for (int c = 0; c < n; c++) {\n            int L = c - d1[c] + 1, len = 2 * d1[c] - 1;\n            if (len > add[L]) add[L] = len;\n            if (d2[c] > 0) {\n                L = c - d2[c]; len = 2 * d2[c];\n                if (len > add[L]) add[L] = len;\n            }\n        }\n        int cur = 0;\n        for (int i = 0; i < n; i++) {\n            int v = cur - 2;\n            if (add[i] > v) v = add[i];\n            cur = v;\n            if (cur > res[i]) res[i] = cur;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

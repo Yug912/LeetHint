@@ -1,0 +1,40 @@
+{
+  "slug": "escape-the-spreading-fire",
+  "title": "Escape the Spreading Fire",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Multi-source BFS + Binary Search on Answer",
+  "tc": "O(m·n·log(10^9))",
+  "sc": "O(m·n)",
+  "spaceBreakdown": "- fire time table vector<vector<int>>: m·n ints → O(m·n)\n- fire BFS queue: up to m·n entries → O(m·n)\n- per-check visited table + person BFS queue: O(m·n) each (reallocated per binary-search step)\n- not counted: input grid",
+  "approach": "Run one multi-source BFS from all initial fire cells to get fireTime[i][j] (earliest minute fire reaches each cell, INF if never). The latest safe waiting time t is monotone (waiting longer only makes arrival later), so binary search t over [0, 10^9]. Feasibility check: BFS the person from (0,0) with wait t; a grass cell (i,j) reached at minute d is safe iff t+d < fireTime[i][j], except the safehouse which also allows t+d == fireTime[i][j] (reaching it as fire arrives counts as safe).",
+  "hints": [
+    "If you decide to wait t minutes before your first step, the minute you arrive at any cell is completely determined by the path length. What single number, precomputed for every cell, would let you instantly decide whether arriving there at a given minute is safe?",
+    "Multi-source BFS from all fire cells gives each cell's earliest fire minute; then binary search the wait time. In Example 1, fire reaches the cell left of the safehouse area such that waiting 3 minutes still lets you arrive at cells strictly before fire - waiting 4 does not.",
+    "fireTime = multi-source BFS from all fire cells (INF if unreachable)\nif not feasible(0): return -1\nbinary search largest t in [0, 10^9] with feasible(t):\n    feasible(t):\n        BFS person from (0,0), level = minutes walked\n        enter grass cell (i,j) at minute d if t+d < fireTime[i][j]\n        if (i,j) is safehouse, allow t+d <= fireTime[i][j]\n        return true if safehouse reached",
+    "**Fire reaches start at minute 1** - every waiting minute is fatal, and even t=0 may fail.\n`Input: [[0,1],[0,0]]` → `Expected: -1`\n⚠️ Bug: allowing equality (t+d == fireTime) on non-target cells → the person \"shares\" a cell with fire and returns 0 instead of -1.\n\n**Fire contained by walls** - fire never reaches the safehouse or the path.\n`Input: [[0,0],[2,1]]` → `Expected: 1000000000`\n⚠️ Bug: capping the binary-search high end at m·n instead of 10^9 → returns 3 instead of 1000000000.\n\n**Arriving at safehouse exactly when fire does** - this counts as safe per the statement.\n`Input: [[0,0,0],[0,0,0],[0,0,1]]`... fire at corner adjacent path: `[[0,0],[0,1]]` → `Expected: 1000000000`\n⚠️ Bug: requiring strict inequality at the safehouse too → returns 0 instead of 1000000000.\n\n**Fire reaches start before any path is walkable** - walls force a long detour while fire is fast.\n`Input: [[0,2,0],[0,2,0],[1,0,0]]` → `Expected: -1`\n⚠️ Bug: checking only the shortest Manhattan path length against fireTime of the target → returns a non-negative value instead of -1."
+  ],
+  "followUps": [
+    {
+      "q": "What if fire spreads every k minutes instead of every minute?",
+      "a": "Multiply each fireTime by k when comparing (fire reaches a cell at k·its BFS distance); the rest of the algorithm is unchanged. Complexity stays O(m·n·log(10^9))."
+    },
+    {
+      "q": "Can we avoid binary search?",
+      "a": "Yes - do a single person-BFS tracking, per cell, the maximum slack (fireTime − arrival time) achievable; the answer is the minimum slack along the best path, with the special equality rule at the safehouse. This gives O(m·n) time and space but is subtler to prove correct."
+    },
+    {
+      "q": "What if only O(1) extra memory is allowed beyond the grid?",
+      "a": "You can overwrite grid with fire times (multi-source BFS in place), but the feasibility check needs a visited marker - reuse a second in-place encoding (e.g. store visited as value 3). Time stays O(m·n·log(10^9)), auxiliary space O(1) beyond the modified input."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maximumMinutes(vector<vector<int>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        const int INF = 1e9;\n        vector<vector<int>> fire(m, vector<int>(n, INF));\n        queue<pair<int,int>> q;\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++)\n                if (grid[i][j] == 1) { fire[i][j] = 0; q.push({i, j}); }\n        int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};\n        while (!q.empty()) {\n            auto [x, y] = q.front(); q.pop();\n            for (int d = 0; d < 4; d++) {\n                int nx = x + dx[d], ny = y + dy[d];\n                if (nx >= 0 && nx < m && ny >= 0 && ny < n &&\n                    grid[nx][ny] == 0 && fire[nx][ny] == INF) {\n                    fire[nx][ny] = fire[x][y] + 1;\n                    q.push({nx, ny});\n                }\n            }\n        }\n        auto feasible = [&](int t) -> bool {\n            if (t >= fire[0][0]) return false;\n            vector<vector<int>> vis(m, vector<int>(n, 0));\n            queue<pair<int,int>> qp;\n            qp.push({0, 0});\n            vis[0][0] = 1;\n            int time = 0;\n            while (!qp.empty()) {\n                int sz = qp.size();\n                while (sz--) {\n                    auto [x, y] = qp.front(); qp.pop();\n                    if (x == m - 1 && y == n - 1)\n                        return time + t <= fire[x][y];\n                    for (int d = 0; d < 4; d++) {\n                        int nx = x + dx[d], ny = y + dy[d];\n                        if (nx < 0 || nx >= m || ny < 0 || ny >= n) continue;\n                        if (grid[nx][ny] != 0 || vis[nx][ny]) continue;\n                        if (nx == m - 1 && ny == n - 1) {\n                            if (time + 1 + t <= fire[nx][ny]) {\n                                vis[nx][ny] = 1;\n                                qp.push({nx, ny});\n                            }\n                        } else if (time + 1 + t < fire[nx][ny]) {\n                            vis[nx][ny] = 1;\n                            qp.push({nx, ny});\n                        }\n                    }\n                }\n                time++;\n            }\n            return false;\n        };\n        if (!feasible(0)) return -1;\n        int lo = 0, hi = 1000000000;\n        while (lo < hi) {\n            int mid = lo + (hi - lo + 1) / 2;\n            if (feasible(mid)) lo = mid;\n            else hi = mid - 1;\n        }\n        return lo;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

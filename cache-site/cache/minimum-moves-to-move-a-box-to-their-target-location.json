@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-moves-to-move-a-box-to-their-target-location",
+  "title": "Minimum Moves to Move a Box to Their Target Location",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "0-1 BFS on (box, player) states",
+  "tc": "O(m²n²)",
+  "sc": "O(m²n²)",
+  "spaceBreakdown": "- vector<int> dist: (m·n)² = up to 160 000 ints → O(m²n²)\n- deque of (dist, state) pairs: at most O(m²n²) entries → O(m²n²)\n- a few scalar variables → O(1)\n- not counted: input grid",
+  "approach": "Search over states (box position, player position); the cost of a state is the number of pushes so far. Player walking costs 0, a push costs 1, so this is a shortest-path problem with 0/1 weights, solved by 0-1 BFS with a deque (equivalently Dijkstra). The first time a state with the box on the target is popped, its cost is the minimum number of pushes; if the queue empties first, return -1.",
+  "hints": [
+    "A move of the box needs the player standing on the exact opposite side - so the same box cell can behave completely differently depending on where the player is. What pair of positions fully determines what can happen next, and since walking is free but pushing costs, what kind of weighted search fits costs of only 0 and 1?",
+    "0-1 BFS with a deque over states (box_row, box_col, player_row, player_col). In Example 1, from box (2,3) the player at (4,4) walks up to (3,4) at cost 0, then pushes left (cost 1) - zero-cost moves go to the deque front, pushes to the back.",
+    "find B, S, T\ndist[start] = 0; deque = [(0, start)]\nwhile deque not empty:\n    pop (d, state) from front; skip if stale\n    if box is on target: return d\n    for each direction:\n        player step into a free non-box cell → relax with cost 0, push front\n        player exactly behind box and cell beyond box free → relax with cost 1, push back\nreturn -1",
+    "**Box already on target** - no push needed regardless of player position.\n`Input: [[\"T\"],[\"B\"],[\"S\"]]` → `Expected: 0`\n⚠️ Bug: starting the search only from push transitions (never inserting the initial state with cost 0) → returns -1.\n\n**Player not behind the box** - a push is legal only when the player stands on the opposite side of the push direction.\n`Input: [[\"#\",\"#\",\"#\"],[\"#\",\"T\",\"B\"],[\"#\",\"S\",\"#\"],[\"#\",\"#\",\"#\"]]` → `Expected: 1`\n⚠️ Bug: pushing whenever the cell beyond the box is free, without checking the player is adjacent on the opposite side → returns 0.\n\n**Unreachable target** - the box can be walled into a dead pocket even though cells look free.\n`Input: [[\"#\",\"#\",\"#\",\"#\"],[\"#\",\"T\",\"#\",\"#\"],[\"#\",\"B\",\".\",\"S\",\"#\"],[\"#\",\"#\",\"#\",\"#\",\"#\"]]` → `Expected: -1`\n⚠️ Bug: returning the player-walk distance or 0 instead of -1 when the deque empties → returns 0.\n\n**Push into a wall cell beyond the box** - the destination of the box, not just the player's cells, must be checked.\n`Input: [[\"S\",\"B\",\"#\",\"T\"]]` → `Expected: -1`\n⚠️ Bug: only checking that the player's side is free before pushing → box \"moves\" into '#', wrong answer or out-of-bounds read."
+  ],
+  "followUps": [
+    {
+      "q": "What if there are multiple boxes and multiple targets?",
+      "a": "The state space explodes to (positions of all boxes × player), so use A* with an admissible heuristic such as the sum of each box's Manhattan distance to its nearest unmatched target. Complexity becomes exponential in the number of boxes in the worst case, but the heuristic prunes heavily in practice."
+    },
+    {
+      "q": "What if we must minimize pushes and, among ties, the total player walking distance?",
+      "a": "Make the cost a pair (pushes, walks): player moves cost (0,1) and pushes cost (1,0), and run Dijkstra with lexicographic comparison on pairs. Time stays O(m²n² log(m²n²)) with a heap; with 0-1 BFS you would instead need a two-level bucket queue."
+    },
+    {
+      "q": "What if memory is limited to O(mn)?",
+      "a": "Store only the box position in a visited set and recompute player reachability with a fresh BFS per box position, iterating box positions by increasing push count (Dijkstra keyed on box cells only). This uses O(mn) memory but costs O((mn)²) time since each box cell may trigger an O(mn) player BFS."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minPushBox(vector<vector<char>>& g) {\n        int m = g.size(), n = g[0].size();\n        int br = 0, bc = 0, pr = 0, pc = 0, tr = 0, tc = 0;\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++) {\n                char c = g[i][j];\n                if (c == 'B') { br = i; bc = j; }\n                else if (c == 'S') { pr = i; pc = j; }\n                else if (c == 'T') { tr = i; tc = j; }\n            }\n        int N = m * n;\n        vector<int> dist(N * N, INT_MAX);\n        deque<pair<int,int>> dq;\n        int s = ((br * n + bc) * m + pr) * n + pc;\n        dist[s] = 0;\n        dq.push_back({0, s});\n        int dr[4] = {1, -1, 0, 0}, dc[4] = {0, 0, 1, -1};\n        while (!dq.empty()) {\n            pair<int,int> top = dq.front(); dq.pop_front();\n            int d = top.first, st = top.second;\n            if (d > dist[st]) continue;\n            int pc2 = st % n; int t = st / n;\n            int pr2 = t % m; t /= m;\n            int bc2 = t % n; int br2 = t / n;\n            if (br2 == tr && bc2 == tc) return d;\n            for (int k = 0; k < 4; k++) {\n                int nr = pr2 + dr[k], nc = pc2 + dc[k];\n                if (nr >= 0 && nr < m && nc >= 0 && nc < n &&\n                    g[nr][nc] != '#' && !(nr == br2 && nc == bc2)) {\n                    int ns = ((br2 * n + bc2) * m + nr) * n + nc;\n                    if (d < dist[ns]) { dist[ns] = d; dq.push_front({d, ns}); }\n                }\n                int prPush = br2 - dr[k], pcPush = bc2 - dc[k];\n                int nbr = br2 + dr[k], nbc = bc2 + dc[k];\n                if (pr2 == prPush && pc2 == pcPush &&\n                    nbr >= 0 && nbr < m && nbc >= 0 && nbc < n &&\n                    g[nbr][nbc] != '#') {\n                    int ns = ((nbr * n + nbc) * m + br2) * n + bc2;\n                    if (d + 1 < dist[ns]) { dist[ns] = d + 1; dq.push_back({d + 1, ns}); }\n                }\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

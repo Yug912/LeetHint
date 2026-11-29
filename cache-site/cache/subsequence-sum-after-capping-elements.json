@@ -1,0 +1,40 @@
+{
+  "slug": "subsequence-sum-after-capping-elements",
+  "title": "Subsequence Sum After Capping Elements",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Incremental Bitset Knapsack Sweep",
+  "tc": "O(n log n + n·k + k·H(n))",
+  "sc": "O(k)",
+  "spaceBreakdown": "- bitset<4001> dp: 4001 bits ≈ 500 bytes → O(k)\n- vector<bool> ans (returned, not counted)\n- sort(): O(log n) stack\n- not counted: input nums, returned vector",
+  "approach": "Sort ascending and sweep cap x from 1 to n, folding every element with value ≤ x into a single bitset knapsack of achievable sums (each element is inserted exactly once over the whole sweep). For cap x, the t = n − (elements ≤ x) remaining elements all become x, so the answer is true iff some m ∈ [0, t] with m·x ≤ k has dp[k − m·x] set. Checking all m costs O(k/x) per x, giving O(n·k/64 + k log n) total time and O(k) bits of space.",
+  "hints": [
+    "As the cap x grows by 1, which elements of the capped array actually change, and how does the set of \"unchanged\" elements relate to the previous cap? With n ≤ 4000 and k ≤ 4000, could one pass over x = 1..n reuse work instead of rebuilding from scratch each time?",
+    "Use a bitset knapsack of reachable sums, updated incrementally as x increases. For nums = [4,3,2,4], k = 5: at x = 2 the bitset holds {0, 2} (element 2 added), and the three elements > 2 each become 2, so you test 5 − m·2 for m = 0..2 against the bitset - all miss, so answer[1] = false.",
+    "sort nums ascending\ndp = bitset with only bit 0 set\ni = 0\nfor x in 1..n:\n    while nums[i] ≤ x: fold nums[i] into dp (sums descending); i++\n    t = n − i\n    for m in 0..t while m·x ≤ k:\n        if dp[k − m·x]: answer[x−1] = true; break",
+    "**Smallest input** - n = 1, nums = [1], k = 1: at x = 1 the element is ≤ x so t = 0 and dp[1] must be set.\n`Input: nums = [1], k = 1` → `Expected: [true]`\n⚠️ Bug: forgetting m = 0 in the multiple loop (requiring at least one capped element) → returns [false].\n\n**All elements above every cap** - no element is ever folded into the bitset for small x.\n`Input: nums = [4,3,2,4], k = 5` → `Expected: [false,false,true,true]`\n⚠️ Bug: iterating m only up to k/x and skipping the t bound check the other way (m > t uses nonexistent capped elements) → at x = 1, m = 5 would wrongly test dp[0] and return [true,false,true,true].\n\n**All elements equal** - many identical values fold in one by one across caps.\n`Input: nums = [2,2,2], k = 6` → `Expected: [false,true,true]` (x=1: sums {0,1,2,3} miss 6; x=2: dp={0,2,4,6}, t=0, dp[6] hit; x=3 same)\n⚠️ Bug: inserting an element into the bitset in ascending sum order (self-use, unbounded knapsack) → at x = 1 dp would contain 3 via reusing one element twice, giving wrong sums.\n\n**k exactly reachable only with capped copies** - answer comes from m > 0, not the base knapsack.\n`Input: nums = [5], k = 2` → `Expected: [false,true,true]` (x=2: t=1, dp[0] with m=1 gives 2)\n⚠️ Bug: checking only dp[k] and ignoring m·x terms → returns [false,false,false]."
+  ],
+  "followUps": [
+    {
+      "q": "What if k could be up to 10^9?",
+      "a": "The bitset knapsack no longer fits; you would need meet-in-the-middle or the observation that with many equal capped values only counts matter, but in general subset-sum with large k is not poly-solvable - the problem becomes much harder and constraints would need to shrink n. Time would leave O(n·k)."
+    },
+    {
+      "q": "What if you needed the actual subsequence, not just feasibility?",
+      "a": "Keep a parent/choice table (which element last flipped each sum) alongside the bitset, costing O(n·k) bits, then walk back from k reconstructing picks plus how many capped copies were used. Space rises from O(k) to O(n·k)."
+    },
+    {
+      "q": "What if the array arrived as a stream and x queries came online in arbitrary order?",
+      "a": "Sort indices offline or maintain counts per value: keep a knapsack over elements ≤ x and a count of elements > x; answering an arbitrary x needs the knapsack state at that threshold, so either process queries in sorted x order (offline, same O(n·k)) or rebuild per query at O(n·k) worst case per query."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<bool> subsequenceSumAfterCapping(vector<int>& nums, int k) {\n        int n = nums.size();\n        sort(nums.begin(), nums.end());\n        vector<bool> ans(n, false);\n        bitset<4001> dp;\n        dp[0] = 1;\n        int i = 0;\n        for (int x = 1; x <= n; ++x) {\n            while (i < n && nums[i] <= x) {\n                int v = nums[i++];\n                for (int s = k; s >= v; --s)\n                    if (dp[s - v]) dp[s] = 1;\n            }\n            int t = n - i;\n            for (int m = 0; m <= t && m * x <= k; ++m)\n                if (dp[k - m * x]) { ans[x - 1] = true; break; }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

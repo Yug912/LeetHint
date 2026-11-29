@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-music-playlists",
+  "title": "Number of Music Playlists",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Inclusion-Exclusion + Fast Power",
+  "tc": "O(n^2 + n*log(goal))",
+  "sc": "O(n)",
+  "spaceBreakdown": "- long long fact[105], inv[105]: two fixed arrays of size n+1 → O(n)\n- mpow call stack: O(1) iterative\n- not counted: input n, goal, k",
+  "approach": "The k-rule is exactly \"every window of k+1 consecutive positions contains distinct songs\", and over a fixed alphabet of m songs such words of length goal count to (m)·(m−1)···(m−k) · (m−k)^(goal−k−1): pick the first k+1 letters distinct, then each next letter only avoids the previous k. Inclusion-exclusion over which songs are missing gives answer = Σⱼ (−1)ʲ C(n,j) · (n−j)_{k+1} · (n−j−k)^(goal−k−1), since the window condition is hereditary under shrinking the alphabet. Each term needs one modular exponentiation, so n terms cost O(n log goal) with O(n) space for factorials/inverse factorials.",
+  "hints": [
+    "The \"wait k songs\" rule only restricts what may appear next to what - if you look at any k+1 consecutive slots of a valid playlist, what must be true about those songs? If you only had m of the n songs available (the rest banned entirely), how many length-goal sequences satisfy just that local rule?",
+    "Use inclusion-exclusion over the set of songs that never appear: a playlist using all n songs = Σ(−1)ʲ C(n,j) × (playlists over the remaining m = n−j songs). On Example 3 (n=2, goal=3, k=1): m=2 gives (2)₂·1¹ = 2, m=1 gives 0, so the answer is 2.",
+    "precompute fact, inverse fact up to n\nfor j = 0 to n:\n    m = n − j\n    if m < k+1: skip (term is 0)\n    fall = product of (m − t) for t = 0..k\n    term = C(n, j) × fall × (m − k)^(goal − k − 1)   (mod 1e9+7)\n    add term with sign (−1)^j\nreturn sum",
+    "**Smallest input** - n = 1 with a single play.\n`Input: n = 1, goal = 1, k = 0` → `Expected: 1`\n⚠️ Bug: a modpow loop that initializes the result to 0 instead of 1 returns 0 when the exponent (goal−k−1) is 0 → returns 0.\n\n**Zero gap** - k = 0 means a song may repeat immediately, so the per-letter factor is m, not m−k.\n`Input: n = 2, goal = 3, k = 0` → `Expected: 6`\n⚠️ Bug: adding every term instead of alternating signs (dropping the (−1)ʲ) gives 8 + 2 → returns 10.\n\n**k actually enforced** - with k = 1 and two songs the only valid playlists strictly alternate.\n`Input: n = 2, goal = 4, k = 1` → `Expected: 2`\n⚠️ Bug: using the plain surjection count Σ(−1)ʲ C(n,j)(n−j)^goal, which ignores k, gives 16 − 2 → returns 14.\n\n**goal = n** - every song plays exactly once, so the answer is n! regardless of k.\n`Input: n = 4, goal = 4, k = 2` → `Expected: 24`\n⚠️ Bug: taking only the j = 0 term (4)₃·2¹ = 48 and skipping the IE subtraction of j = 1 (−4·3!·1¹) → returns 48.\n\n**Large gap, small alphabet** - with k = 2 and n = 3 the only valid words are the six period-3 rotations like 1,2,3,1,2.\n`Input: n = 3, goal = 5, k = 2` → `Expected: 6`\n⚠️ Bug: using base (m − k − 1) = 0 instead of (m − k) = 1 in the power factor makes 0² = 0 → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if goal can be up to 10^9 but n stays ≤ 100?",
+      "a": "The same formula already handles it: only the exponent goal−k−1 changes, and modular exponentiation is O(log goal) per term, so total time stays O(n log goal) with O(n) space. The O(goal·n) DP would become impossible."
+    },
+    {
+      "q": "What if instead of \"every song at least once\" we must count playlists using exactly m distinct songs (m ≤ n)?",
+      "a": "The answer is just the single inclusion-exclusion-free term C(n, m) · (m)_{k+1} · (m−k)^(goal−k−1) when goal ≥ m, else 0 - computed in O(k + log goal) time and O(1) extra space."
+    },
+    {
+      "q": "What if k could be up to n−1 but we need the count incrementally for goal = n, n+1, …, many queries?",
+      "a": "Precompute the j-sum terms once per n and note the answer for goal is a polynomial-like base-(m−k) power per term; cache mpow(m−k, e) values and extend exponents by one multiply per query, giving O(n) per query after O(n log goal) preprocessing, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long MOD = 1000000007LL;\n\n    long long mpow(long long b, long long e) {\n        long long r = 1;\n        b %= MOD;\n        while (e > 0) {\n            if (e & 1) r = r * b % MOD;\n            b = b * b % MOD;\n            e >>= 1;\n        }\n        return r;\n    }\n\npublic:\n    int numMusicPlaylists(int n, int goal, int k) {\n        long long fact[105], inv[105];\n        fact[0] = 1;\n        for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;\n        inv[n] = mpow(fact[n], MOD - 2);\n        for (int i = n; i >= 1; i--) inv[i - 1] = inv[i] * i % MOD;\n\n        int w = k + 1;          // window length that must be all-distinct\n        int e = goal - k - 1;   // exponent for the per-letter choice factor\n        long long ans = 0;\n\n        for (int j = 0; j <= n; j++) {\n            int m = n - j;              // alphabet size after banning j songs\n            if (m < w) continue;        // falling factorial (m)_{k+1} = 0\n            long long fall = 1;\n            for (int t = 0; t < w; t++) fall = fall * (m - t) % MOD;\n            long long c = fact[n] * inv[j] % MOD * inv[m] % MOD;\n            long long term = c * fall % MOD * mpow(m - k, e) % MOD;\n            if (j & 1) ans = (ans - term + MOD) % MOD;\n            else ans = (ans + term) % MOD;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

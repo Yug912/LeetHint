@@ -1,0 +1,40 @@
+{
+  "slug": "smallest-palindromic-rearrangement-ii",
+  "title": "Smallest Palindromic Rearrangement II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Ranking/Unranking Combinatorial Permutations",
+  "tc": "O(26³ · n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- cnt[26], c[26]: fixed O(1)\n- half string: up to n/2 chars → O(n)\n- rev/ans strings: up to n chars → O(n)\n- no recursion\n- not counted: input s, returned string",
+  "approach": "A palindrome is fully determined by its first half, so count distinct palindromes as permutations of the multiset of half-counts: multinomial m!/(∏cᵢ!). Build the first half position by position: for each candidate character, count arrangements of the remaining multiset (capped at k to avoid overflow); if ≥ k fix it, else subtract from k. Cap every binomial/multinomial computation at k (≤10⁶) so all arithmetic fits in long long.",
+  "hints": [
+    "Since s is a palindrome, how many characters of the final answer do you actually have to decide before the rest is forced?\nWith |s| up to 10⁴ but k at most 10⁶, how might that gap hint at what needs counting and what doesn't?",
+    "Count permutations of a multiset with the multinomial coefficient m!/(∏cᵢ!), computed as a product of binomials and capped at k. For \"bacab\": half-counts are {a:1, b:1}, giving 2!/1!·1! = 2 palindromes, so k=1 picks the smallest, \"abcba\".",
+    "```\nc = half of each character count, m = |s|/2\nif multinomial(m, c) < k: return \"\"\nfor pos in 0..m-1:\n    for ch from 'a' to 'z' with c[ch] > 0:\n        c[ch]--\n        ways = multinomial(m-pos-1, c)   # capped at k\n        if ways >= k: append ch; break\n        k -= ways; c[ch]++\nanswer = half + (middle char if odd) + reverse(half)\n```",
+    "**k exceeds total count** - when the multinomial of the half-counts is less than k, no answer exists.\n`Input: s = \"aa\", k = 2` → `Expected: \"\"`\n⚠️ Bug: computing the full factorial 1!/1! without an early cap and comparing after overflow → returns garbage instead of \"\".\n\n**Odd length middle character** - the odd-count character sits in the middle and is never chosen in the loop.\n`Input: s = \"bacab\", k = 1` → `Expected: \"abcba\"`\n⚠️ Bug: forgetting to insert the middle character → returns \"abba\" instead of \"abcba\".\n\n**Ties between identical characters** - equal characters must be treated as one candidate, not two.\n`Input: s = \"aabaa\", k = 2` → `Expected: \"ababa\"` (only two palindromes: \"aabaa\", \"ababa\")\n⚠️ Bug: iterating over individual character instances instead of distinct letters → subtracts the same arrangement's count twice, returning \"\" for k=2.\n\n**Cap arithmetic during unranking** - intermediate multinomials can exceed 10⁶ even though k ≤ 10⁶ (e.g. half-length 5000 with 26 letters gives astronomically large counts).\n`Input: s = 5000×'a' + ... balanced, k = 1000000` → `Expected: the k-th arrangement, computed with capped counts`\n⚠️ Bug: using int for the multinomial product → overflow wraps negative, wrong branch taken, wrong output.\n\n**Single character string** - smallest input, half-length 0.\n`Input: s = \"a\", k = 1` → `Expected: \"a\"`\n⚠️ Bug: looping over half positions without guarding m = 0 → appends the middle char twice, returning \"aa\"."
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be up to 10¹⁸?",
+      "a": "Cap counts at k+1 using 64-bit integers throughout; the algorithm is unchanged since any count ≥ k behaves identically. Time and space stay O(n)."
+    },
+    {
+      "q": "What if s is not guaranteed palindromic and you must return the k-th smallest palindromic rearrangement or \"\"?",
+      "a": "First check each character's count is even except at most one; if not, return \"\". Then the same unranking applies to the half-counts."
+    },
+    {
+      "q": "What if you must return only whether the k-th palindrome exists, with O(1) extra space?",
+      "a": "Compute the capped multinomial of the half-counts once and compare with k - no construction needed. This is O(n) time, O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long K;\n    long long binom(int n, int r) {\n        long long t = 1;\n        for (int j = 1; j <= r; j++) {\n            t = t * (n - r + j) / j;\n            if (t >= K) return K;\n        }\n        return t;\n    }\n    long long count(int* c, int len) {\n        long long res = 1;\n        int rem = len;\n        for (int i = 0; i < 26 && rem > 0; i++) {\n            if (c[i] == 0) continue;\n            res *= binom(rem, c[i]);\n            if (res >= K) return K;\n            rem -= c[i];\n        }\n        return res;\n    }\npublic:\n    string smallestPalindrome(string s, int k) {\n        K = k;\n        int cnt[26] = {0};\n        for (char ch : s) cnt[ch - 'a']++;\n        int n = s.size(), m = n / 2;\n        int c[26];\n        for (int i = 0; i < 26; i++) c[i] = cnt[i] / 2;\n        if (count(c, m) < K) return \"\";\n        string half;\n        for (int pos = 0; pos < m; pos++) {\n            for (int ch = 0; ch < 26; ch++) {\n                if (c[ch] == 0) continue;\n                c[ch]--;\n                long long ways = count(c, m - pos - 1);\n                if (ways >= K) { half += ('a' + ch); break; }\n                K -= ways;\n                c[ch]++;\n            }\n        }\n        string rev(half.rbegin(), half.rend());\n        string ans = half;\n        if (n % 2) ans += s[m];\n        ans += rev;\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

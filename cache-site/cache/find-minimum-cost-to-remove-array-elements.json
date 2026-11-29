@@ -1,0 +1,40 @@
+{
+  "slug": "find-minimum-cost-to-remove-array-elements",
+  "title": "Find Minimum Cost to Remove Array Elements",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP on Suffix + One Leftover (rolling rows)",
+  "tc": "O(n^2)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- 4 rolling rows vector<vector<long long>> row: 4 × (n+1) entries → O(n)\n- temporary vector<long long> cur per row: n+1 entries → O(n)\n- not counted: input nums, returned int",
+  "approach": "The remaining array at any moment is always a suffix nums[i..n-1] plus at most one \"stray\" element that was skipped earlier and left in front. So a state (i, x) - suffix starts at i, with leftover element x (or none) in front - fully describes the game. dp[i][x] = min cost to finish from that state: with fewer than 3 elements the cost is their max; otherwise the front three are (x,) nums[i], nums[i+1] (, nums[i+2]) and we try all three choices of which pair to remove, paying the pair's max. Since transitions only go to i+2 or i+3, four rolling rows of size n+1 give O(n) space.",
+  "hints": [
+    "After each operation, what does the leftover part of the array actually look like - is it ever more than \"a tail of the original array plus one element hanging in front\"? n ≤ 1000, so about 10^6 sub-situations would already be affordable if you could enumerate them.",
+    "Use dynamic programming with state (i, x) = suffix starting at i plus optional leftover element x in front; each state tries removing each of the 3 possible pairs from the front three. E.g. in [6,2,8,4] with no leftover, removing 6 and 8 (keeping 2) leads to state \"suffix [4] with leftover 2\", which costs max(2,4)=4, giving 8+4=12.",
+    "for i from n down to 0:\n  for each leftover x in {none, 0..n-1}:\n    count = (x exists) + (n - i)\n    if count < 3: dp = max of remaining elements\n    else if x exists:  try removing each pair of (nums[x], nums[i], nums[i+1]),\n                       leftover goes to state (i+2, kept index)\n    else:              try removing each pair of (nums[i], nums[i+1], nums[i+2]),\n                       keeping nums[i+2] → (i+2, i+2), otherwise → (i+3, kept index)\nanswer = dp[0][none]",
+    "**Single element** - with n = 1 the only operation is \"remove all remaining\".\n`Input: [5]` → `Expected: 5`\n⚠️ Bug: code that unconditionally reads nums[i+1] or nums[i+2] when building the front three → runtime error / wrong answer on [5].\n\n**Two elements** - the \"fewer than three\" rule fires immediately with no leftover.\n`Input: [3,7]` → `Expected: 7`\n⚠️ Bug: returning nums[0] or the sum instead of the max of what remains → returns 3 or 10 instead of 7.\n\n**Skipping the middle element** - from the front three you may remove the 1st and 3rd, leaving the middle one as the new leftover (next suffix starts at i+3, not i+2).\n`Input: [2,1,3,3]` → `Expected: 5`\n⚠️ Bug: only considering removals that keep the suffix start at i+2 (missing the remove-nums[i]-and-nums[i+2] transition) → returns 6 instead of 5.\n\n**All elements equal** - every operation costs the same; the total is (number of operations) × value, which is ceil-ish n/2 ops.\n`Input: [4,4,4,4]` → `Expected: 8`\n⚠️ Bug: miscounting operations as n instead of ⌈pairs⌉ steps → returns 16 instead of 8.\n\n**Greedy trap** - always removing the two cheapest of the first three is not optimal.\n`Input: [6,2,8,4]` → `Expected: 12`\n⚠️ Bug: greedy \"remove the two smallest of the three\" removes 2 and 6 (cost 6), leaving [8,4] → 8, total 14 instead of 12."
+  ],
+  "followUps": [
+    {
+      "q": "Can you also output the actual sequence of removals, not just the cost?",
+      "a": "Store, for each chosen state, which pair was removed (one small byte per state); with rolling rows you can't keep all rows, so either keep the full O(n^2) choice table or recompute the DP while replaying the stored first choice at each step. Reconstruction adds O(n^2) time and O(n^2) memory if stored fully, or O(n^2) time / O(n) space with recomputation."
+    },
+    {
+      "q": "What if the cost of an operation were the sum of the two removed elements instead of the max?",
+      "a": "The same state (i, x) and transitions work verbatim - only the edge combining max(pair) becomes sum(pair), and the \"<3 elements left\" base becomes their sum. Time stays O(n^2), space O(n) with the same 4 rolling rows."
+    },
+    {
+      "q": "Can n up to 10^5 be handled?",
+      "a": "O(n^2) would be 10^10 states, too slow; you would need to find a greedy/structural characterization of which pairs are ever worth removing (intuitively, large elements should be paid for while covering as many small ones as possible). That requires a new insight and proof; the DP alone does not scale past roughly n ≈ 10^4."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minCost(vector<int>& nums) {\n        int n = nums.size();\n        // state dp(i, x): suffix nums[i..n-1] remains, plus leftover element\n        // nums[x] in front (x == n means no leftover). Valid states have x < i\n        // or x == n. Transitions go to i+2 or i+3, so 4 rolling rows suffice.\n        vector<vector<long long>> row(4, vector<long long>(n + 1, 0));\n        for (int i = n; i >= 0; --i) {\n            vector<long long> cur(n + 1);\n            for (int x = 0; x <= n; ++x) {\n                int cnt = (x < n ? 1 : 0) + (n - i);\n                if (cnt == 0) { cur[x] = 0; continue; }\n                if (cnt < 3) {\n                    long long m = 0;\n                    if (x < n) m = nums[x];\n                    for (int k = i; k < n; ++k) m = max(m, (long long)nums[k]);\n                    cur[x] = m;\n                    continue;\n                }\n                long long best = LLONG_MAX;\n                if (x < n) {\n                    // front three: nums[x], nums[i], nums[i+1]; next suffix starts at i+2\n                    long long v0 = nums[x], v1 = nums[i], v2 = nums[i + 1];\n                    best = min(best, max(v0, v1) + row[(i + 2) % 4][i + 1]); // keep i+1\n                    best = min(best, max(v0, v2) + row[(i + 2) % 4][i]);     // keep i\n                    best = min(best, max(v1, v2) + row[(i + 2) % 4][x]);     // keep x\n                } else {\n                    // front three: nums[i], nums[i+1], nums[i+2]\n                    long long v0 = nums[i], v1 = nums[i + 1], v2 = nums[i + 2];\n                    best = min(best, max(v0, v1) + row[(i + 2) % 4][n]);     // keep i+2:\n                    // it becomes the first element of the new suffix, so the new\n                    // state has NO leftover (x = n); using x = i+2 double-counted it.\n                    best = min(best, max(v0, v2) + row[(i + 3) % 4][i + 1]); // keep i+1\n                    best = min(best, max(v1, v2) + row[(i + 3) % 4][i]);     // keep i\n                }\n                cur[x] = best;\n            }\n            row[i % 4] = move(cur);\n        }\n        return (int)row[0][n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

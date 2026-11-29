@@ -1,0 +1,40 @@
+{
+  "slug": "circular-array-loop",
+  "title": "Circular Array Loop",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Functional-Graph Cycle Detection with In-Place Visited Marking",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- in-place tag encoding inside nums: modifies input only → O(1) extra\n- loop counters i, j, k, c: O(1)\n- recursion: none\n- not counted: input array nums",
+  "approach": "Each index has exactly one outgoing edge, so walking from any start traces a rho-shaped path: a tail leading into exactly one cycle. For each unvisited start, walk forward, aborting if the direction flips or a self-loop appears; encode a per-start tag into each visited cell (values fit since |nums[i]| ≤ 1000, so marker = (i+1)*4001 + (nums[i]+2001) is decodable). If the walk re-enters a node tagged by the *current* start, everything on the closed loop shares the direction, so just count the loop length with the decoded values and return true iff it exceeds 1. Nodes tagged by earlier starts are safe to skip: their downstream walk was already fully explored and found no cycle.",
+  "hints": [
+    "From every index there is exactly one place you can jump to next. If you start walking from some index and just keep following the jumps, what shapes can that walk take before it either stops being valid or repeats a position?\nThe values are bounded: -1000 ≤ nums[i] ≤ 1000 and nums[i] ≠ 0.",
+    "Mark visited cells in-place with a tag that encodes both the starting index and the original value, and walk until you revisit a cell or the direction flips. In [2,-1,1,2,2], starting at 0: 0 → 2 → 3 → 0 - index 0 reappears, so count the loop 0→2→3→0 and check its length.",
+    "for each start i not yet marked:\n    dir = sign(nums[i])\n    j = i\n    loop:\n        if nums[j] is marked:\n            if its tag == i:\n                count loop length from j using decoded values\n                if length > 1: return true\n            break\n        v = decoded value of nums[j]\n        if sign(v) != dir: break\n        nxt = ((j + v) mod n + n) mod n\n        if nxt == j: mark j; break\n        mark j with tag i (keeping v decodable)\n        j = nxt\nreturn false",
+    "**Single element** - a lone index always jumps to itself, which is a loop of length 1.\n`Input: [1]` → `Expected: false`\n⚠️ Bug: accepting any revisited index as a cycle without checking k > 1 → returns true.\n\n**Mixed-direction 2-cycle** - two indices point at each other but with opposite signs.\n`Input: [1,-1]` → `Expected: false`\n⚠️ Bug: skipping the \"all same direction\" check and only testing revisit → returns true.\n\n**Self-loop inside a walk** - a jump of exactly n lands back on the same index.\n`Input: [-1,-2]` → `Expected: false`\n⚠️ Bug: counting a self-loop (nxt == j) as a valid cycle → returns true.\n\n**Backward chain into a forward node** - a negative run that dies when it hits a positive value.\n`Input: [-1,-2,-3,-4,-5,6]` → `Expected: false`\n⚠️ Bug: continuing the walk after the sign of nums[j] flips instead of aborting the start → may report a false cycle.\n\n**All-equal large steps** - every element equals n, so every index is a self-loop.\n`Input: [2,2]` → `Expected: false`\n⚠️ Bug: using (j + v) % n without the +n correction for negatives (e.g. (0-1)%2 = -1 in C++) → reads out of bounds or wrong index."
+  ],
+  "followUps": [
+    {
+      "q": "Can you solve it without modifying the input array?",
+      "a": "Yes - use Floyd's slow/fast pointers from each start: advance both one step at a time in the fixed direction, and when they meet, count the loop length. That is O(n) time per start in the worst case, O(n²) overall, but truly O(1) space with the input untouched."
+    },
+    {
+      "q": "What if the array can contain zeros?",
+      "a": "A zero is a dead end with no outgoing edge, so any walk reaching it terminates - treat it as an immediate abort for that start. The same marking walk still works in O(n) time and O(1) space."
+    },
+    {
+      "q": "What if you must return the actual indices of one valid cycle instead of a boolean?",
+      "a": "When the walk re-enters a node tagged by the current start, record nodes of the loop while counting its length (or store the path and slice from the revisit point). Time stays O(n); storing the cycle needs O(k) extra space, or O(n) if you keep the whole tail path."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool circularArrayLoop(vector<int>& nums) {\n        int n = nums.size();\n        // marker encoding: m = (start+1)*4001 + (value + 2001), value in [-1000,1000]\\{0}\n        // marked iff m > 4000; decode: value = m % 4001 - 2001, tag = m / 4001 - 1\n        auto isMarked = [](int m) { return m > 4000; };\n        auto decodeVal = [](int m) { return m % 4001 - 2001; };\n        auto decodeTag = [](int m) { return m / 4001 - 1; };\n        auto encode = [](int tag, int v) { return (tag + 1) * 4001 + (v + 2001); };\n\n        for (int i = 0; i < n; i++) {\n            if (isMarked(nums[i])) continue;\n            int dir = nums[i] > 0 ? 1 : -1;\n            int j = i;\n            while (true) {\n                if (isMarked(nums[j])) {\n                    if (decodeTag(nums[j]) == i) {\n                        // cycle through j; all its nodes share direction dir\n                        int len = 1;\n                        int vj = decodeVal(nums[j]);\n                        int k = ((j + vj) % n + n) % n;\n                        while (k != j) {\n                            len++;\n                            k = ((k + decodeVal(nums[k])) % n + n) % n;\n                        }\n                        if (len > 1) return true;\n                    }\n                    break;\n                }\n                int v = nums[j];\n                if ((v > 0 ? 1 : -1) != dir) break;\n                int nxt = ((j + v) % n + n) % n;\n                if (nxt == j) { nums[j] = encode(i, v); break; }\n                nums[j] = encode(i, v);\n                j = nxt;\n            }\n        }\n        return false;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

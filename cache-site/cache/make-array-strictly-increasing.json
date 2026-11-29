@@ -1,0 +1,40 @@
+{
+  "slug": "make-array-strictly-increasing",
+  "title": "Make Array Strictly Increasing",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP with Prefix Minimums",
+  "tc": "O(n·m + m log m)",
+  "sc": "O(m)",
+  "spaceBreakdown": "- vector<int> f: m entries → O(m)\n- vector<int> newf: m entries (allocated per iteration, previous one freed) → O(m)\n- vector<int> prefMin: m+1 entries → O(m)\n- sort on arr2: O(log m) stack (introsort) → O(log m)\n- not counted: input arrays arr1, arr2",
+  "approach": "Sort and deduplicate arr2. For each position i in arr1, track two things: g = min cost to keep arr1[i] as-is, and f[j] = min cost to replace arr1[i] with arr2[j]. A prefix-minimum array over f lets us find, in O(1), the cheapest predecessor strictly smaller than any candidate value. Each iteration is O(m), giving O(n·m) total. Only the previous row is needed, so space is O(m).",
+  "hints": [
+    "If you process arr1 left to right and decide at each position whether to keep or replace its value, what do you need to know about the previous position to ensure the result is strictly increasing?",
+    "Dynamic programming with a sorted, deduplicated arr2 and a prefix-minimum array. In Example 1, after position 0 (value 1, cost 0), position 1 (value 5) can be kept (cost 0, since 1 < 5) or replaced with any arr2[j] > 1 (cost 1); the prefix minimum over f tells you the cheapest valid predecessor for each arr2[j] in O(1).",
+    "```\nsort and dedup arr2 into B[0..m-1]\nf[j] = 1 for all j        # replace arr1[0] with B[j]\ng = 0                      # keep arr1[0]\nprefMin[j] = min(f[0..j-1])\n\nfor i = 1 to n-1:\n    newg = INF\n    if arr1[i-1] < arr1[i]: newg = g\n    newg = min(newg, prefMin[lower_bound(B, arr1[i])])\n\n    for each j:\n        newf[j] = INF\n        if arr1[i-1] < B[j]: newf[j] = g + 1\n        newf[j] = min(newf[j], prefMin[j] + 1)\n\n    f = newf;  g = newg\n    recompute prefMin from f\n\nreturn min(g, min(f))  or  -1 if >= INF\n```",
+    "**Single element** - arr1 has one element, already strictly increasing.\n`Input: arr1 = [5], arr2 = [1,2,3]` → `Expected: 0`\n⚠️ Bug: returning min(f) without checking g → returns 1.\n\n**No valid answer with equal values** - arr2's only value equals arr1's, so no strictly-increasing sequence exists.\n`Input: arr1 = [3,3], arr2 = [3]` → `Expected: -1`\n⚠️ Bug: using upper_bound instead of lower_bound to find predecessors of arr1[i] → treats arr2[j] == arr1[i] as a valid predecessor → returns 1.\n\n**Already strictly increasing** - zero operations needed.\n`Input: arr1 = [1,2,3], arr2 = [5]` → `Expected: 0`\n⚠️ Bug: not tracking the keep-original option (g) and only tracking replacements → returns 1.\n\n**All elements equal in arr1** - must replace early elements to build a strictly increasing prefix.\n`Input: arr1 = [5,5,5], arr2 = [1,2,3]` → `Expected: 2`\n⚠️ Bug: not allowing the keep transition when the previous element was a replacement → returns 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if arr2 values can be used at most once each (each arr2[j] consumed after one use)?",
+      "a": "Track which arr2 indices are still available. Since arr2 is sorted, maintain a pointer or bitmask of used indices. The prefix minimum must exclude consumed indices, so recompute it after each assignment. Time becomes O(n·m²) in the worst case since each consumption can shift many prefix values."
+    },
+    {
+      "q": "What if arr1 length is up to 10^5 and arr2 length up to 10^5?",
+      "a": "The O(n·m) DP is too slow. Observe that f[j] only changes at O(n) \"event\" points (where arr1[i-1] crosses B[j]). Use a segment tree or coordinate-compressed structure to query range minimums and point-update in O(log m), giving O(n log m) time and O(m) space."
+    },
+    {
+      "q": "What if you must also minimize the sum of replaced values (lexicographically: fewer ops first, then smaller sum)?",
+      "a": "Store a pair (operations, sum) in each DP cell instead of a single integer. Comparisons use lexicographic order. The prefix-minimum array stores the lexicographically best pair. All transitions remain the same; only the comparison and INF sentinel change. Time and space are unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int makeArrayIncreasing(vector<int>& arr1, vector<int>& arr2) {\n        sort(arr2.begin(), arr2.end());\n        arr2.erase(unique(arr2.begin(), arr2.end()), arr2.end());\n        int m = arr2.size();\n        int n = arr1.size();\n        const int INF = 1e9;\n\n        vector<int> f(m, 1);\n        int g = 0;\n\n        vector<int> prefMin(m + 1, INF);\n        for (int j = 0; j < m; j++)\n            prefMin[j + 1] = min(prefMin[j], f[j]);\n\n        for (int i = 1; i < n; i++) {\n            vector<int> newf(m, INF);\n            int newg = INF;\n\n            if (arr1[i - 1] < arr1[i]) newg = min(newg, g);\n            int idx = lower_bound(arr2.begin(), arr2.end(), arr1[i]) - arr2.begin();\n            if (idx > 0) newg = min(newg, prefMin[idx]);\n\n            for (int j = 0; j < m; j++) {\n                if (arr1[i - 1] < arr2[j]) newf[j] = min(newf[j], g + 1);\n                if (prefMin[j] < INF) newf[j] = min(newf[j], prefMin[j] + 1);\n            }\n\n            f = move(newf);\n            g = newg;\n            prefMin[0] = INF;\n            for (int j = 0; j < m; j++)\n                prefMin[j + 1] = min(prefMin[j], f[j]);\n        }\n\n        int ans = g;\n        for (int j = 0; j < m; j++) ans = min(ans, f[j]);\n        return ans >= INF ? -1 : ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

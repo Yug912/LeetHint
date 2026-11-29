@@ -1,0 +1,40 @@
+{
+  "slug": "numbers-with-repeated-digits",
+  "title": "Numbers With Repeated Digits",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Combinatorial Counting (Digit Counting with Permutations)",
+  "tc": "O(L)",
+  "sc": "O(L)",
+  "spaceBreakdown": "- to_string(n): string of length L → O(L)\n- perm[11][11] table: fixed 121 ints, independent of input → O(1)\n- recursion depth: none (iterative)\n- not counted: input n, returned int",
+  "approach": "Count numbers in [1,n] with NO repeated digits and subtract from n. Numbers shorter than n are counted by 9·P(9,k−1) for each length k (first digit nonzero, remaining digits chosen from the 9 left, order matters). For numbers with the same length as n, scan n's digits left to right: at each position count unused digits smaller than n's digit and multiply by permutations of the remaining free digits; stop if n's digit was already used, and add 1 for n itself if all its digits are distinct. Precomputing the permutation table P(i,j) makes each position O(1), giving O(L) total for L = number of digits.",
+  "hints": [
+    "Instead of checking every number up to n, could you count the complement - the numbers with all-distinct digits - by looking only at n's digits? n ≤ 10^9 has at most 10 digits, so any per-digit reasoning touches at most 10 positions.",
+    "Use a precomputed permutation table P(i,j) = number of ordered ways to pick j digits from i. For n = 20: shorter numbers give 9 (just \"1\"-\"9\"); same length, first digit < 2 and nonzero gives 1 choice × P(9,1) = 9; n = 20 itself has distinct digits, so +1 → 19 distinct → answer 20 − 19 = 1.",
+    "build table P[i][j] = ordered picks of j from i\nnoDup = sum over k = 1 .. L-1 of 9 * P[9][k-1]\nused = empty set\nfor each position i of n's digits:\n    count unused digits x < digit[i] (x ≥ 1 if i == 0)\n    noDup += count * P[10 - i - 1][L - i - 1]\n    if digit[i] already used: break\n    mark digit[i] used\n    if i is last position: noDup += 1\nreturn n - noDup",
+    "Smallest input - n = 1 has a single digit; the \"shorter numbers\" loop must not run and the same-length pass must still count n itself.\n`Input: n = 1` → `Expected: 0`\n⚠️ Bug: forgetting the +1 for n itself when all its digits are distinct → returns −1.\n\nn itself has a repeated digit - the +1 must be skipped when the scan breaks early.\n`Input: n = 100` → `Expected: 10`\n⚠️ Bug: adding 1 for n unconditionally instead of only when the full digit scan completes → returns 9.\n\nLeading zero - for the same-length pass the first position must exclude digit 0, otherwise numbers like 0xx are counted.\n`Input: n = 110` → `Expected: 12`\n⚠️ Bug: allowing x = 0 at position 0 (counting 011, 022, …) → returns 21.\n\nLargest input - n = 10^9; intermediate counts stay ≤ 10! ≈ 3.6×10^6 and noDup ≤ 10^9, but a naive factorial-based product like 10!·10 would overflow 32-bit int.\n`Input: n = 1000000000` → `Expected: 285095865`\n⚠️ Bug: computing permutations by multiplying factorials without the falling form P(i,j) = i·(i−1)···(i−j+1) → int overflow / wrong counts."
+  ],
+  "followUps": [
+    {
+      "q": "How would you answer the same question for n up to 10^18?",
+      "a": "The same digit-scan works unchanged since it is O(number of digits); only the permutation table needs 64-bit integers because P(18,9) exceeds 2^31. Time stays O(L), space O(L)."
+    },
+    {
+      "q": "Return the count of numbers with exactly one repeated digit pair instead of at least one repeat?",
+      "a": "Replace the mask with a multiset of digit counts and use multinomial-style counting per prefix, or do a digit DP over (position, mask of used digits, tight flag) counting numbers whose maximum digit multiplicity is exactly 2. That DP is O(L·2^10) time and space."
+    },
+    {
+      "q": "What if you must process a stream of queries n₁, …, n_q with q up to 10^5?",
+      "a": "Precompute prefix counts f(x) = numbers ≤ x with distinct digits for the O(1) digit patterns, or answer each query with the same O(L) scan - total O(q·L) time, O(1) extra space per query; no per-query DP table is needed."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int numDupDigitsAtMostN(int n) {\n        string s = to_string(n);\n        int L = s.size();\n        int perm[11][11] = {};\n        for (int i = 0; i <= 10; i++)\n            for (int j = 0; j <= i; j++)\n                perm[i][j] = (j == 0) ? 1 : perm[i][j - 1] * (i - j + 1);\n        int noDup = 0;\n        for (int k = 1; k < L; k++)\n            noDup += 9 * perm[9][k - 1];\n        int used = 0;\n        for (int i = 0; i < L; i++) {\n            int d = s[i] - '0';\n            int cnt = 0;\n            for (int x = (i == 0 ? 1 : 0); x < d; x++)\n                if (!((used >> x) & 1)) cnt++;\n            noDup += cnt * perm[10 - i - 1][L - i - 1];\n            if ((used >> d) & 1) break;\n            used |= 1 << d;\n            if (i == L - 1) noDup++;\n        }\n        return n - noDup;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

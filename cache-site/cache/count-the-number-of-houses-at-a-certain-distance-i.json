@@ -1,0 +1,40 @@
+{
+  "slug": "count-the-number-of-houses-at-a-certain-distance-i",
+  "title": "Count the Number of Houses at a Certain Distance I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Cycle + Tails Combinatorial Counting",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector cnt (n+2) + diff (n+3): distance counters → O(n)\n- vector c / pre (geodesic distribution, ≤ L/2+1 ≤ n entries) → O(n)\n- returned vector res: not counted\n- no recursion, no queue",
+  "approach": "Adding edge x-y turns the segment between min(x,y) and max(x,y) into a cycle of length L = |x−y|+1, with two paths (tails) hanging off its endpoints. Every pair's distance decomposes into a few combinatorial cases (both on the cycle, tail-cycle, tail-tail, cycle geodesics), each of which contributes a closed-form or sliding-window count per distance k, so all counts are filled in O(n) without any search. If |x−y| ≤ 1 the extra edge is useless and the answer is just the path formula 2·(n−k). Each unordered count is doubled at the end since pairs are ordered.",
+  "hints": [
+    "After the extra street is added, what geometric shape do the houses between x and y form, and where do the remaining houses hang off it?\nEven though n ≤ 100, the intended counting never runs a search from any house.",
+    "Count unordered pairs per distance by classifying pairs on the cycle, tail-to-cycle, and tail-to-tail, using prefix sums over the cycle's geodesic-distance distribution and a difference array for the tail-to-tail sums.\nExample: n=5, x=2, y=4 → cycle {2,3,4} of size 3 contributes 3 pairs at distance 1; tail node 1 to cycle nodes at geodesic 0 and 1 gives pairs at distances 1 and 2.",
+    "a = min(x,y), b = max(x,y), d = b − a\nif d ≤ 1: answer[k] = 2·(n−k), done\nL = d+1, t1 = a−1, t2 = n−b\ncycle pairs: cnt[k] += L for 2k < L, += L/2 for 2k = L\ntail internal: cnt[k] += (t1−k) and (t2−k)\nbuild c[g] = #cycle nodes at geodesic g from an endpoint (1 at g=0, 2 for 2g<L, 1 at L/2 if even), prefix-sum it\ntail↔cycle at distance k: add sliding-window sum of c over g in [k−t, k−1] (for each tail)\ntail↔tail: for each i in [1,t1] range-add +1 on distances [i+2, i+t2+1], then prefix-sum the diff array\nanswer[k] = 2·cnt[k]",
+    "**x equals y** - no real shortcut exists, only the plain path.\n`Input: n = 4, x = 1, y = 1` → `Expected: [6,4,2,0]`\n⚠️ Bug: building a cycle of size 1 and running the geodesic arrays → wrong counts like [4,4,4,0].\n\n**Adjacent x and y** - the new edge duplicates an existing street, so d ≤ 1 must fall back to the path formula.\n`Input: n = 3, x = 2, y = 3` → `Expected: [4,2,0]`\n⚠️ Bug: treating d = 1 as a 2-cycle double-counts the pair (2,3) → returns [6,2,0].\n\n**Even-length cycle antipodes** - when L is even, the nodes at geodesic L/2 form only L/2 pairs, not L.\n`Input: n = 4, x = 1, y = 4` → `Expected: [8,4,0,0]`\n⚠️ Bug: adding L pairs at k = L/2 → returns [8,8,0,0].\n\n**Both tails non-empty** - crossing pairs use the shortcut edge, so their distance is i+j+1, not i+j.\n`Input: n = 6, x = 3, y = 5` → `Expected: [12,10,6,2,0,0]`\n⚠️ Bug: using distance i+j for left-right tail pairs → returns [12,12,6,0,0,0]."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 and you must answer many (x, y) queries (problem 3017)?",
+      "a": "Precompute nothing per query beyond O(1)-style formulas: the same cycle/tails decomposition gives each cnt[k] as closed forms and sliding windows, answerable with prefix sums in O(1) per query after O(n) setup, O(n) space."
+    },
+    {
+      "q": "What if the extra edge had weight w > 1 instead of 1?",
+      "a": "The cycle becomes a weighted cycle; distances on it are min(s, L−s) with the shortcut costing w, so the geodesic distribution is no longer uniform and each tail↔cycle convolution needs an actual O(n) difference-array convolution instead of a plain sliding window. Time stays O(n) per configuration, space O(n)."
+    },
+    {
+      "q": "What if you had to output counts as a stream for k = 1..n with O(1) extra memory?",
+      "a": "Since every contribution above is either a formula evaluated at k or a sliding window over c, you can iterate k once keeping only running window sums and the diff-array running value, achieving O(n) time and O(1) auxiliary space (plus the output)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> countOfPairs(int n, int x, int y) {\n        vector<int> res(n, 0);\n        int a = min(x, y), b = max(x, y);\n        int d = b - a;\n        if (d <= 1) { // shortcut useless (self-loop or duplicate edge): plain path\n            for (int k = 1; k < n; k++) res[k - 1] = 2 * (n - k);\n            return res;\n        }\n        int L = d + 1, t1 = a - 1, t2 = n - b;\n        vector<long long> cnt(n + 2, 0), diff(n + 3, 0);\n        // pairs inside the cycle\n        for (int k = 1; 2 * k <= L; k++) {\n            if (2 * k < L) cnt[k] += L;\n            else cnt[k] += L / 2;\n        }\n        // pairs inside each tail (plain paths)\n        for (int k = 1; k <= t1; k++) cnt[k] += t1 - k;\n        for (int k = 1; k <= t2; k++) cnt[k] += t2 - k;\n        // geodesic-distance distribution on the cycle from an endpoint (same from a and b)\n        int gmax = L / 2;\n        vector<long long> c(gmax + 1, 0), pre(gmax + 2, 0);\n        c[0] = 1;\n        for (int g = 1; 2 * g < L; g++) c[g] = 2;\n        if ((L % 2 == 0) && gmax >= 1) c[gmax] = 1;\n        for (int g = 0; g <= gmax; g++) pre[g + 1] = pre[g] + c[g];\n        // left tail (depth i) to cycle node at geodesic g: distance i + g\n        for (int k = 1; k <= n; k++) {\n            int glo = max(0, k - t1), ghi = min(gmax, k - 1);\n            if (glo <= ghi) cnt[k] += pre[ghi + 1] - pre[glo];\n        }\n        // right tail (depth j) to cycle node: distance j + g\n        for (int k = 1; k <= n; k++) {\n            int glo = max(0, k - t2), ghi = min(gmax, k - 1);\n            if (glo <= ghi) cnt[k] += pre[ghi + 1] - pre[glo];\n        }\n        // left tail depth i to right tail depth j: distance i + j + 1 (cross edge)\n        for (int i = 1; i <= t1; i++) {\n            int lo = i + 2, hi = min(i + t2 + 1, n);\n            if (lo <= hi) { diff[lo]++; diff[hi + 1]--; }\n        }\n        long long run = 0;\n        for (int k = 1; k <= n; k++) { run += diff[k]; cnt[k] += run; }\n        for (int k = 1; k <= n; k++) res[k - 1] = (int)(2 * cnt[k]);\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "paint-house-iii",
+  "title": "Paint House III",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Dynamic Programming with Min/Second-Min Optimization",
+  "tc": "O(m·n·target)",
+  "sc": "O(n·target)",
+  "spaceBreakdown": "- vector<vector<int>> prev: (n+1) × (target+1) integers → O(n·target)\n- vector<vector<int>> cur: (n+1) × (target+1) integers → O(n·target)\n- scalar variables (min1, min2, minColor, etc.): O(1)\n- not counted: input houses, cost, returned int",
+  "approach": "The key insight is that when painting house `i` with color `j`, the minimum cost depends only on the previous house's color and the current neighborhood count. We maintain `dp[color][neighborhoods]` for the previous house. For each house and neighborhood count `k`, we precompute the minimum and second-minimum of `prev[*][k-1]` (along with the argmin color), so that the \"different color\" transition is an O(1) lookup: if the argmin color differs from `j`, use the minimum; otherwise use the second-minimum. This reduces the inner loop from O(n²) to O(n) per `(house, k)` pair, giving O(m·n·target) total time and O(n·target) space by keeping only the previous row.",
+  "hints": [
+    "When deciding the color of house `i`, what two facts about houses `0..i-1` determine whether choosing color `j` creates a new neighborhood or extends the previous one? The constraint `m ≤ 100, n ≤ 20, target ≤ 100` means an O(m·n²·target) solution is borderline but an O(m·n·target) one is comfortable.",
+    "Use 2D dynamic programming where `dp[color][k]` stores the minimum cost after processing the current house. For each `k`, precompute the minimum and second-minimum of `prev[*][k-1]` so the \"different color\" transition is O(1). Example: after house 0 in Example 1, `prev[1][1]=1` and `prev[2][1]=10`; painting house 1 with color 2 either extends color 2 (cost 10+1=11) or starts a new neighborhood from color 1 (cost 1+1=2).",
+    "```\nprev[color][k] = min cost after previous house; prev[0][0] = 0\nfor each house i:\n    for k = 1 to target:\n        find min1, min2, minColor among prev[*][k-1]\n        for each color j:\n            sameColor = prev[j][k]\n            diffColor = (minColor != j) ? min1 : min2\n            best = min(sameColor, diffColor)\n            if best < INF:\n                cur[j][k] = paintCost(i, j) + best\n    prev = cur\nreturn min(prev[j][target]) for j in 1..n, or -1 if all INF\n```",
+    "**Single house** - m=1, target=1, one unpainted house\n`houses = [0], cost = [[5]], m = 1, n = 1, target = 1` → `Expected: 5`\n⚠️ Bug: initializing `prev[0][0] = INF` instead of `0` → returns `-1`\n\n**All painted, exact target** - every house already painted with exactly target neighborhoods\n`houses = [1,2,1], cost = [[1,1],[1,1],[1,1]], m = 3, n = 2, target = 3` → `Expected: 0`\n⚠️ Bug: adding `cost[i][j-1]` even when `houses[i] != 0` → returns `3`\n\n**Impossible with one color** - all houses must be same color but target > 1\n`houses = [0,0,0,0], cost = [[1],[1],[1],[1]], m = 4, n = 1, target = 2` → `Expected: -1`\n⚠️ Bug: not guarding `best < INF` before adding `paintCost` → returns `1000000005`\n\n**Already painted, too many neighborhoods** - houses painted with more neighborhoods than target, cannot repaint\n`houses = [1,2,3], cost = [[1,1,1],[1,1,1],[1,1,1]], m = 3, n = 3, target = 2` → `Expected: -1`\n⚠️ Bug: allowing repaint of already-painted houses → returns `1`"
+  ],
+  "followUps": [
+    {
+      "q": "What if houses can be left unpainted (counted as a separate \"unpainted\" neighborhood)?",
+      "a": "Add color 0 as a valid paintable state with its own cost column. The transition logic stays the same - color 0 is just another color that can extend or start a neighborhood. Time stays O(m·n·target) with n increased by 1; space stays O(n·target)."
+    },
+    {
+      "q": "What if n grows to 10^5 (many colors) but most cost entries are identical per row?",
+      "a": "The min/second-min optimization already makes each (house, k) step O(n), so O(m·n·target) would be too slow. Instead, observe that per row only the two cheapest colors matter for the \"different color\" transition; precompute those per row in O(n) and reduce the color loop to O(1) per (house, k), giving O(m·target + m·n) time."
+    },
+    {
+      "q": "What if houses arrive in a stream and m is unknown - can you answer after each house?",
+      "a": "Maintain the rolling `dp[color][k]` table and after each house report `min(prev[j][target])`. Each house update costs O(n·target) time and O(n·target) space, so the per-house latency is the same as one iteration of the current loop."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minCost(vector<int>& houses, vector<vector<int>>& cost, int m, int n, int target) {\n        const int INF = 1e9;\n        vector<vector<int>> prev(n + 1, vector<int>(target + 1, INF));\n        prev[0][0] = 0;\n        \n        for (int i = 0; i < m; i++) {\n            vector<vector<int>> cur(n + 1, vector<int>(target + 1, INF));\n            for (int k = 1; k <= target; k++) {\n                int min1 = INF, min2 = INF, minColor = 0;\n                for (int c = 0; c <= n; c++) {\n                    int val = prev[c][k - 1];\n                    if (val < min1) {\n                        min2 = min1;\n                        min1 = val;\n                        minColor = c;\n                    } else if (val < min2) {\n                        min2 = val;\n                    }\n                }\n                for (int j = 1; j <= n; j++) {\n                    int paintCost;\n                    if (houses[i] != 0) {\n                        if (houses[i] != j) continue;\n                        paintCost = 0;\n                    } else {\n                        paintCost = cost[i][j - 1];\n                    }\n                    int sameColor = prev[j][k];\n                    int diffColor = (minColor != j) ? min1 : min2;\n                    int best = min(sameColor, diffColor);\n                    if (best < INF) {\n                        cur[j][k] = best + paintCost;\n                    }\n                }\n            }\n            prev = move(cur);\n        }\n        \n        int ans = INF;\n        for (int j = 1; j <= n; j++) {\n            ans = min(ans, prev[j][target]);\n        }\n        return ans >= INF ? -1 : ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-number-of-valid-strings-to-form-target-ii",
+  "title": "Minimum Number of Valid Strings to Form Target II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Aho-Corasick + Greedy Jump Game",
+  "tc": "O(sum(words[i].length) + n)",
+  "sc": "O(sum(words[i].length) + n)",
+  "spaceBreakdown": "- vector<array<int,26>> nxt (trie + goto edges): up to 26·(sum+1) ints → O(sum(words[i].length))\n- vector<int> dep and fail: one entry per trie node → O(sum(words[i].length))\n- BFS queue q (vector): up to one entry per node → O(sum(words[i].length))\n- not counted: input words, target",
+  "approach": "Build an Aho-Corasick automaton over all words; while scanning target, the automaton node at position i tells (via its depth) the longest prefix of some word that ends at i. Then the problem becomes a jump game: from index i you may land on any index in [i+1, i+maxLen(i)], and the greedy \"extend farthest reach, count a piece when the current window ends\" gives the minimum number of pieces. This is optimal because Aho-Corasick matches all words against target in linear time.",
+  "hints": [
+    "Each piece is a prefix of some word, so a piece starting at target position i can cover any length from 1 up to some maximum - what determines that maximum at each position, and if you knew it for every i, does this start to look like a familiar \"minimum jumps to reach the end\" problem?\nNote the sizes: sum of word lengths ≤ 10^5 and target ≤ 5·10^4, so per-position work must stay tiny.",
+    "Build an Aho-Corasick automaton over all words; its node depth after consuming target[i] is exactly the longest word-prefix ending at i. For target \"aabcdabc\" the depths are 1,2,3,2,1,1,3,2 - then run the classic greedy jump game on those reach values to get 3 pieces.",
+    "build trie of all words, node depth = length of path\nBFS to set fail links and complete goto edges\ncur = root, ans = 0, curEnd = 0, far = 0\nfor i in 0..n-1:\n    cur = goto(cur, target[i])\n    far = max(far, i + depth[cur])\n    if i == curEnd:\n        if far <= i: return -1\n        ans++, curEnd = far\n        if curEnd >= n: return ans\nreturn -1",
+    "**No match at start** - first character of target is not a prefix of any word.\n`Input: words = [\"abcdef\"], target = \"xyz\"` → `Expected: -1`\n⚠️ Bug: greedy loop that assumes every position has a positive reach and never checks `far <= i` → infinite loop or returns 1 instead of -1.\n\n**Single character target** - smallest allowed input, one piece of length 1.\n`Input: words = [\"a\"], target = \"a\"` → `Expected: 1`\n⚠️ Bug: only counting whole words as valid pieces (not all prefixes) → returns -1.\n\n**Overlapping repeats** - the same long prefix is reused; answer is far less than n.\n`Input: words = [\"abababab\",\"ab\"], target = \"ababaababa\"` → `Expected: 2`\n⚠️ Bug: a DP that only extends from the previous piece's start (non-overlapping segmentation of \"ababa\" + \"ababa\" misread) → returns 3.\n\n**All equal characters** - reach saturates at the word length everywhere.\n`Input: words = [\"aaaa\"], target = \"aaaaaa\"` → `Expected: 2`\n⚠️ Bug: binary-searching the longest match per position with a per-word hash set but forgetting shorter prefixes of other words → returns 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if words.length were up to 10^5 with the same total length budget?",
+      "a": "Nothing changes - Aho-Corasick size depends on total characters, not word count, so it stays O(sum + n) time and O(sum) space. A per-word Rabin-Karp/Z-function approach would degrade to O(words.length · n) and TLE."
+    },
+    {
+      "q": "What if you must also return the actual pieces (indices/lengths), not just the count?",
+      "a": "During the greedy, record the interval [start, far) each time you jump: store for each i the position j that achieved the farthest reach, then backtrack from n. Time and space stay O(sum + n)."
+    },
+    {
+      "q": "What if target is streamed and cannot be stored (memory limit)?",
+      "a": "Keep the automaton and run the greedy online: maintain curEnd/far as characters arrive; the answer count is final once the stream ends, using O(sum) for the automaton and O(1) streaming state. If the automaton itself must be streamed, build it on disk or use a compressed (double-array) trie for a smaller constant."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minValidStrings(vector<string>& words, string target) {\n        // Build trie of all words; dep[v] = trie depth = length of that prefix\n        vector<array<int,26>> nxt(1);\n        vector<int> dep(1, 0);\n        for (auto& w : words) {\n            int cur = 0;\n            for (char c : w) {\n                int x = c - 'a';\n                if (!nxt[cur][x]) {\n                    nxt.push_back({});\n                    dep.push_back(dep[cur] + 1);\n                    nxt[cur][x] = (int)nxt.size() - 1;\n                }\n                cur = nxt[cur][x];\n            }\n        }\n        // Build Aho-Corasick fail links + goto (converts trie to automaton)\n        int m = nxt.size();\n        vector<int> fail(m, 0);\n        vector<int> q;\n        q.reserve(m);\n        for (int c = 0; c < 26; c++) {\n            int v = nxt[0][c];\n            if (v) { fail[v] = 0; q.push_back(v); }\n        }\n        for (size_t i = 0; i < q.size(); i++) {\n            int u = q[i];\n            for (int c = 0; c < 26; c++) {\n                int v = nxt[u][c];\n                if (v) {\n                    fail[v] = nxt[fail[u]][c];\n                    q.push_back(v);\n                } else {\n                    nxt[u][c] = nxt[fail[u]][c];\n                }\n            }\n        }\n        int n = target.size();\n        // depAt[i] = length of the longest suffix of target[0..i] that is a\n        // prefix of some word (automaton state depth). A piece target[s..e]\n        // is valid iff depAt[e] >= e - s + 1.\n        vector<int> depAt(n);\n        int cur = 0;\n        for (int i = 0; i < n; i++) {\n            cur = nxt[cur][target[i] - 'a'];\n            depAt[i] = dep[cur];\n        }\n        // dp[e] = min pieces to form target[0..e).\n        // dp[e] = 1 + min dp[s] for s in [e - depAt[e-1], e-1]  (sliding window min)\n        const int INF = INT_MAX / 2;\n        vector<int> dp(n + 1, INF);\n        dp[0] = 0;\n        vector<int> dq;\n        dq.reserve(n + 1);\n        int head = 0;\n        for (int e = 1; e <= n; e++) {\n            int j = e - 1;\n            if (dp[j] < INF) {\n                while ((int)dq.size() > head && dp[dq.back()] >= dp[j]) dq.pop_back();\n                dq.push_back(j);\n            }\n            int L = depAt[j];\n            int lo = e - L;\n            while ((int)dq.size() > head && dq[head] < lo) head++;\n            if ((int)dq.size() > head) dp[e] = dp[dq[head]] + 1;\n        }\n        return dp[n] >= INF ? -1 : dp[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

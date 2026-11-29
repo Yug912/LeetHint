@@ -1,0 +1,52 @@
+{
+  "slug": "design-event-manager",
+  "title": "Design Event Manager",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Balanced BST / Ordered Set",
+  "tc": "O((n + q) log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- set<pair<int,int>> active: up to n entries (only active events) → O(n)\n- unordered_map<int,int> prio: up to n entries (only active events) → O(n)\n- recursion depth: none\n- not counted: input, returned values",
+  "approach": "Maintain a balanced BST (`std::set`) of active events keyed by `(-priority, eventId)`, so `begin()` yields the highest-priority event with the smallest `eventId` on ties. An `unordered_map` stores each active event's current priority, enabling O(log n) erase-and-reinsert on updates. `pollHighest` reads and removes `begin()` in O(log n). Since the BST and map hold only active events, space is O(n).",
+  "hints": [
+    "Between any two polls, at most one event's priority changes. With up to 10^5 total calls, what does that tell you about how much of the \"find the best event\" work needs to be redone each time?",
+    "Use a balanced BST (`std::set`) keyed by `(-priority, eventId)` so `begin()` gives the highest priority, smallest `eventId`. Keep an `unordered_map<int,int>` from `eventId` to its current priority. Init `[[5,7],[2,7],[9,4]]`: insert `(-7,2)`, `(-7,5)`, `(-4,9)`; `pollHighest` returns `begin() = (-7,2)` → 2.",
+    "```\ninit:\n  for each (id, p):\n    insert (-p, id) into BST\n    map[id] = p\n\nupdatePriority(id, newP):\n  erase (-map[id], id) from BST\n  insert (-newP, id) into BST\n  map[id] = newP\n\npollHighest:\n  if BST empty: return -1\n  (_, id) = BST.begin()\n  erase from BST and map\n  return id\n```",
+    "**Single event** - only one event exists, second poll must return -1\n`Input: [\"EventManager\",\"pollHighest\",\"pollHighest\"], [[[[1,5]]],[],[]]` → `Expected: [null,1,-1]`\n⚠️ Bug: accessing `begin()` without checking `empty()` → crash on second pollHighest\n\n**Tie on priority** - two events share the highest priority\n`Input: [\"EventManager\",\"pollHighest\"], [[[[5,7],[2,7]]],[]]` → `Expected: [null,2]`\n⚠️ Bug: keying BST by `(-priority)` only → set collapses duplicates, pollHighest returns 5\n\n**Update changes the leader** - lower-priority event updated to become highest, stale entry causes phantom poll\n`Input: [\"EventManager\",\"updatePriority\",\"pollHighest\",\"pollHighest\",\"pollHighest\"], [[[[1,1],[2,5]]],[1,9],[],[],[]]` → `Expected: [null,null,1,2,-1]`\n⚠️ Bug: inserting `(-9,1)` without erasing old `(-1,1)` → third pollHighest returns 1 instead of -1\n\n**All same priority** - every event has the same priority, must return in ascending eventId order\n`Input: [\"EventManager\",\"pollHighest\",\"pollHighest\",\"pollHighest\"], [[[[3,5],[1,5],[2,5]]],[],[],[]]` → `Expected: [null,1,2,3]`\n⚠️ Bug: keying by `(-priority, -eventId)` instead of `(-priority, eventId)` → returns 3,2,1"
+  ],
+  "followUps": [
+    {
+      "q": "What if we also need a `pollLowest()` method that removes and returns the lowest-priority event (smallest eventId on ties)?",
+      "a": "Maintain a second BST keyed by `(priority, eventId)` so `begin()` gives the lowest priority, smallest eventId. Both BSTs share the same `unordered_map` for priority lookup. Each operation touches both BSTs in O(log n). Space doubles to O(n) with two BSTs of n entries each."
+    },
+    {
+      "q": "What if events can be re-added after being polled via a `readdEvent(eventId, priority)` method?",
+      "a": "No structural change needed - `readdEvent` simply inserts `(-priority, eventId)` into the BST and sets `map[eventId] = priority`. The BST and map already handle insertions of previously-removed ids. Time: O(log n) per re-add, space stays O(n)."
+    },
+    {
+      "q": "What if we need to poll the k-th highest priority event instead of just the highest?",
+      "a": "Use a policy-based tree (gnu pbds `tree` with `tree_order_statistics_node_update`) supporting `find_by_order(k)` in O(log n), keyed by `(-priority, eventId)`. Alternatively, coordinate-compress priorities and use a Fenwick tree over event counts for binary-search on the k-th element. Time: O(log n) per query, space: O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class EventManager {\n    set<pair<int,int>> active; // (-priority, eventId)\n    unordered_map<int,int> prio; // eventId -> priority\npublic:\n    EventManager(vector<vector<int>>& events) {\n        for (auto& e : events) {\n            int id = e[0], p = e[1];\n            active.insert({-p, id});\n            prio[id] = p;\n        }\n    }\n    \n    void updatePriority(int eventId, int newPriority) {\n        int oldPriority = prio[eventId];\n        active.erase({-oldPriority, eventId});\n        active.insert({-newPriority, eventId});\n        prio[eventId] = newPriority;\n    }\n    \n    int pollHighest() {\n        if (active.empty()) return -1;\n        auto it = active.begin();\n        int eventId = it->second;\n        active.erase(it);\n        prio.erase(eventId);\n        return eventId;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 38,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T15:33:26.612Z"
+    }
+  }
+}

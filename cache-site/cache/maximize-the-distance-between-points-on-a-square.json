@@ -1,0 +1,40 @@
+{
+  "slug": "maximize-the-distance-between-points-on-a-square",
+  "title": "Maximize the Distance Between Points on a Square",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer + Circular Greedy",
+  "tc": "O((n log n + n·k) · log side)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> t: n entries → O(n)\n- vector<long long> ts (doubled array): 2n entries → O(n)\n- vector<int> nxt rebuilt per feasibility check: 2n entries → O(n)\n- sort(): O(log n) stack\n- not counted: input points, returned int",
+  "approach": "Map each boundary point to its perimeter coordinate t in [0, 4·side) (clockwise from (0,0)); for two boundary points the Manhattan distance equals the circular distance min(|ti−tj|, P−|ti−tj|) on the perimeter of length P=4·side. Binary search the answer d; feasibility is checked by a greedy \"jump to the next point at least d ahead\" on the doubled (linearized) perimeter, tried from every possible starting point. Greedy is optimal for a fixed start (exchange argument), and some optimal selection's first point is tried, so the check is exact.",
+  "hints": [
+    "Each point sits on the square's edge - could you describe every point by a single number, its position walking clockwise around the perimeter from (0,0), and express the Manhattan distance between two boundary points using only those two numbers?\nNote the limits: up to 15000 points but k ≤ 25.",
+    "Binary search the answer d, then test feasibility greedily on a circle. In Example 2 (side=2, sorted perimeter coords 0,2,3,4,5, P=8, k=4): starting at 0 with d=2 picks 0,2,4, then the next candidate 8 is past 0+8−2=6, so d=2 fails; with d=1 the start at 0 picks 0,2,3,4 - feasible, answer 1.",
+    "compute perimeter coordinate t[i] for each point, sort it\nbuild ts = t followed by t + P (linearized circle)\nbinary search largest d in [1, side]:\n    for each start i:\n        cur = i, count = 1\n        repeat k−1 times:\n            cur = first index with ts[cur] ≥ ts[cur] + d   (precomputed once per d)\n            if cur out of range or ts[cur] > t[i] + P − d: start fails\n        if start survives: d is feasible\nreturn the largest feasible d",
+    "**Overflow in perimeter coordinates** - with side = 10^9, t reaches 3·side + side = 4·10^9 and ts reaches 8·10^9, both past 2^31−1.\n`Input: side = 1000000000, points = [[0,0],[1000000000,0],[1000000000,1000000000],[0,1000000000]], k = 4` → `Expected: 1000000000`\n⚠️ Bug: storing perimeter coordinates in int (3·10^9 overflows 2^31−1) → returns a garbage/negative value instead of 1000000000.\n\n**Circular wrap constraint** - the last picked point must still be at least d from the start along the circle.\n`Input: side = 2, points = [[0,0],[1,0],[2,0],[2,2]], k = 4` → `Expected: 1`\n⚠️ Bug: greedy that never checks ts[cur] ≤ t[start] + P − d accepts the wrapped point 8 for d=2 → returns 2.\n\n**k = n (must take everything)** - the answer is just the minimum circular gap; no freedom left.\n`Input: side = 2, points = [[0,0],[0,1],[0,2],[1,2]], k = 4` → `Expected: 1`\n⚠️ Bug: a greedy that skips points to \"save room\" instead of taking the earliest valid next point fails to place k=4 → returns 0 or a smaller value.\n\n**Answer exactly side** - four points spaced P/4 apart saturate the bound d ≤ P/k = side.\n`Input: side = 2, points = [[0,0],[2,0],[2,2],[0,2]], k = 4` → `Expected: 2`\n⚠️ Bug: binary searching only up to side−1 or miscomputing the top-edge mapping (t = 2·side + (side − x)) mislabels (0,2) and breaks the spacing → returns 1."
+  ],
+  "followUps": [
+    {
+      "q": "What if points could lie strictly inside the square, not just on the boundary?",
+      "a": "The perimeter-coordinate reduction breaks, since Manhattan distance is no longer a circular arc distance. You would binary search d and greedily build a chain where each new point lies outside the Manhattan diamond of radius d around every chosen point, checking feasibility per start - roughly O(n·k) per check, O(n·k·log(side)) total, same O(n) space."
+    },
+    {
+      "q": "Can you avoid trying all n starting points in each feasibility check?",
+      "a": "Yes - it suffices to start the greedy only at points that begin a maximal gap, or to double the first point: run one greedy from the globally smallest coordinate and also allow the first pick to advance, giving O(k) starts instead of n. Total time drops to O(n log n + k²·log side) with O(n) space."
+    },
+    {
+      "q": "What if k could be up to n = 15000 instead of 25?",
+      "a": "The greedy walk per start becomes O(k), so the check costs O(n·k) and binary search gives O(n·k·log side) ≈ 15000·15000·31, too slow. Instead, for a fixed d the greedy from each start is a functional jump graph; use binary-lifting on the nxt array to answer \"k jumps from i\" in O(log k), yielding O(n log n·log side) time and O(n log k) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxDistance(int side, vector<vector<int>>& points, int k) {\n        int n = points.size();\n        long long P = 4LL * side;\n        vector<long long> t(n);\n        for (int i = 0; i < n; i++) {\n            int x = points[i][0], y = points[i][1];\n            long long v;\n            if (y == 0) v = x;                              // bottom edge\n            else if (x == side) v = (long long)side + y;    // right edge\n            else if (y == side) v = 2LL * side + (side - x);// top edge\n            else v = 3LL * side + (side - y);               // left edge\n            t[i] = v;\n        }\n        sort(t.begin(), t.end());\n        vector<long long> ts(2 * n);\n        for (int i = 0; i < n; i++) { ts[i] = t[i]; ts[i + n] = t[i] + P; }\n\n        auto feasible = [&](long long d) -> bool {\n            vector<int> nxt(2 * n);\n            int j = 0;\n            for (int i = 0; i < 2 * n; i++) {\n                if (j < i) j = i;\n                while (j < 2 * n && ts[j] < ts[i] + d) j++;\n                nxt[i] = j;\n            }\n            for (int i = 0; i < n; i++) {\n                int cur = i;\n                bool ok = true;\n                for (int c = 1; c < k; c++) {\n                    cur = nxt[cur];\n                    if (cur >= 2 * n || ts[cur] > t[i] + P - d) { ok = false; break; }\n                }\n                if (ok) return true;\n            }\n            return false;\n        };\n\n        long long lo = 1, hi = 2LL * side;\n        while (lo < hi) {\n            long long mid = (lo + hi + 1) / 2;\n            if (feasible(mid)) lo = mid;\n            else hi = mid - 1;\n        }\n        return (int)lo;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

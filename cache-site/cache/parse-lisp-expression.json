@@ -1,0 +1,40 @@
+{
+  "slug": "parse-lisp-expression",
+  "title": "Parse Lisp Expression",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Recursive Descent Parser",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<string> tokens: up to O(n) tokens → O(n)\n- unordered_map<string,int> vars: at most O(n) distinct names in the active scope chain → O(n)\n- vector saved (per active let frame): total across all frames O(n)\n- recursion call stack: worst-case skewed nesting O(n) deep\n- string cur in tokenize: temporary, O(max token length) ≤ O(n)",
+  "approach": "Pre-tokenize the entire expression into a flat array of tokens (splitting parentheses off adjacent tokens), then parse with recursive descent using a shared global index - each token is consumed exactly once. A single `unordered_map<string,int>` holds all variable bindings; on entering a `let`, the previous value of each bound variable is saved, and on exit the saved values are restored in reverse order, which correctly implements lexical scoping and shadowing (including sequential reassignment of the same name within one `let`).",
+  "hints": [
+    "The expression is at most 2000 characters with arbitrarily deep nesting. If every recursive call re-examines the substring it was handed, how does the total work grow as a function of nesting depth?",
+    "Pre-tokenize the whole string once into a flat array (peeling parentheses off neighboring tokens), then recursive-descent parse with a shared index that each call advances. For `(let x 2 (mult x …))` the array is `(`, `let`, `x`, `2`, `(`, `mult`, `x`, … and the index never moves backward.",
+    "```\nparse():\n  if integer: advance, return value\n  if variable: advance, return scope[name]\n  advance '(', read op\n  if add/mult: a=parse(), b=parse(), r=a+b or a*b\n  if let:\n    while next is var and token after next ≠ ')':\n      var=advance, save old, scope[var]=parse()\n    r = parse()\n    restore saved (reverse order)\n  advance ')', return r\n```",
+    "**Sequential reassignment** - the same variable is bound twice in one `let`.\n`Input: \"(let x 3 x 2 x)\"` → `Expected: 2`\n⚠️ Bug: evaluating all RHS expressions before binding any variable → returns `3`\n\n**Shadow and restore** - inner `let` shadows `x`, then outer scope must see the old value.\n`Input: \"(let x 2 (let x 3 x) x)\"` → `Expected: 2`\n⚠️ Bug: not restoring saved values after the inner `let` exits → returns `3`\n\n**Negative integer** - an integer operand begins with `-`.\n`Input: \"(add -5 3)\"` → `Expected: -2`\n⚠️ Bug: classifying a token as integer only when `isdigit(t[0])` → treats `-5` as a variable, returns `0`\n\n**Final expr is a bare variable** - the last item in a `let` is a variable, not a parenthesized form.\n`Input: \"(let x 2 x)\"` → `Expected: 2`\n⚠️ Bug: always consuming a variable then calling `parse()` for its value (never checking if the following token is `)`) → tries to parse `)` as an expression, crashes"
+  ],
+  "followUps": [
+    {
+      "q": "What if the expression could contain user-defined functions like `(fn x y (add x y))` with `(fn 2 3)` calls?",
+      "a": "Extend the parser so a `let`-bound name can also hold a closure (parameter list + body token range). On encountering `(name …)`, look up the closure, bind its parameters to the evaluated arguments in a new scope, parse the body, and restore. Time stays O(n) per evaluation; space gains a closure table of O(n)."
+    },
+    {
+      "q": "What if expressions could be up to 10^6 characters?",
+      "a": "The single-pass tokenization and index-advancing parse are already O(n). Replace `stoi` with a hand-rolled integer parser to avoid locale overhead, store tokens in a single pre-allocated `vector` with `reserve`, and the solution scales linearly. Space remains O(n) for the token array."
+    },
+    {
+      "q": "What if the input arrives as a stream (no random access, bounded memory)?",
+      "a": "Run a streaming tokenizer that emits tokens one at a time, and drive the same recursive-descent parser from the token stream. The `saved` vectors and `vars` map still need O(depth) space, but the token array is eliminated, reducing auxiliary space to O(depth) instead of O(n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<string> tokens;\n    int pos;\n    unordered_map<string, int> vars;\n\n    void tokenize(const string& s) {\n        tokens.clear();\n        string cur;\n        for (char c : s) {\n            if (c == '(' || c == ')') {\n                if (!cur.empty()) { tokens.push_back(cur); cur.clear(); }\n                tokens.push_back(string(1, c));\n            } else if (c == ' ') {\n                if (!cur.empty()) { tokens.push_back(cur); cur.clear(); }\n            } else {\n                cur.push_back(c);\n            }\n        }\n        if (!cur.empty()) tokens.push_back(cur);\n    }\n\n    static bool isVar(const string& t) {\n        return !t.empty() && t[0] >= 'a' && t[0] <= 'z';\n    }\n\n    int parse() {\n        const string& t = tokens[pos];\n        if (t[0] == '(') {\n            pos++;\n            const string& op = tokens[pos++];\n            int result = 0;\n            if (op == \"add\") {\n                int a = parse();\n                int b = parse();\n                result = a + b;\n            } else if (op == \"mult\") {\n                int a = parse();\n                int b = parse();\n                result = a * b;\n            } else {\n                vector<pair<string, pair<bool, int>>> saved;\n                while (true) {\n                    const string& tk = tokens[pos];\n                    if (isVar(tk) && tokens[pos + 1] != \")\") {\n                        pos++;\n                        int val = parse();\n                        auto it = vars.find(tk);\n                        bool existed = (it != vars.end());\n                        int oldVal = existed ? it->second : 0;\n                        saved.push_back({tk, {existed, oldVal}});\n                        vars[tk] = val;\n                    } else if (isVar(tk)) {\n                        pos++;\n                        result = vars[tk];\n                        break;\n                    } else {\n                        result = parse();\n                        break;\n                    }\n                }\n                for (int i = (int)saved.size() - 1; i >= 0; i--) {\n                    if (saved[i].second.first) vars[saved[i].first] = saved[i].second.second;\n                    else vars.erase(saved[i].first);\n                }\n            }\n            pos++;\n            return result;\n        } else if (t[0] == '-' || (t[0] >= '0' && t[0] <= '9')) {\n            pos++;\n            return stoi(t);\n        } else {\n            pos++;\n            return vars[t];\n        }\n    }\n\npublic:\n    int evaluate(string expression) {\n        tokenize(expression);\n        pos = 0;\n        vars.clear();\n        return parse();\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

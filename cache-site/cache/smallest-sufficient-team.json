@@ -1,0 +1,40 @@
+{
+  "slug": "smallest-sufficient-team",
+  "title": "Smallest Sufficient Team",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask DP (Set Cover)",
+  "tc": "O(2^n · m)",
+  "sc": "O(2^n)",
+  "spaceBreakdown": "- vector<int> dp, pre, who: three arrays of size 2^n ≤ 65536 → O(2^n)\n- unordered_map id: up to n = 16 entries → O(n)\n- vector<int> skill: m = 60 entries → O(m)\n- result vector: not counted (output)\n- recursion: none",
+  "approach": "Each person maps to a bitmask of required skills (≤16 skills → 2^16 states). DP over masks: dp[mask] = minimum number of people to cover exactly that set (as a superset reached by OR). For each reachable mask, try adding each person and relax dp[mask | personMask], recording predecessor mask and chosen person; reconstruct the team from the full mask. Correctness: any team's coverage is built by OR-ing member masks, so the optimal team corresponds to a chain of relaxations from 0 to full.",
+  "hints": [
+    "Every person covers some subset of the required skills, and a team is only as good as the union of its members' skills. With at most 16 required skills, how many distinct \"sets of skills covered so far\" are there to keep track of?",
+    "Bitmask DP: dp[mask] = fewest people whose skills OR together to cover mask. Example 1: person 2 has mask 110, so dp[110] = 1 after processing; adding person 0 (mask 001) reaches dp[111] = 2 → team {0, 2}.",
+    "map each skill to bit index; personMask[i] = OR of its skill bits\ndp[0] = 0, all others = INF\nfor mask from 0 to full:\n    for each person p:\n        nm = mask OR personMask[p]\n        if dp[mask] + 1 < dp[nm]:\n            dp[nm] = dp[mask] + 1; remember (prev = mask, person = p)\nwalk back from full via prev, collecting persons",
+    "**Person with empty skill list**\n`Input: req_skills = [\"a\",\"b\"], people = [[],[\"a\"],[\"b\"]]` → `Expected: [1,2]`\n⚠️ Bug: adding a person unconditionally (or using mask XOR instead of OR) → dp[mask|0] = dp[mask]+1 corrupts states, returns [0,1,2] (size 3).\n\n**Single skill, single person (smallest input)**\n`Input: req_skills = [\"a\"], people = [[\"a\"]]` → `Expected: [0]`\n⚠️ Bug: loop bounds off by one (mask < full instead of mask <= full) → dp[1] never relaxed, returns empty team.\n\n**One person covers everything**\n`Input: req_skills = [\"a\",\"b\"], people = [[\"a\",\"b\"],[\"a\"],[\"b\"]]` → `Expected: [0]`\n⚠️ Bug: greedy that always takes the person covering the most uncovered skills is fine here, but a greedy that takes people in index order until covered returns [0,1,2] (size 3).\n\n**Duplicate people**\n`Input: req_skills = [\"a\",\"b\"], people = [[\"a\"],[\"a\"],[\"b\"]]` → `Expected: [0,2]`\n⚠️ Bug: skipping relaxation when dp[nm] == dp[mask]+1 but overwriting prev anyway → reconstruction can emit person 1 twice, returning [1,2] with a stale chain or duplicated indices."
+  ],
+  "followUps": [
+    {
+      "q": "What if each person has a hiring cost and we want the cheapest sufficient team?",
+      "a": "Change dp[mask] to store minimum cost and relax with dp[mask] + cost[p]; reconstruction is identical. Time stays O(2^n · m), and this weighted set cover is still exactly solvable only because n ≤ 16."
+    },
+    {
+      "q": "What if there can be up to 40 required skills?",
+      "a": "2^40 states is impossible; minimum (weighted) set cover is NP-hard, so switch to a greedy covering heuristic (log factor approximation, O(m^2 · n)) or an exact branch-and-bound / ILP for small instances."
+    },
+    {
+      "q": "What if people arrive as a stream and we must output a sufficient team using only what has arrived so far?",
+      "a": "Keep the same dp array over 2^n masks and update it incrementally as each person arrives - O(2^n) per person, O(2^n) memory total; the current dp[full] chain is always the optimal team for the prefix seen."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> smallestSufficientTeam(vector<string>& req_skills, vector<vector<string>>& people) {\n        int n = req_skills.size();\n        unordered_map<string, int> id;\n        for (int i = 0; i < n; i++) id[req_skills[i]] = i;\n        int m = people.size();\n        vector<int> skill(m, 0);\n        for (int i = 0; i < m; i++)\n            for (auto& s : people[i]) {\n                auto it = id.find(s);\n                if (it != id.end()) skill[i] |= 1 << it->second;\n            }\n        int full = (1 << n) - 1;\n        const int INF = 1e9;\n        vector<int> dp(1 << n, INF), pre(1 << n, -1), who(1 << n, -1);\n        dp[0] = 0;\n        for (int mask = 0; mask <= full; mask++) {\n            if (dp[mask] == INF) continue;\n            for (int p = 0; p < m; p++) {\n                int nm = mask | skill[p];\n                if (dp[mask] + 1 < dp[nm]) {\n                    dp[nm] = dp[mask] + 1;\n                    pre[nm] = mask;\n                    who[nm] = p;\n                }\n            }\n        }\n        vector<int> res;\n        for (int mask = full; mask != 0; mask = pre[mask]) res.push_back(who[mask]);\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

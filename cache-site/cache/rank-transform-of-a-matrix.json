@@ -1,0 +1,40 @@
+{
+  "slug": "rank-transform-of-a-matrix",
+  "title": "Rank Transform of a Matrix",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Union-Find with Sorted Processing",
+  "tc": "O(mn log(mn))",
+  "sc": "O(mn)",
+  "spaceBreakdown": "- vector<tuple<int,int,int>> cells: up to mn entries → O(mn)\n- vector<int> rowMax: m entries → O(m)\n- vector<int> colMax: n entries → O(n)\n- vector<int> parent: mn entries → O(mn)\n- vector<int> ufRank: mn entries → O(mn)\n- vector<pair<int,int>> group: up to mn entries (all same value) → O(mn)\n- unordered_map rowFirst, colFirst: up to m+n entries → O(m+n)\n- unordered_map compMax: up to mn entries → O(mn)\n- find: iterative, no recursion stack → O(1)\n- not counted: input matrix, returned result",
+  "approach": "Sort all cells by value and process them in increasing order. For each group of equal-valued cells, use union-find to merge cells that share a row or column (they must receive the same rank). For each connected component, compute the rank as the maximum row/column rank among all its cells plus one, then update the row and column maxima. This guarantees ranks are as small as possible while respecting all ordering and equality constraints.",
+  "hints": [
+    "If you could assign ranks in any order you choose, which cell must receive its rank first - the one with the smallest value or the largest? The constraints allow m, n up to 500, so the matrix can have up to 250 000 cells.",
+    "Sort cells by value and process in increasing order; use union-find to group equal-valued cells that share a row or column. In Example 1, cell (0,1) with value 2 gets rank = max(rowMax[0]=1, colMax[1]=0) + 1 = 2.",
+    "```\nsort all cells by value\nfor each group of equal-valued cells:\n    union cells sharing a row or column\n    for each component:\n        rank = max(rowMax[r], colMax[c]) over all cells in component + 1\n    for each cell in group:\n        result[r][c] = rank\n        rowMax[r] = colMax[c] = rank\n```",
+    "**Single cell** - 1×1 matrix, the only cell must get rank 1\n`Input: [[5]]` → `Expected: [[1]]`\n⚠️ Bug: initializing rowMax/colMax to -1 instead of 0 → returns [[0]]\n\n**Same value in same column** - equal values sharing a column must get equal rank even when their rows have different max ranks\n`Input: [[1,5],[2,5]]` → `Expected: [[1,3],[2,3]]`\n⚠️ Bug: not unioning same-value cells in the same column → returns [[1,2],[2,3]]\n\n**All equal** - every cell has the same value, all must get rank 1\n`Input: [[7,7],[7,7]]` → `Expected: [[1,1],[1,1]]`\n⚠️ Bug: assigning ranks sequentially within a value group instead of computing max first → returns [[1,2],[3,4]]\n\n**Negatives** - negative values must be sorted before positive ones\n`Input: [[-1,0],[0,-1]]` → `Expected: [[1,2],[2,1]]`\n⚠️ Bug: sorting cells by absolute value instead of actual value → returns [[2,1],[1,2]]"
+  ],
+  "followUps": [
+    {
+      "q": "What if the matrix is too large to fit in memory and arrives as a stream of (row, col, value) triples?",
+      "a": "Process triples in sorted order by value using an external sort or priority queue. Maintain only rowMax and colMax arrays plus a buffer for the current value group. Time stays O(mn log(mn)) but space drops to O(m + n + group_size)."
+    },
+    {
+      "q": "What if equal values in the same row or column are allowed to have different ranks (only the < and > constraints matter)?",
+      "a": "Skip the union-find entirely. For each cell in sorted order, rank = max(rowMax[r], colMax[c]) + 1, then update both. Time becomes O(mn log(mn)) for sorting with O(m + n) space."
+    },
+    {
+      "q": "What if the matrix can be updated dynamically (point updates) and you must re-rank after each update?",
+      "a": "This is much harder - a single value change can cascade through entire rows and columns. A segment tree over rows and columns tracking max ranks per value range could support updates in O(log m · log n) per query, but the equal-value union constraint makes fully dynamic updates complex."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> matrixRankTransform(vector<vector<int>>& matrix) {\n        int m = matrix.size(), n = matrix[0].size();\n        \n        vector<tuple<int,int,int>> cells;\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++)\n                cells.push_back({matrix[i][j], i, j});\n        sort(cells.begin(), cells.end());\n        \n        vector<int> rowMax(m, 0), colMax(n, 0);\n        vector<vector<int>> result(m, vector<int>(n));\n        \n        vector<int> parent(m * n), ufRank(m * n, 0);\n        \n        auto find = [&](int x) -> int {\n            int root = x;\n            while (parent[root] != root) root = parent[root];\n            while (parent[x] != root) {\n                int nxt = parent[x];\n                parent[x] = root;\n                x = nxt;\n            }\n            return root;\n        };\n        \n        int idx = 0;\n        int total = (int)cells.size();\n        while (idx < total) {\n            int curVal = get<0>(cells[idx]);\n            vector<pair<int,int>> group;\n            while (idx < total && get<0>(cells[idx]) == curVal) {\n                group.push_back({get<1>(cells[idx]), get<2>(cells[idx])});\n                idx++;\n            }\n            \n            int gsz = (int)group.size();\n            for (int i = 0; i < gsz; i++) {\n                parent[i] = i;\n                ufRank[i] = 0;\n            }\n            \n            unordered_map<int, int> rowFirst, colFirst;\n            for (int i = 0; i < gsz; i++) {\n                int r = group[i].first, c = group[i].second;\n                if (rowFirst.count(r)) {\n                    int a = find(i), b = find(rowFirst[r]);\n                    if (a != b) {\n                        if (ufRank[a] < ufRank[b]) swap(a, b);\n                        parent[b] = a;\n                        if (ufRank[a] == ufRank[b]) ufRank[a]++;\n                    }\n                } else rowFirst[r] = i;\n                if (colFirst.count(c)) {\n                    int a = find(i), b = find(colFirst[c]);\n                    if (a != b) {\n                        if (ufRank[a] < ufRank[b]) swap(a, b);\n                        parent[b] = a;\n                        if (ufRank[a] == ufRank[b]) ufRank[a]++;\n                    }\n                } else colFirst[c] = i;\n            }\n            \n            unordered_map<int, int> compMax;\n            for (int i = 0; i < gsz; i++) {\n                int r = group[i].first, c = group[i].second;\n                int root = find(i);\n                compMax[root] = max(compMax[root], max(rowMax[r], colMax[c]));\n            }\n            \n            for (int i = 0; i < gsz; i++) {\n                int r = group[i].first, c = group[i].second;\n                int root = find(i);\n                int rk = compMax[root] + 1;\n                result[r][c] = rk;\n                rowMax[r] = rk;\n                colMax[c] = rk;\n            }\n        }\n        \n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

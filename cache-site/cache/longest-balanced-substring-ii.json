@@ -1,0 +1,40 @@
+{
+  "slug": "longest-balanced-substring-ii",
+  "title": "Longest Balanced Substring II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prefix Difference Hashing",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,int> for each of the 3 two-char cases: up to O(n) entries each, reused sequentially → O(n)\n- unordered_map<long long,int> for the three-char case: up to n+1 entries → O(n)\n- run-length scan: O(1)\n- not counted: input string",
+  "approach": "A balanced substring has either 1, 2, or 3 distinct characters, so handle each case separately and take the max. For 1 distinct char, take the longest run. For 2 distinct chars, split the string at every occurrence of the third character and, within each segment, use the running difference of the two counts: two positions with the same difference bound a balanced substring. For 3 distinct chars, hash the pair (count_b − count_a, count_c − count_a) of each prefix; equal pairs at two indices mean all three counts are equal in between, so store the earliest index per key. All cases are a single O(n) pass with hash maps.",
+  "hints": [
+    "Every balanced substring contains exactly 1, 2, or 3 distinct letters - how could you verify, for a fixed pair of letters, that some substring has equal counts of both, without checking every substring? With n up to 10^5, what property of counting lets you decide a whole family of substrings at once?",
+    "Use prefix counts with a hash map storing the first index of each key. For \"abbac\", the running difference of 'a' vs 'b' over \"abba\" goes 1, 0, −1, 0 - the difference 0 appears at prefix −1 and again at index 3, giving length 4.",
+    "ans = longest run of one character\nfor each pair (x, y) of letters:\n    diff = 0, first = {0: -1}\n    scan i from 0 to n-1:\n        if s[i] is third letter: reset diff = 0, first = {0: i}\n        else update diff (+1 for x, −1 for y)\n        if diff seen before: ans = max(ans, i − first[diff])\n        else first[diff] = i\nscan with key = (b−a, c−a) of prefix counts, first = {key(0,0): -1}, same update rule\nreturn ans",
+    "**Single character** - the whole string is one letter, so only the run-length case applies.\n`Input: \"aaaa\"` → `Expected: 4`\n⚠️ Bug: only running the three-char hash case → returns 0.\n\n**Two chars interrupted by the third** - the third letter breaks the pair-only segment.\n`Input: \"aabbca\"` → `Expected: 4`\n⚠️ Bug: not resetting the difference map at the 'c' → pairs like \"bca\" match a stale key → returns 5 or more (wrong; \"aabbc\"/\"bbca\" give 4).\n\n**All three equal counts** - the three-char case must find it.\n`Input: \"abcabc\"` → `Expected: 6`\n⚠️ Bug: hashing only (b−a) instead of the pair (b−a, c−a) → \"abcab\" wrongly matches → returns 5.\n\n**Minimum size** - n = 1, one character is trivially balanced.\n`Input: \"a\"` → `Expected: 1`\n⚠️ Bug: initialising the answer to 0 and never entering any two/three-char branch → returns 0.\n\n**Two-char balance spanning the whole string** - key (0,0) seeded at index −1.\n`Input: \"abba\"` → `Expected: 4`\n⚠️ Bug: seeding the map at index 0 instead of −1 → the full-length match is missed → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if the alphabet had k distinct letters instead of 3?",
+      "a": "The k-letter case needs all k−1 differences equal, which hashing a tuple handles, but the two-letter subcases become C(k,2) pair cases, so total time is O(k·n) with O(n) space. For large k this degrades, and a different technique (e.g. offline processing per count-vector) would be needed."
+    },
+    {
+      "q": "Can this be solved with O(1) extra space?",
+      "a": "Not with this approach - the hash maps of first-seen prefix keys need O(n) space. A sliding-window formulation does not work here because balance is not monotone under shrinking, so O(n) space (or O(k^2) maps) is essentially required for a linear scan."
+    },
+    {
+      "q": "What if the string arrives as a stream and you must answer after each character?",
+      "a": "Keep the same hash maps incrementally: after each new character update the run length, the three pair-difference maps (resetting at the third letter), and the triple-key map, updating the global answer. Each step is O(1) expected, so O(n) total time and O(n) space, with the answer available online after every prefix."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestBalanced(string s) {\n        int n = s.size(), ans = 1;\n        // Case 1: single distinct character - longest run\n        for (int i = 0; i < n; ) {\n            int j = i;\n            while (j < n && s[j] == s[i]) j++;\n            if (j - i > ans) ans = j - i;\n            i = j;\n        }\n        // Case 2: exactly two distinct characters\n        for (int p = 0; p < 3; p++) {\n            for (int q = p + 1; q < 3; q++) {\n                unordered_map<int, int> first;\n                first[0] = -1;\n                int d = 0;\n                for (int i = 0; i < n; i++) {\n                    int c = s[i] - 'a';\n                    if (c == p) d++;\n                    else if (c == q) d--;\n                    else { d = 0; first.clear(); first[0] = i; continue; }\n                    auto it = first.find(d);\n                    if (it != first.end()) {\n                        if (i - it->second > ans) ans = i - it->second;\n                    } else first[d] = i;\n                }\n            }\n        }\n        // Case 3: all three distinct characters\n        unordered_map<long long, int> f3;\n        f3[0] = -1;\n        int da = 0, db = 0, dc = 0;\n        for (int i = 0; i < n; i++) {\n            char c = s[i];\n            if (c == 'a') da++;\n            else if (c == 'b') db++;\n            else dc++;\n            long long key = (long long)(db - da + n) * (2LL * n + 1) + (dc - da + n);\n            auto it = f3.find(key);\n            if (it != f3.end()) {\n                if (i - it->second > ans) ans = i - it->second;\n            } else f3[key] = i;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

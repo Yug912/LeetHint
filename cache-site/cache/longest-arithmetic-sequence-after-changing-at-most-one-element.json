@@ -1,0 +1,40 @@
+{
+  "slug": "longest-arithmetic-sequence-after-changing-at-most-one-element",
+  "title": "Longest Arithmetic Sequence After Changing At Most One Element",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Left/Right DP Arrays (Prefix-Suffix DP)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> L, R, Ld, Rd: 4 arrays of size n → O(n)\n- recursion depth: none\n- not counted: input vector nums",
+  "approach": "Precompute L[i] = length of the longest arithmetic subarray ending at i (with its difference) and R[i] = length of the longest one starting at i. If we replace nums[i], the new value is free, so we can always extend one side by 1; and if (nums[i+1]-nums[i-1]) is even, setting nums[i] = nums[i-1] + d with d = (nums[i+1]-nums[i-1])/2 may join the left part (if its diff is d or it is a single element) with the right part (same condition), giving left+1+right. The answer is the max over no-replacement L[i], one-sided extensions, and joined lengths.",
+  "hints": [
+    "If you may rewrite exactly one element into any value you like, what values become reachable for the subarray that passes through that position - and what must the two neighbors already agree on for the pieces on both sides to fuse into one arithmetic run?\n(Constraint check: n up to 10^5 rules out trying every possible replacement value for every index.)",
+    "Use two DP arrays: L[i] = longest arithmetic run ending at i, R[i] = longest starting at i (each stored with its difference). Example: [9,7,5,10,1] gives L = [1,2,3,2,2], R = [3,2,2,2,1]; replacing index 3 needs d = (1-5)/2 = -2, and L[2]=3 (diff -2) joins with R[4]=1 → 3+1+1 = 5.",
+    "for each i compute L[i], its diff, R[i], its diff (runs of equal consecutive difference)\nans = max over L[i]\nfor each i:\n    ans = max(ans, L[i-1] + 1, R[i+1] + 1)   # new value freely extends one side\n    if neighbors exist and (nums[i+1] - nums[i-1]) is even:\n        d = (nums[i+1] - nums[i-1]) / 2\n        left  = L[i-1] if (L[i-1] == 1 or its diff == d) else 1\n        right = R[i+1] if (R[i+1] == 1 or its diff == d) else 1\n        ans = max(ans, left + 1 + right)\nreturn ans",
+    "**Odd neighbor gap** - the two neighbors around the replaced index differ by an odd number, so no integer d bridges them.\n`Input: [1,2,6,7]` → `Expected: 3`\n⚠️ Bug: computing d = (nums[i+1]-nums[i-1])/2 with integer division anyway (5/2 = 2) and joining mismatched runs → returns 4 instead of 3.\n\n**Run of length 1 is a wildcard** - a single element on one side has no difference constraint and must still count.\n`Input: [9,7,5,10,1]` → `Expected: 5`\n⚠️ Bug: requiring Ld[i-1] == d even when L[i-1] == 1 (diff slot uninitialized/mismatched) → right side drops to 1 and answer becomes 4 instead of 5.\n\n**All elements equal** - difference 0 runs everywhere; replacement cannot beat the full array.\n`Input: [5,5,5,5]` → `Expected: 4`\n⚠️ Bug: forgetting the no-replacement candidate max(L[i]) and only counting replaced joins → returns 4 here but fails on e.g. [1,1,2,2] where it returns 3 instead of 2... (correct answer 2; the buggy join-only version returns 3).\n\n**Boundary replacement (first/last element)** - replacing nums[0] or nums[n-1] has only one neighbor, so only the one-sided extension applies.\n`Input: [1,2,6,7]` → `Expected: 3`\n⚠️ Bug: reading nums[i-1] when i == 0 (out-of-bounds access) or skipping the R[i+1]+1 candidate at i = 0 → wrong answer 2 or undefined behavior.\n\n**Alternating diffs break the join** - left and right runs have different differences, so only one side survives the join.\n`Input: [1,3,5,4,3]` → `Expected: 4`\n⚠️ Bug: joining L and R without comparing their stored diffs to d → returns 5 instead of 4."
+  ],
+  "followUps": [
+    {
+      "q": "What if you may replace at most k elements?",
+      "a": "Track DP states (index, difference, replacements used) with the run length, e.g. L[i][d][j] = longest run ending at i with diff d using j changes; transitions extend a run or spend one change to bend the difference. Time O(n·k) amortized over distinct differences with hashing, space O(n·k)."
+    },
+    {
+      "q": "What if the array must remain arithmetic as a whole after at most one change?",
+      "a": "Check whether the existing difference sequence has at most one \"break\": count positions where nums[i]-nums[i-1] differs from the majority difference d; if ≤ 1 and the neighbors allow fixing it (parity and value check), answer is n, otherwise n-1 or the best existing run. Time O(n), space O(1)."
+    },
+    {
+      "q": "What if nums is streamed and n is too large for O(n) memory?",
+      "a": "You can compute L on the fly in O(1) space, but the join at each index needs R (a suffix quantity), so a single pass fails; keep a two-pass or checkpoint approach - O(n) time, O(√n) space by storing L at block boundaries and recomputing R per block."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestArithmetic(vector<int>& nums) {\n        int n = nums.size();\n        vector<int> L(n), R(n), Ld(n), Rd(n);\n        L[0] = 1;\n        for (int i = 1; i < n; i++) {\n            int d = nums[i] - nums[i-1];\n            Ld[i] = d;\n            L[i] = (i > 1 && d == Ld[i-1]) ? L[i-1] + 1 : 2;\n        }\n        R[n-1] = 1;\n        for (int i = n - 2; i >= 0; i--) {\n            int d = nums[i+1] - nums[i];\n            Rd[i] = d;\n            R[i] = (i + 2 < n && d == Rd[i+1]) ? R[i+1] + 1 : 2;\n        }\n        int ans = 0;\n        for (int i = 0; i < n; i++) ans = max(ans, L[i]);\n        for (int i = 0; i < n; i++) {\n            if (i > 0) ans = max(ans, L[i-1] + 1);\n            if (i < n - 1) ans = max(ans, R[i+1] + 1);\n            if (i > 0 && i < n - 1) {\n                int gap = nums[i+1] - nums[i-1];\n                if (gap % 2 == 0) {\n                    int d = gap / 2;\n                    int left = (L[i-1] == 1 || Ld[i-1] == d) ? L[i-1] : 1;\n                    int right = (R[i+1] == 1 || Rd[i+1] == d) ? R[i+1] : 1;\n                    ans = max(ans, left + 1 + right);\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "ways-to-split-array-into-three-subarrays",
+  "title": "Ways to Split Array Into Three Subarrays",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Two Pointers with Running Sums",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- running sums preJ, preLo, preHi, total, ans: five scalars → O(1)\n- pointers lo, hi: O(1)\n- recursion depth: none\n- not counted: input vector nums",
+  "approach": "Fix the end j of the middle part and sweep j left to right. For each j, the valid first-cut positions i form a contiguous range [lo, hi] whose ends only move forward as j grows: hi is the largest i with left ≤ mid (2·pre[i] ≤ pre[j]), lo is the smallest i with mid ≤ right (pre[i] ≥ 2·pre[j] − total). Keeping running sums preJ, preLo, preHi instead of a prefix array gives O(n) time and O(1) extra space; each j contributes max(0, hi − lo + 1) splits.",
+  "hints": [
+    "If you fix where the middle part ends at index j, what does the set of first-cut positions that work look like - a scattered set or one solid block? And when you move to j+1, can the two ends of that block ever move backwards? With n up to 10^5, checking every (i, j) pair is off the table.",
+    "Use two forward-only pointers bounding the first cut, fed by running sums (no prefix array). For nums = [1,2,2,2,5,0] at j = 3 (mid ends at index 3), the only valid first cut is i = 1, giving [1,2][2,2][5,0].",
+    "total = sum of all elements\npreJ = nums[0], lo = 0, preLo = nums[0], hi = -1, preHi = 0, ans = 0\nfor j from 1 to n-2:\n    preJ += nums[j]\n    while hi+1 <= j-1 and 2*(preHi + nums[hi+1]) <= preJ:\n        hi++, preHi += nums[hi]\n    while lo <= n-2 and preLo < 2*preJ - total:\n        lo++, preLo += nums[lo]\n    ans += max(0, hi - lo + 1)\nreturn ans mod 1e9+7",
+    "**All elements equal (zeros)** - every split is valid, so inequalities must be non-strict.\n`Input: [0,0,0]` → `Expected: 1`\n⚠️ Bug: using strict < in \"left ≤ mid\" and \"mid ≤ right\" → returns 0.\n\n**All zeros, larger n** - the count is C(n−1, 2) and grows quadratically.\n`Input: [0,0,0,0,0,0]` → `Expected: 10`\n⚠️ Bug: accumulating ans in an int - on 10^5 zeros the true count ≈ 5×10^9 overflows 2^31−1 → returns a wrapped negative value.\n\n**Overflow in comparisons** - total can be 10^5 × 10^4 = 10^9, so 2·preJ ≈ 2×10^9.\n`Input: [10000,10000,...,10000] (length 10^5)` → `Expected: (huge value mod 1e9+7)`\n⚠️ Bug: computing 2*preJ or 2*preLo in int → signed overflow → wrong counts on large inputs.\n\n**Smallest input, boundary j** - with n = 3 the only candidate is j = 1, i = 0, and hi starts at −1 (no cut verified yet).\n`Input: [1,1,1]` → `Expected: 1`\n⚠️ Bug: initialising hi = 0 without verifying 2·pre[0] ≤ pre[1] → on [5,1,1] it counts the invalid split [5][1][1] and returns 1 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "The input arrives as a stream and you may only store O(1) values, but you may make two passes. Can you still count?",
+      "a": "Yes - this exact algorithm never indexes back, it only needs total first. Do one pass to compute total, then a second pass running the same pointer sweep: O(n) time, O(1) space, no array stored."
+    },
+    {
+      "q": "Split into k ≥ 3 contiguous parts with nondecreasing sums. How does the approach change?",
+      "a": "Fix the last cut and recurse: for each right part, the remaining prefix must itself be split into k−1 nondecreasing parts, solvable with k−2 nested forward pointers or a DP over cut positions. With monotone prefix sums each layer is two-pointer, giving O(n·k) time and O(n) space for the DP layer (O(1) if fully nested pointers are valid)."
+    },
+    {
+      "q": "What if nums can contain negative numbers?",
+      "a": "Prefix sums stop being monotone, so both the two-pointer ends and binary search on pre break down. You can keep the per-j binary search but must query a sorted structure over prefix values restricted to an index range (e.g. a merge-sort-tree / offline BIT), giving O(n log n) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int waysToSplit(vector<int>& nums) {\n        int n = nums.size();\n        long long total = 0;\n        for (int x : nums) total += x;\n\n        long long preJ = nums[0];   // prefix sum up to j (end of mid)\n        long long preLo = nums[0];  // prefix sum up to lo\n        long long preHi = 0;        // prefix sum up to hi (0 when hi = -1)\n        int lo = 0, hi = -1;\n        long long ans = 0;\n\n        for (int j = 1; j <= n - 2; ++j) {\n            preJ += nums[j];\n            // largest hi with left sum <= mid sum: 2*pre[hi] <= pre[j], hi <= j-1\n            while (hi + 1 <= j - 1 && 2 * (preHi + nums[hi + 1]) <= preJ) {\n                ++hi;\n                preHi += nums[hi];\n            }\n            // smallest lo with mid sum <= right sum: pre[lo] >= 2*pre[j] - total\n            while (lo <= n - 2 && preLo < 2 * preJ - total) {\n                ++lo;\n                preLo += nums[lo];\n            }\n            if (hi >= lo) ans += hi - lo + 1;\n        }\n        return (int)(ans % 1000000007LL);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

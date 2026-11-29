@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-points-in-an-archery-competition",
+  "title": "Maximum Points in an Archery Competition",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask Enumeration",
+  "tc": "O(2^12 × 12)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- bestMask, bestScore, loop temporaries: O(1)\n- result vector of 12 ints: not counted (returned output)\n- recursion: none",
+  "approach": "Only 12 sections, so enumerate all 2^12 subsets of sections Bob tries to win. Winning section k costs aliceArrows[k]+1 arrows; a subset is feasible if its total cost ≤ numArrows, and its value is the sum of its k's. Leftover arrows are dumped on section 0 (worth 0 points), so section 0 never needs to be in a subset.",
+  "hints": [
+    "Bob only needs to beat Alice by one arrow on a section to take all of its points - with a fixed supply of arrows, which sections are worth spending that \"one extra\" on?\nThe target has only 12 sections (scores 0..11), and numArrows can be up to 10^5.",
+    "Enumerate every subset of sections with a bitmask (4096 options). For numArrows=3, aliceArrows=[0,0,1,0,0,0,0,0,0,0,0,2]: the subset {8,9,10} costs 1+1+1=3 arrows and yields 27 points - the best possible.",
+    "for mask in 0..2^12-1 (bits 1..11):\n    cost = sum over bits k in mask of alice[k]+1\n    if cost <= numArrows:\n        score = sum of k over bits in mask\n        keep mask with max score\nbuild bobArrows: bob[k] = alice[k]+1 for k in best mask, leftover = numArrows - cost goes to bob[0]",
+    "**All of Alice's arrows on one section** - beating section 11 costs alice[11]+1 = 3 arrows.\n`Input: numArrows = 3, aliceArrows = [0,0,0,0,0,0,0,0,0,0,0,3]` → `Expected: [0,0,0,0,0,0,0,0,1,1,1,0]`\n⚠️ Bug: counting the cost as alice[k] instead of alice[k]+1 → subset {11} looks feasible with 3 arrows, returns [0,0,0,0,0,0,0,0,0,0,0,3] and scores 0.\n\n**Leftover arrows must be placed** - the returned array must sum exactly to numArrows.\n`Input: numArrows = 9, aliceArrows = [1,1,0,1,0,0,2,1,0,1,2,0]` → `Expected: [0,0,0,0,1,1,0,0,1,2,3,1]` (any optimal split)\n⚠️ Bug: only writing alice[k]+1 arrows on won sections and 0 elsewhere → sum is 8, not 9; LeetCode rejects the answer.\n\n**numArrows = 1** - Bob can win at most one section with alice[k] = 0.\n`Input: numArrows = 1, aliceArrows = [0,0,0,0,0,0,0,0,0,0,0,1]` → `Expected: [1,0,0,0,0,0,0,0,0,0,0,0]`\n⚠️ Bug: forcing Bob to spend arrows only on positive-score sections without checking cost ≤ numArrows → returns an array summing to more than 1.\n\n**Section 0 is worthless** - winning it gains 0 points but still costs arrows.\n`Input: numArrows = 2, aliceArrows = [0,1,0,0,0,0,0,0,0,0,0,1]` → `Expected: [0,0,0,0,0,0,0,0,1,1,0,0]`\n⚠️ Bug: including bit 0 in the mask and paying alice[0]+1 = 1 arrow for it → subset {0,8} costs 3 > 2, and the best feasible mask found drops to score 0 instead of 17."
+  ],
+  "followUps": [
+    {
+      "q": "What if there were n up to 10^5 scoring sections instead of 12?",
+      "a": "Bitmask enumeration no longer works; this becomes a 0/1 knapsack with capacity numArrows, item weight alice[k]+1 and value k. DP over capacities gives O(n × numArrows) time and O(numArrows) space with a parent-choice reconstruction."
+    },
+    {
+      "q": "What if Bob must also report the minimum number of arrows achieving the maximum score?",
+      "a": "Track, alongside the best score, the minimal cost mask achieving it (prefer lower cost on ties during enumeration). Same O(2^12 × 12) time, O(1) space."
+    },
+    {
+      "q": "What if Bob's arrows had to be split so each section gets at most c arrows?",
+      "a": "Winning section k still needs only alice[k]+1 ≤ c+1 arrows, so any section with alice[k]+1 > c becomes unaffordable - filter those bits out first, then run the same enumeration. Complexity stays O(2^12 × 12)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> maximumBobPoints(int numArrows, vector<int>& aliceArrows) {\n        int bestMask = 0, bestScore = 0;\n        for (int mask = 0; mask < (1 << 12); ++mask) {\n            if (mask & 1) continue; // section 0 is worth 0 points\n            int cost = 0, score = 0;\n            for (int k = 1; k < 12; ++k) {\n                if (mask & (1 << k)) {\n                    cost += aliceArrows[k] + 1;\n                    score += k;\n                }\n            }\n            if (cost <= numArrows && score > bestScore) {\n                bestScore = score;\n                bestMask = mask;\n            }\n        }\n        vector<int> bob(12, 0);\n        int used = 0;\n        for (int k = 1; k < 12; ++k) {\n            if (bestMask & (1 << k)) {\n                bob[k] = aliceArrows[k] + 1;\n                used += bob[k];\n            }\n        }\n        bob[0] = numArrows - used;\n        return bob;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

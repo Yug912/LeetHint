@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-total-space-wasted-with-k-resizing-operations",
+  "title": "Minimum Total Space Wasted With K Resizing Operations",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "DP on partitions with rolling array",
+  "tc": "O(n²·k)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- two vector<long long> dp, nd of size n each → O(n)\n- loop scalars (mx, s, i, j, p) → O(1)\n- recursion depth: none\n- not counted: input nums",
+  "approach": "The array is partitioned into at most k+1 contiguous segments; within a segment the size must be the segment's maximum, so the waste is max*(length) − sum. DP over (index, resizes used): dp[j][i] = min waste for the first i+1 elements with j resizes, extending each previous state by a segment ending at i. Since dp[j][*] only reads dp[j−1][*], keep one rolling 1-D array, scanning p from i down to 0 while maintaining the running max and sum of nums[p..i].",
+  "hints": [
+    "If you fix where one \"constant size\" stretch of the array ends, what quantity of that stretch fully determines the waste inside it - and how might the whole array be broken into such stretches? Note n ≤ 200 and k ≤ n−1, so trying many ways to place the breaks is affordable.",
+    "Use DP with states (index, resizes used), computing each segment's cost as max·len − sum via a running max and sum; keep only the previous resize-layer (rolling array). Example 2: with 1 resize, dp for [10,20] alone is 20·2−30=10, then extend by segment [30] costing 0 → 10.",
+    "```\ndp[i] = cost of one segment covering 0..i   (max*(i+1) - running sum)\nfor j = 1..k:\n    for i = 0..n-1:\n        nd[i] = dp[i]\n        scan p from i down to 1, maintaining max and sum of nums[p..i]:\n            nd[i] = min(nd[i], dp[p-1] + max*(i-p+1) - sum)\n    dp = nd\nreturn dp[n-1]\n```",
+    "**Single element** - n = 1, k = 0 must give zero waste.\n`Input: nums = [5], k = 0` → `Expected: 0`\n⚠️ Bug: initializing max to 0 is fine here, but returning dp[0] before the base-layer loop fills it → returns garbage/0-size access.\n\n**Overflow** - 200 elements of 10^6 in one segment: 10^6 × 200 − sum, and intermediate max·len ≈ 2×10^8, but total across layers reaches ~4×10^10 > 2^31−1.\n`Input: nums = [1000000]×200, k = 0` → `Expected: 199000000`\n⚠️ Bug: using int for dp/cost → wraps around, returns a wrong negative-wrapped value instead of 199000000.\n\n**All equal values** - every partition gives the same waste 0.\n`Input: nums = [7,7,7,7], k = 1` → `Expected: 0`\n⚠️ Bug: forcing a resize even when unnecessary (not keeping nd[i] = dp[i]) → returns a positive value instead of 0.\n\n**k ≥ n−1** - with k = n−1 each element can be its own segment, waste 0.\n`Input: nums = [3,1,2], k = 2` → `Expected: 0`\n⚠️ Bug: looping j only up to k−1 (off-by-one on \"resizes vs segments\") → returns 2 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if k can exceed n−1?",
+      "a": "Cap k at n−1, since more than n−1 resizes never help; the answer becomes 0. Time and space are unchanged after the cap."
+    },
+    {
+      "q": "Can you reconstruct the actual resize schedule, not just the cost?",
+      "a": "Store the argmin p for each (j, i) in an O(n·k) parent table and backtrack from (n−1, k). Space rises to O(n·k), time stays O(n²·k)."
+    },
+    {
+      "q": "What if n were 10^5 instead of 200?",
+      "a": "O(n²·k) is far too slow; you would need to speed up the segment-cost transition (e.g., monotonic-stack/convex-hull-trick style optimizations), typically reaching roughly O(n·k) or O(nk log n). Memory stays O(n) with the rolling array."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minSpaceWastedKResizing(vector<int>& nums, int k) {\n        int n = nums.size();\n        const long long INF = 1e18;\n        vector<long long> dp(n, INF), nd(n);\n        long long mx = 0, s = 0;\n        for (int i = 0; i < n; i++) {\n            mx = max(mx, (long long)nums[i]);\n            s += nums[i];\n            dp[i] = mx * (i + 1) - s;\n        }\n        for (int j = 1; j <= k; j++) {\n            for (int i = 0; i < n; i++) {\n                nd[i] = dp[i];\n                mx = 0; s = 0;\n                for (int p = i; p > 0; p--) {\n                    mx = max(mx, (long long)nums[p]);\n                    s += nums[p];\n                    long long c = dp[p - 1] + mx * (i - p + 1) - s;\n                    if (c < nd[i]) nd[i] = c;\n                }\n            }\n            swap(dp, nd);\n        }\n        return (int)dp[n - 1];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

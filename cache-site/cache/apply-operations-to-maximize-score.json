@@ -1,0 +1,40 @@
+{
+  "slug": "apply-operations-to-maximize-score",
+  "title": "Apply Operations to Maximize Score",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Monotonic Stack + Greedy Sorting",
+  "tc": "O(n log n + n log k + M log log M)",
+  "sc": "O(n + M)",
+  "spaceBreakdown": "- smallest prime factor sieve: size 100001 ints → O(max(nums)) = O(10^5)\n- score array, left array, right array, index array: 4 arrays of n → O(n)\n- monotonic stack: up to n entries → O(n)\n- sort(): O(log n) stack\n- not counted: input nums",
+  "approach": "For each element compute its distinct prime factor count (sieve of smallest prime factor). Using a monotonic stack, find for each i the range where it is the chosen element (strictly greater on the right, greater-or-equal on the left to break ties by index), giving the number of subarrays where i wins. Greedily spend the k operations on elements with the largest score first, multiplying the answer by nums[i]^min(count, remaining) with fast exponentiation mod 1e9+7.",
+  "hints": [
+    "Each operation picks the element with the highest prime score in the chosen subarray - for a fixed element, over how many different subarrays is it exactly the one that gets picked? With n ≤ 10^5 and k up to 10^9, which elements should absorb the operations first?",
+    "Use a monotonic stack to find, for each index, how far its prime score \"dominates\" left and right; e.g. in [8,3,9,3,8], index 2 (value 9, score 1) wins (2-0)*(5-2)=6 subarrays. Then process indices from highest score to lowest, spending remaining k.",
+    "```\ncompute score[i] = number of distinct primes of nums[i]\nleft[i] = nearest j<i with score[j]>=score[i], else -1\nright[i] = nearest j>i with score[j]>score[i], else n\ncnt[i] = (i-left[i])*(right[i]-i)\nsort indices by score descending\nfor each index i:\n    use = min(cnt[i], remaining)\n    answer *= pow(nums[i], use) mod M\n    remaining -= use\n```",
+    "**Single element** - n=1 forces the only subarray to be used.\n`Input: nums = [8], k = 1` → `Expected: 8`\n⚠️ Bug: setting right[i]=n-1 instead of n makes cnt=0 → returns 1.\n\n**All equal scores** - every element has score 1, tie-breaking by index matters.\n`Input: nums = [2,2,2], k = 4` → `Expected: 16`\n⚠️ Bug: using strict > on the left boundary double-counts ranges → returns 32.\n\n**Overflow in range count** - (i-left)*(right-i) can reach ~2.5×10^9.\n`Input: nums = [1]*100000 (all score 0), k = 1000000000` → `Expected: 1`\n⚠️ Bug: computing cnt in int overflows → wrong multiplier, wrong answer.\n\n**k larger than total subarrays** - remaining k exceeds sum of counts.\n`Input: nums = [19,12,14,6,10,18], k = 1000000000` → `Expected: 4788`\n⚠️ Bug: looping while remaining>0 without capping use per element multiplies extra factors → wrong output."
+  ],
+  "followUps": [
+    {
+      "q": "What if k could be up to 10^18?",
+      "a": "Nothing changes structurally - the per-element use is capped by cnt[i], and fast exponentiation already handles huge exponents in O(log use). Just read k as a 64-bit type; complexity stays O(n log n)."
+    },
+    {
+      "q": "What if you must return the actual sequence of chosen subarrays instead of the score?",
+      "a": "Store for each index its (left[i], right[i]) range; when spending use = min(cnt, remaining) operations, emit subarrays greedily from that range (e.g. expanding around i). Output size can be Θ(k) so it is only feasible when k is small or output is streamed."
+    },
+    {
+      "q": "What if nums can be updated between queries (point updates) and you must re-answer the max score?",
+      "a": "Rebuilding left/right per query is O(n); a segment tree over prime scores can answer dominance ranges in O(log n) per element, giving O(n log n) per update/query. Precomputing the sorted order by score can be maintained with a balanced structure keyed by (score, index)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maximumScore(vector<int>& nums, int k) {\n        const long long MOD = 1000000007LL;\n        int n = nums.size();\n        int mx = 0;\n        for (int v : nums) mx = max(mx, v);\n        // smallest prime factor sieve\n        vector<int> spf(mx + 1, 0);\n        for (int i = 2; i <= mx; i++) {\n            if (spf[i] == 0) {\n                for (long long j = i; j <= mx; j += i)\n                    if (spf[j] == 0) spf[j] = i;\n            }\n        }\n        vector<int> score(n);\n        for (int i = 0; i < n; i++) {\n            int v = nums[i], c = 0;\n            while (v > 1) {\n                int p = spf[v];\n                c++;\n                while (v % p == 0) v /= p;\n            }\n            score[i] = c;\n        }\n        vector<int> left(n), right(n);\n        {\n            vector<int> st;\n            for (int i = 0; i < n; i++) {\n                while (!st.empty() && score[st.back()] < score[i]) st.pop_back();\n                left[i] = st.empty() ? -1 : st.back();\n                st.push_back(i);\n            }\n        }\n        {\n            vector<int> st;\n            for (int i = n - 1; i >= 0; i--) {\n                while (!st.empty() && score[st.back()] <= score[i]) st.pop_back();\n                right[i] = st.empty() ? n : st.back();\n                st.push_back(i);\n            }\n        }\n        vector<int> idx(n);\n        for (int i = 0; i < n; i++) idx[i] = i;\n        sort(idx.begin(), idx.end(), [&](int a, int b) {\n            if (nums[a] != nums[b]) return nums[a] > nums[b];\n            return a < b;\n        });\n        long long ans = 1, remaining = k;\n        for (int t = 0; t < n && remaining > 0; t++) {\n            int i = idx[t];\n            long long cnt = (long long)(i - left[i]) * (right[i] - i);\n            long long use = min(cnt, remaining);\n            remaining -= use;\n            long long base = nums[i] % MOD, res = 1, e = use;\n            while (e > 0) {\n                if (e & 1) res = res * base % MOD;\n                base = base * base % MOD;\n                e >>= 1;\n            }\n            ans = ans * res % MOD;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

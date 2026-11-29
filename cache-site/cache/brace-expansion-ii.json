@@ -1,0 +1,40 @@
+{
+  "slug": "brace-expansion-ii",
+  "title": "Brace Expansion II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Recursive Descent Parsing with Set Semantics",
+  "tc": "O(2^(n/2)·n²)",
+  "sc": "O(2^(n/2)·n)",
+  "spaceBreakdown": "- unordered_set<string> at each recursion level: total across the parse tree bounded by O(2^(n/2) · n) words of length ≤ n\n- recursion depth: O(n) (nesting of braces)\n- output vector: not counted\n- not counted: input string",
+  "approach": "Recursive-descent parsing: expression = concatenation of factors, a braced group = union of comma-separated concatenations. Each parse level returns an unordered_set of words; concatenation is the cartesian product of word sets, union is set insertion. Finally sort the resulting set.",
+  "hints": [
+    "What is the largest collection of distinct words an expression of length n can stand for - and how does a word get built as you read the expression left to right?\n(The expression is at most 60 characters, but the answer list can be far longer than 60.)",
+    "Use a recursive-descent parser where every grammar level returns an unordered_set<string>. For \"{a,b}{c,{d,e}}\": the first group yields {a,b}, the second yields {c,d,e}, and concatenation forms every pair: ac, ad, ae, bc, bd, be.",
+    "parse expression:\n    result = parse product\n    while next char is ',': consume it, union result with parse product\n    return result\n\nparse product:\n    result = { \"\" }\n    while next char is a letter or '{':\n        f = parse factor\n        result = { a+b for a in result, b in f }\n    return result\n\nparse factor:\n    if letter: return { that letter }\n    consume '{', r = parse expression, consume '}', return r\n\nanswer = sort(all words from parse expression)",
+    "**Single letter** - smallest input, no braces at all.\n`Input: \"a\"` → `Expected: [\"a\"]`\n⚠️ Bug: assuming the top level is always a braced group and skipping to index 1 → returns [] or crashes.\n\n**Nested braces with union dedup** - the same word reachable through different branches must appear once.\n`Input: \"{{a,z},a{b,c},{ab,z}}\"` → `Expected: [\"a\",\"ab\",\"ac\",\"z\"]`\n⚠️ Bug: using a vector and appending without dedup → returns [\"a\",\"z\",\"ab\",\"ac\",\"ab\",\"z\"].\n\n**Concatenation with empty-string seed** - a product starts from the identity word \"\".\n`Input: \"a{b,c}{d,e}f{g,h}\"` → `Expected: [\"abdfg\",\"abdfh\",\"abefg\",\"abefh\",\"acdfg\",\"acdfh\",\"acefg\",\"acefh\"]`\n⚠️ Bug: initialising the product accumulator to an empty set instead of {\"\"} → returns [].\n\n**Brace group with a single item** - {x} is just R(x), no comma present.\n`Input: \"{a}\"` → `Expected: [\"a\"]`\n⚠️ Bug: requiring at least one ',' when splitting the brace contents → parse fails, returns [].\n\n**Deep nesting** - recursion depth grows with brace nesting (up to n levels).\n`Input: \"{{{{a}}}}\"` → `Expected: [\"a\"]`\n⚠️ Bug: an iterative-only parser with a stack that forgets to merge the inner set on '}' → returns [] or {\"{a}\"}."
+  ],
+  "followUps": [
+    {
+      "q": "What if the expression length were up to 10^5?",
+      "a": "The word count can still be exponential, so the output itself is the bottleneck; the same parser stays optimal at O(output · n) time. If only the count were needed, you could track set sizes without materializing words."
+    },
+    {
+      "q": "How would you return the words as a stream without storing them all?",
+      "a": "You cannot lazily stream cartesian products in sorted order easily; instead generate all words, then sort - or use a trie to dedupe prefixes while generating, reducing duplicate-string memory to shared prefixes."
+    },
+    {
+      "q": "Extend the grammar with a '-' operator meaning set difference A \\ B?",
+      "a": "Parse '-' at the same precedence level as ',' (left-associative union/difference chain) and apply set_difference on the unordered_sets at that level; time and space complexity stay O(2^(n/2) · n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    string s;\n    int i;\n    unordered_set<string> expr() {\n        unordered_set<string> res = product();\n        while (i < (int)s.size() && s[i] == ',') {\n            i++;\n            auto r = product();\n            res.insert(r.begin(), r.end());\n        }\n        return res;\n    }\n    unordered_set<string> product() {\n        unordered_set<string> res{\"\"};\n        while (i < (int)s.size() && (islower(s[i]) || s[i] == '{')) {\n            auto f = factor();\n            unordered_set<string> nxt;\n            for (const auto& a : res)\n                for (const auto& b : f)\n                    nxt.insert(a + b);\n            res = move(nxt);\n        }\n        return res;\n    }\n    unordered_set<string> factor() {\n        if (islower(s[i])) return {string(1, s[i++])};\n        i++; // '{'\n        auto res = expr();\n        i++; // '}'\n        return res;\n    }\npublic:\n    vector<string> braceExpansionII(string expression) {\n        s = expression;\n        i = 0;\n        auto res = expr();\n        vector<string> out(res.begin(), res.end());\n        sort(out.begin(), out.end());\n        return out;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

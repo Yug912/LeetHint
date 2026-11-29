@@ -1,0 +1,40 @@
+{
+  "slug": "find-all-good-indices",
+  "title": "Find All Good Indices",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Two-Pass Running Counter (O(1)-space DP replacement)",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- vector<int> res (candidate/output list): holds up to n indices, but it is the returned output → not counted\n- running counters inc, dec, pointers j, w: O(1)\n- not counted: input nums, returned vector",
+  "approach": "For each index i, the two conditions depend only on the length of the non-increasing run ending at i-1 and the non-decreasing run starting at i+1. Maintain each run length as a single running counter: one right-to-left pass collects indices whose right side is valid, then one left-to-right pass filters them by the left-side counter, compacting in place. Each index is visited a constant number of times, so the whole check is linear with no DP arrays.",
+  "hints": [
+    "Index i is judged by two separate neighborhoods - the k elements before it and the k elements after it. When you slide i from one position to the next, how much of those neighborhoods actually changes? With n up to 10^5, what does that suggest about re-examining all k elements for every i?",
+    "Use two passes with a running counter each: a counter for the current non-increasing run going left-to-right, and one for the current non-decreasing run going right-to-left. In [2,1,1,1,3,4,1] with k=2, the non-increasing run ending just before index 3 has length 3 (values 2,1,1), so index 3 survives the left check.",
+    "counter = length of non-decreasing run starting at n-k\nfor i from n-k-1 down to k:\n    if counter >= k: record i\n    counter = (nums[i] <= nums[i+1]) ? counter+1 : 1\ncounter = length of non-increasing run ending at k-1\nw = 0\nfor i from k to n-k-1:\n    if recorded i and counter >= k: keep i at position w, w++\n    counter = (nums[i-1] >= nums[i]) ? counter+1 : 1\ntrim list to w entries",
+    "**k = 1** - every interior index automatically satisfies both sides.\n`Input: [1,2,3], k=1` → `Expected: [1]`\n⚠️ Bug: requiring a run strictly longer than k (counter > k instead of >= k) → returns []\n\n**All elements equal** - equality counts as both non-increasing and non-decreasing.\n`Input: [4,4,4,4,4,4,4,4], k=2` → `Expected: [2,3,4,5]`\n⚠️ Bug: using strict > / < in the run updates so equal neighbors reset the counter → returns []\n\n**k = n/2 with even n** - the valid range k ≤ i < n-k is empty.\n`Input: [2,1,1,2], k=2` → `Expected: []`\n⚠️ Bug: looping i from k to n-k inclusive reads nums[i+k] out of bounds at i=2 → crash or garbage\n\n**Equal neighbors inside a run** - a plateau extends a run instead of breaking it.\n`Input: [3,1,1,4,4,5], k=2` → `Expected: [2]`\n⚠️ Bug: breaking the non-increasing run on equality (nums[i-1] > nums[i] to extend) → run ending at index 1 has length 1 → returns []"
+  ],
+  "followUps": [
+    {
+      "q": "What if you only need the number of good indices, not the list?",
+      "a": "Skip the candidate vector entirely: keep a running count in the first pass and decrement/verify in the second, or combine both counters in one synchronized sweep. Time stays O(n) and auxiliary space is truly O(1) with no output vector."
+    },
+    {
+      "q": "What if k can be up to n-1 instead of at most n/2?",
+      "a": "The same two running counters work unchanged - the valid range k ≤ i < n-k just becomes empty more often, and the initial run-length scans handle any k. Still O(n) time and O(1) extra space; no bound on k is actually used by the algorithm."
+    },
+    {
+      "q": "What if the conditions required strictly decreasing / strictly increasing runs?",
+      "a": "Only the comparison operators change: extend the left counter while nums[i-1] > nums[i] and the right counter while nums[i+1] < nums[i]. Equal neighbors now reset the counters, but the two-pass structure and O(n) time / O(1) space are identical."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> goodIndices(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<int> res;\n\n        // Pass 1 (right to left): inc = length of non-decreasing run starting at i+1\n        int inc = 1;\n        for (int i = n - k; i + 1 < n && nums[i] <= nums[i + 1]; i++) inc++;\n        for (int i = n - k - 1; i >= k; i--) {\n            if (inc >= k) res.push_back(i);\n            inc = (nums[i] <= nums[i + 1]) ? inc + 1 : 1;\n        }\n        // res is currently in decreasing order; reverse to increasing\n        reverse(res.begin(), res.end());\n\n        // Pass 2 (left to right): dec = length of non-increasing run ending at i-1\n        int dec = 1;\n        for (int i = k - 1; i > 0 && nums[i - 1] >= nums[i]; i--) dec++;\n\n        int w = 0, j = 0;\n        for (int i = k; i < n - k; i++) {\n            if (j < (int)res.size() && res[j] == i) {\n                if (dec >= k) res[w++] = i;\n                j++;\n            }\n            dec = (nums[i - 1] >= nums[i]) ? dec + 1 : 1;\n        }\n        res.resize(w);\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

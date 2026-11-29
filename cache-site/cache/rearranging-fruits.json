@@ -1,0 +1,40 @@
+{
+  "slug": "rearranging-fruits",
+  "title": "Rearranging Fruits",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Frequency Map + Partial Selection",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,int> freq1: up to n entries → O(n)\n- unordered_map<int,int> freq2: up to n entries → O(n)\n- vector<int> excess: up to n elements → O(n)\n- nth_element stack (introsort): O(log n)\n- not counted: input arrays basket1, basket2",
+  "approach": "Build frequency maps for both baskets. For each value, its total count across both baskets must be even (else return -1); each basket needs exactly half. Collect the \"excess\" elements (copies beyond the half) into one list of size 2k. The optimal strategy pairs the k smallest excess elements with the k largest, so only the k smallest matter-use std::nth_element to find them in O(n) average. Each element's contribution is min(element, 2×globalMin) because the global minimum can act as a cheap intermediary (two swaps at cost globalMin each instead of one direct swap at cost element).",
+  "hints": [
+    "For a specific fruit cost appearing across both baskets combined, what must be true about its total count for the two baskets to end up as the same multiset? Each basket holds n fruits.",
+    "Use a hash map to count per-value frequencies, then std::nth_element to find the k smallest excess elements in O(n) average. In Example 1, value 2 appears 3 times in basket1 and 1 in basket2 (total 4, each needs 2), so one excess 2 is recorded.",
+    "```\nbuild freq1, freq2 from both baskets\nglobalMin = min of all elements\nfor each value v:\n    if (freq1[v] + freq2[v]) is odd: return -1\n    need = (freq1[v] + freq2[v]) / 2\n    add |freq1[v] - need| copies of v to excess\nk = len(excess) / 2\nnth_element to get k smallest in excess\ncost = sum of min(excess[i], 2 * globalMin) for i in 0..k-1\nreturn cost\n```",
+    "**Already equal** - both baskets are identical multisets, no swaps needed\n`Input: basket1 = [1,2,3], basket2 = [1,2,3]` → `Expected: 0`\n⚠️ Bug: calling nth_element on an empty excess vector → undefined behavior, likely crash\n\n**Impossible odd count** - a value's total frequency across both baskets is odd\n`Input: basket1 = [1,2], basket2 = [3,4]` → `Expected: -1`\n⚠️ Bug: skipping the parity check → proceeds to build excess and returns 0 instead of -1\n\n**Intermediary cheaper than direct swap** - global minimum is much smaller than excess elements\n`Input: basket1 = [1,1,100,100], basket2 = [50,50,50,50]` → `Expected: 3`\n⚠️ Bug: not capping each cost at 2×globalMin → returns 51 (1+50 instead of 1+2)\n\n**Overflow** - large values and multiple swaps cause sum to exceed 2^31−1 (3×999999999 = 2,999,999,997 > 2,147,483,647)\n`Input: basket1 = [1000000000,1000000000,1000000000,1000000000,1000000000,1000000000], basket2 = [999999999,999999999,999999999,999999999,999999999,999999999]` → `Expected: 2999999997`\n⚠️ Bug: using int for cost accumulator → 2,999,999,997 overflows 32-bit int → returns -1294967299"
+  ],
+  "followUps": [
+    {
+      "q": "What if the swap cost is max(basket1[i], basket2[j]) instead of min?",
+      "a": "To minimize sum of max, pair adjacent elements in sorted excess (smallest with second-smallest, etc.), so the paid elements are at sorted positions 1, 3, …, 2k−1. The intermediary trick no longer helps since 2×globalMin ≥ max(a,b). A full sort is needed, raising TC to O(n log n)."
+    },
+    {
+      "q": "What if each fruit also has a type, and baskets must match on both cost and type?",
+      "a": "Use a composite key (cost, type) in the frequency maps. The parity check and excess collection work identically per composite key. The global minimum is still the smallest cost across all fruits. TC stays O(n) average, SC stays O(n)."
+    },
+    {
+      "q": "What if the input arrives as a stream too large to store entirely?",
+      "a": "Maintain a streaming hash-map frequency counter (O(n) memory for distinct values). After the stream ends, build the excess list from the map and run nth_element. If even the excess doesn't fit in memory, use an external-memory selection algorithm, raising TC to O(n log n) with disk I/O."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minCost(vector<int>& basket1, vector<int>& basket2) {\n        int n = basket1.size();\n        unordered_map<int, int> freq1, freq2;\n        int globalMin = INT_MAX;\n        for (int i = 0; i < n; i++) {\n            freq1[basket1[i]]++;\n            freq2[basket2[i]]++;\n            globalMin = min(globalMin, min(basket1[i], basket2[i]));\n        }\n\n        vector<int> excess;\n        for (auto& [v, c1] : freq1) {\n            int c2 = 0;\n            auto it = freq2.find(v);\n            if (it != freq2.end()) c2 = it->second;\n            int total = c1 + c2;\n            if (total % 2 != 0) return -1;\n            int need = total / 2;\n            if (c1 > need) {\n                for (int t = 0; t < c1 - need; t++) excess.push_back(v);\n            }\n        }\n        for (auto& [v, c2] : freq2) {\n            if (freq1.count(v)) continue;\n            int total = c2;\n            if (total % 2 != 0) return -1;\n            int need = total / 2;\n            if (c2 > need) {\n                for (int t = 0; t < c2 - need; t++) excess.push_back(v);\n            }\n        }\n\n        int k = (int)excess.size() / 2;\n        if (k == 0) return 0;\n\n        nth_element(excess.begin(), excess.begin() + k, excess.end());\n\n        long long cost = 0;\n        long long threshold = 2LL * globalMin;\n        for (int i = 0; i < k; i++) {\n            cost += min((long long)excess[i], threshold);\n        }\n        return cost;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "remove-sub-folders-from-the-filesystem",
+  "title": "Remove Sub-Folders from the Filesystem",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Trie Prefix Matching",
+  "tc": "O(n·L)",
+  "sc": "O(n·L)",
+  "spaceBreakdown": "- trie nodes: at most n·L nodes, each with a 27-slot child array → O(n·L)\n- result vector: up to n strings (references to input strings) → O(n)\n- not counted: input folder, returned strings' contents",
+  "approach": "Insert every path into a trie character by character; if while inserting we pass a node marked as the end of an already-inserted folder and the next character is '/', the current path is a sub-folder, so we skip it. Otherwise we finish the insertion, mark the final node as a folder end, and keep the path. This works because a sub-folder must diverge from its ancestor exactly at a '/' right after the ancestor's end marker, so the trie detects ancestry in one pass without sorting.",
+  "hints": [
+    "When does one folder path \"contain\" another? Look at the exact character positions where the shorter path ends inside the longer one - what must the next character of the longer path be, and why does Example 3 (\"/a/b/c\" vs \"/a/b/ca\") make that check necessary?",
+    "Build a trie over the paths, inserting each path one character at a time. For \"/a\" then \"/a/b\": while inserting \"/a/b\" you reach the node where \"/a\" ended and the next char is '/' - that flags a sub-folder.",
+    "for each path f:\n    cur = root, sub = false\n    for each character c of f:\n        move/create child of cur for c\n        if cur is an end-marker and next character is '/':\n            sub = true, break\n    if not sub:\n        mark cur as end-marker\n        add f to answer",
+    "**Prefix that is not a folder boundary** - \"/a/b/ca\" shares the prefix \"/a/b/c\" with \"/a/b/c\" but is a sibling, not a child.\n`Input: [\"/a/b/c\",\"/a/b/ca\",\"/a/b/d\"]` → `Expected: [\"/a/b/c\",\"/a/b/ca\",\"/a/b/d\"]`\n⚠️ Bug: treating any shared prefix as ancestry (checking end-marker without requiring the next char to be '/') → returns [\"/a/b/c\",\"/a/b/d\"], dropping \"/a/b/ca\".\n\n**Single folder** - the minimum input has nothing to remove.\n`Input: [\"/a\"]` → `Expected: [\"/a\"]`\n⚠️ Bug: assuming the answer needs at least one removal or special-casing size 1 → returns an empty vector.\n\n**Deep nesting chain** - each folder is a child of the previous one, so all but the first are skipped.\n`Input: [\"/a\",\"/a/b\",\"/a/b/c\"]` → `Expected: [\"/a\"]`\n⚠️ Bug: only comparing adjacent strings after an unsorted pass, or marking the end-marker before checking '/' → returns [\"/a\",\"/a/b\"].\n\n**Sibling branches under one root** - several independent children of the same parent must all survive.\n`Input: [\"/a\",\"/a/b\",\"/a/c\",\"/a/d/e\"]` → `Expected: [\"/a\"]`\n⚠️ Bug: resetting the trie cursor to root only at the start of each string but breaking out of the loop without restoring state for the next string → keeps \"/a/c\" as a false positive."
+  ],
+  "followUps": [
+    {
+      "q": "What if the input is a stream too large to store, so you cannot build the full trie?",
+      "a": "Sort the stream externally (or require sorted input) and keep only the last kept folder; a new path is dropped if it starts with lastKept + \"/\". This is O(n log n · L) time and O(L) extra space."
+    },
+    {
+      "q": "What if you must return the folders sorted lexicographically?",
+      "a": "Do a DFS over the trie from the root, emitting each end-marker node's path and not descending past it; this yields sorted output in O(n·L) total without an extra sort."
+    },
+    {
+      "q": "What if folder names can contain arbitrary bytes (not just lowercase letters)?",
+      "a": "Replace the fixed 27-slot child array with a hash map from char to child node; time stays O(n·L) expected and space becomes O(number of trie nodes) instead of O(27 · nodes)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    struct Trie {\n        Trie* ch[27] = {};\n        bool end = false;\n    };\n    Trie* root;\npublic:\n    vector<string> removeSubfolders(vector<string>& folder) {\n        root = new Trie();\n        vector<string> res;\n        for (auto& f : folder) {\n            Trie* cur = root;\n            bool sub = false;\n            for (int i = 0; i < (int)f.size(); i++) {\n                int c = (f[i] == '/') ? 26 : (f[i] - 'a');\n                if (!cur->ch[c]) cur->ch[c] = new Trie();\n                cur = cur->ch[c];\n                if (cur->end && i + 1 < (int)f.size() && f[i + 1] == '/') {\n                    sub = true;\n                    break;\n                }\n            }\n            if (!sub) {\n                cur->end = true;\n                res.push_back(f);\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "car-fleet-ii",
+  "title": "Car Fleet II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Monotonic Stack",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- stack of indices (pos, speed, collisionTime): up to n entries → O(n)\n- returned vector answer: not counted (output)\n- not counted: input cars",
+  "approach": "Process cars from right to left with a monotonic stack of \"fleet leaders\" ahead. For car i, pop stack entries whose speed is ≥ speed[i] (never caught) or whose own collision time is earlier than the time car i would catch them (they merge before being caught). The remaining top gives car i's collision time; push i with that time. Each car is pushed/popped once, giving linear time.",
+  "hints": [
+    "When car i catches the car ahead, that car may already have merged into a fleet moving at a slower speed - so which car ahead of i actually determines i's collision time? With n up to 10^5, checking every car ahead of each i is far too slow; what property must the \"relevant\" cars ahead always have?",
+    "Build answers right-to-left keeping candidates in a stack. Example 2: for car [5,4], the top candidate [6,3] gives t=(6−5)/(4−3)=1, which is before [6,3]'s own collision at 1.5, so answer[1]=1.",
+    "for i from n-1 down to 0:\n    while stack not empty and (top.speed >= speed[i]\n           or (top.pos - pos[i]) / (speed[i] - top.speed) > top.time):\n        pop\n    if stack empty: time[i] = -1\n    else: time[i] = (top.pos - pos[i]) / (speed[i] - top.speed)\n    push (pos[i], speed[i], time[i])",
+    "**Single car** - no car ahead exists.\n`Input: cars = [[1,2]]` → `Expected: [-1.00000]`\n⚠️ Bug: assuming a collision always exists or reading cars[1] → crash or wrong output.\n\n**Equal speeds** - a car exactly as fast as the one ahead never catches it.\n`Input: cars = [[1,5],[2,5]]` → `Expected: [-1.00000,-1.00000]`\n⚠️ Bug: dividing by (speed[i] − top.speed) = 0 without the speed check first → division by zero / inf.\n\n**Catch happens after the target already merged** - car i reaches the leader only after that leader's own collision time.\n`Input: cars = [[1,4],[2,3],[6,1]]` → `Expected: [5.00000,4.00000,-1.00000]`\n⚠️ Bug: skipping the check t > top.time → car 0 wrongly collides with car 1 at t=1 instead of the merged fleet at t=5.\n\n**Strictly decreasing speeds** - every car catches the next immediately; stack stays size 1.\n`Input: cars = [[1,3],[2,2],[3,1]]` → `Expected: [1.00000,1.00000,-1.00000]`\n⚠️ Bug: using ≥ vs > inconsistently when popping equal speeds → wrong candidate kept."
+  ],
+  "followUps": [
+    {
+      "q": "What if we needed collision times if cars could also be removed mid-simulation by queries?",
+      "a": "Rebuild the stack only over the surviving cars; each query costs O(n) worst case, or O(log n) amortized with a balanced BST keyed by position storing fleet (pos, speed, time). Total complexity becomes O((n+q) log n)."
+    },
+    {
+      "q": "What if positions could be equal (cars starting at the same point)?",
+      "a": "Cars at the same position with different speeds form a fleet instantly at t=0; sort ties by speed ascending and treat the slowest as the leader, keeping the same stack logic. Time stays O(n log n) due to the sort (O(n) if already sorted)."
+    },
+    {
+      "q": "Can this be done with O(1) auxiliary space?",
+      "a": "No - the stack of candidate leaders can hold Θ(n) entries (e.g., strictly increasing speeds), and each answer depends on a non-neighbor candidate. A divide-and-conquer variant still needs O(log n) stack, so O(1) space is impossible while keeping O(n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<double> getCollisionTimes(vector<vector<int>>& cars) {\n        int n = cars.size();\n        vector<double> ans(n, -1.0);\n        vector<int> st;              // indices of candidate fleet leaders\n        st.reserve(n);\n        for (int i = n - 1; i >= 0; --i) {\n            double pos = cars[i][0], sp = cars[i][1];\n            while (!st.empty()) {\n                int j = st.back();\n                double pj = cars[j][0], sj = cars[j][1];\n                if (sj >= sp) { st.pop_back(); continue; }\n                double t = (pj - pos) / (sp - sj);\n                // Only discard j if j itself collides with someone sooner\n                // than t. If ans[j] == -1, j never collides, so it stays a\n                // valid target - do NOT pop it.\n                if (ans[j] != -1.0 && t > ans[j]) { st.pop_back(); continue; }\n                ans[i] = t;\n                break;\n            }\n            st.push_back(i);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "display-table-of-food-orders-in-a-restaurant",
+  "title": "Display Table of Food Orders in a Restaurant",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Hash Count + Sort",
+  "tc": "O(n*L + F*L*log F + T*F*L)",
+  "sc": "O(n*L)",
+  "spaceBreakdown": "- unordered_set<string> foods: up to F entries → O(F)\n- unordered_set<int> tables: up to T entries → O(T)\n- unordered_map<string,int> cnt: up to n entries → O(n)\n- vector<string> foodList, vector<int> tableList: O(F + T)\n- recursion depth: none\n- not counted: input orders, returned result",
+  "approach": "Count each (table, food) pair using an unordered_map keyed by a combined string, while collecting distinct tables and foods in unordered_sets. Sort foods alphabetically and tables numerically, then emit the header row followed by one row per table with per-food counts (defaulting to 0). This avoids balanced-tree insertions during counting; only the final sorts cost O(F log F) and O(T log T).",
+  "hints": [
+    "The output never mentions customer names - so what is the smallest piece of information you must remember from each order to later fill every cell of the display table?",
+    "Use an unordered_map from a (table, food) key to an integer count, plus unordered_sets for distinct tables and foods. For [\"David\",\"3\",\"Ceviche\"], increment the count keyed by (\"3\",\"Ceviche\").",
+    "for each order (name, table, food):\n    foods.add(food); tables.add(table)\n    count[(table, food)] += 1\nsort foods alphabetically, tables numerically\nemit header: \"Table\" + foods\nfor each table t in sorted tables:\n    emit row: t + [count[(t, f)] for f in sorted foods]  (0 if absent)",
+    "**Duplicate orders** - two customers order the same food at the same table.\n`Input: [[\"A\",\"1\",\"B\"],[\"C\",\"1\",\"B\"]]` → `Expected: [[\"Table\",\"B\"],[\"1\",\"2\"]]`\n⚠️ Bug: storing (table, food) in a set instead of counting → returns [[\"1\",\"1\"]]\n\n**Table number sorting** - tables 2 and 10 appear together.\n`Input: [[\"A\",\"2\",\"B\"],[\"C\",\"10\",\"B\"]]` → `Expected: [[\"Table\",\"B\"],[\"2\",\"1\"],[\"10\",\"1\"]]`\n⚠️ Bug: sorting table numbers as strings → returns [[\"10\",\"1\"],[\"2\",\"1\"]]\n\n**Single order** - minimum input size.\n`Input: [[\"A\",\"1\",\"B\"]]` → `Expected: [[\"Table\",\"B\"],[\"1\",\"1\"]]`\n⚠️ Bug: skipping header construction when only one table exists → returns [[\"1\",\"1\"]]\n\n**Food name with space** - foodItem contains a space character.\n`Input: [[\"A\",\"1\",\"Beef Burrito\"]]` → `Expected: [[\"Table\",\"Beef Burrito\"],[\"1\",\"1\"]]`\n⚠️ Bug: splitting foodItem on spaces to build columns → returns [[\"Table\",\"Beef\",\"Burrito\"],[\"1\",\"1\",\"1\"]]"
+  ],
+  "followUps": [
+    {
+      "q": "Orders arrive as a stream; answer \"how many of food X at table Y\" queries online.",
+      "a": "Keep the same unordered_map<string,int> counter and update it per incoming order; each query is an O(1) lookup. Time O(1) per update/query, space O(n) for distinct pairs."
+    },
+    {
+      "q": "There are 10^6 distinct foods and 10^6 tables, so materializing the full T×F grid is too large.",
+      "a": "Store only non-zero (table, food) counts in the hash map and generate display rows lazily for requested tables/foods. Time O(1) per count lookup, space O(number of distinct pairs) ≤ O(n)."
+    },
+    {
+      "q": "Also display, per table, the count of distinct customers who sat there.",
+      "a": "Add an unordered_set of (table, customer) pairs (or per-table set) and emit its size as an extra column. Adds O(n) time and space; the rest of the pipeline is unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<string>> displayTable(vector<vector<string>>& orders) {\n        unordered_set<string> foods;\n        unordered_set<int> tables;\n        unordered_map<string, int> cnt;\n        for (auto& o : orders) {\n            int t = stoi(o[1]);\n            const string& f = o[2];\n            foods.insert(f);\n            tables.insert(t);\n            cnt[to_string(t) + \"|\" + f]++;\n        }\n        vector<string> foodList(foods.begin(), foods.end());\n        sort(foodList.begin(), foodList.end());\n        vector<int> tableList(tables.begin(), tables.end());\n        sort(tableList.begin(), tableList.end());\n\n        vector<vector<string>> result;\n        vector<string> header;\n        header.push_back(\"Table\");\n        for (auto& f : foodList) header.push_back(f);\n        result.push_back(header);\n\n        for (int t : tableList) {\n            vector<string> row;\n            string ts = to_string(t);\n            row.push_back(ts);\n            for (auto& f : foodList) {\n                auto it = cnt.find(ts + \"|\" + f);\n                row.push_back(it == cnt.end() ? \"0\" : to_string(it->second));\n            }\n            result.push_back(row);\n        }\n        return result;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

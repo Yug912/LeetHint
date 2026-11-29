@@ -1,0 +1,40 @@
+{
+  "slug": "count-all-possible-routes",
+  "title": "Count All Possible Routes",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Top-Down DP / Memoization",
+  "tc": "O(n² · fuel)",
+  "sc": "O(n · fuel)",
+  "spaceBreakdown": "- vector<vector<int>> memo: n × (fuel+1) entries → O(n · fuel)\n- vector<int> locs: copy of locations, n ints → O(n)\n- recursion call-stack: depth at most fuel (each move costs ≥1) → O(fuel)\n- not counted: input locations, returned int",
+  "approach": "Since all locations are distinct, every move costs at least 1 fuel, so fuel strictly decreases and no infinite cycles exist. The state (current city, fuel remaining) fully defines each subproblem, giving at most n × (fuel+1) states. We use top-down memoized recursion: dp[city][f] = (1 if city == finish else 0) + sum of dp[j][f − |locations[city]−locations[j]|] over all reachable j. Being at finish counts as a completed route, but we still explore further moves that might loop back to finish.",
+  "hints": [
+    "Since all city positions are distinct, every move costs at least 1 unit of fuel. Given that fuel starts at most 200 and only decreases, how many distinct (current city, fuel remaining) situations can ever arise during any route?",
+    "Use memoized recursion (top-down DP) with state (city, fuel). In Example 1, solve(1, 5) explores moves to city 3 (cost 5 → solve(3,0)=1), city 2 (cost 3 → solve(2,2)), and city 4 (cost 1 → solve(4,4)), summing all sub-results.",
+    "```\nsolve(city, fuel):\n    if fuel < 0: return 0\n    if memo[city][fuel] is set: return it\n    result = 1 if city == finish else 0\n    for each city j != city:\n        cost = |locations[city] - locations[j]|\n        if cost <= fuel:\n            result += solve(j, fuel - cost)\n    memo[city][fuel] = result mod (10^9 + 7)\n    return memo[city][fuel]\n```",
+    "**start == finish** - the empty route (not moving) already counts as 1 valid route.\n`Input: locations = [1,2], start = 0, finish = 0, fuel = 1` → `Expected: 1`\n⚠️ Bug: only counting routes that make at least one move (not adding 1 when city == finish) → returns 0\n\n**start == finish with return trip** - you can leave finish and come back, each cycle adds routes.\n`Input: locations = [1,2], start = 0, finish = 0, fuel = 2` → `Expected: 2`\n⚠️ Bug: returning immediately upon first reaching finish without exploring further moves → returns 1\n\n**No valid route** - fuel is insufficient for any path to finish.\n`Input: locations = [5,2,1], start = 0, finish = 2, fuel = 3` → `Expected: 0`\n⚠️ Bug: recursing without checking cost <= fuel, accessing memo at negative index → undefined behavior\n\n**Overflow** - with n=100, each state sums up to 99 sub-results each near 10^9, totaling ~10^11 per state.\n`Input: locations = [1,2,...,100], start = 0, finish = 50, fuel = 200` → `Expected: (large value mod 10^9+7)`\n⚠️ Bug: accumulating the sum in an int without modding → integer overflow → wrong answer"
+  ],
+  "followUps": [
+    {
+      "q": "What if you must arrive at finish with exactly 0 fuel remaining (no leftover fuel)?",
+      "a": "Change the base case so being at finish only counts when fuel is exactly 0 - dp[finish][0] = 1, and for f > 0 you no longer add 1 for being at finish. The recurrence structure stays identical. Time and space complexity remain O(n²·fuel) and O(n·fuel)."
+    },
+    {
+      "q": "What if n can be up to 10^5 but fuel stays ≤ 200?",
+      "a": "The O(n²·fuel) inner loop becomes too slow. Sort locations, then for each (city, fuel) state use binary search to find the range of reachable cities and a prefix-sum array over dp[*][f−cost] to compute the sum in O(log n). Total time drops to O(n·fuel·log n), space stays O(n·fuel)."
+    },
+    {
+      "q": "What if you must count routes that use at most k moves total?",
+      "a": "Add a third dimension for moves used: state becomes (city, fuel, moves). The recurrence adds one to the moves counter on each transition, and you stop when moves exceed k. Time becomes O(n²·fuel·k) and space O(n·fuel·k)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    int finishCity;\n    const int MOD = 1000000007;\n    vector<int> locs;\n    vector<vector<int>> memo;\n\n    int solve(int city, int f) {\n        if (f < 0) return 0;\n        if (memo[city][f] != -1) return memo[city][f];\n        long long result = (city == finishCity) ? 1 : 0;\n        for (int j = 0; j < n; j++) {\n            if (j == city) continue;\n            int cost = abs(locs[city] - locs[j]);\n            if (cost <= f) {\n                result += solve(j, f - cost);\n            }\n        }\n        memo[city][f] = (int)(result % MOD);\n        return memo[city][f];\n    }\n\npublic:\n    int countRoutes(vector<int>& locations, int start, int finish, int fuel) {\n        n = locations.size();\n        finishCity = finish;\n        locs = locations;\n        memo.assign(n, vector<int>(fuel + 1, -1));\n        return solve(start, fuel);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "permutations-iv",
+  "title": "Permutations IV",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Factorial Number System (lexicographic k-th permutation with parity constraint)",
+  "tc": "O(n^2)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> res: n entries → O(n)\n- vector<char> used: n+1 entries → O(n)\n- factorial table (computed lazily up to 20 entries, capped) → O(1)\n- recursion depth: none (iterative)\n- not counted: input, returned vector",
+  "approach": "In an alternating permutation the parity pattern is fully determined by the first element's parity, so once the start parity is fixed the count of completions depends only on how many unused odd and even numbers remain: (odds)! × (evens)!. Build the answer position by position: for each position the required parity is known, try each unused number of that parity in ascending order, compute the number of completions as (remaining odds)! × (remaining evens)! (saturated to avoid overflow), and subtract from k when the candidate's block is too small. For odd n the permutation must start odd; for even n subtract the whole odd-start block (O!·E!) first to decide the start parity.",
+  "hints": [
+    "An alternating permutation's parities must strictly alternate - so once you know the parity of the first element, is any later position's parity still free? Given n ≤ 100 and k up to 10^15, how many alternating permutations of n=100 are there, and what does that suggest about which ones you actually need to enumerate?",
+    "Count completions with factorials: fix the first element, and the number of ways to finish equals (unused odds)! × (unused evens)!. For n=4, k=6: the odd-start block holds 2!·2! = 4 permutations, so k=6 falls into the even-start block with k'=2, and among even starters, choosing 2 leaves 1!·1! = 1 completion while choosing 4 also leaves 1 - walk down to [3,4,1,2].",
+    "count odds O, evens E; cap factorials at a huge limit\ntotal = O! × E! (×2 if n even); if total < k return empty\nif n even and k > O!×E!: k -= O!×E!, start parity = even, else start parity = odd\nfor each position i:\n    parity = start parity flipped i times\n    for each unused value v of that parity in ascending order:\n        comp = (odds left after v)! × (evens left after v)!\n        if k > comp: k -= comp\n        else: place v, update counts, move to next position\nreturn result",
+    "**Smallest input** - n=1 has exactly one alternating permutation, [1].\n`Input: n = 1, k = 1` → `Expected: [1]`\n⚠️ Bug: assuming n ≥ 2 or treating the even-start branch for odd n → returns [] or crashes on empty candidate list.\n\n**k just over the total** - n=2 has only 2 alternating permutations.\n`Input: n = 2, k = 3` → `Expected: []`\n⚠️ Bug: comparing k > total with off-by-one (using k >= total or forgetting the ×2 for even n) → returns [2,1] instead of [].\n\n**Last valid k** - n=5 has 3!·2! = 12 permutations; the last one is the reverse-sorted pattern.\n`Input: n = 5, k = 12` → `Expected: [5,4,3,2,1]`\n⚠️ Bug: subtracting the candidate's block before the k ≤ comp check (or using 0-indexed k) → returns [5,4,3,1,2] or runs out of candidates.\n\n**Overflow in counts** - for n=100 the block size is 50!·50! ≈ 3×10^129, far past 2^31−1 and even past 2^63−1.\n`Input: n = 100, k = 1000000000000000` → `Expected: a valid 100-element permutation (not [])`\n⚠️ Bug: computing factorials in long long without capping → overflow wraps to small/garbage values, wrongly returning [] or mis-ranking candidates.\n\n**Even n start-parity split** - for n=4 the odd-start block is exactly 4 permutations, so k=5 starts with 2, not 3.\n`Input: n = 4, k = 5` → `Expected: [2,1,4,3]`\n⚠️ Bug: forgetting to subtract the odd-start block before scanning even starters → returns [3,2,1,4] (the k=5 answer shifted by 4 positions)."
+  ],
+  "followUps": [
+    {
+      "q": "How would you handle k up to 10^100 (bigger than any built-in integer)?",
+      "a": "Store k as a string/decimal big integer and implement saturating comparison and subtraction against the capped factorial counts; once k exceeds the total count return empty, otherwise the same O(n²) construction works. Time becomes O(n² × digits) for the big-integer operations."
+    },
+    {
+      "q": "Count the total number of alternating permutations of n instead of finding the k-th?",
+      "a": "The closed form is ((n+1)/2)!·((n−1)/2)! for odd n and 2·((n/2)!)² for even n, computable in O(n) with big integers (or modulo a prime in O(n) with precomputed factorials). No per-position search is needed."
+    },
+    {
+      "q": "What if \"alternating\" meant the classic up-down pattern (<, >, <, …) on values instead of parities?",
+      "a": "The count is given by the Euler zigzag numbers, computed by a DP over \"number of permutations of m elements starting with a descent/ascent\" (Entringer numbers) in O(n²) time and O(n) space; the k-th one is then built position by position by subtracting DP block sizes, exactly like the factorial number system here."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> permute(int n, long long k) {\n        const long long LIM = 4000000000000000000LL;\n        auto fact = [&](int m) -> long long {\n            if (m > 20) return LIM;\n            long long r = 1;\n            for (int i = 2; i <= m; i++) r *= i;\n            return r;\n        };\n        auto mul = [&](long long a, long long b) -> long long {\n            if (a >= LIM || b >= LIM) return LIM;\n            if (a > LIM / b) return LIM;\n            return a * b;\n        };\n        int O = (n + 1) / 2, E = n / 2;\n        long long total = mul(fact(O), fact(E));\n        if (n % 2 == 0) total = mul(total, 2);\n        if (total < k) return {};\n\n        vector<int> res;\n        res.reserve(n);\n        vector<char> used(n + 1, false);\n        int par = 0;\n        for (int i = 0; i < n; i++) {\n            if (i > 0) par ^= 1;\n            bool placed = false;\n            int startV, step;\n            if (i == 0 && n % 2 == 0) {\n                startV = 1; step = 1;\n            } else if (i == 0) {\n                startV = 1; step = 2;\n            } else {\n                startV = (par ? 1 : 2);\n                step = 2;\n            }\n            for (int v = startV; v <= n; v += step) {\n                if (used[v]) continue;\n                int nO = O, nE = E;\n                if (v % 2) nO--; else nE--;\n                long long comp = mul(fact(nO), fact(nE));\n                if (k > comp) {\n                    k -= comp;\n                } else {\n                    used[v] = true;\n                    res.push_back(v);\n                    O = nO; E = nE;\n                    if (i == 0) par = v % 2;\n                    placed = true;\n                    break;\n                }\n            }\n            if (!placed) return {};\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

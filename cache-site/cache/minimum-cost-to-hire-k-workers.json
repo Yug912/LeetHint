@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-cost-to-hire-k-workers",
+  "title": "Minimum Cost to Hire K Workers",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy with Heap",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- workers vector: n pairs → O(n)\n- priority_queue maxHeap: up to k entries → O(k)\n- sort(): O(log n) stack\n- not counted: input arrays, returned double",
+  "approach": "The key insight is that if we fix one worker as the \"captain\" who determines the wage-to-quality ratio `wage[i]/quality[i]`, then any other worker j can join the group only if their own ratio `wage[j]/quality[j]` is ≤ this ratio (otherwise they'd be underpaid). So we sort workers by ratio ascending and sweep: at each worker i, all workers before them (plus i) are eligible, and we want the k with smallest total quality to minimize `ratio × total_quality`. A max-heap of size k tracks the k smallest qualities seen so far, with a running sum. The answer is the minimum `ratio × sumQ` over all positions where we have ≥ k workers.",
+  "hints": [
+    "If you fix one worker's wage-to-quality ratio as the group's pay rate, which other workers can legally join the group without being underpaid? The constraint 1 ≤ quality[i], wage[i] ≤ 10^4 means every ratio is a well-defined positive number.",
+    "Sort workers by wage/quality ratio ascending, then sweep while maintaining a max-heap of the k smallest qualities seen so far. In Example 1, sorted ratios are 2.5, 6, 7; at ratio 7 we have qualities {5, 10} (having dropped 20), giving cost 7 × 15 = 105.",
+    "```\nsort workers by ratio ascending\nmaxHeap, sumQ = 0, ans = infinity\nfor each (ratio, q) in sorted workers:\n    push q onto maxHeap\n    sumQ += q\n    if heap size > k:\n        sumQ -= maxHeap.top()\n        pop maxHeap\n    if heap size == k:\n        ans = min(ans, ratio * sumQ)\nreturn ans\n```",
+    "**k = 1, tie in ratios** - Two workers with identical ratios; the cheaper one gives the answer.\n`quality = [10,5], wage = [20,10], k = 1` → `Expected: 10.00000`\n⚠️ Bug: returning the first valid cost instead of tracking the minimum across all workers → returns 20.00000\n\n**All equal ratios, k = 2** - Group chosen purely by smallest total quality.\n`quality = [3,1,2], wage = [6,2,4], k = 2` → `Expected: 6.00000`\n⚠️ Bug: taking the last k workers in sorted order instead of maintaining a max-heap of smallest qualities → returns 10.00000\n\n**k = n** - Must hire all workers; the ratio is forced to the maximum.\n`quality = [1,100], wage = [100,1], k = 2` → `Expected: 10100.00000`\n⚠️ Bug: using the minimum ratio seen so far instead of the current worker's ratio when computing cost → returns 1.01000\n\n**Largest values** - quality and wage both 10^4, n = 10^4, so sumQ reaches 10^8 and ratio × sumQ reaches 10^12.\n`quality = [10000]*10000, wage = [10000]*10000, k = 5000` → `Expected: 50000000000.00000`\n⚠️ Bug: using int for sumQ → overflows at 10^8 (fits in int32 but ratio × sumQ = 10^12 does not), returning a garbage value"
+  ],
+  "followUps": [
+    {
+      "q": "What if you need to find the minimum cost for every k from 1 to n simultaneously?",
+      "a": "Sort by ratio as before. Maintain a Fenwick tree indexed by quality rank to query prefix sums of the smallest j qualities. For each position i in sorted order, insert the quality and query sums for all j from 1 to i. This gives O(n^2 log n) time and O(n) space."
+    },
+    {
+      "q": "What if workers arrive in a stream and you must output the answer after each new arrival?",
+      "a": "Maintain a balanced BST of workers keyed by ratio and a Fenwick tree over qualities. On each insertion, update both structures. To answer, binary search on the ratio threshold and query the Fenwick tree for the k smallest qualities. Each query costs O(log^2 n), giving O(n log^2 n) total."
+    },
+    {
+      "q": "What if the payment rule changes so pay is proportional to quality squared instead of quality?",
+      "a": "Replace quality with quality^2 everywhere: the ratio becomes wage[i]/quality[i]^2 and the group cost is ratio × sum(quality[j]^2). The same sort-and-heap approach works in O(n log n). Watch for overflow: quality^2 can reach 10^8 and the sum 10^12, requiring long long for sumQ."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    double mincostToHireWorkers(vector<int>& quality, vector<int>& wage, int k) {\n        int n = quality.size();\n        vector<pair<double, int>> workers;\n        workers.reserve(n);\n        for (int i = 0; i < n; i++) {\n            workers.push_back({(double)wage[i] / quality[i], quality[i]});\n        }\n        sort(workers.begin(), workers.end());\n        \n        priority_queue<int> maxHeap;\n        long long sumQ = 0;\n        double ans = 1e18;\n        \n        for (auto& [ratio, q] : workers) {\n            maxHeap.push(q);\n            sumQ += q;\n            if ((int)maxHeap.size() > k) {\n                sumQ -= maxHeap.top();\n                maxHeap.pop();\n            }\n            if ((int)maxHeap.size() == k) {\n                ans = min(ans, ratio * (double)sumQ);\n            }\n        }\n        \n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

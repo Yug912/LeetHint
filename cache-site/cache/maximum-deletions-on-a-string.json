@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-deletions-on-a-string",
+  "title": "Maximum Deletions on a String",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bottom-Up DP with Rolling LCP Row",
+  "tc": "O(n^2)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> lcp (rolling LCP row): n+1 ints → O(n)\n- vector<int> dp: n+1 ints → O(n)\n- recursion depth: none (iterative)\n- not counted: input string s",
+  "approach": "Let dp[i] be the max operations to delete suffix s[i..n-1]; dp[i] = 1 + max(dp[j]) over all j where the length-(j-i) prefix starting at i equals the one starting at j (i.e. lcp(i,j) ≥ j-i), else 1 (delete everything). The key trick: lcp(i,j) depends only on lcp(i+1,j+1), so processing i from right to left we can maintain a single rolling row of LCP values in O(n) space, updating in place by scanning j left-to-right (each cell reads the not-yet-updated cell to its right, which still holds row i+1). Total O(n²) time, O(n) space - fast enough for n ≤ 4000.",
+  "hints": [
+    "When you delete the first i letters, the rest of the string is just a shorter suffix of the original - how does the best answer for the whole string relate to the best answers for its suffixes? With n up to 4000, comparing every candidate split against every other position costs about 16 million character comparisons - is that affordable?",
+    "Use suffix DP (dp[i] = best ops for s[i..]) plus an LCP table: lcp[i][j] = length of the longest common prefix of s[i..] and s[j..]. For s = \"aaabaab\", dp[6]=1, dp[5]=2 (delete \"a\" then rest), and dp[0] checks whether \"aaa\" matches \"baa\" (it doesn't) before falling back.",
+    "for i from n-1 down to 0:\n    for j from i+1 to n-1:\n        lcp[j] = (s[i]==s[j]) ? lcp[j+1] + 1 : 0\n    dp[i] = 1\n    for j from i+1 while j-i <= (n-i)/2:\n        if lcp[j] >= j-i and dp[i] < 1 + dp[j]:\n            dp[i] = 1 + dp[j]\nreturn dp[0]",
+    "**Single character** - no split is possible, only the delete-all move.\n`Input: \"a\"` → `Expected: 1`\n⚠️ Bug: looping j while j-i <= (n-i)/2 with n=1 gives an empty range but a buggy loop that also tries j=i returns dp[i]+1 → returns 2.\n\n**Two different characters** - the prefix check must fail, forcing delete-all.\n`Input: \"ab\"` → `Expected: 1`\n⚠️ Bug: skipping the lcp ≥ j-i equality check (assuming any j works) → returns 2.\n\n**All equal characters** - every single-character delete is valid, chaining to the maximum.\n`Input: \"aaaaa\"` → `Expected: 5`\n⚠️ Bug: only checking j = 2i (doubling splits) instead of all j → returns 3.\n\n**Repeated block not adjacent-matched** - the match must start immediately after the deleted prefix.\n`Input: \"abcabcdabc\"` → `Expected: 2`\n⚠️ Bug: allowing the next occurrence anywhere later in the string (matching \"abc\" against positions 6..8) → returns 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if only the first i letters can be deleted when they equal the NEXT i letters, but i must be a power of 2?",
+      "a": "Same suffix DP, but the inner loop only tries j = i + 2^k for each k, so each dp[i] is computed in O(log n) given the LCP row - total O(n log n) time, O(n) space."
+    },
+    {
+      "q": "Can you solve it if the string arrives as a stream and n can be 10^6 with O(n) memory?",
+      "a": "The O(n²) LCP table no longer fits; you can maintain Z-function / suffix-automaton style structures incrementally, but the quadratic DP itself becomes the bottleneck - a streaming-exact solution is open; a practical answer is an O(n√n)-style blocked DP keeping only O(√n) LCP rows."
+    },
+    {
+      "q": "What if each deletion costs len^2 and you must minimize total cost instead of maximizing operations?",
+      "a": "Replace dp[i] = 1 + max(dp[j]) with dp[i] = min over valid j of (j-i)^2 + dp[j], plus the delete-all cost (n-i)^2; same rolling-LCP loop, still O(n²) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int deleteString(string s) {\n        int n = s.size();\n        // dp[i]: max operations to delete s[i..n-1]\n        vector<int> dp(n + 1, 0);\n        dp[n] = 0;\n        // lcp[j] holds LCP length of s[i..] and s[j..] for the CURRENT row i\n        // (before update it holds row i+1 values)\n        vector<int> lcp(n + 1, 0);\n        for (int i = n - 1; i >= 0; --i) {\n            // build row i in place, ascending j so lcp[j+1] is still row i+1\n            for (int j = i + 1; j < n; ++j) {\n                lcp[j] = (s[i] == s[j]) ? lcp[j + 1] + 1 : 0;\n            }\n            int best = 1; // delete entire remaining string\n            int half = (n - i) / 2;\n            for (int j = i + 1; j <= i + half; ++j) {\n                if (lcp[j] >= j - i) {\n                    int cand = 1 + dp[j];\n                    if (cand > best) best = cand;\n                }\n            }\n            dp[i] = best;\n        }\n        return dp[0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

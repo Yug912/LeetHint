@@ -1,0 +1,52 @@
+{
+  "slug": "online-majority-element-in-subarray",
+  "title": "Online Majority Element In Subarray",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Randomized Sampling with Binary Search",
+  "tc": "O(q · k · log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> arr: copy of input, n elements → O(n)\n- unordered_map<int, vector<int>> pos: total n index entries across all keys → O(n)\n- mt19937 rng: O(1)\n- recursion depth: none",
+  "approach": "The constraint `2 * threshold > right - left + 1` guarantees that any majority element occupies strictly more than half the subarray, so a randomly chosen index in `[left, right]` has >50% chance of landing on it. Pre-store a sorted list of indices for each value; for each query, sample ~40 random indices, and for each sampled value use binary search (`lower_bound`/`upper_bound`) on its index list to count occurrences in `[left, right]` in O(log n). With 40 trials the failure probability per query is ≈(0.5)^40, vanishingly small across 10^4 queries.",
+  "hints": [
+    "The constraint says `2 * threshold > right - left + 1`. If a valid answer exists in the subarray, what fraction of indices in `[left, right]` hold that value, and what does that imply about picking one index uniformly at random?",
+    "Randomized sampling plus binary search on pre-stored sorted index lists. For `query(0,5,4)` on `[1,1,2,2,1,1]`: pick a random index in `[0,5]`, say 4 → value 1; `pos[1]=[0,1,4,5]`, count in `[0,5]` via `upper_bound(5)−lower_bound(0)` = 4 ≥ 4 → return 1.",
+    "```\nfor trial in 1..40:\n    idx = random integer in [left, right]\n    v = arr[idx]\n    p = positions[v]          # sorted list\n    cnt = upper_bound(p, right) - lower_bound(p, left)\n    if cnt >= threshold:\n        return v\nreturn -1\n```",
+    "**Single element subarray** - left == right forces threshold == 1\n`Input: query(0,0,1)` on [1,1,2,2,1,1] → `Expected: 1`\n⚠️ Bug: range size computed as `right - left` (missing +1) → `rng() % 0` → undefined behavior / crash\n\n**No valid majority** - no element reaches threshold in the subarray\n`Input: query(0,3,3)` on [1,1,2,2,1,1] → `Expected: -1`\n⚠️ Bug: returning the last sampled value after the loop instead of -1 → returns 1 or 2\n\n**Count exactly equals threshold** - boundary of the comparison\n`Input: query(2,3,2)` on [1,1,2,2,1,1] → `Expected: 2`\n⚠️ Bug: using `cnt > threshold` instead of `cnt >= threshold` → returns -1\n\n**Thin majority, too few trials** - majority occupies barely over half the subarray\n`Input: query(0,19999,10001)` on a 20000-element array where value 7 appears exactly 10001 times → `Expected: 7`\n⚠️ Bug: using only 1 trial → ~50% chance the random index misses value 7 → returns -1 on those calls"
+  ],
+  "followUps": [
+    {
+      "q": "What if elements can be updated (point assignments) between queries?",
+      "a": "Replace each value's sorted vector with a balanced BST (e.g., `std::set<int>` of indices per value). An update removes the old index from one set and inserts it into another, costing O(log n) per operation. Queries still do k random trials, each binary-searching the set in O(log n), so query stays O(k log n) and space stays O(n)."
+    },
+    {
+      "q": "What if the constraint `2 * threshold > right - left + 1` is removed (threshold can be small)?",
+      "a": "Random sampling no longer guarantees a >50% hit rate. Build a segment tree where each node stores a Boyer-Moore majority candidate and its count; merging two children runs the standard vote-cancellation. Query the segment tree in O(log n) to get a candidate, then verify its frequency via binary search on the position lists in O(log n). Total per query: O(log n) deterministic."
+    },
+    {
+      "q": "What if arr.length grows to 10^6 with 10^6 queries?",
+      "a": "The randomized approach still works: 40 × log(10^6) ≈ 800 ops per query, ~8×10^8 total - borderline. Reduce trials to 25 (failure prob ≈ 10^-7.5 per query) or switch to the deterministic segment-tree-with-Boyer-Moore approach for O(log n) per query with no probabilistic risk. Space remains O(n) either way."
+    }
+  ],
+  "code": {
+    "cpp": "class MajorityChecker {\n    vector<int> arr;\n    unordered_map<int, vector<int>> pos;\n    mt19937 rng;\npublic:\n    MajorityChecker(vector<int>& arr) : arr(arr), rng(chrono::steady_clock::now().time_since_epoch().count()) {\n        for (int i = 0; i < (int)arr.size(); i++) {\n            pos[arr[i]].push_back(i);\n        }\n    }\n    \n    int query(int left, int right, int threshold) {\n        for (int t = 0; t < 40; t++) {\n            int idx = left + (int)(rng() % (unsigned)(right - left + 1));\n            int v = arr[idx];\n            const vector<int>& p = pos[v];\n            int cnt = (int)(upper_bound(p.begin(), p.end(), right) - lower_bound(p.begin(), p.end(), left));\n            if (cnt >= threshold) return v;\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 16,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T17:01:44.749Z"
+    }
+  }
+}

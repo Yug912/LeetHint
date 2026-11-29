@@ -1,0 +1,40 @@
+{
+  "slug": "divide-an-array-into-subarrays-with-minimum-cost-ii",
+  "title": "Divide an Array Into Subarrays With Minimum Cost II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window with Two Multisets (running k-smallest sum)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- multiset lo (k-2 smallest of window): up to k-2 entries → O(n)\n- multiset hi (remaining window elements): up to dist entries → O(n)\n- lambdas/iterators: O(1)\n- recursion depth: none\n- not counted: input nums",
+  "approach": "The total cost is always nums[0] plus the values at the k-1 chosen start indices i1 < i2 < ... < i_{k-1}, with only the constraint i_{k-1} - i1 <= dist. So fix i1 and greedily pick the k-2 smallest values in the window [i1+1, i1+dist]; as i1 advances the window slides by one (drop nums[i1+1], add nums[i1+1+dist]). Maintain the k-2 smallest of the window in a max-ordered \"lo\" multiset (with running sum) and the rest in a \"hi\" multiset, rebalancing after each insert/erase - O(n log n) total.",
+  "hints": [
+    "The first subarray always starts at index 0, so which positions actually contribute to the total cost? Once you fix where the second subarray starts, what freedom is left for the remaining start positions, given i_{k-1} - i1 <= dist and n up to 10^5?",
+    "Use two multisets: one holding the k-2 smallest values of the current window with their sum, one holding the rest. In Example 1 at i1=2 the window is indices [3,5] = {6,4,2}; the small set holds {2} (sum 2), giving cost 1 + nums[2] + 2 = 5.",
+    "for i1 in 1 .. n-k+1:\n    candidate = nums[0] + nums[i1] + sum(lo)\n    answer = min(answer, candidate)\n    slide window: erase nums[i1+1] from the structure\n    if i1+1+dist <= n-1: add nums[i1+1+dist]\nadd(x): if lo smaller than needed or x < max(lo) → into lo (update sum), else into hi\nerase(x): remove one occurrence from lo or hi, then refill lo from hi's minimum\nrebalance: while |lo| > k-2 move max(lo)→hi; while |lo| < k-2 move min(hi)→lo; swap tops if max(lo) > min(hi)",
+    "**Overflow** - with n = k = 10^5 and all values 10^9 the answer is about 10^14, far past 2^31-1.\n`Input: nums = [1000000000]*100000 (n=10^5), k = 100000, dist = 99998` → `Expected: 100000000000000`\n⚠️ Bug: accumulating the cost in an int instead of long long → returns a wrapped/garbage value instead of 100000000000000.\n\n**Candidate must be excluded from its own window** - nums[i1] is the cost itself, only indices i1+1..i1+dist are selectable.\n`Input: nums = [5,1,9,2], k = 3, dist = 2` → `Expected: 8`\n⚠️ Bug: building the window as [i1, i1+dist] instead of [i1+1, i1+dist] → picks 1 twice, returns 7.\n\n**Last valid i1 boundary** - i1 only goes up to n-k+1; beyond that fewer than k-2 elements remain in the window.\n`Input: nums = [3,1,2], k = 3, dist = 1` → `Expected: 6`\n⚠️ Bug: looping i1 up to n-1 with an empty window contributing sum 0 → returns 5.\n\n**Duplicate values** - erasing by value must remove exactly one occurrence.\n`Input: nums = [10,1,2,2,2,1], k = 4, dist = 3` → `Expected: 15`\n⚠️ Bug: calling multiset::erase(value) which deletes all equal copies at once → the window loses elements it still contains and later iterations return wrong sums (e.g. 13 at i1=2 instead of 15)."
+  ],
+  "followUps": [
+    {
+      "q": "What if the constraint becomes i_j - i_1 <= dist for every j (all starts within dist of the first)?",
+      "a": "The window is identical - the k-2 smallest of [i1+1, i1+dist] already automatically satisfy it since any chosen index is at most i1+dist. The same two-multiset sliding window solves it unchanged in O(n log n)."
+    },
+    {
+      "q": "What if the array arrives as a stream and you cannot store all n values?",
+      "a": "The window spans only dist+1 elements, so keep a deque of the last dist+1 values plus the two multisets; memory drops to O(dist) while time stays O(n log n), assuming you can also retain nums[0]."
+    },
+    {
+      "q": "What if instead of the sum of the k-2 smallest you need the k-2 smallest to be non-overlapping in value (distinct values)?",
+      "a": "Keep the same lo/hi multisets but store (value, index) pairs and skip/evict duplicates when rebalancing, so lo always holds k-2 smallest distinct values; this adds a lazy-deletion pass giving O(n log n) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minimumCost(vector<int>& nums, int k, int dist) {\n        int n = nums.size();\n        int m = k - 2;\n        multiset<int> lo, hi;          // lo: m smallest of window, hi: rest\n        long long s = 0;               // sum of lo\n        long long ans = LLONG_MAX;\n\n        auto rebalance = [&]() {\n            while ((int)lo.size() > m) {\n                auto it = prev(lo.end());\n                s -= *it;\n                hi.insert(*it);\n                lo.erase(it);\n            }\n            while ((int)lo.size() < m && !hi.empty()) {\n                auto it = hi.begin();\n                s += *it;\n                lo.insert(*it);\n                hi.erase(it);\n            }\n            while (!lo.empty() && !hi.empty() && *lo.rbegin() > *hi.begin()) {\n                int a = *lo.rbegin(), b = *hi.begin();\n                lo.erase(prev(lo.end()));\n                hi.erase(hi.begin());\n                lo.insert(b);\n                hi.insert(a);\n                s += b - a;\n            }\n        };\n        auto add = [&](int x) {\n            lo.insert(x);\n            s += x;\n            rebalance();\n        };\n        auto erase = [&](int x) {\n            auto it = lo.find(x);\n            if (it != lo.end()) {\n                s -= *it;\n                lo.erase(it);\n            } else {\n                it = hi.find(x);\n                if (it != hi.end()) hi.erase(it);\n            }\n            rebalance();\n        };\n\n        // window for i1 = 1 is indices [2, min(1+dist, n-1)]\n        for (int i = 2; i <= min(1 + dist, n - 1); ++i) add(nums[i]);\n\n        for (int i1 = 1; i1 <= n - k + 1; ++i1) {\n            ans = min(ans, (long long)nums[0] + nums[i1] + s);\n            // slide to i1+1: remove index i1+1, add index i1+1+dist\n            erase(nums[i1 + 1]);\n            if (i1 + 1 + dist <= n - 1) add(nums[i1 + 1 + dist]);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

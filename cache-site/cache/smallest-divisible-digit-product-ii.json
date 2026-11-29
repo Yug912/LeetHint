@@ -1,0 +1,40 @@
+{
+  "slug": "smallest-divisible-digit-product-ii",
+  "title": "Smallest Divisible Digit Product II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy Digit Construction with Suffix Feasibility",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<array<int,4>> pre: n+1 entries of 4 ints → O(n)\n- recursion depth: none (all loops)\n- build() output string: counted as returned output (not counted); temporaries O(n)\n- not counted: input num, returned string",
+  "approach": "Factor t; if any prime other than 2,3,5,7 divides it, return \"-1\", otherwise track only the four exponents (a,b,c,d) still owed. Scan positions right-to-left: keep the prefix, bump digit i to some d > num[i], and check whether the remaining slots can cover the remaining exponents (5 needs a '5', 7 needs a '7', and 2^a·3^b needs a/3 + b/2 + g[a%3][b%2] digits). The first feasible (i, d) with a greedily built minimal suffix gives the answer; if nothing works, build the minimal string of the smallest length ≥ n+1 that is feasible.",
+  "hints": [
+    "Example 1 needs 256 = 2^8 to divide a digit product - for a general t up to 10^14, which primes can ever divide the product of digits 1-9, and how few numbers fully describe \"what the product still owes\" at any point?\nA digit is one of 1..9, never 0.",
+    "Work right-to-left with a greedy change: keep num's prefix, pick a larger digit, then fill the rest minimally. For \"1234\", t=256: fixing position 2 to '4' leaves 2^5 owed but only 1 slot - infeasible, so move left to position 1 with '4'.",
+    "factor t into exponents (a,b,c,d) over 2,3,5,7; if leftover > 1 return \"-1\"\nif num is zero-free and its exponent vector covers (a,b,c,d): return num\nfor i from rightmost valid position down to 0:\n    for d from num[i]+1 to 9:\n        R = (a,b,c,d) minus prefix[0..i-1] minus digit d, clamped at 0\n        if c'+d' + (a'/3 + b'/2 + g[a'%3][b'%2]) ≤ slots_left:\n            return prefix + d + greedily smallest suffix covering R\nreturn smallest feasible string of the smallest length ≥ n+1 covering (a,b,c,d)",
+    "**Impossible t** - t has a prime factor outside {2,3,5,7}.\n`Input: num = \"11111\", t = 26` → `Expected: \"-1\"`\n⚠️ Bug: only extracting 2s and skipping the leftover factor → returns \"11112\" (product 2, not divisible by 26).\n\n**Zero digit in num** - a 0 makes the product 0 and breaks zero-freeness.\n`Input: num = \"10\", t = 1` → `Expected: \"11\"`\n⚠️ Bug: treating product 0 as \"divisible by t\" and returning num unchanged → returns \"10\".\n\n**Carry to a longer number** - every same-length candidate fails.\n`Input: num = \"99\", t = 2` → `Expected: \"112\"`\n⚠️ Bug: only trying to modify existing digits and giving up otherwise → returns \"-1\".\n\n**Already valid** - num itself satisfies the condition.\n`Input: num = \"12355\", t = 50` → `Expected: \"12355\"`\n⚠️ Bug: unconditionally changing the last digit → returns \"12356\" (product 360, not divisible by 50).\n\n**t near 10^14** - 10^14 = 2^14·5^14 needs fourteen '5' digits.\n`Input: num = \"99\", t = 100000000000000` → `Expected: \"55555555555555\"`\n⚠️ Bug: factoring t into 32-bit ints → overflow, wrong factorization."
+  ],
+  "followUps": [
+    {
+      "q": "What if the digit product must equal t exactly, not just be divisible by it?",
+      "a": "The \"still owed\" check becomes an exact-exponent match: the suffix must hit (a,b,c,d) precisely with no slack, so feasibility turns into an exact multiset cover (still only over digits 1-9, solvable with a small DP over the four exponents). The greedy right-to-left scan is unchanged; TC stays O(n) with a constant-factor heavier feasibility test."
+    },
+    {
+      "q": "What if t can be up to 10^18?",
+      "a": "Nothing structural changes: factor t into the same four exponents (now up to ~60 each), and the digit-count formula a/3 + b/2 + g[a%3][b%2] plus the 5/7 counts still decides feasibility. TC and SC remain O(n); only the fallback length bound grows slightly."
+    },
+    {
+      "q": "Can you solve it with O(1) auxiliary memory (num given as a stream you may read twice)?",
+      "a": "You never need more than the last ~70 digits, since a feasible suffix never needs more digits than c+d+f(a,b) ≤ ~70 for t ≤ 10^14. Keep a circular buffer of the last 70 digits plus running prefix exponents, decide the change point on the second pass, and emit the answer streaming; TC O(n), SC O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    struct Req { int a, b, c, d; };\n\n    int f23(int a, int b) {\n        static const int g[3][2] = {{0,1},{1,1},{1,2}};\n        return a / 3 + b / 2 + g[a % 3][b % 2];\n    }\n    bool feasible(const Req& r, long long len) {\n        return (long long)r.c + r.d + f23(r.a, r.b) <= len;\n    }\n    Req expDigit(int d) {\n        Req e{0,0,0,0};\n        if (d == 8) e.a = 3; else if (d == 4) e.a = 2; else if (d == 2) e.a = 1;\n        if (d == 9) e.b = 2; else if (d == 6 || d == 3) e.b = 1;\n        if (d == 5) e.c = 1;\n        if (d == 7) e.d = 1;\n        return e;\n    }\n    string build(Req r, long long len) {\n        string s;\n        for (long long pos = 0; pos < len; ++pos) {\n            long long rem = len - pos - 1;\n            for (int d = 1; d <= 9; ++d) {\n                Req e = expDigit(d);\n                Req nr{ r.a - e.a > 0 ? r.a - e.a : 0,\n                        r.b - e.b > 0 ? r.b - e.b : 0,\n                        r.c - e.c > 0 ? r.c - e.c : 0,\n                        r.d - e.d > 0 ? r.d - e.d : 0 };\n                if (feasible(nr, rem)) { s += char('0' + d); r = nr; break; }\n            }\n        }\n        return s;\n    }\n    string smallestNumber(string num, long long t) {\n        int need[4] = {0,0,0,0};\n        long long x = t;\n        const int pr[4] = {2,3,5,7};\n        for (int i = 0; i < 4; ++i)\n            while (x % pr[i] == 0) { x /= pr[i]; need[i]++; }\n        if (x > 1) return \"-1\";\n        int n = num.size();\n        vector<array<int,4>> pre(n + 1, array<int,4>{0,0,0,0});\n        bool zeroFree = true;\n        int fz = n;\n        for (int i = 0; i < n; ++i) {\n            pre[i + 1] = pre[i];\n            int d = num[i] - '0';\n            if (d == 0) { zeroFree = false; if (fz == n) fz = i; }\n            else {\n                Req e = expDigit(d);\n                pre[i+1][0] += e.a; pre[i+1][1] += e.b;\n                pre[i+1][2] += e.c; pre[i+1][3] += e.d;\n            }\n        }\n        if (zeroFree) {\n            bool ok = true;\n            for (int k = 0; k < 4; ++k) if (pre[n][k] < need[k]) ok = false;\n            if (ok) return num;\n        }\n        int start = (n - 1 < fz) ? n - 1 : fz;\n        for (int i = start; i >= 0; --i) {\n            int lo = (num[i] - '0') + 1;\n            for (int d = lo; d <= 9; ++d) {\n                Req e = expDigit(d);\n                int r0 = need[0] - pre[i][0] - e.a; if (r0 < 0) r0 = 0;\n                int r1 = need[1] - pre[i][1] - e.b; if (r1 < 0) r1 = 0;\n                int r2 = need[2] - pre[i][2] - e.c; if (r2 < 0) r2 = 0;\n                int r3 = need[3] - pre[i][3] - e.d; if (r3 < 0) r3 = 0;\n                Req R{r0, r1, r2, r3};\n                if (feasible(R, n - 1 - i))\n                    return num.substr(0, i) + char('0' + d) + build(R, n - 1 - i);\n            }\n        }\n        Req N{need[0], need[1], need[2], need[3]};\n        long long L = n + 1;\n        while (!feasible(N, L)) ++L;\n        return build(N, L);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

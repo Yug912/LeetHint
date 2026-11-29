@@ -1,0 +1,53 @@
+{
+  "slug": "k-th-digit-in-infinite-string",
+  "title": "K-th Digit in Infinite String",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit-Length Tiering (Math)",
+  "tc": "O(log k)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- loop variables p, blockLen, cnt, total, idx, pos, b, num, di, hi: O(1)\n- no containers, no recursion\n- not counted: input k, returned int",
+  "approach": "Blocks of ten consecutive integers have a digit count that does not depend on the order they are written in, so after block b the string length equals the ordinary digit count of 1..10b+9. Group blocks by digit length d: for d=1 there is one partial block (digits 1..9, 9 digits); for d≥2 there are 9·10^(d-2) full blocks of 10·d digits each. Walk the tiers subtracting totals until k lands in one, then compute the block index b, the position inside the block, and - if b is odd, reverse the number order - extract the digit arithmetically.",
+  "hints": [
+    "Block b contains 10b..10b+9, sometimes written forward, sometimes backward - but does the order change how many digits the block contributes? With k up to 10^15, you cannot write the string out; what groups of blocks can you count in bulk?",
+    "Group blocks by their digit length d and subtract each tier's total digit count from k until k falls inside a tier. Example: k=15 → after the 9 digits of \"1..9\", k'=6 lands in the 2-digit tier (blocks of 20 digits each), so block b=1, position 6 → \"191817…\" gives '7'.",
+    "if k <= 9: return k\nk -= 9, p = 1\nfor d = 2, 3, ...:\n    total = 9 * p * 10 * d\n    if k <= total:\n        idx = (k-1) / (10*d), pos = (k-1) % (10*d)\n        b = p + idx\n        if b even: num = 10*b + pos/d\n        else:      num = 10*b + 9 - pos/d\n        return digit of num at index pos%d from the left\n    k -= total, p *= 10",
+    "Smallest input - k=1 is the very first digit:\n`Input: k = 1` → `Expected: 1`\n⚠️ Bug: treating block 0 as the full range 0..9 (10 digits) shifts every later answer → returns 1 for k=10 instead of 1 but breaks k=11 (gives 8 instead of 9).\n\nBoundary between tiers - last digit before 3-digit numbers start:\n`Input: k = 189` → `Expected: 0`\n⚠️ Bug: computing the tier count as 10^(d-1) blocks instead of 9·10^(d-2) misplaces the boundary → returns 9 on k=189.\n\nOdd block direction - decreasing order inside a block:\n`Input: k = 15` → `Expected: 7`\n⚠️ Bug: always reading numbers in increasing order picks 12's second digit → returns 1.\n\nEnd-of-block zero digit:\n`Input: k = 29` → `Expected: 0`\n⚠️ Bug: extracting digits from the right instead of the left of the number → returns 1.\n\nOverflow - k up to 10^15 exceeds 32-bit range:\n`Input: k = 1000000000000000` → `Expected: 8`\n⚠️ Bug: using int for k or for tier totals (e.g. 9·10^11·130 ≈ 1.17·10^14) → undefined/wrong output."
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be up to 10^18?",
+      "a": "The same tier walk still works - just widen the accumulators (long long already suffices since totals stay below ~1.3·10^17·14, but use unsigned long long or __int128 for safety). Time and space remain O(log k) and O(1)."
+    },
+    {
+      "q": "Can you answer many queries k1..kq (q up to 10^5) for the same infinite string?",
+      "a": "Yes - precompute the cumulative digit totals S(d) for all tiers once (there are only ~14 tiers below 10^15), then answer each query with the same O(log k) arithmetic. Total O(q·log k) time, O(log k) space."
+    },
+    {
+      "q": "Suppose the block direction alternated every block of blocks (e.g., pairs of blocks), or blocks had size m instead of 10 - how does the solution adapt?",
+      "a": "Only the tier arithmetic changes: a tier of d-digit numbers now contains floor-ranges of m-sized blocks, and the parity rule becomes a function of the block index; the subtract-per-tier walk and per-block position math stay identical. Still O(log k) time, O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int kthDigit(long long k) {\n        if (k <= 9) return (int)k;\n        k -= 9;\n        long long p = 1; // 10^(d-2): first block index of the d-digit tier\n        for (int d = 2; ; d++) {\n            long long blockLen = 10LL * d;\n            long long total = 9 * p * blockLen;\n            if (k <= total) {\n                long long idx = (k - 1) / blockLen;\n                long long pos = (k - 1) % blockLen; // 0-indexed inside block\n                long long b = p + idx;\n                long long num, di;\n                if (b % 2 == 0) {\n                    num = 10 * b + pos / d;\n                } else {\n                    num = 10 * b + 9 - pos / d;\n                }\n                di = pos % d;\n                long long hi = 1;\n                for (int i = 0; i < d - 1 - di; i++) hi *= 10;\n                return (int)((num / hi) % 10);\n            }\n            k -= total;\n            p *= 10;\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T16:36:12.071Z"
+    }
+  }
+}

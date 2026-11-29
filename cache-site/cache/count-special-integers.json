@@ -1,0 +1,40 @@
+{
+  "slug": "count-special-integers",
+  "title": "Count Special Integers",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit Dynamic Programming with Bitmask",
+  "tc": "O(10 · 1024 · 2 · 10)",
+  "sc": "O(10 · 1024 · 2)",
+  "spaceBreakdown": "- int memo[10][1024][2]: 20480 ints → O(2·10^4)\n- string s: up to 10 chars → O(10)\n- recursion call stack: depth up to 10 → O(10)\n- not counted: input n, returned int",
+  "approach": "Use digit DP: process the digits of `n` from most significant to least, maintaining a bitmask of which digits have been placed, a `tight` flag (whether the prefix equals `n`'s prefix), and a `started` flag (whether we've placed a non-leading-zero digit yet). At each position, try every digit `d` from 0 to the current limit; skip `d` if its bit is already set in the mask (unless it's a leading zero, which doesn't count as \"used\"). Memoize only non-tight states since tight states are few. The answer is the count of all valid digit sequences whose value is ≤ `n`.",
+  "hints": [
+    "Since `n` has at most 10 digits, what small piece of information about the prefix you've already built determines exactly which digits you are still allowed to place next?",
+    "Use digit DP with a 10-bit mask of used digits. For `n = 20`, at the first position you may place 0 (leading, mask stays 0), 1 (mask becomes {1}), or 2 (tight stays true); each choice then recurses on the next position with the updated mask.",
+    "```\ndp(pos, mask, tight, started):\n  if pos == len: return 1 if started else 0\n  if not tight and memo[pos][mask][started] exists: return it\n  limit = tight ? digit[pos] : 9\n  ans = 0\n  for d in 0..limit:\n    if not started and d == 0:\n      ans += dp(pos+1, mask, tight and d==limit, false)\n    else if not (mask & (1<<d)):\n      ans += dp(pos+1, mask | (1<<d), tight and d==limit, true)\n  store and return ans\n```",
+    "**Smallest input** - `n = 1` has a single valid number.\n`Input: 1` → `Expected: 1`\n⚠️ Bug: ignoring the `tight` flag and always using `limit = 9` → returns 9.\n\n**First duplicate boundary** - `n = 11` is the first number that itself is not special.\n`Input: 11` → `Expected: 10`\n⚠️ Bug: ignoring `tight` and counting all 1- and 2-digit special numbers → returns 90.\n\n**Digit-length transition** - `n = 100` forces handling of leading zeros across lengths.\n`Input: 100` → `Expected: 90`\n⚠️ Bug: not tracking `started`, so leading zeros are treated as real used digits and short numbers like 5 (built as \"005\") get rejected → returns 0.\n\n**Largest input** - `n = 2000000000` exercises the full 10-digit mask space.\n`Input: 2000000000` → `Expected: 5974650`\n⚠️ Bug: only counting numbers with exactly the same length as `n` (no leading-zero recursion) → returns 362880."
+  ],
+  "followUps": [
+    {
+      "q": "Count special integers in a range [L, R] instead of [1, n].",
+      "a": "Compute f(R) − f(L−1) using the same digit DP twice. Time complexity stays O(10·1024·10), space O(10·1024·2)."
+    },
+    {
+      "q": "Count numbers in [1, n] whose digits are distinct AND form a non-decreasing sequence.",
+      "a": "Add the previous digit to the state and only allow d ≥ prevDigit; the mask still prevents reuse. State count becomes O(10·1024·10·2), time O(10·1024·10·10)."
+    },
+    {
+      "q": "n can be up to 10^10000 (given as a string); count special integers modulo 10^9+7.",
+      "a": "The mask still has only 1024 values, so the same DP works with big-integer string input; memoize over (pos, mask, started) for non-tight states. Time O(|n|·1024·10), space O(|n|·1024·2)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    string s;\n    int m;\n    int memo[10][1024][2];\npublic:\n    int countSpecialNumbers(int n) {\n        s = to_string(n);\n        m = (int)s.size();\n        for (int i = 0; i < 10; i++)\n            for (int j = 0; j < 1024; j++)\n                for (int k = 0; k < 2; k++)\n                    memo[i][j][k] = -1;\n        return dp(0, 0, true, false);\n    }\nprivate:\n    int dp(int pos, int mask, bool tight, bool started) {\n        if (pos == m) return started ? 1 : 0;\n        if (!tight) {\n            int key = started ? 1 : 0;\n            int &v = memo[pos][mask][key];\n            if (v != -1) return v;\n            int ans = 0;\n            for (int d = 0; d <= 9; d++) {\n                if (!started && d == 0) {\n                    ans += dp(pos + 1, mask, false, false);\n                } else if (!(mask & (1 << d))) {\n                    ans += dp(pos + 1, mask | (1 << d), false, true);\n                }\n            }\n            v = ans;\n            return ans;\n        }\n        int limit = s[pos] - '0';\n        int ans = 0;\n        for (int d = 0; d <= limit; d++) {\n            if (!started && d == 0) {\n                ans += dp(pos + 1, mask, tight && (d == limit), false);\n            } else if (!(mask & (1 << d))) {\n                ans += dp(pos + 1, mask | (1 << d), tight && (d == limit), true);\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

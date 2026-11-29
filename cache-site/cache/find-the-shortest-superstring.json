@@ -1,0 +1,52 @@
+{
+  "slug": "find-the-shortest-superstring",
+  "title": "Find the Shortest Superstring",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bitmask DP (TSP / Hamiltonian Path)",
+  "tc": "O(2^n · n² + n² · L²)",
+  "sc": "O(2^n · n)",
+  "spaceBreakdown": "- overlap table ov[n][n]: n² ints → O(n²)\n- dp[2^n][n] and par[2^n][n]: 2·2^n·n ints → O(2^n · n)\n- order vector: n ints → O(n)\n- result string: not counted (output)\n- recursion: none (iterative DP)",
+  "approach": "This is the shortest common superstring problem = Hamiltonian path search over words where edge weight i→j is the max overlap of suffix of words[i] with prefix of words[j]. With n ≤ 12, bitmask DP over (subset, last word) - exactly like Travelling Salesman - finds the minimum total length in O(2^n·n²). Parent pointers reconstruct the optimal order, then words are concatenated trimming the chosen overlaps.",
+  "hints": [
+    "The answer concatenates all words in some order, and adjacent words can share letters - so what does the total length of a superstring depend on, given an ordering of the words? (Constraint: words.length ≤ 12.)",
+    "Bitmask DP like Travelling Salesman: dp[mask][i] = shortest superstring covering the words in mask and ending with word i. For [\"alex\",\"loves\",\"leetcode\"], dp[{alex,loves}][loves] = 4+5-0 = 9 since \"alex\" and \"loves\" share nothing.",
+    "for each pair (i, j): ov[i][j] = longest suffix of words[i] that equals a prefix of words[j]\ndp[{i}][i] = len(words[i]) for all i\nfor each mask, for each last word i in mask:\n    for each j not in mask:\n        dp[mask|{j}][j] = min(dp[mask][i] + len(words[j]) - ov[i][j]), record parent\npick best dp[full][i], walk parents back to get the order\nbuild answer: words in order, each appended minus ov[prev][cur] characters",
+    "Single word - n = 1 has no transitions at all.\n`Input: words = [\"alex\"]` → `Expected: \"alex\"`\n⚠️ Bug: code that assumes n ≥ 2 when picking the best end or building the path → crashes or returns \"\".\n\nAsymmetric overlaps - overlap(i→j) differs from overlap(j→i).\n`Input: words = [\"aab\",\"aba\"]` → `Expected: \"aaba\"` (length 4)\n⚠️ Bug: reading ov[j][i] instead of ov[i][j] in the transition → path aba→aab scores 4 instead of 5, returns \"abaab\" (length 5).\n\nZero overlap - many pairs share no suffix/prefix.\n`Input: words = [\"ab\",\"cd\"]` → `Expected: \"abcd\"` (any permutation, length 4)\n⚠️ Bug: initialising the overlap table to -1 instead of 0 → substr(-1) throws out_of_range.\n\nPath reconstruction order - parents are discovered last-to-first.\n`Input: words = [\"aab\",\"aba\"]` → `Expected: \"aaba\"`\n⚠️ Bug: forgetting reverse(order) → concatenates \"aba\" then \"aab\" without correct trimming → \"abaaab\" (length 6)."
+  ],
+  "followUps": [
+    {
+      "q": "What if words.length can be up to 20?",
+      "a": "2^20·20² states (~400M) is too slow/heavy; you would need to bound the search, e.g. iterative deepening / branch-and-bound on the TSP path with the overlap heuristic, or accept an approximation (greedy merge of max-overlap pairs gives ≤ 4× optimal by known bounds). Exact DP no longer fits comfortably."
+    },
+    {
+      "q": "What if strings may contain each other as substrings?",
+      "a": "First deduplicate: remove any word that is a substring of another (sorting by length and checking containment), since it contributes nothing to the superstring; then run the same bitmask DP on the reduced set. Preprocessing is O(n²·L) and can only shrink n."
+    },
+    {
+      "q": "What if memory is limited to O(n²) - can we still solve it?",
+      "a": "Not exactly with this DP, since dp needs O(2^n·n). You could recompute with Held-Karp divide tricks or run a DFS branch-and-bound storing only the current path and best length, trading time (exponential with pruning) for O(n²) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string shortestSuperstring(vector<string>& words) {\n        int n = words.size();\n        if (n == 1) return words[0];\n        vector<vector<int>> ov(n, vector<int>(n, 0));\n        for (int i = 0; i < n; i++) {\n            for (int j = 0; j < n; j++) {\n                if (i == j) continue;\n                int m = min((int)words[i].size(), (int)words[j].size());\n                for (int k = m; k > 0; k--) {\n                    if (words[i].substr(words[i].size() - k) == words[j].substr(0, k)) {\n                        ov[i][j] = k;\n                        break;\n                    }\n                }\n            }\n        }\n        int full = 1 << n;\n        const int INF = INT_MAX;\n        vector<vector<int>> dp(full, vector<int>(n, INF));\n        vector<vector<int>> par(full, vector<int>(n, -1));\n        for (int i = 0; i < n; i++) dp[1 << i][i] = (int)words[i].size();\n        for (int mask = 1; mask < full; mask++) {\n            for (int i = 0; i < n; i++) {\n                if (!(mask & (1 << i)) || dp[mask][i] == INF) continue;\n                for (int j = 0; j < n; j++) {\n                    if (mask & (1 << j)) continue;\n                    int nm = mask | (1 << j);\n                    int v = dp[mask][i] + (int)words[j].size() - ov[i][j];\n                    if (v < dp[nm][j]) {\n                        dp[nm][j] = v;\n                        par[nm][j] = i;\n                    }\n                }\n            }\n        }\n        int best = 0;\n        for (int i = 1; i < n; i++)\n            if (dp[full - 1][i] < dp[full - 1][best]) best = i;\n        vector<int> order;\n        int mask = full - 1, cur = best;\n        while (cur != -1) {\n            order.push_back(cur);\n            int p = par[mask][cur];\n            mask ^= (1 << cur);\n            cur = p;\n        }\n        reverse(order.begin(), order.end());\n        string res = words[order[0]];\n        for (int t = 1; t < n; t++)\n            res += words[order[t]].substr(ov[order[t - 1]][order[t]]);\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 1,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T16:19:01.499Z"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-number-of-valid-strings-to-form-target-i",
+  "title": "Minimum Number of Valid Strings to Form Target I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Aho-Corasick Automaton + Linear DP",
+  "tc": "O(S + n)",
+  "sc": "O(S + n)",
+  "spaceBreakdown": "- vector<array<int,26>> ch (goto trie with fail-completed transitions): up to S+1 nodes × 26 ints → O(S)\n- vector<int> dep, fail, BFS queue: one entry per node → O(S)\n- vector<int> dp: n+1 ints → O(n)\n- not counted: input words/target",
+  "approach": "Key insight: dp[i] (min pieces to form the first i chars of target) is non-decreasing, because truncating the last piece of any valid partition keeps it valid. Hence for the piece ending at position j, the best start is the one of the longest valid match ending at j - so dp[j+1] = dp[j+1-d]+1 where d is the longest prefix-of-some-word match ending at j. An Aho-Corasick automaton over all words gives d for every position in O(1) per character (every trie node is a prefix of some word, so d = depth of the current state).",
+  "hints": [
+    "If you have a valid way to cut a prefix of target into pieces, what happens to the piece count of the shorter prefix you get by chopping off the last piece's tail?\nA fact from the constraints: target can be 5·10^3 characters while all words together span up to 10^5 characters.",
+    "Build an Aho-Corasick automaton over the words; every trie node counts (each node's string is a prefix of some word). In Example 1, after reading \"aabc\" the automaton sits on node \"bc\" (depth 2), so the prefix \"aabc\" costs dp[2] + 1 = 2 pieces.",
+    "build automaton over all words (goto + fail links, store node depth)\ndp[0] = 0, dp[1..n] = INF, state = root\nfor j = 0 .. n-1:\n    state = goto(state, target[j])\n    d = depth(state)\n    if d > 0: dp[j+1] = dp[j+1-d] + 1\nanswer = dp[n] if finite else -1",
+    "Smallest input - one word of one letter, one-letter target.\n`Input: words = [\"a\"], target = \"a\"` → `Expected: 1`\n⚠️ Bug: forgetting dp[0] = 0 makes dp[1] = dp[0] + 1 read garbage → returns 2 or worse.\n\nImpossible target - no word shares the first character.\n`Input: words = [\"abcdef\"], target = \"xyz\"` → `Expected: -1`\n⚠️ Bug: computing dp[j+1-d]+1 without checking dp[j+1-d] is finite adds 1 to INF, overflowing to a negative \"small\" value → returns garbage instead of -1.\n\nPrefix but not full word - a valid piece need not reach a leaf.\n`Input: words = [\"abcd\"], target = \"abc\"` → `Expected: 1`\n⚠️ Bug: marking only complete words as valid terminals → returns -1.\n\nMatch found only through fail links - the deepest node is not on the current branch.\n`Input: words = [\"bcd\"], target = \"abcd\"` → `Expected: -1`\n⚠️ Bug: assuming every length up to the state's depth is a valid match (e.g. \"cd\" is not a prefix of \"bcd\") and using a sliding-window minimum instead of dp[j+1-d] → wrong counts on mixed texts."
+  ],
+  "followUps": [
+    {
+      "q": "What if target grows to 5·10^4 and sum(words) to 10^6?",
+      "a": "The same automaton + dp is O(S + n) time, so it scales directly; the 26-wide children arrays become the memory bottleneck, so switch to sorted edge lists or a double-array trie for O(S) memory with small constants."
+    },
+    {
+      "q": "What if all pieces must be prefixes of one single pre-chosen word?",
+      "a": "Drop the automaton and Z-function that one word against target: lcp at position i gives the max piece length starting at i, then the same monotone-dp/greedy jump runs in O(|w| + n) time and O(n) space."
+    },
+    {
+      "q": "What if target arrives as a stream and cannot be stored?",
+      "a": "dp[j+1] only reads dp[j+1-d] with d ≤ max word length L, so keep a circular buffer of the last L dp values (and the automaton state) - O(L) extra space, unchanged O(S + n) time; report -1 as soon as a position gets dp = INF."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minValidStrings(vector<string>& words, string target) {\n        vector<array<int,26>> ch(1);\n        ch[0].fill(-1);\n        vector<int> dep(1, 0);\n        for (const string& w : words) {\n            int s = 0;\n            for (char c : w) {\n                int x = c - 'a';\n                if (ch[s][x] < 0) {\n                    ch[s][x] = ch.size();\n                    array<int,26> nw; nw.fill(-1);\n                    ch.push_back(nw);\n                    dep.push_back(dep[s] + 1);\n                }\n                s = ch[s][x];\n            }\n        }\n        int m = ch.size();\n        vector<int> fail(m, 0);\n        vector<int> q;\n        q.reserve(m);\n        for (int c = 0; c < 26; c++) {\n            if (ch[0][c] < 0) ch[0][c] = 0;\n            else q.push_back(ch[0][c]);\n        }\n        for (size_t h = 0; h < q.size(); h++) {\n            int u = q[h];\n            for (int c = 0; c < 26; c++) {\n                int v = ch[u][c];\n                if (v < 0) {\n                    ch[u][c] = ch[fail[u]][c];\n                } else {\n                    fail[v] = ch[fail[u]][c];\n                    q.push_back(v);\n                }\n            }\n        }\n        int n = target.size();\n        const int INF = INT_MAX / 2;\n        vector<int> dp(n + 1, INF);\n        dp[0] = 0;\n        int s = 0;\n        for (int j = 0; j < n; j++) {\n            s = ch[s][target[j] - 'a'];\n            int d = dep[s];\n            if (d > 0 && dp[j + 1 - d] < INF) {\n                if (dp[j + 1 - d] + 1 < dp[j + 1]) dp[j + 1] = dp[j + 1 - d] + 1;\n            }\n        }\n        return dp[n] >= INF ? -1 : dp[n];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

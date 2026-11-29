@@ -1,0 +1,40 @@
+{
+  "slug": "longest-common-subpath",
+  "title": "Longest Common Subpath",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Binary Search on Answer + Rolling Hash",
+  "tc": "O(S log M)",
+  "sc": "O(S)",
+  "spaceBreakdown": "- unordered_set cur: at most O(S) 64-bit keys (windows of one path)\n- unordered_set nxt: at most O(S) keys, freed each iteration\n- temporary intersection set tmp: at most O(S)\n- rolling-hash power scalars p1, p2: O(1)\n- not counted: input paths, returned int",
+  "approach": "The answer is monotone: if a common subpath of length L exists, one of every shorter length exists too, so binary search on L. For a fixed L, roll a double polynomial hash (two mods, combined into one 64-bit key) over every length-L window of each path, keeping the set intersection across paths. If the final intersection is non-empty, length L is achievable.",
+  "hints": [
+    "If all friends share a subpath of length 5, what other lengths must they also share? With sum(paths[i].length) ≤ 10^5, how few \"is length L shared by everyone?\" questions can you afford to ask?",
+    "Binary search the length; verify each length with a rolling hash. For paths [0,1,2,3,4] and [2,3,4] at L=2, the windows {…,[2,3],[3,4]…} and {[2,3],[3,4]} share hash keys, so L=2 passes.",
+    "lo = 1, hi = shortest path length, ans = 0\nwhile lo <= hi:\n    mid = (lo + hi) / 2\n    set = hashes of all length-mid windows of path 0\n    for each other path:\n        next = hashes of its length-mid windows\n        set = set ∩ next\n    if set not empty: ans = mid, lo = mid + 1\n    else: hi = mid - 1\nreturn ans",
+    "**No common subpath** - every path is a single distinct city, so even L=1 fails.\n`Input: n = 3, paths = [[0],[1],[2]]` → `Expected: 0`\n⚠️ Bug: returning the initial hi (shortest length) instead of 0 when check(1) fails → returns 1\n\n**All paths identical** - the answer equals the full path length, the largest hi ever tested.\n`Input: n = 2, paths = [[0,1,0,1],[0,1,0,1]]` → `Expected: 4`\n⚠️ Bug: an off-by-one in the power p1 = B^(L-1) (using B^L) corrupts every rolled hash → returns 0\n\n**Reversed paths** - only single cities match, order matters.\n`Input: n = 5, paths = [[0,1,2,3,4],[4,3,2,1,0]]` → `Expected: 1`\n⚠️ Bug: hashing windows symmetrically or comparing unordered multisets instead of ordered windows → returns 5\n\n**Hash overflow** - h1·MOD2 + h2 with h1 < 10^9+7 and MOD2 ≈ 10^9 gives ≈ 10^18, which exceeds 2^31−1 (≈ 2.1×10^9) and even 2^63−1 if signed 64-bit is used with larger mods.\n`Input: n = 1, paths = [[0,0,0],[0,0]]` → `Expected: 2`\n⚠️ Bug: combining hashes with int or signed overflow arithmetic → returns a wrong length like 1\n\n**Answer at the boundary** - the common subpath sits at the very end of the first path.\n`Input: n = 5, paths = [[9,9,2,3],[2,3]]` → `Expected: 2`\n⚠️ Bug: starting the window loop at i = L instead of inserting when i ≥ L−1 skips the last window → returns 1"
+  ],
+  "followUps": [
+    {
+      "q": "What if the paths are given as a stream and total length is too large to store?",
+      "a": "Keep only the hash set of the current candidate length per check; with a rolling hash you never need the full paths, so each check uses O(minLen) space, but you must fix the binary search bounds from the first path only. Time stays O(S log S), space drops to O(minLen)."
+    },
+    {
+      "q": "What if you need the actual longest common subpath, not just its length?",
+      "a": "During a successful check, store one starting index per path alongside the winning hash key and recover the subpath by re-reading those windows; time and space stay O(S log S) plus O(L) for the output."
+    },
+    {
+      "q": "What if there are 10^5 friends but each path has length 1?",
+      "a": "Then hi = 1 and a single check suffices: hash each single city into per-path sets and intersect, giving O(S) time and O(S) space - the binary search degenerates to one probe."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    using ull = unsigned long long;\n    static const ull MOD1 = 1000000007ULL, MOD2 = 998244353ULL;\n    static const ull B1 = 131ULL, B2 = 137ULL;\n\n    void addWindows(vector<int>& p, int L, ull p1, ull p2, unordered_set<ull>& s) {\n        ull h1 = 0, h2 = 0;\n        int len = (int)p.size();\n        for (int i = 0; i < len; i++) {\n            h1 = (h1 * B1 + (ull)p[i]) % MOD1;\n            h2 = (h2 * B2 + (ull)p[i]) % MOD2;\n            if (i >= L) {\n                h1 = (h1 + MOD1 * 2 - (ull)p[i - L] % MOD1 * p1 % MOD1) % MOD1;\n                h2 = (h2 + MOD2 * 2 - (ull)p[i - L] % MOD2 * p2 % MOD2) % MOD2;\n            }\n            if (i >= L - 1) s.insert(h1 * MOD2 + h2);\n        }\n    }\n\n    bool check(int L, vector<vector<int>>& paths) {\n        ull p1 = 1, p2 = 1;\n        for (int i = 0; i < L; i++) {\n            p1 = p1 * B1 % MOD1;\n            p2 = p2 * B2 % MOD2;\n        }\n        unordered_set<ull> cur;\n        addWindows(paths[0], L, p1, p2, cur);\n        for (size_t i = 1; i < paths.size() && !cur.empty(); i++) {\n            unordered_set<ull> nxt;\n            addWindows(paths[i], L, p1, p2, nxt);\n            unordered_set<ull> tmp;\n            for (ull x : cur) if (nxt.count(x)) tmp.insert(x);\n            cur.swap(tmp);\n        }\n        return !cur.empty();\n    }\n\n    int longestCommonSubpath(int n, vector<vector<int>>& paths) {\n        int lo = 1, hi = (int)paths[0].size();\n        for (auto& p : paths) hi = min(hi, (int)p.size());\n        int ans = 0;\n        while (lo <= hi) {\n            int mid = lo + (hi - lo) / 2;\n            if (check(mid, paths)) { ans = mid; lo = mid + 1; }\n            else hi = mid - 1;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "slug": "design-memory-allocator",
+  "title": "Design Memory Allocator",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Array Simulation",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> mem: exactly n integers → O(n)\n- recursion depth: none\n- not counted: input, returned integers",
+  "approach": "Maintain a flat integer array of size n where 0 means free and a positive mID means allocated. To allocate, scan left to right counting consecutive zeros; the moment the count reaches `size`, mark that run with mID and return its start index. To free, scan the whole array once, zeroing and counting every cell whose value equals mID. With n ≤ 1000 and at most 1000 calls, the brute-force scan is at most 10^6 cell touches - well within limits.",
+  "hints": [
+    "When you walk the memory array once from left to right, what single running counter tells you both where the current free run started and whether it is long enough?",
+    "Use a plain integer array (0 = free, mID = allocated). Scan left to right counting consecutive zeros; when the count hits `size`, mark cells `i-size+1..i` with mID and return `i-size+1`. Example: `allocate(3,4)` on `[1,0,3,0,0,0,0,0,0,0]` fills indices 3-5 → `[1,0,3,4,4,4,0,0,0,0]`, returns 3.",
+    "```\nallocate(size, mID):\n  run = 0\n  for i in 0..n-1:\n    if mem[i] == 0:\n      run += 1\n      if run == size:\n        mark mem[i-size+1 .. i] = mID\n        return i - size + 1\n    else:\n      run = 0\n  return -1\n\nfreeMemory(mID):\n  count = 0\n  for i in 0..n-1:\n    if mem[i] == mID:\n      mem[i] = 0\n      count += 1\n  return count\n```",
+    "**Smallest input** - n = 1, only one cell exists.\n`Allocator(1); allocate(1, 5)` → `0`\n⚠️ Bug: returning `i` instead of `i - size + 1` → returns `0` (coincidentally right here, but fails for size > 1)\n\n**Wrong start index** - allocating a block of size > 1.\n`Allocator(10); allocate(3, 4)` → `0`\n⚠️ Bug: returning `i` (last index of the run) instead of `i - size + 1` → returns `2`\n\n**Exact fit** - block exactly fills the entire array.\n`Allocator(5); allocate(5, 1)` → `0`\n⚠️ Bug: loop condition `i < n - 1` instead of `i < n` → never examines the last cell, returns `-1`\n\n**Multiple blocks same mID** - mID allocated in two separate blocks.\n`Allocator(10); allocate(1,1); allocate(1,2); allocate(1,3); allocate(1,1); freeMemory(1)` → `2`\n⚠️ Bug: breaking out of the free loop after the first contiguous block → returns `1`\n\n**Free non-existent mID** - mID was never allocated.\n`Allocator(10); freeMemory(7)` → `0`\n⚠️ Bug: initializing `count` to 1 instead of 0 → returns `1`"
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^9 and allocations are sparse?",
+      "a": "Store each allocated block as an interval (start, length, mID) in a sorted map keyed by start. Allocate scans adjacent intervals for a gap ≥ size; free collects all intervals with matching mID. Each operation is O(k log k) where k is the number of live blocks, and space is O(k)."
+    },
+    {
+      "q": "What if freeMemory should only free the most recently allocated block with that mID (LIFO per mID)?",
+      "a": "Keep a stack per mID storing (start, size) for each allocation. On free, pop the top entry, zero only that range, and return its size. Lookup is O(1); the zeroing pass is O(size) for that one block."
+    },
+    {
+      "q": "What if allocate must use best-fit (smallest sufficient free block) instead of first-fit?",
+      "a": "Scan the array once recording every free run's (start, length), then choose the run with smallest length ≥ size, breaking ties by leftmost start. Still O(n) per allocate, but selection changes from \"first fit\" to \"min length ≥ size\"."
+    }
+  ],
+  "code": {
+    "cpp": "class Allocator {\n    vector<int> mem;\npublic:\n    Allocator(int n) {\n        mem.assign(n, 0);\n    }\n    \n    int allocate(int size, int mID) {\n        int n = (int)mem.size();\n        int run = 0;\n        for (int i = 0; i < n; i++) {\n            if (mem[i] == 0) {\n                run++;\n                if (run == size) {\n                    int start = i - size + 1;\n                    for (int j = start; j <= i; j++) {\n                        mem[j] = mID;\n                    }\n                    return start;\n                }\n            } else {\n                run = 0;\n            }\n        }\n        return -1;\n    }\n    \n    int freeMemory(int mID) {\n        int count = 0;\n        int n = (int)mem.size();\n        for (int i = 0; i < n; i++) {\n            if (mem[i] == mID) {\n                mem[i] = 0;\n                count++;\n            }\n        }\n        return count;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-29",
+      "checkedAt": "2026-11-29T04:10:21.515Z"
+    }
+  }
+}

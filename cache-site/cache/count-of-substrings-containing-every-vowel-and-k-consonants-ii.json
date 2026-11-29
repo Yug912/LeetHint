@@ -1,0 +1,40 @@
+{
+  "slug": "count-of-substrings-containing-every-vowel-and-k-consonants-ii",
+  "title": "Count of Substrings Containing Every Vowel and K Consonants II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window (at-least trick / exactly-k decomposition)",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- cnt[26] vowel/consonant frequency array (two instances per helper call): fixed 26 ints → O(1)\n- loop indices and counters: O(1)\n- not counted: input string",
+  "approach": "Count substrings with exactly k consonants as f(k) − f(k+1), where f(m) counts substrings containing all five vowels and at least m consonants. f(m) is computed with a sliding window: for each right end r, shrink the left end l while the window is valid (all vowels present and consonants ≥ m); then every start index < l gives a valid substring ending at r, adding l. This is correct because validity is monotone in window extension, so the minimal valid l is non-decreasing as r grows.",
+  "hints": [
+    "The string can be up to 2·10^5 characters, so checking every substring pair is too slow. For a fixed right endpoint r, what two quantities determine the range of left endpoints l that make [l, r] valid?",
+    "Sliding window with the \"at most\" trick: compute f(k) = substrings with all five vowels and ≤ k consonants, then answer = f(k) − f(k−1). For \"ieaouqqieaouqq\", k=1: f(1)=5, f(0)=2, answer=3.",
+    "```\nfunction atMost(word, k):\n    if k < 0: return 0\n    l = 0, cons = 0, count = 0\n    lastVowel = [-1, -1, -1, -1, -1]   # a e i o u\n    for r in 0..n-1:\n        if word[r] is vowel: lastVowel[idx] = r\n        else: cons++\n        while cons > k:\n            if word[l] is consonant: cons--\n            l++\n        vowelLimit = min(lastVowel)\n        if vowelLimit >= l: count += vowelLimit - l + 1\n    return count\nanswer = atMost(k) - atMost(k-1)\n```",
+    "**k = 0 guard** - atMost is called with k−1 = −1.\n`Input: word = \"aeiou\", k = 0` → `Expected: 1`\n⚠️ Bug: no `if (k < 0) return 0` guard → `while (cons > -1)` always true, reads `word[l]` past end → crash\n\n**Missing vowel** - no substring contains all five vowels.\n`Input: word = \"aeioqq\", k = 1` → `Expected: 0`\n⚠️ Bug: `count += vowelLimit - l + 1` without checking `vowelLimit >= l` → adds negative values, returns 6\n\n**Overflow** - n = 2·10^5, all vowels, k = 0 → up to ≈ 2·10^10 valid substrings.\n`Input: word = \"aeiou\" repeated 40000 times, k = 0` → `Expected: ~2·10^10`\n⚠️ Bug: using `int` for count → 2·10^10 exceeds 2^31−1 ≈ 2.1·10^9 → overflow, wrong answer\n\n**Boundary equality** - vowelLimit equals l exactly.\n`Input: word = \"qaeiou\", k = 1` → `Expected: 1`\n⚠️ Bug: `if (vowelLimit > l)` instead of `>= l` → skips the single valid left endpoint, returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "What if the vowel set were given as a parameter (arbitrary characters, not just a/e/i/o/u)?",
+      "a": "Replace the fixed `lastVowel[5]` array with a hash map from character to last position. The minimum lookup becomes O(|V|) per step; total TC becomes O(n·|V|), SC becomes O(|V|)."
+    },
+    {
+      "q": "What if the string is a streaming input of unknown length (cannot store it all)?",
+      "a": "Process characters one at a time, maintaining the sliding window state (l, cons, lastVowel). You cannot subtract f(k−1) in a second pass, so instead track two windows simultaneously - one with budget k and one with budget k−1 - and subtract their running counts. TC stays O(n), SC stays O(1)."
+    },
+    {
+      "q": "What if k can be up to 10^9 (far larger than the string)?",
+      "a": "When k ≥ n, the consonant constraint is never binding, so f(k) = f(n) and the answer is f(n) − f(n−1). Clamp k to min(k, n) before running the window. TC stays O(n), SC stays O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countOfSubstrings(string word, int k) {\n        return atLeast(word, k) - atLeast(word, k + 1);\n    }\nprivate:\n    long long atLeast(string& w, int m) {\n        int n = w.size();\n        long long res = 0;\n        int cnt[26] = {0};\n        int vowels = 0, cons = 0;\n        auto isVowel = [](char c) {\n            return c=='a'||c=='e'||c=='i'||c=='o'||c=='u';\n        };\n        int l = 0;\n        for (int r = 0; r < n; r++) {\n            int c = w[r] - 'a';\n            if (isVowel(w[r])) {\n                if (cnt[c]++ == 0) vowels++;\n            } else {\n                cons++;\n            }\n            while (vowels == 5 && cons >= m) {\n                int lc = w[l] - 'a';\n                if (isVowel(w[l])) {\n                    if (--cnt[lc] == 0) vowels--;\n                } else {\n                    cons--;\n                }\n                l++;\n            }\n            res += l;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-time-to-visit-a-cell-in-a-grid",
+  "title": "Minimum Time to Visit a Cell In a Grid",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Dijkstra with parity-adjusted waiting",
+  "tc": "O(mn log(mn))",
+  "sc": "O(mn)",
+  "spaceBreakdown": "- dist vector of vectors: m*n ints → O(mn)\n- priority_queue: up to O(mn) tuples (each cell can be pushed multiple times, bounded by edges 4mn) → O(mn)\n- not counted: input grid",
+  "approach": "Model cells as graph nodes and run Dijkstra where moving to a neighbor takes max(t+1, grid[neighbor]) seconds. Since each move flips the parity of (row+col), if that arrival time has the wrong parity we can waste 1 second by bouncing between the current cell and the one we came from, then bump the arrival by 1. The bounce trick only fails at the start: if both neighbors of (0,0) need time >1, return -1.",
+  "hints": [
+    "Each move takes 1 second, so the time you arrive at a cell always has the same parity as (row+col) of that cell. If a neighbor requires a time whose parity doesn't match your arrival schedule, what simple maneuver between two adjacent cells lets you shift your arrival time by exactly 1?",
+    "Use Dijkstra with a min-heap keyed on earliest arrival time. In example 1, from (1,2) at t=3 with grid[1][1]=1, you bounce (1,2)→(1,1)→(1,2) to arrive back at t=5, unlocking grid[1][3]=5.",
+    "```\nif both start neighbors need time > 1: return -1\ndist[start] = 0, push (0, start) into min-heap\nwhile heap not empty:\n    pop (t, cell) with smallest t\n    for each neighbor:\n        nt = max(t + 1, grid[neighbor])\n        if nt parity != neighbor parity: nt = nt + 1\n        if nt < dist[neighbor]:\n            dist[neighbor] = nt, push (nt, neighbor)\nreturn dist[bottom-right]\n```",
+    "**Start blocked** - both cells adjacent to (0,0) have values > 1, so no back-and-forth is possible at t=0.\n`Input: [[0,2,4],[3,2,1],[1,0,4]]` → `Expected: -1`\n⚠️ Bug: skipping the start check and running Dijkstra anyway → returns 5 instead of -1.\n\n**Parity mismatch on a large gate** - a neighbor's grid value has the wrong parity for its (row+col).\n`Input: [[0,3],[3,0]]` → `Expected: 6`\n⚠️ Bug: taking nt = max(t+1, grid) without bumping to the correct parity → returns 5, an unreachable time.\n\n**All zeros** - every cell is free, answer is the plain Manhattan distance.\n`Input: [[0,0],[0,0]]` → `Expected: 2`\n⚠️ Bug: adding an extra wait unconditionally → returns 3.\n\n**Stale heap entries** - a cell can be pushed several times with improving times.\n`Input: [[0,1,1],[1,1,0]]` → `Expected: 4`\n⚠️ Bug: marking visited on push instead of on pop → returns 5."
+  ],
+  "followUps": [
+    {
+      "q": "What if you could also move diagonally?",
+      "a": "Add 4 more directions; parity of (row+col) still flips each move, so the same waiting trick works. Complexity stays O(mn log(mn)) with 8 edges per node."
+    },
+    {
+      "q": "What if grid values can change over time (e.g., a cell opens at time grid[i][j] then closes at grid[i][j]+k)?",
+      "a": "Replace the max(t+1, grid) arrival with an interval-feasibility check per edge, still Dijkstra over earliest feasible arrival. Complexity remains O(mn log(mn))."
+    },
+    {
+      "q": "Can you solve it with O(mn) memory beyond the grid if values are small?",
+      "a": "A 0-1-like bucket/queue variant is hard because waiting creates arbitrary edge weights, so plain Dijkstra's heap is the natural choice; memory stays O(mn) for dist plus the heap."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumTime(vector<vector<int>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        if (grid[0][1] > 1 && grid[1][0] > 1) return -1;\n        vector<vector<int>> dist(m, vector<int>(n, INT_MAX));\n        dist[0][0] = 0;\n        priority_queue<tuple<int,int,int>, vector<tuple<int,int,int>>, greater<tuple<int,int,int>>> pq;\n        pq.push({0, 0, 0});\n        int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};\n        while (!pq.empty()) {\n            auto [t, x, y] = pq.top(); pq.pop();\n            if (t > dist[x][y]) continue;\n            if (x == m - 1 && y == n - 1) return t;\n            for (int d = 0; d < 4; d++) {\n                int nx = x + dx[d], ny = y + dy[d];\n                if (nx < 0 || ny < 0 || nx >= m || ny >= n) continue;\n                int nt = max(t + 1, grid[nx][ny]);\n                if ((nt & 1) != ((nx + ny) & 1)) nt++;\n                if (nt < dist[nx][ny]) {\n                    dist[nx][ny] = nt;\n                    pq.push({nt, nx, ny});\n                }\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

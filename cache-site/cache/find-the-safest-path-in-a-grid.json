@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-safest-path-in-a-grid",
+  "title": "Find the Safest Path in a Grid",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Multi-source BFS + Bucket Sort + Union-Find",
+  "tc": "O(n^2)",
+  "sc": "O(n^2)",
+  "spaceBreakdown": "- dist grid: n×n ints → O(n^2)\n- BFS queue (vector of pairs): up to n^2 entries → O(n^2)\n- bucket arrays: n^2 cell indices total across buckets → O(n^2)\n- union-find parent array: n^2 ints → O(n^2)\n- active flags: n^2 bytes → O(n^2)\n- recursion depth: none (iterative find with path halving)\n- not counted: input grid",
+  "approach": "Compute d[r][c] = Manhattan distance to nearest thief with one multi-source BFS from all thieves. Since d is an integer in [0, 2n], bucket every cell by its d value and activate cells in decreasing order of d, unioning each newly active cell with its already-active neighbors (union-find). The first v at which (0,0) and (n-1,n-1) are both active and connected is the answer, because connectivity at threshold v is monotone as v decreases.",
+  "hints": [
+    "Every cell has some distance to its nearest thief - if you knew that number for all cells, what is the largest value v such that a thief-free (distance ≥ v) corridor connects the two corners? When you lower v by one, cells get added to the allowed set - how does the connectivity between the corners change as v decreases?",
+    "Multi-source BFS gives each cell its distance to the nearest thief; then process cells grouped by that distance from largest to smallest, gluing neighboring cells together with union-find. In Example 2 (thief at (0,2)), cells (0,0),(1,0),(1,1),(2,1),(2,2) all have distance ≥ 2 and chain together, giving the answer 2.",
+    "for each thief: seed BFS queue with distance 0\nrun multi-source BFS → dist[r][c] for every cell\ngroup cell indices into buckets by dist value\nfor v from maxDist down to 0:\n    activate every cell in bucket[v]\n    union it with each active 4-neighbor\n    if (0,0) and (n-1,n-1) are active and same component:\n        return v",
+    "**1×1 grid with a thief** - start equals end and it is a thief.\n`Input: [[1]]` → `Expected: 0`\n⚠️ Bug: skipping the early \"thief at start/end\" check and running the loop → returns 0 anyway only by luck; a version returning maxDist instead of the connectivity threshold returns 0 here but breaks the next case.\n\n**Thief on start or end cell** - every path must pass through distance 0.\n`Input: [[1,0],[0,0]]` → `Expected: 0`\n⚠️ Bug: returning min(dist[0][0], dist[n-1][n-1]) computed before checking connectivity → returns 1 instead of 0 (the two corners are never connected at threshold 1).\n\n**Single thief in the far corner** - distances grow up to 2(n-1); bucket array must cover the max.\n`Input: [[0,0,0],[0,0,0],[0,0,1]]` → `Expected: 2`\n⚠️ Bug: sizing buckets only up to n instead of 2n-2 → out-of-bounds write when bucketing cell (0,0) with dist 4.\n\n**All cells are thieves** - every dist is 0, one bucket.\n`Input: [[1,1],[1,1]]` → `Expected: 0`\n⚠️ Bug: assuming the answer loop always runs from a positive maxDist and returning maxDist when never connected → returns 1 instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "How would you solve it with binary search instead, and what is the complexity?",
+      "a": "Binary search v over [0, 2n]; each check runs a BFS/DFS restricted to cells with dist ≥ v. That is O(n² log n) time, O(n²) space - correct but slower than the bucket + union-find O(n²)."
+    },
+    {
+      "q": "What if thieves are added to the grid dynamically between queries?",
+      "a": "Adding a thief only decreases distances, so recompute dist with a fresh multi-source BFS from all thieves (O(n²) per update) and re-run the bucket + union-find sweep. Incremental distance updates (e.g., 0-1 BFS style relaxation) can amortize updates to O(n²) worst case per thief."
+    },
+    {
+      "q": "Can you avoid storing the full dist grid under a tight memory limit?",
+      "a": "You still need dist for bucketing, but you can store it as one short (dist ≤ 2n ≤ 798 fits in 16 bits) per cell, cutting memory ~4×, or run the binary-search variant and keep only a visited bitmap per check, using O(n²) bits plus O(n²) for the BFS queue."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    vector<int> par;\n    int find(int x) {\n        while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n        return x;\n    }\npublic:\n    int maximumSafenessFactor(vector<vector<int>>& grid) {\n        int n = grid.size();\n        if (grid[0][0] == 1 || grid[n - 1][n - 1] == 1) return 0;\n        const int dr[4] = {1, -1, 0, 0}, dc[4] = {0, 0, 1, -1};\n        vector<vector<int>> dist(n, vector<int>(n, -1));\n        vector<pair<int,int>> q;\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < n; j++)\n                if (grid[i][j] == 1) { dist[i][j] = 0; q.push_back({i, j}); }\n        int maxd = 0;\n        for (size_t h = 0; h < q.size(); h++) {\n            int r = q[h].first, c = q[h].second;\n            for (int k = 0; k < 4; k++) {\n                int nr = r + dr[k], nc = c + dc[k];\n                if (nr >= 0 && nr < n && nc >= 0 && nc < n && dist[nr][nc] == -1) {\n                    dist[nr][nc] = dist[r][c] + 1;\n                    maxd = max(maxd, dist[nr][nc]);\n                    q.push_back({nr, nc});\n                }\n            }\n        }\n        vector<vector<int>> bucket(maxd + 1);\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < n; j++)\n                bucket[dist[i][j]].push_back(i * n + j);\n        par.resize(n * n);\n        for (int i = 0; i < n * n; i++) par[i] = i;\n        vector<char> active(n * n, 0);\n        int start = 0, ending = n * n - 1;\n        for (int v = maxd; v >= 0; v--) {\n            for (int cell : bucket[v]) {\n                active[cell] = 1;\n                int r = cell / n, c = cell % n;\n                for (int k = 0; k < 4; k++) {\n                    int nr = r + dr[k], nc = c + dc[k];\n                    if (nr >= 0 && nr < n && nc >= 0 && nc < n && active[nr * n + nc])\n                        par[find(cell)] = find(nr * n + nc);\n                }\n            }\n            if (active[start] && active[ending] && find(start) == find(ending))\n                return v;\n        }\n        return 0;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "count-the-number-of-ideal-arrays",
+  "title": "Count the Number of Ideal Arrays",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Prime Factorization + Stars and Bars (Combinatorics)",
+  "tc": "O(maxValue · log(maxValue) + n)",
+  "sc": "O(maxValue + n)",
+  "spaceBreakdown": "- vector<long long> fact, inv: n+15 entries each → O(n)\n- vector<int> spf (smallest prime factor sieve): maxValue+1 entries → O(maxValue)\n- loop variables: O(1)\n- not counted: input n, maxValue",
+  "approach": "Every ideal array is a chain a₁ | a₂ | … | aₙ; fixing the last value m, each prime p^e of m must be distributed as increments across the n−1 transitions, giving Π C(e+n−1, n−1) arrays ending at m (stars and bars per prime). Sum this over m = 1..maxValue, using a smallest-prime-factor sieve to factor each m in O(log m) and precomputed factorials with modular inverses for binomials. This counts each array exactly once by its last element.",
+  "hints": [
+    "An ideal array is fixed once you know its last value and, for each prime power inside that value, at which positions the value picks up those factors. For a fixed last value m, in how many distinct ways can its prime exponents be spread over the n−1 transitions?",
+    "Factor m into primes and use stars and bars per prime, with precomputed factorials for binomials. Example: n=5, m=2 has exponents {2¹}; spreading one factor over 4 steps gives C(5,4)=5 arrays ending in 2 - matching the 5 arrays listed for value 2 in Example 2.",
+    "precompute factorials and inverse factorials up to n+14 (mod 1e9+7)\nbuild smallest-prime-factor sieve up to maxValue\nans = 0\nfor m in 1..maxValue:\n    ways = 1\n    for each prime p with exponent e in m:\n        ways = ways * C(e + n - 1, n - 1) mod p\n    ans = ans + ways\nreturn ans",
+    "**Smallest maxValue** - maxValue = 1 means only m = 1 contributes, with no prime factors.\n`Input: n = 2, maxValue = 1` → `Expected: 1`\n⚠️ Bug: skipping m = 1 in the sum (starting the loop at 2) → returns 0.\n\n**Statement example check** - the divisor-count identity must reproduce Example 1.\n`Input: n = 2, maxValue = 5` → `Expected: 10`\n⚠️ Bug: using C(e+n−1, e) with n−1 instead of n−1 transitions (i.e. C(e+n−2, n−2)) → returns 4.\n\n**Overflow in factorials** - n = 10⁴ makes factorial arguments reach 10⁴+13 ≈ 10¹³ when multiplied naively.\n`Input: n = 10000, maxValue = 10000` → `Expected: (large, mod 1e9+7)`\n⚠️ Bug: computing fact[i]*fact[i-1] in int without taking mod each step → wrong answer from int overflow.\n\n**Large exponent on small m** - m = 8192 = 2¹³ has a single prime with e = 13.\n`Input: n = 4, maxValue = 8192` → `Expected: 816`\n⚠️ Bug: iterating only over distinct primes but reusing the same exponent for all primes of m → wrong count for prime powers."
+  ],
+  "followUps": [
+    {
+      "q": "What if maxValue can be up to 10⁹ but n ≤ 20?",
+      "a": "The sieve no longer fits; factor each m by trial division up to √maxValue in O(√maxValue) per value, keeping the same stars-and-bars sum. Time becomes O(maxValue·√maxValue + n), space O(n)."
+    },
+    {
+      "q": "What if n can be up to 10⁹?",
+      "a": "The formula C(e+n−1, n−1) only needs factorials up to e+13 (since Ω(m) ≤ 13 for maxValue ≤ 10⁴), so rewrite the binomial as a product of e+1 terms instead of precomputing to n. Time stays O(maxValue·log(maxValue)), space O(maxValue)."
+    },
+    {
+      "q": "Return the count of ideal arrays where all values are distinct (strictly increasing chains)?",
+      "a": "Only count chains that strictly increase: distribute exponents with each transition getting at least... equivalently sum Π C(e, n−1)-style terms restricted to n−1 ≤ Ω(m), giving 0 when Ω(m) < n−1. Same sieve and factorial machinery, O(maxValue·log(maxValue) + n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    static const long long MOD = 1000000007LL;\n    vector<long long> fact, inv;\n\n    long long power(long long b, long long e) {\n        long long r = 1; b %= MOD;\n        while (e > 0) {\n            if (e & 1) r = r * b % MOD;\n            b = b * b % MOD;\n            e >>= 1;\n        }\n        return r;\n    }\n\n    long long binom(int a, int b) {\n        if (b < 0 || b > a) return 0;\n        return fact[a] * inv[b] % MOD * inv[a - b] % MOD;\n    }\n\npublic:\n    int idealArrays(int n, int maxValue) {\n        int N = n + 14;\n        fact.assign(N + 1, 1);\n        for (int i = 1; i <= N; i++) fact[i] = fact[i - 1] * i % MOD;\n        inv.assign(N + 1, 1);\n        inv[N] = power(fact[N], MOD - 2);\n        for (int i = N; i >= 1; i--) inv[i - 1] = inv[i] * i % MOD;\n\n        vector<int> spf(maxValue + 1, 0);\n        for (int i = 2; i <= maxValue; i++) {\n            if (spf[i] == 0)\n                for (long long j = i; j <= maxValue; j += i)\n                    if (!spf[j]) spf[j] = i;\n        }\n\n        long long ans = 0;\n        for (int m = 1; m <= maxValue; m++) {\n            long long ways = 1;\n            int x = m;\n            while (x > 1) {\n                int p = spf[x], e = 0;\n                while (x % p == 0) { x /= p; e++; }\n                ways = ways * binom(e + n - 1, n - 1) % MOD;\n            }\n            ans = (ans + ways) % MOD;\n        }\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

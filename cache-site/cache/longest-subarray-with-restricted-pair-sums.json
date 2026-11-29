@@ -1,0 +1,40 @@
+{
+  "slug": "longest-subarray-with-restricted-pair-sums",
+  "title": "Longest Subarray With Restricted Pair Sums",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sliding Window with Pair Preprocessing",
+  "tc": "O(n^2)",
+  "sc": "O(V)",
+  "spaceBreakdown": "- lastSum: array of size 1001 (sums of two values ≤ 500+500) → O(V)\n- lastDiff: array of size 501 (absolute differences ≤ 499) → O(V)\n- no recursion, no other containers\n- not counted: input nums",
+  "approach": "A forbidden triple (i, j, k) inside a window means one element equals the sum or the absolute difference of two others, so when element r enters, the only thing that matters is the largest index p < r belonging to a pair whose sum or absolute difference equals nums[r]; the left border must then move to p+1. Keep two arrays lastSum[s] and lastDiff[d] storing the largest smaller index of a pair with that sum/difference: query them for nums[r] first, then insert all pairs (i, r). This gives an O(n²) sweep with O(maxSum) extra space, correct because every invalid window is detected exactly at the right endpoint of its first offending triple.",
+  "hints": [
+    "When a forbidden triple first appears while extending a stretch to the right, which single earlier index alone decides how far the stretch must restart from?\nValues are bounded (nums[i] ≤ 500) while n can reach 1000, so a pair's sum never exceeds 1000.",
+    "Use a sliding window plus two lookup tables: for each possible sum and each possible absolute difference, remember the largest (leftmost-relevant) smaller index of a pair producing it. In [2,3,5,3,2,1], when the 5 at index 2 arrives, the sum table already holds 5 → index 0 (pair 2+3), so the window start jumps past index 0.",
+    "left = 0, best = 0\nfor r in 0..n-1:\n    x = nums[r]\n    p = max(lastSum[x], lastDiff[x])\n    left = max(left, p + 1)\n    best = max(best, r - left + 1)\n    for i in 0..r-1:\n        lastSum[nums[i] + x] = max(lastSum[nums[i] + x], i)\n        lastDiff[abs(nums[i] - x)] = max(lastDiff[abs(nums[i] - x)], i)\nreturn best",
+    "**Single element** - the answer is 1 even though no pair exists.\n`Input: [7]` → `Expected: 1`\n⚠️ Bug: initialising the window so length r - left + 1 is only counted after the first shrink, or starting left at 1 → returns 0.\n\n**Difference triples** - a value can equal the difference of two earlier elements, not only their sum.\n`Input: [1,2,3]` → `Expected: 2`\n⚠️ Bug: only maintaining a sum table (1+2=3 is caught, but here the pair 1,2 must also be found via |2-1|=1... the real failure is missing pairs like 3-1=2 in [1,3,2]) → returns 3 instead of 2 on [1,3,2].\n\n**All equal** - three equal values are valid since sum 10 never equals 5.\n`Input: [5,5,5]` → `Expected: 3`\n⚠️ Bug: treating any duplicate pair as forbidden, or inserting the self-pair (r, r) so diff 0 / sum 2x pollutes the tables → returns 2 instead of 3.\n\n**Halving with one element** - a pair needs two distinct indices, so x = 2·y with a single y is not forbidden.\n`Input: [3,6]` → `Expected: 2`\n⚠️ Bug: checking \"x/2 already seen\" as a self-sum (3+3=6 using the same index twice) → returns 1 instead of 2.\n\n**Off-by-one on the border** - the window must start strictly after the smaller pair index.\n`Input: [1,2,3]` → `Expected: 2`\n⚠️ Bug: setting left = p instead of left = p + 1 keeps index 0 inside the window → returns 3 instead of 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be 10^5 and nums[i] up to 10^9?",
+      "a": "The fixed-size tables must become hash maps keyed by sum and absolute difference, keeping O(n) space, but the O(n²) pair insertions dominate and are too slow for 10^5; you would need to only track, per element, the newest partner index per value via a value→last-index map and check x - nums[i] / x + nums[i] membership per i, which is still O(n²) and motivates randomized or offline techniques."
+    },
+    {
+      "q": "Can the algorithm answer for every prefix online (streaming)?",
+      "a": "Yes - the sweep is already online: after processing index r the tables reflect only indices < r+1 and best is the answer for the prefix, with O(1) extra query cost and O(r) pair updates per step."
+    },
+    {
+      "q": "What if the rule changes so an element may pair with itself (nums[i] + nums[i] == nums[k] counts)?",
+      "a": "Add a value→last-index table and, when querying x, also force left past the last occurrence of x/2 when x is even; time and space complexity stay O(n²) and O(V)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxSubarray(vector<int>& nums) {\n        int lastSum[1001];\n        int lastDiff[501];\n        for (int s = 0; s <= 1000; ++s) lastSum[s] = -1;\n        for (int d = 0; d <= 500; ++d) lastDiff[d] = -1;\n        int n = nums.size();\n        int left = 0, best = 0;\n        for (int r = 0; r < n; ++r) {\n            int x = nums[r];\n            int p = lastSum[x];\n            if (lastDiff[x] > p) p = lastDiff[x];\n            if (p + 1 > left) left = p + 1;\n            if (r - left + 1 > best) best = r - left + 1;\n            for (int i = 0; i < r; ++i) {\n                int s = nums[i] + x;\n                if (i > lastSum[s]) lastSum[s] = i;\n                int d = nums[i] - x;\n                if (d < 0) d = -d;\n                if (i > lastDiff[d]) lastDiff[d] = i;\n            }\n        }\n        return best;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

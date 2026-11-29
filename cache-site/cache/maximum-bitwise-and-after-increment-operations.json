@@ -1,0 +1,40 @@
+{
+  "slug": "maximum-bitwise-and-after-increment-operations",
+  "title": "Maximum Bitwise AND After Increment Operations",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Greedy Bit Construction",
+  "tc": "O(n log V)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> cost: n entries → O(n)\n- nth_element stack: O(log n)\n- not counted: input nums, returned int",
+  "approach": "Build the answer bit by bit from high to low: tentatively set bit b in the accumulated candidate `res` and check feasibility. A candidate is feasible if we can pick m numbers and raise each one to the smallest value ≥ num that contains every bit of the candidate, with the m smallest such costs summing to ≤ k (computed in O(n) via nth_element). This greedy is correct because any final AND containing a superset of the candidate would have made an earlier (higher-bit) test succeed, so accepted bits are exactly the answer's bits.",
+  "hints": [
+    "The answer is a single integer whose bits come from somewhere - what determines whether a given bit can appear in the AND of m values you're allowed to raise?\nWith nums[i] ≤ 10^9 and k ≤ 10^9, only about 31 bits ever matter.",
+    "Greedy bit construction: test bits from bit 30 down to bit 0, keeping a bit if the m cheapest \"fix-up\" costs fit in k. In Example 1 with candidate 4 (100), the costs to lift [3,1,2] up to values containing bit 2 are [1,3,2]; the two cheapest sum to 3 ≤ 8, so bit 2 stays.",
+    "res = 0\nfor b from high bit down to 0:\n    cand = res | (1 << b)\n    for each num:\n        missing = cand AND NOT num\n        if missing == 0: cost = 0\n        else:\n            h = highest set bit of missing\n            v = (num's bits above h) OR (cand's bits at or below h)\n            cost = v - num\n    take the m smallest costs (nth_element)\n    if their sum <= k: res = cand\nreturn res",
+    "**Single element, zero-ish budget** - m = n = 1 with tiny k forces exact per-bit cost checks.\n`Input: nums = [1], k = 0, m = 1` → `Expected: 1`\n⚠️ Bug: assuming a bit is free when num already has it but forgetting to re-check higher bits → returns 0 instead of 1.\n\n**Shared high bit blocks low bits** - accepting a high bit raises the cost of lower bits for numbers missing it.\n`Input: nums = [2,2], k = 1, m = 2` → `Expected: 2`\n⚠️ Bug: computing cost as \"just set the missing candidate bits\" (num | cand − num = 1 each, sum 2 ≤ 1 fails anyway) but with k = 3 it wrongly returns 3, since the true cost to reach 3 from 2 is 1 each = 2 ≤ 3 only when k ≥ 2; with k = 1 the correct answer 2 comes from the prefix rule - a naive OR-based cost returns 3.\n\n**Cost must use prefix + low candidate bits, not num | cand** - clearing bits below the highest missing bit can make the target smaller.\n`Input: nums = [5,2], k = 3, m = 2` → `Expected: 5`\n⚠️ Bug: using (num | cand) − num as cost gives 3 for the 2 (v = 7) and rejects bit 0 → returns 4 instead of 5.\n\n**Overflow in the cost sum** - m up to 5×10^4 and each cost up to ~2^31.\n`Input: nums = [1000000000, 1], k = 1000000000, m = 2` → `Expected: 536870912`\n⚠️ Bug: summing int costs overflows 2^31 − 1 (5×10^4 × 2^31 ≈ 10^14) → wrong feasibility verdicts."
+  ],
+  "followUps": [
+    {
+      "q": "What if operations could also decrease values?",
+      "a": "Then for each candidate the per-number cost is the distance to the nearest value ⊇ candidate (below or above), still computable with the same bit-prefix trick in both directions. The greedy structure is unchanged; total time stays O(n log V)."
+    },
+    {
+      "q": "What if you must maximize the AND of exactly m values but can only modify at most m−1 of them (one left untouched)?",
+      "a": "Force one index's cost to 0 by requiring the chosen untouched number already ⊇ candidate; try each index as the \"untouched\" one or, more simply, set one cost to 0 per test and take the m−1 cheapest of the rest. Time becomes O(n log V) overall with an extra O(n) scan per bit level."
+    },
+    {
+      "q": "What if nums is given as a stream and n is too large to store?",
+      "a": "For each bit level you only need the m smallest costs, so maintain a max-heap of size m (or two passes with nth_element on a buffered chunk). Time O(n log V log m), space O(m)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maximumAND(vector<int>& nums, int k, int m) {\n        int n = nums.size();\n        vector<long long> cost(n);\n        long long K = k;\n        long long res = 0;\n        for (int b = 30; b >= 0; --b) {\n            long long cand = res | (1LL << b);\n            for (int i = 0; i < n; ++i) {\n                long long num = nums[i];\n                long long miss = cand & ~num;\n                if (miss == 0) { cost[i] = 0; continue; }\n                int h = 63 - __builtin_clzll(miss);\n                long long below = (1LL << (h + 1)) - 1;\n                long long v = (num & ~below) | (cand & below);\n                cost[i] = v - num;\n            }\n            nth_element(cost.begin(), cost.begin() + (m - 1), cost.end());\n            long long s = 0;\n            for (int i = 0; i < m; ++i) s += cost[i];\n            if (s <= K) res = cand;\n        }\n        return (int)res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

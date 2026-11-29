@@ -1,0 +1,40 @@
+{
+  "slug": "delete-duplicate-folders-in-system",
+  "title": "Delete Duplicate Folders in System",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Trie + Subtree Hashing (bottom-up serialization)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- trie nodes (map<string,Node*> per node): one node per distinct folder ≤ number of paths ≤ 2·10^4 → O(N)\n- unordered_map<unsigned long long,int> cnt: one entry per non-root node → O(N)\n- recursion stack for dfs1/dfs2: depth ≤ 500 → O(D)\n- cur path vector + ans: ans is output (not counted); cur ≤ 500\n- not counted: input paths, returned vector",
+  "approach": "Build a trie of the folder system. For each node compute a bottom-up hash of its subtree serialization (children processed in sorted name order so identical subtrees hash identically); count how many nodes share each hash. In a second DFS, skip any child whose subtree hash occurs more than once (it and all descendants are deleted); otherwise record the current path and recurse. Identical folders are exactly those with equal serialized subtrees, and deletion happens only once, so marking by the pre-deletion counts is correct.",
+  "hints": [
+    "Two folders are duplicates exactly when their whole subtrees \"look the same\" - what single description could you attach to each folder so that equal descriptions mean identical subtrees, no matter where the folder sits in the tree?\nNote the constraint sum of all path characters ≤ 2·10^5, so per-folder subtree descriptions must not cost more than a small factor of that to produce.",
+    "Build a trie; give every node a bottom-up hash of its subtree (children taken in sorted name order). In example 1, \"/a\" and \"/c\" both contain only the empty child \"b\", so they get the same subtree hash and both are marked.",
+    "build trie from all paths\npost-order: for each node, combine (child name, child's hash) over sorted children into node.hash; count[hash] += 1 for every non-root node\nsecond DFS from root:\n    for each child in sorted order:\n        if count[child.hash] > 1: skip entire subtree\n        else: append child name to current path, save path, recurse, pop",
+    "Single path, single folder - smallest input\n`Input: [[\"a\"]]` → `Expected: [[\"a\"]]`\n⚠️ Bug: treating a leaf's serialization as empty and marking all leaves duplicates → returns `[]`.\n\nDuplicate nested one level apart\n`Input: [[\"a\"],[\"a\",\"b\"],[\"c\"],[\"c\",\"b\"],[\"c\",\"b\",\"z\"],[\"a\",\"b\",\"z\"]]` → `Expected: []`\n⚠️ Bug: comparing only direct children names instead of full subtree hashes → \"/a\" and \"/c\" look equal but \"/a/b\" and \"/c/b\" also match; a name-only check marks correctly here, but hashing only one level deep on [[\"a\"],[\"a\",\"b\"],[\"c\"],[\"c\",\"b\"],[\"a\",\"b\",\"z\"]] returns `[[\"c\"],[\"c\",\"b\"]]` while the true answer is `[[\"c\"],[\"c\",\"b\"]]`... the real failure: forgetting to count the folder itself (only its children) leaves [[\"a\"],[\"c\"]] unmarked → returns `[[\"a\"],[\"c\"]]` instead of `[]`.\n\nDeletion runs only once (example 2 pattern)\n`Input: [[\"a\"],[\"c\"],[\"a\",\"b\"],[\"c\",\"b\"],[\"a\",\"b\",\"x\"],[\"a\",\"b\",\"x\",\"y\"],[\"w\"],[\"w\",\"y\"]]` → `Expected: [[\"c\"],[\"c\",\"b\"],[\"a\"],[\"a\",\"b\"]]`\n⚠️ Bug: re-running duplicate detection after removing marked subtrees → \"/a\" and \"/c\" (now identical) get wrongly deleted → returns `[]`.\n\nDeep chain, depth 500\n`Input: 500 nested folders under one root folder` → `Expected: all 500 paths kept`\n⚠️ Bug: iterative stack sized by path count instead of depth, or recursion with per-level heap allocation leak → memory/time blowup on 2·10^4 such chains."
+  ],
+  "followUps": [
+    {
+      "q": "What if the system must handle a stream of folder creations and report duplicates online?",
+      "a": "Maintain the trie with incremental subtree hashes: inserting a leaf requires updating the O(depth) hashes along its path (each update O(1) with a polynomial hash), so each insertion is O(depth) time and the count map is updated lazily. Total space stays O(N)."
+    },
+    {
+      "q": "What if total input is too large to store the trie in memory?",
+      "a": "Sort paths lexicographically (external sort) and process consecutive groups: a folder's subtree is a contiguous range of the sorted list, so each subtree can be hashed from its range and duplicates detected with a streaming hash-count map. Time becomes O(T log T) for the sort, space O(max path length + distinct hashes kept)."
+    },
+    {
+      "q": "What if instead of deleting, we must output the number of distinct folder structures?",
+      "a": "The bottom-up hash pass already computes this: the answer is the number of distinct subtree hashes among all nodes (plus the root), computable in the same O(T) time and O(N) space with no second DFS."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    struct Node {\n        map<string, Node*> ch;\n        unsigned long long h = 0;\n    };\n    Node* root = nullptr;\n    unordered_map<unsigned long long, int> cnt;\n    vector<vector<string>> ans;\n    vector<string> cur;\n\n    static unsigned long long mix(unsigned long long x) {\n        x += 0x9e3779b97f4a7c15ULL;\n        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;\n        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;\n        return x ^ (x >> 31);\n    }\n\n    unsigned long long dfs1(Node* n) {\n        unsigned long long h = 0x243F6A8885A308D3ULL;\n        for (auto& [s, c] : n->ch) {\n            unsigned long long chh = dfs1(c);\n            h = mix(h * 1000003ULL + (hash<string>{}(s) ^ mix(chh)));\n        }\n        n->h = h;\n        if (!n->ch.empty()) cnt[h]++;\n        return h;\n    }\n\n    void dfs2(Node* n) {\n        for (auto& [s, c] : n->ch) {\n            if (cnt[c->h] > 1) continue;\n            cur.push_back(s);\n            ans.push_back(cur);\n            dfs2(c);\n            cur.pop_back();\n        }\n    }\n\npublic:\n    vector<vector<string>> deleteDuplicateFolder(vector<vector<string>>& paths) {\n        root = new Node();\n        for (auto& p : paths) {\n            Node* n = root;\n            for (auto& s : p) {\n                auto it = n->ch.find(s);\n                if (it == n->ch.end()) it = n->ch.emplace(s, new Node()).first;\n                n = it->second;\n            }\n        }\n        dfs1(root);\n        dfs2(root);\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

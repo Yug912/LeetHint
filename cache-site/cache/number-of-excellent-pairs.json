@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-excellent-pairs",
+  "title": "Number of Excellent Pairs",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Bit Counting + Frequency Buckets",
+  "tc": "O(n + log V)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_set for dedup: up to n entries → O(n)\n- cnt[31] and suffix array: O(log V) = O(1)\n- not counted: input nums",
+  "approach": "popcount(a|b)+popcount(a&b) = popcount(a)+popcount(b), so a pair is excellent iff popcount(a)+popcount(b) ≥ k. Deduplicate nums, bucket distinct values by popcount (≤30 buckets), then for each bucket i add cnt[i] × (number of values with popcount ≥ k−i), counting ordered pairs; the diagonal i=j correctly counts (a,a) once.",
+  "hints": [
+    "With n up to 10^5, checking all ~10^10 pairs is impossible - what single number of each value fully determines whether it can pair with any other value?",
+    "Use a hash set to dedupe and bucket values by popcount. In Example 1, distinct values {1,2,3} have popcounts {1,1,2}; value 3 (popcount 2) pairs with everything since 2+1 ≥ 3.",
+    "```\nS = distinct values\ncnt[p] = count of values in S with popcount p\nfor p from 30 down to 0:\n    suf[p] = suf[p+1] + cnt[p]\nans = 0\nfor p from 0 to 30:\n    q = max(k - p, 0)\n    if q <= 30: ans += cnt[p] * suf[q]\nreturn ans\n```",
+    "**Single element** - n = 1, pair (a,a) may still count.\n`Input: nums = [7], k = 3` → `Expected: 1`\n⚠️ Bug: skipping self-pairs or requiring two distinct array elements → returns 0.\n\n**Duplicates** - the same value repeated must not create extra pairs.\n`Input: nums = [3,3,3], k = 3` → `Expected: 1`\n⚠️ Bug: counting over all n elements instead of distinct values → returns 9.\n\n**Impossible k** - popcounts of values ≤ 10^9 are ≤ 30, so max sum is 60.\n`Input: nums = [5,1,1], k = 10` → `Expected: 0`\n⚠️ Bug: assuming popcount can reach 60 for a single value and miscounting the diagonal → wrong nonzero count.\n\n**Overflow** - answer can reach n² scale: 10^5 distinct values all in one bucket give ~10^10 pairs.\n`Input: nums = [1..10^5 distinct values with popcount ≥ k], k = 1` → `Expected: ~10^10`\n⚠️ Bug: accumulating in int → overflows past 2^31 − 1 (10^10 > 2.1×10^9).\n\n**All values equal** - only the diagonal contributes.\n`Input: nums = [1,1], k = 2` → `Expected: 0`\n⚠️ Bug: counting ordered pairs (a,b) with a≠b from duplicates → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if nums[i] can be up to 10^18?",
+      "a": "Popcounts then span at most 64 buckets instead of 30; the same bucketing works with cnt[65] and the loop bounds widened. Time stays O(n + 64²), space O(n)."
+    },
+    {
+      "q": "What if you must process a stream of numbers with only O(log V) memory?",
+      "a": "You cannot dedupe exactly without storing values, but if duplicates are guaranteed absent you keep just a 30-entry popcount histogram and update the answer incrementally: when adding a value with popcount p, add the count of stored values with popcount ≥ k−p plus 1 for the self-pair. Time O(1) amortized per element, space O(log V)."
+    },
+    {
+      "q": "What if pairs must have num1 < num2 (unordered pairs)?",
+      "a": "Compute the ordered count C as before, then answer = (C − D) / 2 + D_self, where D is the number of excellent diagonal pairs (a,a) and D_self counts distinct values a with 2·popcount(a) ≥ k. Still O(n + (log V)²) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countExcellentPairs(vector<int>& nums, int k) {\n        unordered_set<int> s(nums.begin(), nums.end());\n        long long cnt[31] = {0};\n        for (int v : s) cnt[__builtin_popcount(v)]++;\n        long long suf[32] = {0};\n        for (int p = 30; p >= 0; p--) suf[p] = suf[p + 1] + cnt[p];\n        long long ans = 0;\n        for (int p = 0; p <= 30; p++) {\n            if (!cnt[p]) continue;\n            int q = k - p;\n            if (q <= 0) ans += cnt[p] * suf[0];\n            else if (q <= 30) ans += cnt[p] * suf[q];\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

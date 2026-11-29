@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-obstacle-removal-to-reach-corner",
+  "title": "Minimum Obstacle Removal to Reach Corner",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "0-1 BFS (Deque Shortest Path)",
+  "tc": "O(m·n)",
+  "sc": "O(m·n)",
+  "spaceBreakdown": "- dist vector<int> of size m·n → O(m·n)\n- deque of cell indices: up to O(m·n) entries (each cell can be re-pushed once)\n- not counted: input grid",
+  "approach": "Each move costs 0 if the neighbor cell is empty and 1 if it holds an obstacle, so the answer is the shortest path from (0,0) to (m-1,n-1) in a weighted grid graph. 0-1 BFS with a deque gives shortest distances in O(mn): relax an edge, push front on cost 0, push back on cost 1. Correctness follows from the standard 0-1 BFS invariant (deque holds at most two consecutive distance levels, like Dijkstra with a monotone priority structure).",
+  "hints": [
+    "Walking through an obstacle costs you one removal, walking through an empty cell costs nothing - so what is the quantity you are really minimizing along a path from corner to corner?\nThe grid can have up to 10^5 cells, so trying every possible set of cells to remove is out of the question.",
+    "Treat it as a shortest path where edges cost 0 or 1, solved with 0-1 BFS using a deque. In Example 1, from (0,0) the move right to (0,1) costs 1 (obstacle) and goes to the back of the deque, while any cost-0 move would go to the front - the deque keeps distance levels ordered.",
+    "dist[0][0] = 0, push (0,0) to deque\nwhile deque not empty:\n    pop cell (r,c) from front\n    for each neighbor (nr,nc) inside grid:\n        w = grid[nr][nc]\n        if dist[r][c] + w < dist[nr][nc]:\n            dist[nr][nc] = dist[r][c] + w\n            if w == 0: push (nr,nc) to front\n            else: push (nr,nc) to back\nreturn dist[m-1][n-1]",
+    "**Smallest grid 1×2** - a single row, only right moves exist.\n`Input: [[0,1]]` → `Expected: 1`\n⚠️ Bug: assuming the start and end are always distinct rows/columns and hardcoding a diagonal shortcut → returns 0.\n\n**All obstacles between** - every interior cell is a 1, so every step costs 1.\n`Input: [[0,1,1],[1,1,1],[1,1,0]]` → `Expected: 4`\n⚠️ Bug: marking cells visited when first pushed to the deque instead of when popped with a finalized distance → returns 5.\n\n**Free path exists** - a zero-cost corridor reaches the corner, answer must be 0.\n`Input: [[0,0],[0,0]]` → `Expected: 0`\n⚠️ Bug: counting the start or end cell as an obstacle cost (checking grid[r][c] of the current cell instead of the neighbor) → returns 1.\n\n**Single obstacle, two equal routes** - going around costs 0, going through costs 1; ties in the deque must not overwrite a better distance.\n`Input: [[0,1,0],[0,0,0]]` → `Expected: 0`\n⚠️ Bug: relaxing without the strict `<` comparison (using `<=`) → infinite loop / wrong count."
+  ],
+  "followUps": [
+    {
+      "q": "What if obstacles could not be removed but you could pass through at most k of them?",
+      "a": "Add the number of obstacles used so far to the state, giving states (cell, obstacles_used ≤ k), and run BFS over this expanded graph in O(m·n·k) time and space. If k is large, the 0-1 BFS formulation itself already handles it since the distance is the count."
+    },
+    {
+      "q": "What if each obstacle had its own removal cost instead of 1?",
+      "a": "Costs are now arbitrary non-negative weights, so replace the deque with a priority queue and run Dijkstra in O(m·n·log(m·n)) time, O(m·n) space. The graph model is unchanged, only the edge weights differ."
+    },
+    {
+      "q": "What if the grid is given as a huge read-only stream and you cannot store it?",
+      "a": "You cannot run a global shortest path without random access, but you can process row by row keeping only the previous row's distances: a DP where dist[r][c] = min(dist[r-1][c] + obstacle, dist[r][c-1] + obstacle) works only if moves are restricted to right/down; with all four directions you need O(min(m,n)) memory per sweep plus iterative relaxation, trading extra passes for space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minimumObstacles(vector<vector<int>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        int total = m * n;\n        vector<int> dist(total, INT_MAX);\n        deque<int> dq;\n        dist[0] = 0;\n        dq.push_back(0);\n        while (!dq.empty()) {\n            int cur = dq.front();\n            dq.pop_front();\n            int r = cur / n, c = cur % n;\n            int d = dist[cur];\n            static const int dr[4] = {1, -1, 0, 0};\n            static const int dc[4] = {0, 0, 1, -1};\n            for (int k = 0; k < 4; ++k) {\n                int nr = r + dr[k], nc = c + dc[k];\n                if (nr < 0 || nr >= m || nc < 0 || nc >= n) continue;\n                int ni = nr * n + nc;\n                int w = grid[nr][nc];\n                if (d + w < dist[ni]) {\n                    dist[ni] = d + w;\n                    if (w == 0) dq.push_front(ni);\n                    else dq.push_back(ni);\n                }\n            }\n        }\n        return dist[total - 1];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "slug": "odd-even-jump",
+  "title": "Odd Even Jump",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Monotonic Stack + Backward DP",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- ord / sorted copies / oddN / evenN / odd / even / stacks: each up to n entries → O(n)\n- sort() introsort stack: O(log n)\n- not counted: input arr",
+  "approach": "Each index has exactly one deterministic odd-jump target and one even-jump target. Compute both for every index with a sort + monotonic stack (sort by value ascending with index tie-break for odd targets, descending for even targets; the first later-in-sorted-order element with a larger original index pops each stack element and becomes its jump target). Then DP backwards: odd[i] = even[oddNext[i]], even[i] = odd[evenNext[i]], with odd[n-1]=even[n-1]=true; the answer is the count of odd[i].",
+  "hints": [
+    "From a fixed index i, the next landing spot is forced - how many possible \"next stops\" does i really have, and if you knew whether the arrival parity at each index leads to the end, what would that tell you about i?\nn ≤ 2·10^4, so even per-index work of O(log n) or O(n) is affordable.",
+    "Sort indices by value (ties by index) and run a monotonic stack pass to get every index's odd-jump target; repeat with a descending sort for even-jump targets. In [2,3,1,1,4] the odd pass yields 0→1, 1→4, 2→3, 3→4.",
+    "compute oddNext[i] and evenNext[i] for all i via two sorted orders + stack\nodd[last] = even[last] = true\nfor i from n-2 down to 0:\n    odd[i]  = even[oddNext[i]]  if it exists else false\n    even[i] = odd[evenNext[i]]  if it exists else false\nanswer = count of i with odd[i] true",
+    "**Single element** - with n = 1 the start is the end, reached with 0 jumps.\n`Input: [1]` → `Expected: 1`\n⚠️ Bug: only counting indices that make at least one jump → returns 0.\n\n**All elements equal** - every tie must resolve to the smallest index for both jump types.\n`Input: [1,1,1]` → `Expected: 3`\n⚠️ Bug: tie-breaking by largest index in the sorted order → breaks the stack pop order and returns 1.\n\n**Duplicate values with ties** - equal values must still count as legal odd jumps (arr[j] ≥ arr[i]).\n`Input: [1,2,2,1]` → `Expected: 3`\n⚠️ Bug: using strict arr[j] > arr[i] for odd jumps → from index 0 jumps to 1 instead of 3, returns 1.\n\n**Strictly decreasing array** - no odd jump exists from any index except the end itself.\n`Input: [5,4,3,2,1]` → `Expected: 1`\n⚠️ Bug: running the DP left-to-right instead of right-to-left (targets point forward) → returns 0."
+  ],
+  "followUps": [
+    {
+      "q": "Return the actual sequence of jumps from a given starting index, not just the count.",
+      "a": "Precompute oddNext/evenNext exactly as above, then walk from the start index alternating parity until you reach the end or get stuck - O(length of path) per query after the same O(n log n) preprocessing. Space stays O(n)."
+    },
+    {
+      "q": "What if arr can have length up to 10^6?",
+      "a": "The same sort + stack + DP pipeline is O(n log n) time and O(n) space, so it scales directly; you can drop the O(n log n) to O(n + V) by counting-sorting values since arr[i] < 10^5 is bounded."
+    },
+    {
+      "q": "What if you are allowed to skip exactly one jump and choose any legal landing index instead?",
+      "a": "Extend the DP to states (index, parity, skipsUsed): odd[i][s] = OR over all legal odd targets of even[j][s], and with one skip also OR over all j > i of even[j][1]. This needs \"does any later index of parity-state work\", solvable with suffix aggregates over values in O(n log n) time and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int oddEvenJumps(vector<int>& arr) {\n        int n = arr.size();\n        vector<int> oddN(n, -1), evenN(n, -1);\n        {\n            vector<int> v(n);\n            for (int i = 0; i < n; i++) v[i] = i;\n            sort(v.begin(), v.end(), [&](int a, int b){\n                return arr[a] < arr[b] || (arr[a] == arr[b] && a < b);\n            });\n            vector<int> st; st.reserve(n);\n            for (int x : v) {\n                while (!st.empty() && st.back() < x) { oddN[st.back()] = x; st.pop_back(); }\n                st.push_back(x);\n            }\n        }\n        {\n            vector<int> v(n);\n            for (int i = 0; i < n; i++) v[i] = i;\n            sort(v.begin(), v.end(), [&](int a, int b){\n                return arr[a] > arr[b] || (arr[a] == arr[b] && a < b);\n            });\n            vector<int> st; st.reserve(n);\n            for (int x : v) {\n                while (!st.empty() && st.back() < x) { evenN[st.back()] = x; st.pop_back(); }\n                st.push_back(x);\n            }\n        }\n        vector<char> odd(n, 0), even(n, 0);\n        odd[n - 1] = even[n - 1] = 1;\n        int ans = 1;\n        for (int i = n - 2; i >= 0; i--) {\n            odd[i] = (oddN[i] != -1) ? even[oddN[i]] : 0;\n            even[i] = (evenN[i] != -1) ? odd[evenN[i]] : 0;\n            if (odd[i]) ans++;\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

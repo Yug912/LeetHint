@@ -1,0 +1,40 @@
+{
+  "slug": "number-of-subarrays-that-match-a-pattern-i",
+  "title": "Number of Subarrays That Match a Pattern I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "KMP String Matching",
+  "tc": "O(n + m)",
+  "sc": "O(m)",
+  "spaceBreakdown": "- vector<int> lps: m entries → O(m)\n- recursion depth: none\n- not counted: input nums and pattern, returned int",
+  "approach": "Transform nums into a comparison sequence where each entry is the sign of nums[i+1]−nums[i] (−1, 0, or 1). The problem then reduces to counting occurrences of pattern inside this length-(n−1) sequence. Build the KMP failure-function (LPS) array for pattern in O(m), then scan the comparison sequence in a single pass using the LPS array to skip redundant re-checks. Each time the pattern fully matches, increment the count and reset j via the LPS value so overlapping matches are not missed.",
+  "hints": [
+    "For each adjacent pair in nums, what single piece of information determines whether it satisfies one entry of the pattern? The constraints allow n up to 100, but the same structure appears in the harder variant with n up to 10^6.",
+    "Convert each adjacent pair into −1/0/1 (the sign of the difference), then run KMP string matching to find all occurrences of pattern in this comparison sequence. For nums=[1,4,4,1,...], the comparison sequence starts [1,0,−1,...], and pattern=[1,0,−1] matches at index 0.",
+    "```\nbuild LPS array for pattern\nj = 0, count = 0\nfor i in 0 .. n-2:\n    c = sign(nums[i+1] - nums[i])\n    while j > 0 and c != pattern[j]:\n        j = LPS[j-1]\n    if c == pattern[j]:\n        j = j + 1\n    if j == m:\n        count = count + 1\n        j = LPS[j-1]\nreturn count\n```",
+    "**Smallest input** - Only one adjacent pair exists to check.\n`Input: nums=[5,3], pattern=[-1]` → `Expected: 1`\n⚠️ Bug: looping `i < n` instead of `i < n-1` causes out-of-bounds access on `nums[i+1]` → undefined behavior\n\n**All equal values** - Every comparison evaluates to 0.\n`Input: nums=[7,7,7,7], pattern=[0,0]` → `Expected: 2`\n⚠️ Bug: computing comparison as `(nums[i+1]-nums[i] > 0) ? 1 : -1` (missing the equal case) → returns 0\n\n**Overlapping matches** - The pattern can match at overlapping positions in the comparison sequence.\n`Input: nums=[1,2,3,4], pattern=[1,1]` → `Expected: 2`\n⚠️ Bug: after a full match, setting `j = 0` instead of `j = lps[j-1]` → returns 1\n\n**No matches** - The pattern never appears in the comparison sequence.\n`Input: nums=[1,2,3,4], pattern=[-1]` → `Expected: 0`\n⚠️ Bug: omitting the `j = lps[j-1]` reset after a full match leaves j at m, causing the next comparison to read `pattern[m]` out of bounds → undefined behavior"
+  ],
+  "followUps": [
+    {
+      "q": "What if you are given multiple patterns and must count subarrays matching any of them?",
+      "a": "Build an Aho-Corasick automaton over all patterns (each converted to the same −1/0/1 alphabet), then run the automaton on the comparison sequence in one pass. TC: O(n + total pattern length), SC: O(total pattern length × alphabet size)."
+    },
+    {
+      "q": "What if n can be up to 10^9 and nums arrives as a stream?",
+      "a": "Keep only the previous element and the current KMP state (j and the LPS array). Each new element produces one comparison value, feeds it into the KMP scan, and increments count on a full match. TC: O(n), SC: O(m)."
+    },
+    {
+      "q": "What if O(1) auxiliary space is required (m can also be large)?",
+      "a": "Use Rabin-Karp rolling hash: precompute the hash of pattern, then slide a window of length m over the comparison sequence, updating the hash in O(1) per step. Use double hashing to avoid collisions. TC: O(n), SC: O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int countMatchingSubarrays(vector<int>& nums, vector<int>& pattern) {\n        int n = nums.size();\n        int m = pattern.size();\n\n        // Build LPS (failure function) for pattern\n        vector<int> lps(m, 0);\n        int len = 0;\n        for (int i = 1; i < m; i++) {\n            while (len > 0 && pattern[i] != pattern[len]) {\n                len = lps[len - 1];\n            }\n            if (pattern[i] == pattern[len]) {\n                len++;\n            }\n            lps[i] = len;\n        }\n\n        // KMP search on the comparison sequence (computed on the fly)\n        int count = 0;\n        int j = 0;\n        for (int i = 0; i < n - 1; i++) {\n            int c = (nums[i + 1] > nums[i]) ? 1 : (nums[i + 1] < nums[i]) ? -1 : 0;\n            while (j > 0 && c != pattern[j]) {\n                j = lps[j - 1];\n            }\n            if (c == pattern[j]) {\n                j++;\n            }\n            if (j == m) {\n                count++;\n                j = lps[j - 1];\n            }\n        }\n\n        return count;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

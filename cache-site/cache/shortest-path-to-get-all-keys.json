@@ -1,0 +1,40 @@
+{
+  "slug": "shortest-path-to-get-all-keys",
+  "title": "Shortest Path to Get All Keys",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "BFS with Bitmask State",
+  "tc": "O(m · n · 2^k)",
+  "sc": "O(m · n · 2^k)",
+  "spaceBreakdown": "- vector<vector<vector<char>>> vis: m × n × 2^k entries → O(m · n · 2^k)\n- queue<tuple<int,int,int,int>>: at most m × n × 2^k entries → O(m · n · 2^k)\n- recursion depth: none (iterative BFS)\n- not counted: input grid",
+  "approach": "The state for BFS must include not just position (r, c) but also which keys have been collected, because the same cell visited with different key sets unlocks different paths. With at most 6 keys, the key set fits in a 6-bit mask (64 values), giving at most 30×30×64 ≈ 57 600 states. Standard BFS on this state space yields the shortest path; when we pop a state whose mask equals the full key mask, we return its distance.",
+  "hints": [
+    "Beyond your row and column, what determines which doors you can subsequently walk through? There are at most 6 keys in the grid.",
+    "Run a BFS whose state is (row, col, key-bitmask). In Example 1, starting at (0,0) with mask 0, stepping onto 'a' at (0,2) produces state (0,2, mask=1); later reaching 'b' at (2,0) produces mask=3, the goal.",
+    "```\ncount total keys k, set fullMask = 2^k - 1\npush (startR, startC, 0, 0) into queue\nmark visited[startR][startC][0]\nwhile queue not empty:\n    pop (r, c, mask, dist)\n    if mask == fullMask: return dist\n    for each of 4 neighbors (nr, nc):\n        skip if wall or out of bounds\n        if lock and bit not set in mask: skip\n        nmask = mask | (key bit if key cell)\n        if not visited[nr][nc][nmask]:\n            mark visited, push (nr, nc, nmask, dist+1)\nreturn -1\n```",
+    "**Lock blocks only path** - the sole route to the key passes through its matching lock first.\n`Input: [\"@Aa\"]` → `Expected: -1`\n⚠️ Bug: not checking whether the player holds the key before stepping onto a lock cell → returns 1\n\n**Must revisit a cell with more keys** - the shortest route requires passing through the same cell twice with different key sets.\n`Input: [\"@aA\",\".#.\",\"b.B\"]` → `Expected: 4`\n⚠️ Bug: using visited[r][c] without the key-mask dimension → returns -1\n\n**Goal is keys, not locks** - a lock sits beyond the last key and never needs opening.\n`Input: [\"@aA\"]` → `Expected: 1`\n⚠️ Bug: requiring all locks to be opened before terminating → returns 2\n\n**Start boxed in by walls** - no move is possible on turn 0.\n`Input: [\"###\",\"#@#\",\"#a#\"]` → `Expected: -1`\n⚠️ Bug: returning 0 when totalKeys is counted but the start has no reachable neighbor → returns 0"
+  ],
+  "followUps": [
+    {
+      "q": "What if k can be up to 12 instead of 6?",
+      "a": "The state space grows to m×n×2^12 ≈ 3.7 M states. BFS still works, but the visited array uses ~15 MB. Encode each state as a single integer (r·n·4096 + c·4096 + mask) and store visited in a hash set or flat vector to keep memory predictable. TC: O(m·n·2^k), SC: O(m·n·2^k)."
+    },
+    {
+      "q": "What if some locks require multiple different keys to open?",
+      "a": "Store a required-key mask on each lock cell instead of a single bit. The pass condition becomes (held & required) == required. The BFS state and complexity are unchanged because the held-key bitmask is still at most 2^k wide. TC: O(m·n·2^k), SC: O(m·n·2^k)."
+    },
+    {
+      "q": "What if you must return the actual sequence of moves, not just the length?",
+      "a": "Add a parent pointer array parent[r][c][mask] = (prevR, prevC, prevMask). When BFS first reaches a state with fullMask, backtrack from that state to (sr, sc, 0) to reconstruct the move list. TC unchanged; SC increases by O(m·n·2^k) for the parent array."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int shortestPathAllKeys(vector<string>& grid) {\n        int m = grid.size();\n        int n = grid[0].size();\n        int sr = 0, sc = 0, totalKeys = 0;\n        for (int i = 0; i < m; i++) {\n            for (int j = 0; j < n; j++) {\n                if (grid[i][j] == '@') {\n                    sr = i;\n                    sc = j;\n                } else if (grid[i][j] >= 'a' && grid[i][j] <= 'f') {\n                    totalKeys++;\n                }\n            }\n        }\n        int fullMask = (1 << totalKeys) - 1;\n        vector<vector<vector<char>>> vis(\n            m, vector<vector<char>>(n, vector<char>(1 << totalKeys, 0)));\n        queue<tuple<int, int, int, int>> q;\n        q.push({sr, sc, 0, 0});\n        vis[sr][sc][0] = 1;\n        int dr[] = {-1, 1, 0, 0};\n        int dc[] = {0, 0, -1, 1};\n        while (!q.empty()) {\n            auto [r, c, mask, dist] = q.front();\n            q.pop();\n            if (mask == fullMask) return dist;\n            for (int d = 0; d < 4; d++) {\n                int nr = r + dr[d];\n                int nc = c + dc[d];\n                if (nr < 0 || nr >= m || nc < 0 || nc >= n) continue;\n                char ch = grid[nr][nc];\n                if (ch == '#') continue;\n                if (ch >= 'A' && ch <= 'F' && !(mask & (1 << (ch - 'A'))))\n                    continue;\n                int nmask = mask;\n                if (ch >= 'a' && ch <= 'f') nmask |= (1 << (ch - 'a'));\n                if (vis[nr][nc][nmask]) continue;\n                vis[nr][nc][nmask] = 1;\n                q.push({nr, nc, nmask, dist + 1});\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

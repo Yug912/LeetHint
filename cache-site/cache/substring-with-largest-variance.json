@@ -1,0 +1,40 @@
+{
+  "slug": "substring-with-largest-variance",
+  "title": "Substring With Largest Variance",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Kadane's Algorithm over character pairs",
+  "tc": "O(26·26·n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- int cnt[26]: fixed 26 ints → O(1)\n- loop scalars diff, diffWithB: O(1)\n- recursion depth: none\n- not counted: input string s",
+  "approach": "The variance only depends on one chosen \"majority\" letter and one \"minority\" letter, so try all 26×26 ordered pairs. For a fixed pair (a = +1, b = −1), the best substring is the maximum subarray sum that contains at least one b - solved by Kadane's algorithm with a second state `diffWithB` = best sum ending here that already includes a b, reset whenever the running sum drops below 0. Requiring at least one b is what makes the count valid (variance needs both characters present).",
+  "hints": [
+    "The variance of a substring is decided entirely by two letters - the one occurring most and the one occurring least. If you already fixed which letter must be the most frequent and which must appear at least once as the least frequent, how would you find the best substring in one linear pass? With n up to 10^4 and 26 letters, how many (most, least) choices are there?",
+    "Run Kadane's maximum-subarray once per ordered letter pair, mapping the majority letter to +1 and the minority letter to −1, with an extra state \"best sum ending here that already contains a −1\". For s = \"aababbb\" and pair (b as +1, a as −1): reading a,a,b,a,b,b,b gives running sums that recover the substring \"babbb\" worth 3.",
+    "```\ncount each letter; ans = 0\nfor each ordered pair (a, b), a != b, both present:\n    diff = 0, diffWithB = -infinity\n    for each character c in s:\n        if c == a:  diff += 1;  if diffWithB is valid: diffWithB += 1\n        if c == b:  diff -= 1;  diffWithB = diff\n        if diff < 0: diff = 0; diffWithB = -infinity\n        else if diff > 0 and diffWithB is valid: ans = max(ans, diffWithB)\nreturn ans\n```",
+    "**Single character** - no pair of distinct letters exists.\n`Input: s = \"a\"` → `Expected: 0`\n⚠️ Bug: iterating pairs without checking both letters exist and reading garbage counts → returns a nonzero value.\n\n**All distinct letters** - every substring has each letter at most once.\n`Input: s = \"abcde\"` → `Expected: 0`\n⚠️ Bug: allowing the minority letter to be absent (ans = max(ans, diff) unconditionally) still gives 0 here, but see next case.\n\n**Minority letter must be present** - the +1 run before any −1 is not a valid substring.\n`Input: s = \"aab\"` → `Expected: 1`\n⚠️ Bug: returning diff without requiring a b in the segment → returns 2 (counts the two a's alone).\n\n**Ordered pairs matter** - the majority letter may come after the minority letter.\n`Input: s = \"babbb\"` → `Expected: 3`\n⚠️ Bug: iterating only unordered pairs a < b (computing count(a) − count(b)) → returns 0 instead of 3.\n\n**INT_MIN arithmetic** - diffWithB starts at INT_MIN and must not be incremented while invalid.\n`Input: s = \"a\"` → `Expected: 0`\n⚠️ Bug: doing diffWithB++ on the first a while diffWithB = INT_MIN → signed overflow (UB) instead of 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the alphabet were unbounded (arbitrary Unicode letters)?",
+      "a": "Collect the distinct letters actually present (at most n of them) and run the same pairwise Kadane over present pairs, giving O(d²·n) for d distinct letters, worst case O(n²·26) is avoided since d ≤ 26 here but becomes O(d²·n) generally. Space stays O(d)."
+    },
+    {
+      "q": "Can you return the actual substring achieving the largest variance, not just its value?",
+      "a": "Keep, alongside diffWithB, the start index of the segment that achieves it (update it when diffWithB is reset to diff at a b, and when diff resets to 0). Then record the argmax index pair whenever ans improves; time and space stay O(n) overall."
+    },
+    {
+      "q": "What if you need the largest variance over all substrings of a stream where s cannot be stored?",
+      "a": "The pairwise Kadane is already streaming-friendly per pair, but 26² pairs each need only two integers, so keep 26² × 2 running values and update per incoming character in O(26²) per character, O(1) memory beyond that. Total time O(26²·n), space O(26²)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int largestVariance(string s) {\n        int n = s.size();\n        int cnt[26] = {0};\n        for (char c : s) cnt[c - 'a']++;\n        int ans = 0;\n        for (int a = 0; a < 26; a++) {\n            for (int b = 0; b < 26; b++) {\n                if (a == b || cnt[a] == 0 || cnt[b] == 0) continue;\n                int diff = 0;\n                int diffWithB = INT_MIN;\n                for (int i = 0; i < n; i++) {\n                    int c = s[i] - 'a';\n                    if (c == a) {\n                        diff++;\n                        if (diffWithB != INT_MIN) diffWithB++;\n                    } else if (c == b) {\n                        diff--;\n                        diffWithB = diff;\n                    }\n                    if (diff < 0) {\n                        diff = 0;\n                        diffWithB = INT_MIN;\n                    } else if (diff > 0 && diffWithB != INT_MIN) {\n                        if (diffWithB > ans) ans = diffWithB;\n                    }\n                }\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

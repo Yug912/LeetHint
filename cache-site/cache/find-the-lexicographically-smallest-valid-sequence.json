@@ -1,0 +1,40 @@
+{
+  "slug": "find-the-lexicographically-smallest-valid-sequence",
+  "title": "Find the Lexicographically Smallest Valid Sequence",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Suffix DP + Greedy",
+  "tc": "O(n + m)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> a: n+1 ints → O(n)\n- vector<int> b: n+1 ints → O(n)\n- vector<int> res: m ints, but it is the returned output → not counted\n- recursion depth: none\n- not counted: input strings, returned vector",
+  "approach": "Precompute two suffix DP arrays over word1: a[i] = length of the longest suffix of word2 that is an exact subsequence of word1[i..], and b[i] = the same but allowing at most one changed character. Then greedily build the answer left to right: at each position j scan from last+1 and take the first index i that is feasible - either word1[i]==word2[j] and b[i+1] covers the remaining need, or (change still unused) a[i+1] covers the remaining need exactly, which consumes the change on a mismatch. Taking the smallest feasible index is optimal because the DP guarantees a completion exists, and any valid sequence's j-th index is ≥ this choice; the scan pointers only move forward, giving linear time.",
+  "hints": [
+    "Before committing to a candidate first index, what property of the *rest* of word1 would tell you instantly whether the remaining characters of word2 can still be picked from it? word1 can be 3×10^5 long, so re-checking the remainder from scratch at every step is out of the question.",
+    "Build two suffix tables over word1: longest matchable suffix of word2 with 0 changes, and with ≤1 change. In \"bacdc\" / \"abc\", the table says starting after index 1 you can still cover \"bc\" exactly - that is what lets greedy safely pick index 1 first.",
+    "for i from n-1 down to 0:\n    a[i] = a[i+1] (+1 if word1[i] equals the char word2 needs on top of a[i+1])\n    b[i] = max(b[i+1], a[i+1]+1, b[i+1]+1 if word1[i] matches word2's needed char)\nlast = -1, used = false\nfor j in 0..m-1:\n    scan i from last+1 upward:\n        if word1[i]==word2[j] and b[i+1] >= m-j-1: take i\n        else if not used and a[i+1] >= m-j-1: take i, used = true\n    if none taken: return empty\nreturn taken indices",
+    "**No valid answer**\nThe change cannot fix an impossible suffix.\n`Input: word1 = \"aaaaaa\", word2 = \"aaabc\"` → `Expected: []`\n⚠️ Bug: after consuming the change, checking the b (≤1 change) table instead of the a (exact) table for the remainder → returns [0,1,2,3,4] instead of [].\n\n**Change used at the last needed position**\nThe single change may be required on the final character.\n`Input: word1 = \"bacdc\", word2 = \"abc\"` → `Expected: [1,2,4]`\n⚠️ Bug: a greedy that only permits the mismatch on a non-final position → returns [] on this input.\n\n**Off-by-one in the remaining-need check**\nAfter placing index i at position j, exactly m-j-1 characters remain.\n`Input: word1 = \"abc\", word2 = \"ab\"` → `Expected: [0,1]`\n⚠️ Bug: requiring b[i+1] >= m-j instead of m-j-1 → returns [] on this input.\n\n**All-equal characters**\nRepeated characters make many indices feasible; the smallest must win.\n`Input: word1 = \"aaa\", word2 = \"aa\"` → `Expected: [0,1]`\n⚠️ Bug: scanning for a match from the end of word1 instead of the front → returns [1,2]."
+  ],
+  "followUps": [
+    {
+      "q": "What if up to k characters may be changed (generalized \"almost equal\")?",
+      "a": "Replace the two DP arrays with m+1 layers, dp[t][i] = longest suffix of word2 matchable from word1[i..] using at most t changes, computed for t = 0..k; the greedy feasibility check reads dp[t][i+1] for the remaining budget. Time and space become O(k·n), with k ≤ m."
+    },
+    {
+      "q": "What if word1 is given as a stream and cannot be stored (n huge, m small)?",
+      "a": "The suffix DP tables must be precomputed, which needs the whole string, so keep the O(k·n)-style DP but store it compressed: only the frontier values per position are needed during a second pass, requiring O(n) values regardless - if even O(n) memory is banned, precompute is impossible and you fall back to an O(n·m) bitset-free two-pass over the stream storing only O(m) per-suffix counters is not sufficient; the practical answer is O(n) memory is required for exact lexicographic minimality."
+    },
+    {
+      "q": "What if you must return the lexicographically smallest resulting *string* obtainable (choose which character to change optimally) instead of the smallest index array?",
+      "a": "The same DP works, but the greedy tie-break changes: among feasible indices prefer the one whose produced character is smallest, only comparing indices when the produced strings tie so far; complexity stays O(n + m) time and O(n) space since the tables are unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> validSequence(string word1, string word2) {\n        int n = word1.size(), m = word2.size();\n        vector<int> a(n + 1, 0), b(n + 1, 0);\n        for (int i = n - 1; i >= 0; --i) {\n            int ai = a[i + 1], bi = b[i + 1];\n            int na = ai, nb = bi;\n            if (ai < m && word1[i] == word2[m - ai - 1]) na = ai + 1;\n            if (bi < m && word1[i] == word2[m - bi - 1]) nb = bi + 1;\n            if (ai < m && ai + 1 > nb) nb = ai + 1; // change word1[i] itself\n            a[i] = na;\n            b[i] = nb;\n        }\n        vector<int> res;\n        res.reserve(m);\n        int last = -1;\n        bool used = false;\n        for (int j = 0; j < m; ++j) {\n            int need = m - j - 1;\n            int found = -1;\n            bool useChange = false;\n            for (int i = last + 1; i < n; ++i) {\n                if (word1[i] == word2[j] && b[i + 1] >= need) {\n                    found = i;\n                    break;\n                }\n                if (!used && a[i + 1] >= need) {\n                    found = i;\n                    useChange = (word1[i] != word2[j]);\n                    break;\n                }\n            }\n            if (found < 0) return {};\n            res.push_back(found);\n            last = found;\n            if (useChange) used = true;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2
+  }
+}

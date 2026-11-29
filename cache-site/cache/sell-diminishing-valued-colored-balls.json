@@ -1,0 +1,40 @@
+{
+  "slug": "sell-diminishing-valued-colored-balls",
+  "title": "Sell Diminishing-Valued Colored Balls",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Sort + Layered Greedy (arithmetic series)",
+  "tc": "O(n log n)",
+  "sc": "O(log n)",
+  "spaceBreakdown": "- in-place sort of inventory (introsort): O(log n) stack\n- loop variables: O(1)\n- not counted: input array",
+  "approach": "Sort inventory in descending order and sell in \"layers\": while the top colors are strictly above the next color, we can sell from all colors in the current prefix at the current high values. For each prefix of size i+1, the number of balls needed to bring the whole prefix down to the next value is (i+1)·(a[i]−a[i+1]); if orders suffice, take that whole layer as an arithmetic series, otherwise split orders into q full rounds plus r extra balls at the final value. This greedy is optimal because at every step the largest available values are exactly the current layer's values.",
+  "hints": [
+    "When several colors tie at the same highest count, selling from any of them gives the same price - so which set of colors effectively gets sold together as the price drops from, say, 5 down to 3 in Example 1? With inventory[i] up to 10^9 but only 10^5 colors, selling ball-by-ball is hopeless - what structure do the prices of the sold balls form between two consecutive sorted values?",
+    "Sort descending and process whole \"layers\" of equal value with a greedy prefix sweep. In Example 1 ([2,5], orders=4): the layer from 5 down to 3 sells 1·3 = 3 balls worth (5+4+3)=12, leaving 1 order taken at value 2 → 14.",
+    "sort inventory descending\nans = 0, rem = orders\nfor i in 0..n-1 while rem > 0:\n    nxt = a[i+1] or 0\n    cnt = (i+1) * (a[i] - nxt)\n    if cnt <= rem:  ans += (i+1) * sum(a[i] down to nxt+1); rem -= cnt\n    else: q = rem/(i+1), r = rem%(i+1)\n          ans += (i+1) * sum(top q values) + r * (a[i]-q); rem = 0\nreturn ans mod 1e9+7",
+    "**Single color** - n = 1, all orders come from one color.\n`Input: inventory = [10], orders = 10` → `Expected: 55`\n⚠️ Bug: forgetting nxt = 0 for the last color (reading a[i+1] unguarded) → out-of-bounds or wrong layer count.\n\n**All elements equal** - every color ties, so the first layers have zero width.\n`Input: inventory = [3,3,3], orders = 4` → `Expected: 11`\n⚠️ Bug: skipping zero-width layers incorrectly or dividing rem by the wrong prefix size → returns 9 instead of 11.\n\n**Overflow** - values up to 10^9 and orders up to 10^9 give totals near 10^18.\n`Input: inventory = [1000000000], orders = 1000000000` → `Expected: 328949718`\n⚠️ Bug: computing the arithmetic series in `int` → (10^9 + 1)·10^9 / 2 ≈ 5·10^17 overflows 2^31−1.\n\n**Exact consumption** - orders exactly equals a full layer count.\n`Input: inventory = [2,5], orders = 3` → `Expected: 12`\n⚠️ Bug: using `cnt < rem` instead of `cnt <= rem` leaves rem > 0 and sells an extra ball at value 2 → returns 14."
+  ],
+  "followUps": [
+    {
+      "q": "What if orders can exceed sum(inventory)?",
+      "a": "Then after exhausting all balls the customer stops, so cap orders at the total inventory; the same layer sweep handles it since the last layer's next value is 0. Complexity stays O(n log n)."
+    },
+    {
+      "q": "Can we avoid sorting (streaming input, memory limit)?",
+      "a": "Yes - binary search the cutoff value k such that selling all balls with value > k plus a remainder at k exactly spends orders, computing counts and sums with prefix counts over values. That is O(n log V) time and O(1) extra space."
+    },
+    {
+      "q": "What if each sale's price is the count *before* decrement but balls must be sold in equal amounts per color per day?",
+      "a": "The layered structure still applies: each full round sells one ball from every color in the current prefix, so the answer is the same series summed round-by-round; only the partial final round changes, still O(n log n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxProfit(vector<int>& inventory, int orders) {\n        const long long MOD = 1000000007LL;\n        sort(inventory.rbegin(), inventory.rend());\n        int n = inventory.size();\n        long long ans = 0;\n        long long rem = orders;\n        for (int i = 0; i < n && rem > 0; ++i) {\n            long long cur = inventory[i];\n            long long nxt = (i + 1 < n) ? (long long)inventory[i + 1] : 0LL;\n            long long cnt = (long long)(i + 1) * (cur - nxt);\n            if (cnt <= rem) {\n                ans += (long long)(i + 1) * ((cur + nxt + 1) * (cur - nxt) / 2);\n                rem -= cnt;\n            } else {\n                long long q = rem / (i + 1);\n                long long r = rem % (i + 1);\n                ans += (long long)(i + 1) * ((cur + (cur - q) + 1) * q / 2);\n                ans += (long long)r * (cur - q);\n                rem = 0;\n            }\n        }\n        return (int)(ans % MOD);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}

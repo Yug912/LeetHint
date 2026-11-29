@@ -1,0 +1,40 @@
+{
+  "slug": "least-operators-to-express-number",
+  "title": "Least Operators to Express Number",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Digit DP on base-x representation (carry/borrow recursion)",
+  "tc": "O(log target)",
+  "sc": "O(log target)",
+  "spaceBreakdown": "- unordered_map<long long,int> memo: at most 2 states per level × ≤ ~32 levels → O(log target)\n- recursion stack depth: ≤ ~41 (k capped) → O(log target)\n- not counted: input ints",
+  "approach": "Write target in base x; the expression is a signed sum of terms x^k, where term x^k costs max(k-1,1) operators (x/x for k=0) plus one sign each, except the topmost term whose sign is free. At each base-x digit r = t % x we either place r positive copies (carry 0) or (x-r) negative copies with a carry into the next digit, and memoize f(t, k) - at most two distinct t values per level, so only O(log target) states. The answer is f(target, 0) - 1.",
+  "hints": [
+    "Write the target in base x - for x=3, target=19 becomes digits (2,0,1). When you decide how many copies of x^k a digit contributes, what happens to the digit above it if you instead \"borrow\" one?",
+    "Memoized recursion on (remaining quotient, current power k). For x=3, target=19: taking digit 2 as \"−1 with carry\" yields 3·3·3 − 3·3 + 3/3 = 5 operators, beating the direct 2·9 + 1 decomposition.",
+    "f(t, k):\n  if t == 0: return 0\n  if t == 1: return (k == 0 ? 2 : k)      # one term x^k, sign included\n  if k > 40: return INF\n  r = t mod x, q = t div x\n  return min( r*cost(k) + f(q, k+1),\n              (x-r)*cost(k) + f(q+1, k+1) )\ncost(k) = k (term cost + one sign); answer = f(target, 0) - 1",
+    "**target = 1** - the only expression is x/x, exactly one operator.\n`Input: x = 5, target = 1` → `Expected: 1`\n⚠️ Bug: base case returning 0 for t == 1 → returns 0\n\n**target = x** - the bare term \"x\" uses zero operators.\n`Input: x = 2, target = 2` → `Expected: 0`\n⚠️ Bug: forcing at least one operator / forgetting the final −1 correction → returns 1 or 2\n\n**Small target needing a borrow** - direct digit costs without the carry branch overshoot.\n`Input: x = 3, target = 2` → `Expected: 2` (\"3 - 3/3\")\n⚠️ Bug: only counting r·k per digit with no (x−r)-with-carry branch → returns 4\n\n**x = 2, t = 2 stuck state** - the carry branch maps 2 → 2 forever at higher k.\n`Input: x = 2, target = 200000000` → `Expected: 27`\n⚠️ Bug: no k cap (e.g. k > 40 returns INF) → infinite recursion / TLE\n\n**Memo key overflow** - key t·64 + k with t up to 2·10^8 exceeds 2^31−1 (≈1.28·10^10).\n`Input: x = 2, target = 200000000` → `Expected: 27`\n⚠️ Bug: computing the key in int → negative keys, wrong memo hits, wrong answer"
+  ],
+  "followUps": [
+    {
+      "q": "What if unary minus were allowed (so the first term could be negative)?",
+      "a": "The final −1 correction disappears only when the top term is negative; you would track whether the leading term is positive or negative as a second DP dimension, doubling states to O(log target) but possibly saving 1 operator on some inputs."
+    },
+    {
+      "q": "What if parentheses were allowed in the expression?",
+      "a": "Parentheses enable products of sums like (x+x)·(x+x), so the base-x digit decomposition no longer bounds the answer; you would need a BFS/DP over reachable values with bounded operator counts, roughly O(target · log target) time and O(target) space."
+    },
+    {
+      "q": "Can the memory be reduced to O(1)?",
+      "a": "Yes - process base-x digits from least significant with an iterative DP keeping only two values (cost with carry 0 vs carry 1), giving O(log target) time and O(1) extra space, since each level depends only on the next."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    unordered_map<long long,int> memo;\n    int x0;\n    int termCost(int k) { return k == 0 ? 2 : k; }\n    int dfs(long long t, int k) {\n        if (t == 0) return 0;\n        if (t == 1) return termCost(k);\n        if (k > 40) return INT_MAX / 2;\n        long long key = t * 64LL + k;\n        auto it = memo.find(key);\n        if (it != memo.end()) return it->second;\n        int r = (int)(t % x0);\n        long long q = t / x0;\n        int a = (r > 0 ? r * termCost(k) : 0) + dfs(q, k + 1);\n        int b = (x0 - r) * termCost(k) + dfs(q + 1, k + 1);\n        int res = min(a, b);\n        memo[key] = res;\n        return res;\n    }\npublic:\n    int leastOpsExpressTarget(int x, int target) {\n        x0 = x;\n        memo.clear();\n        return dfs(target, 0) - 1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}
