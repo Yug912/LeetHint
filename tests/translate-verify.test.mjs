@@ -1,7 +1,7 @@
 // Feature 4: Java / Python / JS translations tested before they are saved — run with: node --test tests/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { judge, programFor } from '../tools/lang-examples.mjs';
+import { judge, programFor, emptyNodes } from '../tools/lang-examples.mjs';
 import { langsToDo, retryNote, failureText, MAX_TRIES } from '../tools/translate-verify.mjs';
 
 const trusted = { code: { cpp: 'class Solution {};' }, verified: { strict: { ok: true } } };
@@ -42,4 +42,54 @@ test('lists of linked lists / trees are built in every language (merge-k-sorted-
   assert.equal(execFileSync('python3', ['-c', py]).toString().trim(), '[4, 5]');
   const js = programFor('javascript', 'var mergeKLists = function(lists) { return lists[1]; };', meta, [[[[1, 4, 5], [2, 6]]]]);
   assert.equal(execFileSync(process.execPath, ['-e', js]).toString().trim(), '[2,6]');
+});
+
+test('empty linked lists inside a returned list count as [] (split-linked-list-in-parts)', () => {
+  assert.deepEqual(emptyNodes([[1], null, null], 'ListNode[]'), [[1], [], []]);
+  assert.deepEqual(emptyNodes([null], 'list<TreeNode>'), [[]]);
+  assert.deepEqual(emptyNodes([1, null], 'integer[]'), [1, null]);   // other types untouched
+  const setup = { meta: { return: { type: 'ListNode[]' } }, cases: [[1]], expected: ['[[1],[2],[3],[],[]]'], raw: ['a'], statement: '' };
+  assert.equal(judge(setup, ['[[1], [2], [3], null, null]']).ok, true);
+});
+
+test("a function name with a trailing space in LeetCode's data still runs (maximum-69-number)", async () => {
+  const { exampleSetup } = await import('../tools/lang-examples.mjs');
+  const leetcode = async () => ({ question: { content: '<p>Input: num = 9669</p><p>Output: 9969</p>', exampleTestcaseList: ['9669'],
+    metaData: JSON.stringify({ name: 'maximum69Number ', params: [{ name: 'num', type: 'integer' }], return: { type: 'integer' } }) } });
+  const setup = await exampleSetup('maximum-69-number', { leetcode });
+  assert.equal(setup.meta.name, 'maximum69Number');
+});
+
+test("Python keeps the built-in pow(a, b, mod) (number-of-ways-to-reorder-array-to-get-same-bst)", async () => {
+  const { execFileSync } = await import('node:child_process');
+  const meta = { name: 'f', params: [{ name: 'n', type: 'integer' }], return: { type: 'integer' } };
+  const py = programFor('python3', 'class Solution:\n    def f(self, n):\n        return pow(2, n, 1000000007) + int(sqrt(16))', meta, [[10]]);
+  assert.equal(execFileSync('python3', ['-c', py]).toString().trim(), '1028');
+});
+
+test("a typo in the statement's example can't replace LeetCode's own test input", async () => {
+  const { preferStated } = await import('../tools/examples.mjs');
+  assert.equal(preferStated([[10], [0], [1]], [[0], [1], [2]]), true);                       // count-primes: values differ
+  assert.equal(preferStated([[[1, 2, 3, 4, 5], 5, 3]], [[[5, 3, 6], 5, 2]]), true);           // different arrays: the statement wins
+  assert.equal(preferStated([[[['.', '.'], ['.', '.', '.']]]], [[[['.', '.', '.'], ['.', '.', '.']]]]), false);   // typo: an uneven board row
+  assert.equal(preferStated(null, [[1]]), false);
+});
+
+test('an interrupted AI reply (the Mac slept) is retried later, not counted as a failed try', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../tools/translate-verify.mjs', import.meta.url), 'utf8');
+  assert.match(src, /isTransient\(e\) \|\| \/stopped answering/);
+});
+
+test('C: parameters are filled by name from LeetCode\'s C starter code; nested lists read right', async () => {
+  const { cSignature, cType } = await import('../tools/lang-examples.mjs');
+  const sig = cSignature('/** note */\nint** threeSum(int* nums, int numsSize, int* returnSize, int** returnColumnSizes) {\n}', 'threeSum');
+  assert.equal(sig.ret, 'int**');
+  assert.deepEqual(sig.params.map(p => p.name), ['nums', 'numsSize', 'returnSize', 'returnColumnSizes']);
+  assert.equal(cType('list<list<integer>>'), 'integer[][]');
+  assert.equal(cType('list<string>'), 'string[]');
+  const meta = { name: 'twoSum', params: [{ name: 'nums', type: 'integer[]' }, { name: 'target', type: 'integer' }], return: { type: 'integer[]' } };
+  const c = programFor('c', 'int* twoSum(int* nums, int numsSize, int target, int* returnSize) { *returnSize = 0; return nums; }', meta, [[[2, 7], 9]],
+    'int* twoSum(int* nums, int numsSize, int target, int* returnSize) {\n}');
+  assert.match(c, /twoSum\(a0_0, 2, a0_1, &rs\)/);
 });

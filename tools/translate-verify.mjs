@@ -15,11 +15,12 @@ import { spawn, execFileSync } from 'node:child_process';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isTrusted } from './trust.mjs';
-import { RUN_LANGS, exampleSetup, runExamplesLang, toolPaths } from './lang-examples.mjs';
+import { RUN_LANGS, DEFAULT_LANGS, exampleSetup, runExamplesLang, toolPaths } from './lang-examples.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = join(ROOT, 'cache-site', 'cache');
-const STATE = join(ROOT, 'data', 'translate-state.json');
+// --state <file>: a separate progress file, so a second run (e.g. --langs c) can work beside the first
+const STATE = (() => { const i = process.argv.indexOf('--state'); return i > 0 ? resolve(ROOT, process.argv[i + 1]) : join(ROOT, 'data', 'translate-state.json'); })();
 export const MAX_TRIES = 2;   // first translation + one retry told what failed, per run of a language
 
 const read = (p, d) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return d; } };
@@ -34,7 +35,7 @@ export const failureText = r => r.skipped ? `skipped: ${r.skipped}`
 
 // Which languages a file still needs (pure, tested): verified files only, a
 // language LeetCode offers, not already saved, not given up / untestable
-export function langsToDo(file, entry = {}, langs = RUN_LANGS, snippets = null) {
+export function langsToDo(file, entry = {}, langs = DEFAULT_LANGS, snippets = null) {
   if (!file?.code?.cpp || !isTrusted(file) || file.verified?.strict?.ok === false) return [];
   if (entry.skipped) return [];
   return langs.filter(l => !(file.verified?.langs?.[l]?.ok) && !(entry[l]?.tries >= MAX_TRIES) && (!snippets || snippets[l]));
@@ -47,7 +48,7 @@ export const retryNote = (lang, r) => `Your previous ${lang} translation of this
 async function main() {
   const argv = process.argv.slice(2);
   const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
-  const langs = opt('--langs', RUN_LANGS.join(',')).split(',').filter(l => RUN_LANGS.includes(l));
+  const langs = opt('--langs', DEFAULT_LANGS.join(',')).split(',').filter(l => RUN_LANGS.includes(l));
   const concurrency = Number(opt('--concurrency', 3));
   const limit = Number(opt('--limit', Infinity));
   const only = argv.flatMap((a, i) => (a === '--only' ? [argv[i + 1]] : []));
@@ -104,12 +105,13 @@ async function main() {
             try { code = await withNote(note, () => client.translateSolution(file0.code.cpp, problem, lang)); transientStreak = 0; }
             catch (e) {
               const { isTransient } = await import('./prefill-lib.mjs');
-              if (isTransient(e)) { transientStreak++; log(`  ${slug} ${lang}: AI busy (${e.message.slice(0, 80)}) — later`); await new Promise(res => setTimeout(res, Math.min(300, 15 * transientStreak) * 1000)); break; }
+              // an interrupted reply (the Mac slept, the connection dropped) is not the translation's fault
+              if (isTransient(e) || /stopped answering|no reply|socket|ECONN|fetch failed/i.test(String(e.message))) { transientStreak++; log(`  ${slug} ${lang}: AI busy (${e.message.slice(0, 80)}) — later`); await new Promise(res => setTimeout(res, Math.min(300, 15 * transientStreak) * 1000)); break; }
               r = { failures: [{ error: `translation failed: ${e.message}` }] };
               entry[lang] = { ok: false, tries: (entry[lang]?.tries || 0) + 1, why: failureText(r), at: new Date().toISOString() };
               continue;
             }
-            r = await runExamplesLang(slug, lang, code, { leetcode, setup, tools });
+            r = await runExamplesLang(slug, lang, code, { leetcode, setup, tools, snippet: problem.codeSnippets?.[lang] || '' });
             if (r.skipped) { entry[lang] = { ok: false, tries: MAX_TRIES, why: `skipped: ${r.skipped}`, at: new Date().toISOString() }; break; }
             entry[lang] = { ok: r.ok, tries: (entry[lang]?.tries || 0) + 1, why: r.ok ? '' : failureText(r), at: new Date().toISOString() };
             if (r.ok) break;
