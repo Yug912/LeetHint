@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    vector<vector<int>> findCriticalAndPseudoCriticalEdges(int n, vector<vector<int>>& edges) {\n        int m = edges.size();\n        for (int i = 0; i < m; i++) edges[i].push_back(i);\n\n        auto kruskal = [&](int skip, int force) -> int {\n            vector<int> parent(n), rank_(n, 0);\n            iota(parent.begin(), parent.end(), 0);\n            function<int(int)> find = [&](int x) {\n                while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }\n                return x;\n            };\n            auto unite = [&](int x, int y) -> bool {\n                x = find(x); y = find(y);\n                if (x == y) return false;\n                if (rank_[x] < rank_[y]) swap(x, y);\n                parent[y] = x;\n                if (rank_[x] == rank_[y]) rank_[x]++;\n                return true;\n            };\n            vector<vector<int>> sorted;\n            for (int k = 0; k < m; k++) if (k != skip) sorted.push_back(edges[k]);\n            sort(sorted.begin(), sorted.end(), [](const vector<int>& a, const vector<int>& b) {\n                return a[2] < b[2];\n            });\n            int weight = 0, count = 0;\n            if (force != -1) {\n                weight += edges[force][2];\n                if (unite(edges[force][0], edges[force][1])) count++;\n            }\n            for (auto& e : sorted) {\n                if (unite(e[0], e[1])) {\n                    weight += e[2];\n                    if (++count == n - 1) break;\n                }\n            }\n            return (count == n - 1) ? weight : INT_MAX;\n        };\n\n        int base = kruskal(-1, -1);\n        vector<int> critical, pseudo;\n        for (int i = 0; i < m; i++) {\n            int without = kruskal(i, -1);\n            int with    = kruskal(-1, i);\n            if (without > base) critical.push_back(edges[i][3]);\n            else if (with == base) pseudo.push_back(edges[i][3]);\n        }\n\n        for (int i = 0; i < m; i++) edges[i].pop_back();\n        return {critical, pseudo};\n    }\n};",
+    "tc": "O(m^2 log m) — for each of the m edges we re-run a full Kruskal (sort + union-find over all m edges).",
+    "sc": "O(n + m) — union-find arrays plus a copy of the edge list per Kruskal call.",
+    "slow": "We re-sort and re-run Kruskal from scratch for every single edge, recomputing the same MST decisions over and over. The two per-edge probes (skip / force) are independent and ignore the fact that criticality only depends on ties within a single weight group.",
+    "idea": "Run Kruskal once, but process edges grouped by equal weight. Within a weight group, only edges whose endpoints lie in different current DSU components matter; build the auxiliary graph on those components and run a bridge-finding DFS. Bridges in this auxiliary graph are critical (every MST must take them), non-bridges are pseudo-critical (some MST takes them, some don't). Then union the whole group and move on — one pass instead of m.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-11-30"
+    }
   }
 }
