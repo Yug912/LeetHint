@@ -1,0 +1,52 @@
+{
+  "slug": "wiggle-sort-ii",
+  "title": "Wiggle Sort II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Quickselect + Virtual Indexing Dutch Flag",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- virtual index lambda: captures two ints, no storage → O(1)\n- i, j, k, median, n: scalar variables → O(1)\n- nth_element: in-place introselect, O(log n)-bounded stack but effectively O(1) here\n- not counted: input vector (modified in place)",
+  "approach": "Find the upper median with nth_element, then do a three-way (Dutch flag) partition directly on a *virtually re-indexed* view of the array: virtual index i maps to real position (1+2i) % (n|1), which spreads the small half over even real slots and the large half over odd real slots. Elements > median go to low virtual indices (odd real positions), < median to high virtual indices (even real positions), equals land safely in the middle where they never become adjacent. This gives O(n) average time and O(1) extra space.",
+  "hints": [
+    "If you split the sorted array into a smaller half and a larger half, which real positions of the answer must the larger half occupy - and what happens to the elements exactly equal to the median when duplicates are heavy? Note n can be 5·10^4 with values only up to 5000.",
+    "Use quickselect (nth_element) to get the median, then run a 3-way partition over a *virtual* ordering: virtual slot i is real position (1+2i) % (n|1). For [1,5,1,1,6,4], median 4; the 5,6 land on real indices 1,3 and the 1s on real indices 2,4, giving [1,5,1,6,1,4].",
+    "median = nth_element(nums, n/2)\nmap(i) = (1 + 2*i) mod (n or 1)\ni = 0, j = 0, k = n-1\nwhile j <= k:\n    if nums[map(j)] > median: swap nums[map(i)], nums[map(j)]; i++, j++\n    else if nums[map(j)] < median: swap nums[map(j)], nums[map(k)]; k--\n    else: j++",
+    "**Single element** - n = 1 must be a no-op.\n`Input: nums = [7]` → `Expected: [7]`\n⚠️ Bug: virtual index formula written as (1+2i) % n instead of % (n|1) gives idx(0)=1.\n\n**Two elements** - the median nums[n/2] is the upper element.\n`Input: nums = [1,2]` → `Expected: [1,2]`\n⚠️ Bug: treating elements == median as \"greater\" moves 2 to virtual slot 0 (real index 1) and 1 to real index 0.\n\n**Heavy duplicates around the median** - equals must land in the middle virtual slots, never adjacent.\n`Input: nums = [1,1,2,2]` → `Expected: [1,2,1,2]`\n⚠️ Bug: plain sort then interleave halves from the front.\n\n**Even n with equal halves** - Example 2 has three 1s/2s/3s; equal-to-median elements sit at virtual slots 1..2.\n`Input: nums = [1,3,2,2,3,1]` → `Expected: [2,3,1,3,1,2]`\n⚠️ Bug: filling odd positions with the larger half *first* (large[i], small[i])."
+  ],
+  "followUps": [
+    {
+      "q": "Can you avoid nth_element and get worst-case O(n) time?",
+      "a": "Replace nth_element with median-of-medians to find the median deterministically in O(n) worst case, then run the same virtual-index Dutch flag. Total stays O(n) time, O(1) space, but the constant factor is much larger in practice."
+    },
+    {
+      "q": "What if values could be arbitrary 64-bit numbers (no bounded range)?",
+      "a": "Nothing changes - this solution never uses the value range, only comparisons, so it already handles any values in O(n) average time and O(1) space. The counting-sort alternative (O(n+K)) is the one that would break."
+    },
+    {
+      "q": "Can you solve it streaming, seeing each number once with O(1) memory?",
+      "a": "No - you need global rank information (the median) before placement, and a single pass with O(1) memory cannot reorder arbitrarily. You can maintain the median online with two heaps in O(n log n) time and O(n) space, then do a second pass to place elements."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    void wiggleSort(vector<int>& nums) {\n        int n = nums.size();\n        int mask = n | 1;\n        nth_element(nums.begin(), nums.begin() + n / 2, nums.end());\n        int median = nums[n / 2];\n        int i = 0, j = 0, k = n - 1;\n        while (j <= k) {\n            if (nums[(1 + 2 * j) % mask] > median) {\n                swap(nums[(1 + 2 * i) % mask], nums[(1 + 2 * j) % mask]);\n                ++i; ++j;\n            } else if (nums[(1 + 2 * j) % mask] < median) {\n                swap(nums[(1 + 2 * j) % mask], nums[(1 + 2 * k) % mask]);\n                --k;\n            } else {\n                ++j;\n            }\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 1,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-30",
+      "checkedAt": "2026-11-30T03:53:43.665Z"
+    }
+  }
+}
