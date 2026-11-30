@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    int maximumGood(vector<vector<int>>& statements) {\n        int n = statements.size();\n        // Flatten every actual statement (i says j is good/bad) into a list.\n        vector<array<int,3>> stmts; // {speaker, subject, claimed (0 or 1)}\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < n; j++)\n                if (i != j && statements[i][j] != 2)\n                    stmts.push_back({i, j, statements[i][j]});\n        int m = stmts.size();\n        int best = 0;\n        // Enumerate every good/bad assignment of the n people.\n        for (int assign = 0; assign < (1 << n); assign++) {\n            // Enumerate, for every statement made by a bad person, whether\n            // we treat it as \"true\" or \"false\" (bad people may lie per statement).\n            for (int truth = 0; truth < (1 << m); truth++) {\n                bool ok = true;\n                for (int k = 0; k < m && ok; k++) {\n                    int i = stmts[k][0], j = stmts[k][1], v = stmts[k][2];\n                    bool iGood = (assign >> i) & 1;\n                    bool jGood = (assign >> j) & 1;\n                    bool stmtTrue = (truth >> k) & 1;\n                    if (iGood) {\n                        // Good people always tell the truth.\n                        if (!stmtTrue || (v != (int)jGood)) ok = false;\n                    } else {\n                        // Bad people: a \"true\" statement must match reality,\n                        // a \"false\" statement must contradict it.\n                        if (stmtTrue  && (v != (int)jGood)) ok = false;\n                        if (!stmtTrue && (v == (int)jGood)) ok = false;\n                    }\n                }\n                if (ok) {\n                    best = max(best, __builtin_popcount(assign));\n                    break; // this assignment is feasible; stop scanning truth patterns\n                }\n            }\n        }\n        return best;\n    }\n};",
+    "tc": "O(2^(n + n²) · n²) — we enumerate 2^n good/bad assignments and, for each, up to 2^m truth patterns (m ≤ n² statements), checking m statements each.",
+    "sc": "O(n²) — to store the flattened list of statements.",
+    "slow": "The brute force enumerates a separate truth/lie bit for every statement made by a bad person, on top of the good/bad assignment — but those bits are completely unconstrained: a bad person's statement can be true or false regardless of reality, so they never help decide validity and only multiply the search space by 2^(n²).",
+    "idea": "Only good people's statements must match the assignment; bad people's statements can be anything, so we can drop the entire inner truth-pattern enumeration and simply verify, for each candidate good/bad mask, that every statement made by a marked-good person is consistent with the mask. That collapses the search to 2^n masks each checked in O(n²), giving the optimal O(2^n · n²) solution.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-11-30"
+    }
   }
 }

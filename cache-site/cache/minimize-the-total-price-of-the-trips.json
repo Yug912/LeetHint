@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    int minimumTotalPrice(int n, vector<vector<int>>& edges, vector<int>& price, vector<vector<int>>& trips) {\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n\n        // For each trip, BFS to find the path and bump frequency of every node on it\n        vector<long long> freq(n, 0);\n        for (auto& trip : trips) {\n            int s = trip[0], e = trip[1];\n            vector<int> par(n, -1);\n            vector<bool> vis(n, false);\n            queue<int> q;\n            q.push(s);\n            vis[s] = true;\n            while (!q.empty()) {\n                int u = q.front(); q.pop();\n                if (u == e) break;\n                for (int v : adj[u]) {\n                    if (!vis[v]) {\n                        vis[v] = true;\n                        par[v] = u;\n                        q.push(v);\n                    }\n                }\n            }\n            for (int cur = e; cur != -1; cur = par[cur])\n                freq[cur]++;\n        }\n\n        // Try every subset of nodes to halve; skip subsets with adjacent nodes\n        long long best = LLONG_MAX;\n        for (long long mask = 0; mask < (1LL << n); mask++) {\n            bool ok = true;\n            for (auto& e : edges) {\n                if ((mask >> e[0] & 1) && (mask >> e[1] & 1)) { ok = false; break; }\n            }\n            if (!ok) continue;\n            long long total = 0;\n            for (int i = 0; i < n; i++)\n                total += freq[i] * ((mask >> i & 1) ? price[i] / 2 : price[i]);\n            best = min(best, total);\n        }\n        return (int)best;\n    }\n};",
+    "tc": "O(T·n + 2^n · n)",
+    "sc": "O(n)",
+    "slow": "The brute force exhaustively enumerates all 2^n subsets of nodes to decide which to halve, re-checking the non-adjacency constraint and recomputing the total from scratch for each subset. It also re-runs a full BFS for every trip instead of reusing path structure.",
+    "idea": "Two optimizations close the gap: (1) Replace the exponential subset search with tree DP — dp(u, 0/1) = minimum cost of the subtree rooted at u when u is not halved / halved, transitioning like House Robber on a tree in O(n). (2) Compute all node frequencies in one pass using Tarjan's offline LCA plus a tree difference array (freq[s]++, freq[e]++, freq[lca]--, freq[parent[lca]]--), then a single post-order accumulation — avoiding a separate BFS per trip.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-11-30"
+    }
   }
 }
