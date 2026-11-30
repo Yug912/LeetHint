@@ -1,0 +1,52 @@
+{
+  "slug": "longest-unequal-adjacent-groups-subsequence-ii",
+  "title": "Longest Unequal Adjacent Groups Subsequence II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-30",
+  "pattern": "Longest Increasing Subsequence DP",
+  "tc": "O(n^2 * L)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> dp: n entries → O(n)\n- vector<int> parent: n entries → O(n)\n- vector<string> result: up to n strings → O(n) (returned output, not counted)\n- hamming local variables: O(1)\n- not counted: input words/groups, returned vector",
+  "approach": "Use dynamic programming where dp[i] is the length of the longest valid subsequence ending at index i. For each i, check all j < i: if groups differ, word lengths match, and hamming distance is exactly 1, then dp[i] = max(dp[i], dp[j] + 1). Track parent pointers to reconstruct the subsequence. With n ≤ 1000 and L ≤ 10, the O(n²·L) check is at most 10⁷ operations - well within budget.",
+  "hints": [
+    "For each index i, what determines the longest valid subsequence ending at i - and which earlier indices could possibly extend to i? Remember, words[i].length ≤ 10 and n ≤ 1000.",
+    "Dynamic programming: dp[i] = longest valid subsequence ending at i. For words = [\"bab\",\"dab\",\"cab\"], groups = [1,2,2], dp[1] = dp[0]+1 = 2 because \"bab\"→\"dab\" has hamming distance 1 and groups 1≠2.",
+    "```\nfor i in 0..n-1:\n    dp[i] = 1, parent[i] = -1\n    for j in 0..i-1:\n        if groups[i] != groups[j]\n           and len(words[i]) == len(words[j])\n           and hamming(words[i], words[j]) == 1:\n            if dp[j] + 1 > dp[i]:\n                dp[i] = dp[j] + 1\n                parent[i] = j\nstart = argmax(dp)\nreconstruct path from start via parent[]\n```",
+    "**Single element** - n=1, only one word exists.\n`Input: words = [\"a\"], groups = [1]` → `Expected: [\"a\"]`\n⚠️ Bug: returning empty when max dp is 1 → returns `[]`\n\n**All same group** - no adjacent pair can have different groups.\n`Input: words = [\"ab\",\"cd\",\"ef\"], groups = [1,1,1]` → `Expected: [\"ab\"]`\n⚠️ Bug: initializing dp[i] = 0 instead of 1 → returns `[]`\n\n**Hamming distance > 1** - same length but differ in multiple positions.\n`Input: words = [\"abc\",\"xyz\"], groups = [1,2]` → `Expected: [\"abc\"]`\n⚠️ Bug: checking only length equality, not hamming == 1 → returns `[\"abc\",\"xyz\"]`\n\n**Different word lengths** - words of unequal length can never be adjacent.\n`Input: words = [\"a\",\"ab\"], groups = [1,2]` → `Expected: [\"a\"]`\n⚠️ Bug: calling hamming without checking length equality first → reads out of bounds / crash\n\n**Multiple valid answers of same length** - ties in dp.\n`Input: words = [\"bab\",\"dab\",\"cab\"], groups = [1,2,2]` → `Expected: [\"bab\",\"dab\"] or [\"bab\",\"cab\"]`\n⚠️ Bug: using `>=` instead of `>` when finding argmax → returns `[\"bab\",\"cab\"]` instead of `[\"bab\",\"dab\"]` (still valid, but different from expected if checker is strict)"
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5? How would you optimize?",
+      "a": "Use a hash map keyed by \"pattern\" strings (word with one position replaced by a wildcard). For each word, generate all L patterns and query the map for the best dp among entries with a different group (store top-2 by dp with distinct groups per pattern). This gives O(n·L²) time and O(n·L) space."
+    },
+    {
+      "q": "What if words can contain duplicate strings?",
+      "a": "Duplicate strings have hamming distance 0, so they can never be adjacent. The algorithm already handles this since the hamming == 1 check fails. No change needed."
+    },
+    {
+      "q": "What if you must return all longest subsequences instead of one?",
+      "a": "Store all optimal parents per index (a list instead of single pointer). After finding max dp, run DFS from every index achieving that max, following all parent links. DP cost stays O(n²·L); reconstruction cost is O(total output size), which can be exponential."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<string> getWordsInLongestSubsequence(vector<string>& words, vector<int>& groups) {\n        int n = words.size();\n        vector<int> dp(n, 1);\n        vector<int> parent(n, -1);\n        \n        for (int i = 0; i < n; i++) {\n            for (int j = 0; j < i; j++) {\n                if (groups[i] != groups[j] &&\n                    words[i].length() == words[j].length() &&\n                    hamming(words[i], words[j]) == 1) {\n                    if (dp[j] + 1 > dp[i]) {\n                        dp[i] = dp[j] + 1;\n                        parent[i] = j;\n                    }\n                }\n            }\n        }\n        \n        int bestIdx = 0;\n        for (int i = 1; i < n; i++) {\n            if (dp[i] > dp[bestIdx]) bestIdx = i;\n        }\n        \n        vector<string> result;\n        int cur = bestIdx;\n        while (cur != -1) {\n            result.push_back(words[cur]);\n            cur = parent[cur];\n        }\n        reverse(result.begin(), result.end());\n        return result;\n    }\n    \nprivate:\n    int hamming(const string& a, const string& b) {\n        int dist = 0;\n        int len = (int)a.length();\n        for (int i = 0; i < len; i++) {\n            if (a[i] != b[i]) dist++;\n        }\n        return dist;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 1,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-30",
+      "checkedAt": "2026-11-30T20:07:12.134Z"
+    }
+  }
+}
