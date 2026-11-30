@@ -28,6 +28,7 @@
 //   --ignore-live      start even if the live Worker isn't on this repo's version yet (local tests)
 //   --max              no token budget, no per-run cap: run until --until or until Groq refuses (5 in a row)
 //   --concurrency <n>  problems at the same time (default 1; with the Adaption proxy, e.g. 4)
+//   --notes <file>     JSON { slug: note }: told to the model with the prompt (regenerating strict-check failures)
 //   --review           optimality review after the checks (needs tools/adaption-proxy.mjs as --worker):
 //                      not optimal → regenerated with the better approach; still not → no file; wrong TC/SC corrected
 
@@ -55,7 +56,7 @@ const readJson = (f, dflt) => { try { return JSON.parse(readFileSync(f, 'utf8'))
 function parseArgs(argv) {
   const a = { only: [], force: false, limit: null, out: resolve(ROOT, 'cache-site'), worker: 'http://localhost:8787',
               pace: null, compile: true, dryRun: false, mode: 'auto', until: null, verify: false, wait: 0, manual: false, ignoreLive: false, max: false,
-              concurrency: 1, review: false };
+              concurrency: 1, review: false, notes: null };
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i], next = () => { if (i + 1 >= argv.length) throw new Error(`${f} needs a value`); return argv[++i]; };
     if (f === '--only') { a.only.push(next()); a.force = true; a.manual = true; }
@@ -75,6 +76,7 @@ function parseArgs(argv) {
     else if (f === '--max') a.max = true;
     else if (f === '--concurrency') a.concurrency = Math.max(1, Math.floor(Number(next())) || 1);
     else if (f === '--review') a.review = true;
+    else if (f === '--notes') a.notes = JSON.parse(readFileSync(resolve(next()), 'utf8'));   // { slug: note } — e.g. why the strict check failed it
     else if (f === '--help' || f === '-h') { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 33).join('\n')); process.exit(0); }
     else throw new Error(`Unknown flag ${f}`);
   }
@@ -158,13 +160,17 @@ const noteFor = new AsyncLocalStorage();
 
 async function loadClient(workerUrl) {
   const { BACKEND_URL, CACHE_URL } = await import('../api/config.js');
+  // Mistakes confirmed in earlier solutions (tools/lessons.mjs) → a rule in every prompt
+  const { loadLessons, promptRules } = await import('./lessons.mjs');
+  const lessons = promptRules(loadLessons());
+  if (lessons) log(`Lessons from confirmed wrong hints added to the prompt:\n${lessons}`);
   const realFetch = globalThis.fetch;
   globalThis.fetch = (url, init = {}) => {
     const u = String(url);
     // Never read our own static files back — this script is what writes them
     if (CACHE_URL && u.startsWith(CACHE_URL)) return Promise.resolve(new Response('', { status: 404 }));
     if (u.startsWith(BACKEND_URL)) {
-      const note = noteFor.getStore();
+      const note = [noteFor.getStore(), lessons].filter(Boolean).join('\n\n');
       return realFetch(workerUrl + u.slice(BACKEND_URL.length),
         { ...init, headers: { ...init.headers, Origin: ORIGIN, ...(note ? { 'X-Prefill-Note': encodeURIComponent(note) } : {}) } });
     }
@@ -496,7 +502,10 @@ async function main() {
         if (!file?.code?.cpp) throw Object.assign(new Error('no file to add languages to'), { review: true });
         await translate(client, problem, file, task.langs, { tokens: cfg.tokens, usage });
       } else {
-        file = await generate(client, problem, { compile: args.compile, promptVersion: PROMPT_VERSION, langs: task.langs, tokens: cfg.tokens, usage, review: reviewFn });
+        const gen = () => generate(client, problem, { compile: args.compile, promptVersion: PROMPT_VERSION, langs: task.langs, tokens: cfg.tokens, usage, review: reviewFn });
+        // --notes: what was wrong with the previous solution goes to the model with the prompt
+        const note = args.notes?.[task.slug];
+        file = note ? await noteFor.run(note, gen) : await gen();
       }
       mkdirSync(join(args.out, 'cache'), { recursive: true });
       writeFileSync(fileOf(args.out, task.slug), JSON.stringify(file, null, 2) + '\n');
