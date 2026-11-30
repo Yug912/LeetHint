@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    long long minimumCost(string source, string target, vector<string>& original, vector<string>& changed, vector<int>& cost) {\n        const long long INF = LLONG_MAX / 4;\n        int m = original.size();\n        int n = source.size();\n\n        // Assign IDs to every unique string in original/changed\n        unordered_map<string, int> id;\n        for (int i = 0; i < m; i++) { id[original[i]]; id[changed[i]]; }\n        int U = 0;\n        for (auto& p : id) p.second = U++;\n\n        // Floyd-Warshall: all-pairs shortest path between string-IDs\n        vector<vector<long long>> dist(U, vector<long long>(U, INF));\n        for (int i = 0; i < U; i++) dist[i][i] = 0;\n        for (int i = 0; i < m; i++) {\n            int a = id[original[i]], b = id[changed[i]];\n            dist[a][b] = min(dist[a][b], (long long)cost[i]);\n        }\n        for (int k = 0; k < U; k++)\n            for (int i = 0; i < U; i++) {\n                if (dist[i][k] >= INF) continue;\n                for (int j = 0; j < U; j++)\n                    if (dist[i][k] + dist[k][j] < dist[i][j])\n                        dist[i][j] = dist[i][k] + dist[k][j];\n            }\n\n        // DP: dp[i] = min cost to match first i chars of source to target\n        vector<long long> dp(n + 1, INF);\n        dp[0] = 0;\n        for (int i = 1; i <= n; i++) {\n            if (source[i - 1] == target[i - 1])\n                dp[i] = min(dp[i], dp[i - 1]);\n            // Try every possible substring ending at i\n            for (int j = 0; j < i; j++) {\n                string s = source.substr(j, i - j);\n                string t = target.substr(j, i - j);\n                auto ia = id.find(s);\n                auto ib = id.find(t);\n                if (ia != id.end() && ib != id.end()) {\n                    long long d = dist[ia->second][ib->second];\n                    if (d < INF && dp[j] < INF)\n                        dp[i] = min(dp[i], dp[j] + d);\n                }\n            }\n        }\n        return dp[n] >= INF ? -1 : dp[n];\n    }\n};",
+    "tc": "O(n³ + U³) where U ≤ 2m is the number of unique strings. The DP has O(n²) (i, j) pairs, each doing O(i−j) work for substring extraction + hashing, summing to O(n³).",
+    "sc": "O(n + U² + m·L) where L is the max substring length — dp array, Floyd-Warshall matrix, and the string hash map.",
+    "slow": "The brute force tries all O(n²) substring ranges [j, i), but only substrings whose length appears in `original` can possibly be converted — the vast majority of iterations extract and hash a substring only to find it missing from the map. Each such wasted iteration still pays O(L) for `substr` + hash-map lookup.",
+    "idea": "Collect the set of distinct substring lengths that actually appear in `original` (at most m ≤ 100 of them). For each DP position i, iterate only over those lengths L (not all starting positions j), checking if source[i−L..i) and target[i−L..i) are convertible. Use rolling polynomial hashes to look up each substring's ID in O(1) instead of extracting and hashing an O(L) string. This drops the DP from O(n²·L) to O(n·D) where D ≤ m.",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-11-30"
+    }
   }
 }

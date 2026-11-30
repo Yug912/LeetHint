@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    int maxStability(int n, vector<vector<int>>& edges, int k) {\n        int m = edges.size();\n        int best = -1;\n        // Try every subset of edges as a candidate spanning tree\n        for (int mask = 0; mask < (1 << m); mask++) {\n            if (__builtin_popcount(mask) != n - 1) continue;\n            // All must-edges must be included\n            bool valid = true;\n            for (int i = 0; i < m; i++)\n                if (edges[i][3] == 1 && !(mask & (1 << i))) { valid = false; break; }\n            if (!valid) continue;\n            // Check it's a valid spanning tree (acyclic + connected) via DSU\n            vector<int> par(n);\n            iota(par.begin(), par.end(), 0);\n            function<int(int)> find = [&](int x) {\n                while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n                return x;\n            };\n            int comps = n; bool acyclic = true;\n            for (int i = 0; i < m; i++) {\n                if (mask & (1 << i)) {\n                    int a = find(edges[i][0]), b = find(edges[i][1]);\n                    if (a == b) { acyclic = false; break; }\n                    par[a] = b; comps--;\n                }\n            }\n            if (!acyclic || comps != 1) continue;\n            // Collect eligible (upgradeable) edges in this tree\n            vector<int> elig;\n            for (int i = 0; i < m; i++)\n                if ((mask & (1 << i)) && edges[i][3] == 0) elig.push_back(i);\n            int e = elig.size();\n            // Try every subset of upgrades on eligible edges\n            for (int up = 0; up < (1 << e); up++) {\n                if (__builtin_popcount(up) > k) continue;\n                int minS = INT_MAX;\n                for (int j = 0; j < e; j++) {\n                    int s = edges[elig[j]][2];\n                    if (up & (1 << j)) s *= 2;\n                    minS = min(minS, s);\n                }\n                for (int i = 0; i < m; i++)\n                    if ((mask & (1 << i)) && edges[i][3] == 1)\n                        minS = min(minS, edges[i][2]);\n                best = max(best, minS);\n            }\n        }\n        return best;\n    }\n};",
+    "tc": "O(2^m · 2^(n-1) · m) — exponential in both the number of edges and nodes, since we enumerate every edge-subset and every upgrade-subset.",
+    "sc": "O(n + m) for the DSU parent array and the eligible-edge list.",
+    "slow": "It exhaustively enumerates every possible spanning tree AND every possible upgrade assignment, rebuilding and re-checking connectivity from scratch for each of the exponentially many combinations.",
+    "idea": "Binary search on the answer threshold t. For each candidate t, a single greedy DSU pass decides feasibility: add all must-edges (reject if any has s < t or forms a cycle), then freely add eligible edges with s ≥ t, then spend upgrades on eligible edges with s < t ≤ 2s (at most k). This replaces exponential enumeration with O(log m) DSU passes.",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-11-30"
+    }
   }
 }
