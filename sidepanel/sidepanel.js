@@ -739,11 +739,13 @@ async function saveSolutionToCache({ code, tc, sc, scBreakdown }) {
 // C++ is the verified solution (its TC/SC is derived from that code); other
 // languages are translations of it, made on demand and cached per problem.
 let solutionLanguage = 'cpp';
+let solutionMode = 'brute';   // Hint 5 opens on the brute force (interview order); the last choice is remembered
 const translationJobs = new Map();   // "slug:lang:codeLength" → Promise<code>
 
 async function loadLanguagePreference() {
-  const { solutionLanguage: saved } = await chrome.storage.local.get('solutionLanguage');
+  const { solutionLanguage: saved, solutionMode: savedMode } = await chrome.storage.local.get(['solutionLanguage', 'solutionMode']);
   if (saved && LANGUAGES[saved]) solutionLanguage = saved;
+  if (savedMode === 'brute' || savedMode === 'optimal') solutionMode = savedMode;
 }
 
 // Languages LeetCode offers for this problem (all of them if unknown)
@@ -772,17 +774,18 @@ function prefetchMyTranslation() {
 
 // Translation of the C++ code, from the problem's cache or the server.
 // Concurrent requests for the same translation share one job.
-async function getTranslation(cppCode, lang) {
+// store: 'translations' (the optimal solution) or 'bruteTranslations' (Hint 5's brute force)
+async function getTranslation(cppCode, lang, store = 'translations') {
   const hints = state.hints;
   const problem = state.problem;
-  if (hints?.translations?.[lang]) return hints.translations[lang];
+  if (hints?.[store]?.[lang]) return hints[store][lang];
 
-  const jobKey = `${problem.slug}:${lang}:${cppCode.length}`;
+  const jobKey = `${problem.slug}:${store}:${lang}:${cppCode.length}`;
   if (!translationJobs.has(jobKey)) {
     const job = translateSolution(cppCode, problem, lang)
       .then(async code => {
         // Save into THIS problem's cached hints, even if the user moved on
-        hints.translations = { ...hints.translations, [lang]: code };
+        hints[store] = { ...hints[store], [lang]: code };
         await chrome.storage.local.set({ [`hints_v3_${problem.slug}`]: hints });
         return code;
       })
@@ -798,21 +801,42 @@ function buildSolutionUI(el, code, approachNote) {
   const langs = languagesFor(state.problem);
   if (!langs.includes(solutionLanguage)) solutionLanguage = 'cpp';
 
+  // Feature 3: a verified brute force → a Brute force | Optimal toggle
+  const brute = state.hints?.brute?.code ? state.hints.brute : null;
+  let mode = brute ? solutionMode : 'optimal';
+  const verified = state.hints?.source === 'static';
+
   el.innerHTML = `
     <div class="solution-code-wrap">
       <div class="solution-code-header">
         <select class="solution-lang-select" title="Solution language" aria-label="Solution language">
           ${langs.map(l => `<option value="${l}"${l === solutionLanguage ? ' selected' : ''}>${LANGUAGES[l].name}</option>`).join('')}
         </select>
+        ${brute ? `<div class="solution-mode" role="group" aria-label="Solution">
+          <button data-mode="brute">Brute force</button><button data-mode="optimal">Optimal</button>
+        </div>` : ''}
         <div class="solution-header-btns">
           <button class="btn-validate-code" title="LeetCode rejected this code? Paste the failing test below, then Fix">🔧 Fix</button>
           <button class="btn-copy-code" title="Copy code">📋 Copy</button>
         </div>
       </div>
+      ${brute ? `<div class="brute-warning">
+        <span>⚠ For learning only: this brute force is correct but may get <b>Time Limit Exceeded</b> on LeetCode. Submit the optimal solution.</span>
+        <button class="brute-switch">Switch to optimal</button>
+      </div>` : ''}
       <pre class="solution-pre"><code class="solution-code"></code></pre>
+      ${brute ? `<p class="brute-complexity">Brute force · TC ${escape(brute.tc || '?')} · SC ${escape(brute.sc || '?')}</p>
+      <details class="brute-bridge">
+        <summary><span>From brute force to optimal</span><span class="followups-chevron" aria-hidden="true"></span></summary>
+        <div class="brute-bridge-body">
+          <p><b>What's slow:</b> ${escape(brute.slow || '')}</p>
+          <p><b>Key idea:</b> ${escape(brute.idea || '')}</p>
+          <button class="brute-switch">See the optimal solution →</button>
+        </div>
+      </details>` : ''}
       ${approachNote ? `<p class="solution-approach">${escape(approachNote)}</p>` : ''}
       <p class="solution-translated-note" hidden>Translated from the verified C++ solution — same algorithm, same TC/SC.</p>
-      ${/hard/i.test(state.problem?.difficulty || '') ? `<p class="solution-hard-note">⚠️ Hard problem — AI solutions are sometimes wrong here even when every example passes. If LeetCode rejects it, paste what it shows below and press 🔧 Fix.</p>` : ''}
+      ${!verified && /hard/i.test(state.problem?.difficulty || '') ? `<p class="solution-hard-note">⚠️ Hard problem — AI solutions are sometimes wrong here even when every example passes. If LeetCode rejects it, paste what it shows below and press 🔧 Fix.</p>` : ''}
       <details class="solution-failure">
         <summary>Got Wrong Answer or Compile Error on LeetCode?</summary>
         <textarea class="solution-failure-input" rows="4" placeholder="Paste LeetCode's failing test (Input, Output, Expected) or the compile error, then press 🔧 Fix"></textarea>
@@ -830,21 +854,30 @@ function buildSolutionUI(el, code, approachNote) {
   let shownCode = code;   // what Copy copies
   failureInput.addEventListener('input', () => failureInput.classList.remove('needs-input'));   // red only until they type
 
+  const isBrute = () => mode === 'brute';
   async function showLanguage(lang) {
     const isCpp = lang === 'cpp';
-    fixBtn.hidden = !isCpp || !extras.remote().fix;   // Fix works on the verified C++ version (and can be switched off remotely)
-    failureBox.hidden = !isCpp;
+    const src = isBrute() ? brute.code : code;
+    // Brute force: learning only (no Fix, no approach line); Optimal: as before
+    el.querySelectorAll('.brute-warning, .brute-complexity, .brute-bridge').forEach(n => { n.hidden = !isBrute(); });
+    el.querySelector('.solution-approach')?.toggleAttribute('hidden', isBrute());
+    el.querySelectorAll('.solution-mode button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    copyBtn.title = isBrute() ? 'Copy the brute force (may get Time Limit Exceeded)' : 'Copy code';
+    fixBtn.hidden = isBrute() || !isCpp || !extras.remote().fix;   // Fix works on the verified C++ version (and can be switched off remotely)
+    failureBox.hidden = isBrute() || !isCpp;
     transNote.hidden = isCpp;
+    transNote.textContent = isBrute() ? 'Translated from the C++ brute force — same idea.' : 'Translated from the verified C++ solution — same algorithm, same TC/SC.';
     if (isCpp) {
-      shownCode = code;
-      codeEl.textContent = code;
+      shownCode = src;
+      codeEl.textContent = src;
       return;
     }
     shownCode = '';
     codeEl.textContent = `⏳ Translating to ${LANGUAGES[lang].name}…`;
+    const wanted = mode;
     try {
-      const translated = await getTranslation(code, lang);
-      if (select.value !== lang || !el.contains(codeEl)) return;   // user picked another / card rebuilt
+      const translated = await getTranslation(src, lang, isBrute() ? 'bruteTranslations' : 'translations');
+      if (select.value !== lang || mode !== wanted || !el.contains(codeEl)) return;   // user picked another / card rebuilt
       shownCode = translated;
       codeEl.textContent = translated;
     } catch (e) {
@@ -858,6 +891,14 @@ function buildSolutionUI(el, code, approachNote) {
     chrome.storage.local.set({ solutionLanguage }).catch(() => {});
     showLanguage(solutionLanguage);
   });
+  // Brute force | Optimal (the last choice is remembered)
+  const setMode = m => {
+    mode = m; solutionMode = m;
+    chrome.storage.local.set({ solutionMode: m }).catch(() => {});
+    showLanguage(select.value);
+  };
+  el.querySelectorAll('.solution-mode button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  el.querySelectorAll('.brute-switch').forEach(b => b.addEventListener('click', () => setMode('optimal')));
   showLanguage(solutionLanguage);
 
   // Wire Copy button
