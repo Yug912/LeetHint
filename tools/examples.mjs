@@ -96,6 +96,16 @@ export function statementInputs(html, names) {
   return out;
 }
 
+// The statement's inputs go with the statement's expected outputs, so they win
+// when they differ from LeetCode's test list (count-primes: 0,1,2 vs 10,0,1;
+// minimum-distance-to-the-target-element) — unless the statement's text has a
+// typo that makes a grid uneven where LeetCode's list is even
+// (available-captures-for-rook: one board row with 7 cells instead of 8).
+const uneven = x => Array.isArray(x) && x.length > 1 && x.every(Array.isArray) && new Set(x.map(r => r.length)).size > 1;
+export const preferStated = (stated, cases) =>
+  !!stated && stated.length === cases.length && JSON.stringify(stated) !== JSON.stringify(cases) &&
+  !stated.some((args, i) => args.some((a, j) => uneven(a) && !uneven(cases[i]?.[j])));
+
 const sortRec = x => Array.isArray(x) ? x.map(sortRec).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)) : x;
 export function normalise(v, mode) {
   if (!Array.isArray(v) || !mode) return v;
@@ -154,7 +164,7 @@ export async function runExamples(slug, code, { leetcode, cxx = process.env.CXX 
     // (count-primes: 0,1,2 for n = 10,0,1). The expected outputs come from the
     // statement, so its inputs win when every one of them can be read.
     const stated = statementInputs(q.content, meta.params.map(p => p.name));
-    if (stated?.length === cases.length && JSON.stringify(stated) !== JSON.stringify(cases)) cases = stated;
+    if (preferStated(stated, cases)) cases = stated;
     program = buildProgram(code, meta, cases);
   } catch (e) {
     return { ok: false, skipped: e.message };
