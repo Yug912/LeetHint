@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    vector<string> maxNumOfSubstrings(string s) {\n        int n = s.size();\n        vector<int> first(26, -1), last(26, -1);\n        for (int i = 0; i < n; i++) {\n            int c = s[i] - 'a';\n            if (first[c] < 0) first[c] = i;\n            last[c] = i;\n        }\n        // Enumerate every substring; keep the valid ones.\n        vector<pair<int,int>> iv; // {start, end}\n        for (int i = 0; i < n; i++) {\n            for (int j = i; j < n; j++) {\n                bool ok = true;\n                for (int k = i; k <= j && ok; k++) {\n                    int c = s[k] - 'a';\n                    if (first[c] < i || last[c] > j) ok = false;\n                }\n                if (ok) iv.push_back({i, j});\n            }\n        }\n        sort(iv.begin(), iv.end(), [](const auto& a, const auto& b){\n            return a.second < b.second;\n        });\n        int m = iv.size();\n        // dp[i] = {maxCount, minTotalLen} using first i intervals (sorted by end)\n        vector<pair<int,int>> dp(m + 1, {0, 0});\n        for (int i = 1; i <= m; i++) {\n            int bc = dp[i-1].first, bl = dp[i-1].second;\n            int st = iv[i-1].first;\n            int idx = 0;\n            for (int k = i - 1; k >= 1; k--) {          // linear scan for predecessor\n                if (iv[k-1].second < st) { idx = k; break; }\n            }\n            int len = iv[i-1].second - iv[i-1].first + 1;\n            int tc = dp[idx].first + 1, tl = dp[idx].second + len;\n            if (tc > bc || (tc == bc && tl < bl)) { bc = tc; bl = tl; }\n            dp[i] = {bc, bl};\n        }\n        // Reconstruct\n        vector<string> res;\n        int i = m;\n        while (i > 0) {\n            int bc = dp[i-1].first, bl = dp[i-1].second;\n            int st = iv[i-1].first;\n            int idx = 0;\n            for (int k = i - 1; k >= 1; k--) {\n                if (iv[k-1].second < st) { idx = k; break; }\n            }\n            int len = iv[i-1].second - iv[i-1].first + 1;\n            int tc = dp[idx].first + 1, tl = dp[idx].second + len;\n            if (tc > bc || (tc == bc && tl < bl)) {\n                res.push_back(s.substr(iv[i-1].first, len));\n                i = idx;\n            } else {\n                i--;\n            }\n        }\n        return res;\n    }\n};",
+    "tc": "O(n⁴)",
+    "sc": "O(n²)",
+    "slow": "The brute force enumerates all O(n²) substrings and re-validates each from scratch by scanning every character inside it (O(n) per check), then the interval DP does a linear scan over all previously found intervals to locate the compatible predecessor for each one.",
+    "idea": "Every valid substring is the \"closure\" of some character c — start from [first[c], last[c]] and expand until every character inside has its full range included. This produces at most 26 candidate intervals (one per letter), eliminating the O(n²) enumeration entirely. Then sort those 26 intervals by end and greedily take non-overlapping ones (standard interval scheduling), which maximizes count and minimizes total length in a single pass.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-11-30"
+    }
   }
 }

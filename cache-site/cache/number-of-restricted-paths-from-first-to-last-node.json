@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    int countRestrictedPaths(int n, vector<vector<int>>& edges) {\n        const int MOD = 1e9 + 7;\n\n        vector<vector<pair<int,int>>> adj(n + 1);\n        for (auto& e : edges) {\n            int u = e[0], v = e[1], w = e[2];\n            adj[u].push_back({v, w});\n            adj[v].push_back({u, w});\n        }\n\n        // Naive shortest paths: Bellman-Ford, relax every edge n-1 times.\n        vector<long long> dist(n + 1, 1e18);\n        dist[n] = 0;\n        for (int i = 0; i < n - 1; i++) {\n            for (auto& e : edges) {\n                int u = e[0], v = e[1], w = e[2];\n                if (dist[u] > dist[v] + w) dist[u] = dist[v] + w;\n                if (dist[v] > dist[u] + w) dist[v] = dist[u] + w;\n            }\n        }\n\n        // Naive counting: DFS that re-walks every restricted path from scratch.\n        // No visited[] needed: dist strictly decreases, so no cycles are possible.\n        return (int)(dfs(1, n, adj, dist) % MOD);\n    }\n\nprivate:\n    long long dfs(int u, int target, vector<vector<pair<int,int>>>& adj,\n                  vector<long long>& dist) {\n        if (u == target) return 1;\n        long long cnt = 0;\n        for (auto& [v, w] : adj[u]) {\n            if (dist[u] > dist[v]) {\n                cnt += dfs(v, target, adj, dist);\n            }\n        }\n        return cnt;\n    }\n};",
+    "tc": "O(V·E + P·V) where P = number of restricted paths (exponential in the worst case). Bellman-Ford is O(V·E); the DFS enumerates all P paths, each of length up to V.",
+    "sc": "O(V + E) — adjacency list, dist array, and recursion stack up to V deep.",
+    "slow": "The DFS recomputes \"number of restricted paths from node v to n\" from scratch every time v is reached through a different prefix — the same subproblem is re-solved once per distinct path leading into v, which is what makes the count blow up exponentially. Bellman-Ford also redundantly re-relaxes every edge V−1 times instead of settling each node once.",
+    "idea": "Because dist strictly decreases along every restricted path, the usable edges form a DAG when nodes are ordered by dist. Memoize: dp[v] = sum of dp[u] over neighbors u with dist[u] > dist[v], processing nodes in decreasing-dist order so each subproblem is solved exactly once. Swap Bellman-Ford for Dijkstra so shortest paths are also computed in one pass per node. This turns exponential enumeration into a single linear DP sweep over the DAG.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-11-30"
+    }
   }
 }
