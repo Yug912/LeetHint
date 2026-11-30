@@ -206,3 +206,12 @@ export async function saveFeedback(env, installId, f, now = Date.now()) {
     .bind(installId, day, f.kind, f.message, f.contact, f.version, now).run();
   return true;
 }
+
+
+// A problem a user opened with no verified file yet → counted, so the pre-fill does it first
+export async function saveWanted(env, slug, now = Date.now()) {
+  if (!env.DB) return false;
+  await env.DB.prepare(`INSERT INTO wanted (slug, first, last, count) VALUES (?, ?, ?, 1)
+                        ON CONFLICT(slug) DO UPDATE SET last = excluded.last, count = count + 1`).bind(slug, now, now).run();
+  return true;
+}

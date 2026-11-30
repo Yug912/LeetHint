@@ -19,7 +19,7 @@ import { configuredProviders, describeModels, openStream } from './providers.js'
 import { quotaClient } from './quota.js';
 import { openThroughGate } from './gate.js';
 import { refreshNewProblems } from './refresh.js';
-import { hasCache, readCache, writeCache, isCompleteReply, cacheableFrom, hasRequiredSections,saveReport, saveFeedback, takeTrial, refundTrial, admitInterview,
+import { hasCache, readCache, writeCache, isCompleteReply, cacheableFrom, hasRequiredSections,saveReport, saveFeedback, saveWanted, takeTrial, refundTrial, admitInterview,
          isBlocked, utcDay, isoWeek, nextUtcMidnightIso, nextMondayIso } from './store.js';
 
 // Input limits — real LeetCode problems fit comfortably inside these
@@ -79,6 +79,21 @@ async function route(request, env, ctx) {
     try {
       await guard(request, env);
       return await handleReport(request, env, cors);
+    } catch (e) {
+      return errorResponse(e, cors);
+    }
+  }
+
+  // A problem with no verified hint file yet was opened → the pre-fill does it first
+  if (url.pathname === '/v1/wanted' && request.method === 'POST') {
+    try {
+      await guard(request, env);
+      let body = {};
+      try { body = JSON.parse((await request.text()).slice(0, 500)); } catch {}
+      const slug = clip(body?.slug, LIMITS.slug).toLowerCase();
+      if (!/^[a-z0-9-]+$/.test(slug)) throw clientError(400, 'Invalid problem slug.');
+      await saveWanted(env, slug);
+      return new Response(null, { status: 204, headers: cors });
     } catch (e) {
       return errorResponse(e, cors);
     }
