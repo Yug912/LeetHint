@@ -1,0 +1,52 @@
+{
+  "slug": "design-authentication-manager",
+  "title": "Design Authentication Manager",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-30",
+  "pattern": "Lazy Deletion with Ordered Queue",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<string,int> expiry: up to n entries (one per unexpired token) → O(n)\n- deque<pair<int,string>> q: up to n entries (including stale entries not yet cleaned) → O(n)\n- recursion depth: none\n- not counted: input parameters",
+  "approach": "Since currentTime is strictly increasing across all calls, every newly generated or renewed token has an expiry time strictly greater than all previous entries. This means a queue of (expiry, tokenId) pairs is naturally sorted by expiry. We pair this queue with a hash map (tokenId → current expiry). On `countUnexpiredTokens`, we lazily pop expired entries from the front of the queue; for each popped entry, we verify it matches the map's current expiry (skipping stale entries from prior renewals) before removing the token. Each queue entry is pushed once and popped once, giving O(1) amortized per operation.",
+  "hints": [
+    "Since currentTime is strictly increasing across all calls, what ordering property do the expiry times of newly generated or renewed tokens share?",
+    "Use a hash map (tokenId → expiry) paired with a queue of (expiry, tokenId) pairs. The queue stays sorted by expiry because each new entry's expiry = currentTime + TTL, and currentTime only increases.",
+    "```\ngenerate(id, t):\n    exp = t + ttl\n    map[id] = exp\n    queue.push((exp, id))\n\nrenew(id, t):\n    if id in map and map[id] > t:\n        map[id] = t + ttl\n        queue.push((map[id], id))\n\ncount(t):\n    while queue not empty and queue.front.expiry <= t:\n        (e, id) = queue.pop_front()\n        if id in map and map[id] == e:\n            map.remove(id)\n    return map.size()\n```",
+    "**Token expires exactly at query time** - expiry equals currentTime means expired.\n`AuthenticationManager(5), generate(\"a\",1), countUnexpiredTokens(6)` → `0`\n⚠️ Bug: using `<` instead of `<=` in the cleanup comparison `queue.front().first < currentTime` → returns 1\n\n**Renew on already-expired token** - renew at or after expiry time is ignored.\n`AuthenticationManager(5), generate(\"a\",1), renew(\"a\",6), countUnexpiredTokens(6)` → `0`\n⚠️ Bug: using `map[id] >= currentTime` instead of `map[id] > currentTime` to check unexpired → renews the token, returns 1\n\n**Stale queue entry from renewal** - old queue entry must not delete a renewed token from the map.\n`AuthenticationManager(5), generate(\"a\",1), renew(\"a\",3), countUnexpiredTokens(6)` → `1`\n⚠️ Bug: not verifying `map[id] == e` before erasing during cleanup → erases \"a\" when popping stale (6,\"a\") entry, returns 0\n\n**Multiple tokens with staggered expiry** - only unexpired tokens counted.\n`AuthenticationManager(5), generate(\"a\",1), generate(\"b\",3), countUnexpiredTokens(7)` → `1`\n⚠️ Bug: returning `map.size()` without running the cleanup loop first → returns 2"
+  ],
+  "followUps": [
+    {
+      "q": "What if currentTime is not strictly increasing across calls?",
+      "a": "The queue would no longer be sorted by expiry, so we cannot stop early at the first unexpired entry. Switch to a sorted multiset of expiry times keyed by expiry value, giving O(log n) per generate/renew/count operation."
+    },
+    {
+      "q": "What if tokens can be explicitly revoked (deleted) before their expiry?",
+      "a": "Add a revoke(tokenId) method that erases the token from the hash map. The stale queue entry is skipped during cleanup because map[id] will not match the queue entry's expiry. No structural change needed; cost is O(1) per revoke."
+    },
+    {
+      "q": "What if there are 10^8 calls instead of 2000?",
+      "a": "The amortized O(1) per call still holds since each queue entry is pushed and popped exactly once. Space grows to O(10^8) entries, which may exceed memory. To reduce space, periodically compact the queue by rebuilding it with only current map entries during a count call."
+    }
+  ],
+  "code": {
+    "cpp": "class AuthenticationManager {\n    int ttl;\n    unordered_map<string, int> expiry;\n    deque<pair<int, string>> q;\npublic:\n    AuthenticationManager(int timeToLive) : ttl(timeToLive) {}\n    \n    void generate(string tokenId, int currentTime) {\n        int exp = currentTime + ttl;\n        expiry[tokenId] = exp;\n        q.push_back({exp, tokenId});\n    }\n    \n    void renew(string tokenId, int currentTime) {\n        auto it = expiry.find(tokenId);\n        if (it == expiry.end() || it->second <= currentTime) return;\n        int exp = currentTime + ttl;\n        it->second = exp;\n        q.push_back({exp, tokenId});\n    }\n    \n    int countUnexpiredTokens(int currentTime) {\n        while (!q.empty() && q.front().first <= currentTime) {\n            int e = q.front().first;\n            string id = q.front().second;\n            q.pop_front();\n            auto it = expiry.find(id);\n            if (it != expiry.end() && it->second == e) {\n                expiry.erase(it);\n            }\n        }\n        return (int)expiry.size();\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-30",
+      "checkedAt": "2026-11-30T00:49:36.900Z"
+    }
+  }
+}
