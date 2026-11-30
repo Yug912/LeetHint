@@ -10,7 +10,7 @@ import { loadCompanies } from '../api/companies.js';
 import { initInterview, syncInterview, isInterviewActive, hasInterview, startInterview,
          renderInterviewHistory, setInterviewOptions } from './interview.js';
 import * as extras from './extras.js';
-import { initCompanies, renderCompanies } from './companies.js';
+import { initCompanies, renderCompanies, resetCompanyFilters } from './companies.js';
 import { STEPS, SCORE_NAMES, QUEUE_SCORE_MAX, DEFAULT_DAILY_LIMIT, localDate, parseLocalDate, daysBetween,
          clampLimit, outcomeForScore, outcomeForInterview, interviewHintScore, newQueueItem, applyReview,
          markMastered, lastScore, lowerJoinScore, syncJoinScores, migrateQueue, planQueue,
@@ -179,7 +179,6 @@ const DOM = {
   revisionBar:           $('revision-bar'),
   revisionBarText:       $('revision-bar-text'),
   btnRevisionAdd:        $('btn-revision-add'),
-  btnSolved:             $('btn-solved'),
   revisionLimit:         $('revision-limit'),
   revisionDueCount:      $('revision-due-count'),
   revisionDueList:       $('revision-due-list'),
@@ -193,7 +192,28 @@ const DOM = {
 // ─────────────────────────────────────────────
 // 1. INITIALISE — runs when panel opens
 // ─────────────────────────────────────────────
+// Each score block is as tall as its hint card (100 beside Hint 1, 80 beside
+// Hint 2, … 20 beside the Solution), kept in step as cards grow or the panel resizes
+function alignScoreColumn() {
+  const pairs = [[1, 'hint-card-1'], [2, 'hint-card-2'], [3, 'hint-card-3'], [4, 'hint-card-4'], ['solution', 'hint-card-solution']];
+  for (const [key, cardId] of pairs) {
+    const seg = DOM.scoreSegs[key], card = document.getElementById(cardId);
+    if (!seg || !card) continue;
+    const h = card.offsetHeight;
+    if (h > 0) { seg.style.flex = 'none'; seg.style.height = `${h}px`; }
+  }
+}
+function watchScoreAlignment() {
+  if (typeof ResizeObserver === 'undefined') return;
+  const ro = new ResizeObserver(() => requestAnimationFrame(alignScoreColumn));
+  for (const id of ['hint-card-1', 'hint-card-2', 'hint-card-3', 'hint-card-4', 'hint-card-solution']) {
+    const el = document.getElementById(id);
+    if (el) ro.observe(el);
+  }
+}
+
 async function init() {
+  watchScoreAlignment();
   setupTabListeners();
   setupUnlockListeners();
   setupTcScListener();
@@ -368,6 +388,7 @@ async function loadCurrentProblem(slugHint = '') {
 
 function updateProblemHeader() {
   const { title, difficulty, problemNumber, slug } = state.problem;
+  resetCompanyFilters(slug);   // Companies tab filters back to default on a new problem
 
   DOM.problemTitle.textContent = title || 'Unknown Problem';
 
@@ -782,7 +803,7 @@ function buildSolutionUI(el, code, approachNote) {
           ${langs.map(l => `<option value="${l}"${l === solutionLanguage ? ' selected' : ''}>${LANGUAGES[l].name}</option>`).join('')}
         </select>
         <div class="solution-header-btns">
-          <button class="btn-validate-code" title="Validate &amp; fix with AI">🔧 Fix</button>
+          <button class="btn-validate-code" title="LeetCode rejected this code? Paste the failing test below, then Fix">🔧 Fix</button>
           <button class="btn-copy-code" title="Copy code">📋 Copy</button>
         </div>
       </div>
@@ -792,7 +813,7 @@ function buildSolutionUI(el, code, approachNote) {
       ${/hard/i.test(state.problem?.difficulty || '') ? `<p class="solution-hard-note">⚠️ Hard problem — AI solutions are sometimes wrong here even when every example passes. If LeetCode rejects it, paste what it shows below and press 🔧 Fix.</p>` : ''}
       <details class="solution-failure">
         <summary>Got Wrong Answer or Compile Error on LeetCode?</summary>
-        <textarea class="solution-failure-input" rows="4" placeholder="Paste the failing Input, Output and Expected (or the compile error), then press 🔧 Fix"></textarea>
+        <textarea class="solution-failure-input" rows="4" placeholder="Paste LeetCode's failing test (Input, Output, Expected) or the compile error, then press 🔧 Fix"></textarea>
       </details>
     </div>
   `;
@@ -805,6 +826,7 @@ function buildSolutionUI(el, code, approachNote) {
   const failureBox = el.querySelector('.solution-failure');
   const failureInput = el.querySelector('.solution-failure-input');
   let shownCode = code;   // what Copy copies
+  failureInput.addEventListener('input', () => failureInput.classList.remove('needs-input'));   // red only until they type
 
   async function showLanguage(lang) {
     const isCpp = lang === 'cpp';
@@ -850,16 +872,28 @@ function buildSolutionUI(el, code, approachNote) {
   // Wire Fix with AI button
   if (fixBtn) {
     fixBtn.addEventListener('click', async () => {
+      // Fix needs LeetCode's failing test: no test, no AI call (it's also what we check on our side)
+      const failure = failureInput.value.trim();
+      if (!extras.looksLikeFailingTest(failure)) {
+        failureBox.open = true;
+        failureInput.classList.add('needs-input');
+        failureInput.focus();
+        failureBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        showToast('Paste the failing test from LeetCode first (Input, Output, Expected), or the compile error.');
+        return;
+      }
+      failureInput.classList.remove('needs-input');
       fixBtn.textContent = '⏳ Fixing...';
       fixBtn.disabled = true;
+      // Tell us too: the verified solution stays up for everyone until our strict
+      // check (with this test added) confirms it's wrong — a click "for fun" changes nothing
+      extras.sendReport(state.problem, 'wrong_solution', failure).catch(() => {});
       try {
-        // LeetCode's failing test (if pasted) is the strongest clue for the fix
-        const failure = failureInput.value.trim();
         const fixed = await validateSolutionCode(code, state.problem, failure);
         const note = await saveSolutionToCache(fixed);
-        // Rebuild the card with the fixed code
-        buildSolutionUI(el, fixed.code, (failure ? '✅ Fixed using the failing test — try submitting again' : '✅ Validated & fixed by AI — ready to submit') + note);
-        showToast('✅ Solution validated and fixed!');
+        // Rebuild the card with the fixed code (on this computer only)
+        buildSolutionUI(el, fixed.code, '⚠️ AI fix using your failing test, not verified yet. Try submitting it. We are also checking the verified solution with your test and will correct it for everyone if it is wrong.' + note);
+        showToast('Fixed with your failing test (not verified yet)');
       } catch (e) {
         console.error('LeetHint: Validation failed →', e);
         fixBtn.textContent = '🔧 Fix';
@@ -878,6 +912,14 @@ function buildSolutionUI(el, code, approachNote) {
 }
 
 
+// Several short lines, no **headings**, mostly code-like → a pseudocode outline
+function isPseudocode(text) {
+  const lines = text.split('\n').filter(l => l.trim());
+  if (lines.length < 3 || /\*\*/.test(text)) return false;
+  const codey = lines.filter(l => /^\s{2,}|[=:;(){}\[\]]|^(for|while|if|else|return|let|set|count|sort|collect)\b/i.test(l) && l.length <= 110);
+  return codey.length >= Math.ceil(lines.length * 0.6);
+}
+
 // Convert hint text to HTML — handles code blocks + newlines
 function formatHintText(text) {
   // Escape HTML first to prevent XSS
@@ -893,6 +935,22 @@ function formatHintText(text) {
     if (block) {
       return `<pre class="hint-code-block"><code class="lang-${block[1] || 'cpp'}">${escape(block[2].trim())}</code></pre>`;
     }
+    // Step-by-step pseudocode (Hint 3): monospace, indentation kept
+    if (isPseudocode(part)) {
+      // one row per line; a long line wraps under its own indentation (hanging indent)
+      const rows = part.replace(/^\n+|\s+$/g, '').split('\n').map(line => {
+        const indent = line.match(/^\s*/)[0].replace(/\t/g, '    ').length;
+        return `<div class="ps-line" style="padding-left:${indent + 2}ch">${escape(line.trim()) || '&nbsp;'}</div>`;
+      });
+      return `<div class="hint-pseudo">${rows.join('')}</div>`;
+    }
+    // Several paragraphs (Hint 4's edge cases): one block each, divided by a line
+    const paras = part.split(/\n[ \t]*\n+/).filter(x => x.trim());
+    if (paras.length > 1) return paras.map(x => `<div class="hint-block">${formatInline(x.replace(/^\n+|\n+$/g, ''))}</div>`).join('');
+    return formatInline(part);
+  }).join('');
+
+  function formatInline(part) {
     return escape(part)
       // Inline `code`
       .replace(/`([^`]+)`/g, (_, code) => `<code class="hint-inline-code">${code}</code>`)
@@ -900,7 +958,7 @@ function formatHintText(text) {
       .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
       // Newlines → <br> (outside code blocks)
       .replace(/\n/g, '<br>');
-  }).join('');
+  }
 }
 
 
@@ -927,6 +985,8 @@ function setupUnlockListeners() {
 function unlockHint(cardKey) {
   // The hint ladder is locked during a mock interview on this problem
   if (isInterviewActive(state.problem?.slug)) return;
+
+  extras.onHintUnlocked();   // an unanswered "guess the pattern" goes away
 
   // Update state
   if (cardKey === 'solution') {
@@ -1021,10 +1081,13 @@ function setupExplanationAutoSave() {
   DOM.explanationInput.addEventListener('input', () => {
     // Debounce — save only after user stops typing for 800ms
     clearTimeout(debounceTimer);
+    const status = document.getElementById('notes-status');
+    if (status) status.textContent = 'Saving…';
     debounceTimer = setTimeout(async () => {
       if (!state.problem?.slug) return;
       const key = `explanation_${state.problem.slug}`;
       await chrome.storage.local.set({ [key]: DOM.explanationInput.value });
+      if (status) status.textContent = 'Saved ✓';
     }, 800);
   });
 }
@@ -1280,7 +1343,6 @@ async function getRevisionData() {
 }
 
 function setupRevisionListeners() {
-  DOM.btnSolved?.addEventListener('click', () => onProblemSolved(state.problem?.slug, { manual: true }));
   DOM.btnRevisionAdd?.addEventListener('click', () => addToRevisionQueue({ manual: true }));
   DOM.revisionLimit?.addEventListener('change', () => {
     const limit = clampLimit(DOM.revisionLimit.value);
@@ -1357,7 +1419,7 @@ async function recordReview(slug, { score, outcome, via, signal }) {
 }
 
 function reviewMessage(item, outcome, result) {
-  if (item.mastered) return `🏆 ${result} at the 60-day step — mastered!`;
+  if (item.mastered) return `${result} at the 60-day step: mastered!`;
   const days = STEPS[item.step];
   const what = outcome === 'up' ? 'up a step' : outcome === 'repeat' ? 'same step' : 'back to the start';
   return `🔁 Review: ${result} — ${what}, next in ${days} day${days === 1 ? '' : 's'}`;
@@ -1395,7 +1457,7 @@ async function markRevisionDone(slug) {
   if (state.review?.slug === slug) state.review.done = true;
   await chrome.storage.local.set({ revisionQueue: queue });
   await chrome.storage.local.remove(REVIEW_PROGRESS + slug);
-  showToast('🏆 Marked as mastered');
+  showToast('Marked as mastered');
 }
 
 async function reviewAsInterview(slug) {
@@ -1440,23 +1502,32 @@ async function renderRevisionBar() {
   const entry = stats.problems?.[slug];
   const solved = !!entry && entry.solved !== false;
 
-  let text = '', canAdd = false;
+  // A small status pill + a short detail (no emoji)
+  let pill = '', tone = '', text = '', canAdd = false;
   const reviewing = !!state.review && !state.review.done;
   if (reviewing && item) {
-    text = `🔁 Review · step ${item.step + 1} of ${STEPS.length} — solve it again without hints`;
+    pill = 'Review'; tone = 'review';
+    text = `Step ${item.step + 1} of ${STEPS.length} · solve it again without hints`;
   } else if (item?.mastered) {
-    text = '🏆 Mastered';
+    pill = 'Mastered'; tone = 'mastered';
+    text = `All ${STEPS.length} reviews done`;
     canAdd = true;
   } else if (item) {
     const planned = planQueue(queue, { limit }).upcoming.find(e => e.slug === slug)?.date || item.nextDue;
-    text = `📌 In revision · next review ${formatDay(planned)}`;
+    pill = 'In revision'; tone = 'revision';
+    text = `Next review ${formatDay(planned)}`;
   } else if (solved) {
-    text = '✅ Solved';
+    pill = 'Solved'; tone = 'solved';
+    const d = entry?.solvedOn ? formatDay(entry.solvedOn) : '';
+    text = d === 'today' ? 'today' : d ? `on ${d}` : '';
     canAdd = true;
   }
-  DOM.revisionBar.hidden = !text;
+  DOM.revisionBar.hidden = !pill;
   DOM.revisionBar.classList.toggle('is-review', reviewing);
-  DOM.revisionBarText.textContent = text;
+  const badge = document.createElement('span');
+  badge.className = `status-pill status-${tone}`;
+  badge.textContent = pill;
+  DOM.revisionBarText.replaceChildren(...(pill ? [badge, text ? ` ${text}` : ''] : []));
   DOM.btnRevisionAdd.hidden = !canAdd;
 }
 
