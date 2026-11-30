@@ -560,6 +560,8 @@ export function mapStaticFile(file) {
     pattern: file.pattern || '',
     translations: Object.fromEntries(Object.entries(others).filter(([l, c]) => LANGUAGES[l] && c)),
     followUps: Array.isArray(file.followUps) ? file.followUps.filter(f => f?.q && f?.a).slice(0, 3) : [],
+    // Feature 3: only a brute force that compiled and passed LeetCode's examples
+    brute: file.brute?.verified && file.brute.code ? { code: file.brute.code, tc: file.brute.tc || '', sc: file.brute.sc || '', slow: file.brute.slow || '', idea: file.brute.idea || '' } : null,
     solution: { code: cpp, approach: file.approach || '', tc: file.tc || '', sc: file.sc || '' },
     source: 'static',
     promptVersion: file.promptVersion || ''
