@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    long long maxPower(vector<int>& stations, int r, int k) {\n        int n = stations.size();\n        vector<long long> base(n);\n        for (int i = 0; i < n; i++) base[i] = stations[i];\n\n        // Greedy feasibility check: for target minimum m, sweep left to right.\n        // Whenever city i is short, plant the needed stations at i+r (rightmost\n        // spot that still covers city i) so they also help future cities.\n        auto feasible = [&](long long m) -> bool {\n            vector<long long> cur = base;          // copy so we can mutate\n            long long used = 0;\n            for (int i = 0; i < n; i++) {\n                // Naive: recompute city i's power from scratch every time.\n                long long power = 0;\n                for (int j = max(0, i - r); j <= min(n - 1, i + r); j++)\n                    power += cur[j];\n                if (power < m) {\n                    long long need = m - power;\n                    used += need;\n                    if (used > k) return false;\n                    int pos = min(n - 1, i + r);   // greedy placement\n                    cur[pos] += need;\n                }\n            }\n            return true;\n        };\n\n        long long lo = 0, hi = 0;\n        for (int i = 0; i < n; i++) hi += stations[i];\n        hi += k;                                   // upper bound on answer\n        while (lo < hi) {\n            long long mid = lo + (hi - lo + 1) / 2;\n            if (feasible(mid)) lo = mid;\n            else hi = mid - 1;\n        }\n        return lo;\n    }\n};",
+    "tc": "O(n · r · log(sum + k)) — worst case O(n² log(sum + k)) since r can be n−1.",
+    "sc": "O(n) — for the mutable copy of the stations array.",
+    "slow": "Every time we add stations we re-scan the entire window [i−r, i+r] from scratch to recompute city i's power, even though only a small slice of that window changed. We also re-sum the original stations over and over instead of remembering their prefix sums.",
+    "idea": "Precompute the *original* station contributions with a prefix-sum array so each city's base power is an O(1) range query. Then track the *added* stations' contribution with a difference array + running accumulator: when we plant `need` stations at position i+r, they boost every city in [i, i+2r], so we do `diff[i+2r+1] -= need` and let a single `add` variable carry the running total forward. This turns each feasibility check from O(n·r) into O(n), giving O(n log(sum+k)) overall.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-11-30"
+    }
   }
 }
