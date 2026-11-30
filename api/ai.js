@@ -453,6 +453,23 @@ export async function reportHint({ slug, promptVersion, reason, note = '' }) {
   }
 }
 
+// Feedback from the Stats tab → { ok } or { ok: false, message }
+export async function sendFeedback({ kind = 'other', message, contact = '', version = '' }) {
+  try {
+    const res = await fetch(`${BACKEND_URL}/v1/feedback`, {
+      method: 'POST',
+      headers: await backendHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ kind, message: String(message).slice(0, 2000), contact: String(contact).slice(0, 120), version }),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (res.ok) return { ok: true };
+    const body = await res.json().catch(() => ({}));
+    return { ok: false, message: body.message || body.error || (res.status === 404 ? 'Feedback is not available yet. Please try again later.' : `Could not send (HTTP ${res.status}).`) };
+  } catch {
+    return { ok: false, message: "Couldn't reach the LeetHint server. Check your connection and try again." };
+  }
+}
+
 // Is the backend up, and which providers does it have? (names only)
 export async function checkBackend() {
   try {

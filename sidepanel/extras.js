@@ -13,7 +13,7 @@ import { tleWarning } from '../shared/complexity.js';
 import { calibration, CONFIDENCE_MIN, confidenceOutcome, confidenceProgress, tiltCheck, easierProblem, dejaVu, streaks, activityDays, buildCsv } from '../shared/insights.js';
 import { localDate } from '../shared/revision.js';
 import { PROMPT_VERSION } from '../shared/prompts.js';
-import { reportHint, getInstallId } from '../api/ai.js';
+import { reportHint, getInstallId, sendFeedback } from '../api/ai.js';
 import { OWN_KEY_PROVIDERS, getOwnKey, setOwnKey, testOwnKey } from '../api/direct.js';
 import { getRemoteConfig, CONFIG_DEFAULTS } from '../api/remote.js';
 import { codeChangedMeaningfully } from '../api/interview.js';
@@ -44,6 +44,7 @@ export async function initExtras(context) {
   setupPatternGuess();
   setupConfidence();
   setupReport();
+  setupFeedback();
   setupTle();
   setupSettings();
   $('dejavu-close')?.addEventListener('click', () => { $('dejavu-row').hidden = true; dejavuHiddenFor = ctx.getProblem()?.slug; });
@@ -94,11 +95,10 @@ export async function onHintsReady(hints) {
   showDejaVu(problem, hints);
   $('hint-tools').hidden = false;
   $('report-picker').hidden = true;
+  $('report-detail').hidden = true;
   $('report-thanks').hidden = true;
-  $('btn-report').hidden = false;
-  const { stats = {} } = await store.get('stats');
-  const entry = stats.problems?.[problem.slug];
-  if (entry && entry.solved !== false) showFollowUps(hints);
+  $('btn-report').hidden = reported.has(problem.slug);
+  showFollowUps(hints);   // one collapsed line; answers stay hidden until clicked
 }
 
 // Accepted (or "I solved it"): score = this attempt's score
@@ -162,6 +162,11 @@ async function showPatternGuess(problem) {
   if (already || progress.hintsUnlocked !== 1 || ctx.isInterviewing(problem.slug)) return;
   $('pattern-guess').hidden = false;
   $('hint-content-1').classList.add('awaiting-guess');
+}
+
+// Jumped to Hint 2+ without guessing: the guess question goes away (counted as skipped)
+export function onHintUnlocked() {
+  if ($('pattern-guess') && !$('pattern-guess').hidden) makeGuess(null);
 }
 
 async function makeGuess(guess) {
@@ -365,7 +370,8 @@ export async function checkSpeed({ manual = false } = {}) {
 
 
 // ─────────────────────────────────────────────
-// FOLLOW-UPS (B6) — after a solve, answers hidden until clicked
+// FOLLOW-UPS (B6) — a collapsed "Interview follow-ups" line under the hints;
+// it expands on click, and each answer stays hidden until its question is clicked
 // ─────────────────────────────────────────────
 function showFollowUps(hints) {
   const list = $('followups-list');
@@ -381,6 +387,8 @@ function showFollowUps(hints) {
     d.append(s, p);
     return d;
   }));
+  $('followups-count').textContent = items.length;
+  $('followups-panel').open = false;   // collapsed for every new problem
   $('followups-section').hidden = false;
 }
 
@@ -391,20 +399,97 @@ function showFollowUps(hints) {
 const reported = new Set();
 
 function setupReport() {
+  let reason = '';
+  const close = () => { $('report-picker').hidden = true; $('report-detail').hidden = true; reason = ''; };
   $('btn-report')?.addEventListener('click', () => {
     if (reported.has(current)) return;
-    $('report-picker').hidden = !$('report-picker').hidden;
+    const open = $('report-picker').hidden && $('report-detail').hidden;
+    close();
+    $('report-picker').hidden = !open;
   });
-  $('report-picker')?.querySelectorAll('[data-reason]').forEach(b => b.addEventListener('click', async () => {
-    const problem = ctx.getProblem();
-    if (!problem?.slug) return;
-    $('report-picker').hidden = true;
-    $('btn-report').hidden = true;
-    reported.add(problem.slug);
-    const ok = await reportHint({ slug: problem.slug, promptVersion: ctx.getHints()?.promptVersion || PROMPT_VERSION, reason: b.dataset.reason });
-    // An older server without /v1/report → the link just goes away
-    if (ok && problem.slug === current) $('report-thanks').hidden = false;
+  // A reason first, then what's wrong: a wrong solution needs the failing test
+  $('report-picker')?.querySelectorAll('[data-reason]').forEach(b => b.addEventListener('click', () => {
+    reason = b.dataset.reason;
+    $('report-picker').querySelectorAll('[data-reason]').forEach(x => x.classList.toggle('picked', x === b));
+    $('report-detail').hidden = false;
+    const note = $('report-note');
+    note.placeholder = reason === 'wrong_solution'
+      ? "Paste LeetCode's failing test: Input, Output and Expected (or the compile error). Needed to check it."
+      : "What's wrong with the hint? (one or two lines)";
+    note.classList.remove('needs-input');
+    note.focus();
   }));
+  $('report-cancel')?.addEventListener('click', close);
+  $('report-note')?.addEventListener('input', () => $('report-note').classList.remove('needs-input'));
+  $('report-send')?.addEventListener('click', async () => {
+    const problem = ctx.getProblem();
+    const note = $('report-note').value.trim();
+    if (!problem?.slug || !reason) return;
+    // Accuracy first, and a click "for fun" can't send an empty report
+    if (reason === 'wrong_solution' ? !looksLikeFailingTest(note) : note.length < 5) {
+      $('report-note').classList.add('needs-input');
+      ctx.showToast?.(reason === 'wrong_solution' ? 'Paste the failing test from LeetCode first (Input and Expected).' : 'Say in a few words what is wrong.');
+      $('report-note').focus();
+      return;
+    }
+    await sendReport(problem, reason, note);
+    close();
+    $('report-note').value = '';
+  });
+}
+
+// A pasted LeetCode result: an Input with an Expected/Output, or a compile/runtime error
+export function looksLikeFailingTest(text) {
+  const t = String(text || '');
+  return (/input/i.test(t) && /(expected|output)/i.test(t) && t.length >= 12) ||
+         /(compile error|runtime error|error:|time limit exceeded|memory limit exceeded)/i.test(t);
+}
+
+// ─────────────────────────────────────────────
+// FEEDBACK (end of the Stats tab)
+// ─────────────────────────────────────────────
+function setupFeedback() {
+  const send = $('feedback-send');
+  if (!send) return;
+  let kind = 'idea';
+  const kinds = [...document.querySelectorAll('#feedback-kind button')];
+  const placeholder = { idea: 'What would make LeetHint better for you?', bug: 'What went wrong? Which problem, and what did you expect?', other: 'Anything you want to tell us…' };
+  kinds.forEach(b => b.addEventListener('click', () => {
+    kind = b.dataset.kind;
+    kinds.forEach(x => x.classList.toggle('active', x === b));
+    $('feedback-message').placeholder = placeholder[kind];
+  }));
+  $('feedback-message').addEventListener('input', () => $('feedback-message').classList.remove('needs-input'));
+  send.addEventListener('click', async () => {
+    const message = $('feedback-message').value.trim();
+    const status = $('feedback-status');
+    if (message.length < 3) {
+      $('feedback-message').classList.add('needs-input');
+      $('feedback-message').focus();
+      status.textContent = 'Write a few words first.';
+      return;
+    }
+    send.disabled = true;
+    status.textContent = 'Sending…';
+    let version = '';
+    try { version = chrome.runtime.getManifest().version; } catch {}
+    const r = await sendFeedback({ kind, message, contact: $('feedback-contact').value.trim(), version });
+    send.disabled = false;
+    if (r.ok) {
+      $('feedback-message').value = '';
+      status.textContent = 'Thank you! Your feedback was sent.';
+    } else status.textContent = r.message;
+  });
+}
+
+// Sent once per problem per panel session; the server keeps one per install per day
+export async function sendReport(problem, reason, note) {
+  if (!problem?.slug || reported.has(problem.slug)) return false;
+  reported.add(problem.slug);
+  $('btn-report').hidden = true;
+  const ok = await reportHint({ slug: problem.slug, promptVersion: ctx.getHints()?.promptVersion || PROMPT_VERSION, reason, note });
+  if (ok && problem.slug === current) $('report-thanks').hidden = false;
+  return ok;
 }
 
 
