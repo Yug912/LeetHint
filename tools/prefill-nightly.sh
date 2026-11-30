@@ -81,6 +81,15 @@ stop_worker; STARTED=""
 if [ -n "$(grep '^ADAPTION_API_KEY=.' backend/.dev.vars)" ] && ! pgrep -f "node tools/strict-check.mjs" > /dev/null; then
   node tools/strict-check.mjs --concurrency 1 --limit 15 --no-publish 2>&1 | grep -v '^LeetHint:' | tail -5
 fi
+# Feature 5: the last, hardest problems — whenever Groq has quota (Groq for
+# Easy/Medium, another Adaption model for Hard, regenerate strict failures)
+node tools/finish-remaining.mjs 2>&1 | grep -v '^LeetHint:' | tail -3
+
+# Reported hints that passed every check → an email to leethint@gmail.com to review
+node tools/email-reviews.mjs 2>&1 | tail -1
+
+# What the confirmed wrong hints taught the pipeline (tools/lessons.mjs) → logs/lessons.md
+node tools/lessons.mjs > /dev/null 2>&1 || true
 
 # Publish: a commit of ONLY the new hint files on top of origin/main, made in a
 # temporary worktree (tools/publish-cache.mjs) — local code changes are never pushed
