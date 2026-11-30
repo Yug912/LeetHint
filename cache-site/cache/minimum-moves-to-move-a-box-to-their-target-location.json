@@ -56,5 +56,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    int minPushBox(vector<vector<char>>& grid) {\n        int m = grid.size(), n = grid[0].size();\n        int br, bc, pr, pc, tr, tc;\n        for (int i = 0; i < m; i++)\n            for (int j = 0; j < n; j++) {\n                char c = grid[i][j];\n                if (c == 'B') { br = i; bc = j; }\n                else if (c == 'S') { pr = i; pc = j; }\n                else if (c == 'T') { tr = i; tc = j; }\n            }\n        int dr[4] = {1, -1, 0, 0}, dc[4] = {0, 0, 1, -1};\n        int N = m * n;\n        vector<int> dist(N * N, INT_MAX);\n        queue<int> q;\n        auto enc = [&](int br, int bc, int pr, int pc) {\n            return (br * n + bc) * N + (pr * n + pc);\n        };\n        int s = enc(br, bc, pr, pc);\n        dist[s] = 0;\n        q.push(s);\n        while (!q.empty()) {\n            int st = q.front(); q.pop();\n            int d = dist[st];\n            int pc2 = st % n, t = st / n;\n            int pr2 = t % m; t /= m;\n            int bc2 = t % n, br2 = t / n;\n            if (br2 == tr && bc2 == tc) return d;\n            // Fresh BFS: which cells can the player reach? (box acts as wall)\n            vector<vector<bool>> vis(m, vector<bool>(n, false));\n            queue<pair<int,int>> pq;\n            vis[pr2][pc2] = true;\n            pq.push({pr2, pc2});\n            while (!pq.empty()) {\n                auto [r, c] = pq.front(); pq.pop();\n                for (int k = 0; k < 4; k++) {\n                    int nr = r + dr[k], nc = c + dc[k];\n                    if (nr < 0 || nr >= m || nc < 0 || nc >= n) continue;\n                    if (vis[nr][nc] || grid[nr][nc] == '#') continue;\n                    if (nr == br2 && nc == bc2) continue;\n                    vis[nr][nc] = true;\n                    pq.push({nr, nc});\n                }\n            }\n            // Try each push direction\n            for (int k = 0; k < 4; k++) {\n                int pushR = br2 - dr[k], pushC = bc2 - dc[k];\n                int nbr = br2 + dr[k], nbc = bc2 + dc[k];\n                if (pushR < 0 || pushR >= m || pushC < 0 || pushC >= n) continue;\n                if (nbr < 0 || nbr >= m || nbc < 0 || nbc >= n) continue;\n                if (!vis[pushR][pushC]) continue;\n                if (grid[nbr][nbc] == '#') continue;\n                int ns = enc(nbr, nbc, br2, bc2);\n                if (d + 1 < dist[ns]) {\n                    dist[ns] = d + 1;\n                    q.push(ns);\n                }\n            }\n        }\n        return -1;\n    }\n};",
+    "tc": "O(m³n³)",
+    "sc": "O(m²n²)",
+    "slow": "For every (box, player) state, the brute force re-runs a full O(mn) BFS to determine which cells the player can reach, even though many states share the same box position and thus have nearly identical reachability maps.",
+    "idea": "Fold player movement into the main search as 0-cost edges: make (player_row, player_col, box_row, box_col) the BFS state, treat each player step as a 0-cost transition and each push as a 1-cost transition, then use 0-1 BFS (deque) to find the minimum-push path — eliminating the redundant reachability BFS entirely.",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-11-30"
+    }
   }
 }
