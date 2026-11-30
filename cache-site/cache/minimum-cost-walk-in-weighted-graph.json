@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    vector<int> minimumCost(int n, vector<vector<int>>& edges, vector<vector<int>>& query) {\n        // Build adjacency list\n        vector<vector<pair<int,int>>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back({e[1], e[2]});\n            adj[e[1]].push_back({e[0], e[2]});\n        }\n\n        vector<int> ans;\n        for (auto& q : query) {\n            int s = q[0], t = q[1];\n            // BFS over (node, accumulated_AND) states.\n            // AND only clears bits, so the value monotonically decreases\n            // and the state space is bounded by n * (max_weight+1).\n            set<pair<int,int>> visited;\n            queue<pair<int,int>> bfs;\n            bfs.push({s, ~0});            // start with all bits set\n            visited.insert({s, ~0});\n\n            int best = -1;\n            while (!bfs.empty()) {\n                auto [node, andval] = bfs.front();\n                bfs.pop();\n                if (node == t) {\n                    if (best == -1 || andval < best) best = andval;\n                }\n                for (auto& [nb, w] : adj[node]) {\n                    int nv = andval & w;\n                    if (!visited.count({nb, nv})) {\n                        visited.insert({nb, nv});\n                        bfs.push({nb, nv});\n                    }\n                }\n            }\n            ans.push_back(best);\n        }\n        return ans;\n    }\n};",
+    "tc": "O(Q × E × W) where W ≈ 10⁵ (the range of possible AND values, bounded by max edge weight). Each query runs a full BFS over the (node, AND-value) state space, visiting up to n × W states and exploring every edge from each.",
+    "sc": "O(n × W) for the visited set per query, plus O(n + E) for the adjacency list.",
+    "slow": "The brute force re-runs a fresh BFS for every single query, re-exploring the same state space from scratch each time. It also tracks individual AND values per node instead of realizing that the minimum AND for any pair in the same component is simply the AND of ALL edges in that component.",
+    "idea": "Since bitwise AND only clears bits (never sets them), traversing more edges can only lower or keep the cost — never raise it. Therefore, for any two nodes in the same connected component, the minimum-cost walk is the AND of every edge weight in that entire component (you can always detour to include any edge). Use Union-Find to group nodes into components while accumulating the AND of all edges per component; then each query is answered in near-O(1) by checking if the two endpoints share a root and, if so, returning the precomputed component AND.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-11-30"
+    }
   }
 }
