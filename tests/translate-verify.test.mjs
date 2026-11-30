@@ -93,3 +93,16 @@ test('C: parameters are filled by name from LeetCode\'s C starter code; nested l
     'int* twoSum(int* nums, int numsSize, int target, int* returnSize) {\n}');
   assert.match(c, /twoSum\(a0_0, 2, a0_1, &rs\)/);
 });
+
+test('C: a returned list of trees is printed (unique-binary-search-trees-ii)', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path'); const { tmpdir } = await import('node:os');
+  const meta = { name: 'f', params: [{ name: 'n', type: 'integer' }], return: { type: 'list<TreeNode>' } };
+  const code = `struct TreeNode** f(int n, int* returnSize) { struct TreeNode** r = malloc(2 * sizeof(void*)); *returnSize = 2;
+    for (int i = 0; i < 2; i++) { r[i] = calloc(1, sizeof(struct TreeNode)); r[i]->val = n + i; } r[1]->left = calloc(1, sizeof(struct TreeNode)); r[1]->left->val = 9; return r; }`;
+  const prog = programFor('c', code, meta, [[1]], 'struct TreeNode** f(int n, int* returnSize) {\n}');
+  const dir = mkdtempSync(join(tmpdir(), 'lh-c-')); writeFileSync(join(dir, 'a.c'), prog);
+  execFileSync('clang', ['-w', join(dir, 'a.c'), '-o', join(dir, 'a')]);
+  assert.equal(execFileSync(join(dir, 'a')).toString().trim(), '[[1],[2,9]]');
+});

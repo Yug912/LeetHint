@@ -305,6 +305,8 @@ function cPrint(type) {
   if (scal[T]) return { code: scal[T].replace(/X/g, 'r') };
   if (T === 'ListNode') return { code: '__list(r)' };
   if (T === 'TreeNode') return { code: '__tree(r)' };
+  // a list of trees / linked lists (struct TreeNode** r, *returnSize)
+  if (T === 'TreeNode[]' || T === 'ListNode[]') return { code: `putchar('['); for (int i = 0; i < rs; i++) { if (i) putchar(','); ${T === 'TreeNode[]' ? '__tree' : '__list'}(r[i]); } putchar(']')`, rs: true };
   const m1 = T.match(/^(integer|long|double|boolean|character|string)\[\]$/);
   if (m1) return { code: `putchar('['); for (int i = 0; i < rs; i++) { if (i) putchar(','); ${scal[m1[1]].replace(/X/g, 'r[i]')}; } putchar(']')`, rs: true };
   const m2 = T.match(/^(integer|long|double|boolean|character|string)\[\]\[\]$/);
