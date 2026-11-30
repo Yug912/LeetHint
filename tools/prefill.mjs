@@ -157,8 +157,10 @@ export async function inLiveContest(slug, { now = Date.now(), live = null } = {}
 // The pre-fill's extra instruction for the current problem (the optimality
 // note) — per async call chain, so problems running side by side never mix
 const noteFor = new AsyncLocalStorage();
+// Run fn with an extra instruction appended to every AI prompt it sends (tools that reuse loadClient)
+export const withNote = (note, fn) => (note ? noteFor.run(note, fn) : fn());
 
-async function loadClient(workerUrl) {
+export async function loadClient(workerUrl) {
   const { BACKEND_URL, CACHE_URL } = await import('../api/config.js');
   // Mistakes confirmed in earlier solutions (tools/lessons.mjs) → a rule in every prompt
   const { loadLessons, promptRules } = await import('./lessons.mjs');
