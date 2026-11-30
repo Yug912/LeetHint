@@ -72,3 +72,14 @@ test("the solution's copy of a type the test defines (LeetCode's Employee) is re
   assert.match(out, /class Solution/);
   assert.match(stripProvided('struct ListNode {\n  int val; ListNode* next;\n};\nclass Solution {};'), /^\s*class Solution \{\};$/m);
 });
+
+test('pitfall checker: "→ returns X" claims dropped, inputs read by name or position', async () => {
+  const { dropBugClaim, parseInput, blocksOf } = await import('../tools/check-pitfalls.mjs');
+  assert.equal(dropBugClaim('⚠️ Bug: using `int` for sums → returns 294967296'), '⚠️ Bug: using `int` for sums.');
+  assert.equal(dropBugClaim('`Input: [1]` → `Expected: 1`'), '`Input: [1]` → `Expected: 1`');   // only Bug lines change
+  assert.deepEqual(parseInput('nums=[1,2], k=3', [{ name: 'nums' }, { name: 'k' }]), [[1, 2], 3]);
+  assert.deepEqual(parseInput('k = 3, nums = [1]', [{ name: 'nums' }, { name: 'k' }]), [[1], 3]);
+  assert.deepEqual(parseInput('"23"', [{ name: 'digits' }]), ['23']);
+  assert.equal(parseInput('nums = [5] * 20', [{ name: 'nums' }]), null);   // not plain JSON: not checked
+  assert.deepEqual(blocksOf('**A** - x\n`Input: n = 2` → `Expected: 1`\n⚠️ Bug: b → returns 0').map(b => [b.input, b.expected]), [['n = 2', '1']]);
+});

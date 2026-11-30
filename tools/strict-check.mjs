@@ -28,6 +28,7 @@
 // from backend/.dev.vars. Never the live Worker, Workers AI or Gemini.
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, renameSync } from 'node:fs';
+import { loadLessons, testFocus, recordLesson, loadRecheckQueue, dropFromRecheck } from './lessons.mjs';
 import { execFileSync, execFile } from 'node:child_process';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -35,7 +36,6 @@ import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { buildReviewPrompt, parseReview, sameComplexity } from './prefill-review.mjs';
 import { trustReason } from './trust.mjs';
-import { clearedAfterReport } from './takedown-reported.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = join(ROOT, 'cache-site', 'cache');
@@ -135,6 +135,21 @@ const lastCpp = s => [...String(s).matchAll(/```(?:cpp|c\+\+)\s*\n([\s\S]*?)```/
 
 // ── the test a judge model writes ──
 export const MARKER = '// ===CANDIDATE===';
+// A user said this input fails (pasted from LeetCode with Fix, or a report note).
+// It is only a CLUE: the case is added to the stress test, and a failure still
+// has to be confirmed (an independent solution passes the same test) — a made-up
+// or wrong "Expected" can't take a correct hint down.
+export function reportedCasesBlock(cases = []) {
+  const list = (cases || []).map(c => String(c || '').trim()).filter(Boolean).slice(0, 3);
+  if (!list.length) return '';
+  return `\nA USER REPORTED that the solution fails on LeetCode. What they pasted (Input / Output / Expected, maybe a compile error; it may be wrong or made up):
+${list.map((c, i) => `--- report ${i + 1} ---\n${c.slice(0, 500)}`).join('\n')}
+If a reported input is a VALID input for this problem (satisfies every constraint) and small enough for the brute force,
+makeCase(rng, false) must return it, exactly, on its first calls (use a static counter), before the random cases.
+Ignore the user's "Output"/"Expected" values: correctness is decided ONLY by your reference.
+Skip any reported input that breaks the constraints.\n`;
+}
+
 export function judgePrompt(problem, q) {
   return `You are writing a STRICT stress test for LeetCode problem ${problem.problemNumber}. ${problem.title} (${problem.difficulty}).
 Its purpose: catch any wrong answer, crash or Time Limit Exceeded in a submitted C++ solution before it is shown to students.
@@ -146,7 +161,7 @@ LEETCODE'S C++ STARTER CODE (the solution under test has exactly these class / m
 \`\`\`cpp
 ${problem.cppSnippet}
 \`\`\`
-${q.exampleTestcaseList?.length ? `LeetCode's example inputs (one argument per line):\n${q.exampleTestcaseList.join('\n---\n')}\n` : ''}
+${q.exampleTestcaseList?.length ? `LeetCode's example inputs (one argument per line):\n${q.exampleTestcaseList.join('\n---\n')}\n` : ''}${reportedCasesBlock(q.reportedCases)}${q.lessonFocus || ''}
 Write ONE C++17 file with exactly this layout:
 
 1. (optional) Definitions of any type LeetCode itself provides for this problem that is NOT one of these
@@ -365,12 +380,12 @@ async function writeJudge(spec, problem, q, feedback = '') {
 
 // ── one problem ──
 // audit: true → check only, never change the file (tools/audit-sample.mjs)
-export async function checkProblem(slug, { problemData, leetcode, log, audit = false }) {
+export async function checkProblem(slug, { problemData, leetcode, log, audit = false, reportedCases = [] }) {
   const path = join(CACHE, `${slug}.json`);
   const file = JSON.parse(readFileSync(path, 'utf8'));
   const problem = await problemData(slug);
   if (!problem?.cppSnippet) return { slug, ok: false, why: 'problem data unavailable' };
-  const q = (await leetcode(`query q($s: String!) { question(titleSlug: $s) { exampleTestcaseList } }`, { s: slug })).question || {};
+  const q = { ...((await leetcode(`query q($s: String!) { question(titleSlug: $s) { exampleTestcaseList } }`, { s: slug })).question || {}), reportedCases, lessonFocus: testFocus(loadLessons()) };
   const author = authorFamily(file);
   const tried = new Set([...exhausted]);
   const judges = [];
@@ -459,6 +474,53 @@ export async function checkProblem(slug, { problemData, leetcode, log, audit = f
   return { slug, ok: true, review: { tc: review.tc, sc: review.sc, claimCorrect: review.claimCorrect }, tests: judges.map(j => j.spec), maxMs: file.verified.strict.maxMs, reviewer: review.by };
 }
 
+// After a user report: a CONFIRMED failure is written into the file
+// (verified.strict.ok = false → tools/trust.mjs refuses it, the next publish
+// takes it down, and it waits for regeneration). A pass is NOT a takedown: it
+// goes to data/report-reviews.json for the owner to look at (email: to do).
+export const REVIEWS = join(ROOT, 'data', 'report-reviews.json');
+// A confirmed failure → verified.strict.ok = false in the file (tools/trust.mjs
+// then refuses it and the next publish takes it down until it is regenerated)
+function markConfirmedFailure(slug, why, extra = {}) {
+  const path = join(CACHE, `${slug}.json`);
+  const file = JSON.parse(readFileSync(path, 'utf8'));
+  file.verified = { ...file.verified, strict: { ok: false, why: String(why || '').slice(0, 300), ...extra, checkedAt: new Date().toISOString() } };
+  writeFileSync(path + '.tmp', JSON.stringify(file, null, 2) + '\n');
+  renameSync(path + '.tmp', path);
+}
+
+export function recordReportOutcome(slug, r, reports, reportedAt, log = () => {}) {
+  if (r.retry) return;   // undecided: checked again on the next run
+  if (!r.ok) {
+    try {
+      markConfirmedFailure(slug, r.why, { afterReport: true });
+      log(`  ${slug}: user report CONFIRMED (${String(r.why).slice(0, 80)}) — comes off the site, regenerate it`);
+    } catch (e) { log(`  ${slug}: could not mark the confirmed failure: ${e.message}`); }
+    // Learn from it (tools/lessons.mjs): its type, a prompt rule, similar problems re-checked
+    try {
+      const { type, queued } = recordLesson({ slug, why: r.why, tle: r.tle, note: reports.map(d => d.note).join('\n'), reason: reports.at(-1)?.reason || '', source: 'report' });
+      log(`  ${slug}: lesson recorded (${type})${queued.length ? `; ${queued.length} similar problem(s) queued for a re-check` : ''}`);
+    } catch (e) { log(`  ${slug}: could not record the lesson: ${e.message}`); }
+  }
+  const reviews = existsSync(REVIEWS) ? JSON.parse(readFileSync(REVIEWS, 'utf8')) : {};
+  reviews[slug] = { reportedAt: new Date(reportedAt).toISOString(), reports, checkedAt: new Date().toISOString(),
+                    verdict: r.ok ? 'passed the strict check: the hint looks correct, owner to review' : 'confirmed wrong: taken down',
+                    why: r.ok ? '' : String(r.why || '').slice(0, 300), emailed: false };
+  writeFileSync(REVIEWS, JSON.stringify(reviews, null, 1) + '\n');
+  if (r.ok) log(`  ${slug}: reported, but it passed every check — kept live, added to data/report-reviews.json for you to review`);
+}
+
+// A similar problem re-checked because of a lesson: the same bug found → off the
+// site and recorded (no further queueing, so one report can't snowball)
+export function recordRecheckOutcome(slug, r, because, log = () => {}) {
+  if (r.retry) return;
+  dropFromRecheck(slug);
+  if (r.ok) { log(`  ${slug}: re-checked (like ${because.because}) — fine`); return; }
+  try { markConfirmedFailure(slug, r.why, { afterRecheck: because.because }); } catch (e) { log(`  ${slug}: could not mark the failure: ${e.message}`); }
+  try { recordLesson({ slug, why: r.why, tle: r.tle, source: `recheck:${because.because}` }, { queueSimilar: false }); } catch {}
+  log(`  ${slug}: re-check (like ${because.because}) found a bug too (${String(r.why).slice(0, 80)}) — comes off the site, regenerate it`);
+}
+
 // ── main ──
 async function main() {
   const argv = process.argv.slice(2);
@@ -473,15 +535,22 @@ async function main() {
   const results = existsSync(RESULTS) ? JSON.parse(readFileSync(RESULTS, 'utf8')) : {};
 
   // Reported as wrong by a user: checked again even if it was trusted
-  let reported = {};
-  try { reported = JSON.parse(execFileSync('git', ['show', 'origin/main:data/reported.json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).slugs || {}; } catch {}
+  let reported = {}, reportDetails = {};
+  try {
+    const r = JSON.parse(execFileSync('git', ['show', 'origin/main:data/reported.json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    reported = r.slugs || {}; reportDetails = r.details || {};
+  } catch {}
+  const recheck = loadRecheckQueue();   // similar problems queued by tools/lessons.mjs
   const todo = (only.length ? only : readdirSync(CACHE).filter(n => /^[a-z0-9-]+\.json$/.test(n)).map(n => n.slice(0, -5)).filter(s => {
     try {
       const f = JSON.parse(readFileSync(join(CACHE, `${s}.json`), 'utf8'));
-      if (reported[s] && !clearedAfterReport(f, reported[s])) return true;
+      // reported, and not checked since the report (pass OR confirmed failure)
+      if (reported[s] && !(Date.parse(f.verified?.strict?.checkedAt || '') > reported[s])) return true;
+      if (recheck[s]) return true;
       return trustReason(f) !== '';
     } catch { return false; }
-  }).filter(s => reported[s] || !(results[s] && !results[s].ok && !results[s].retry))).slice(0, limit);   // confirmed failures wait for regeneration
+  }).filter(s => (reported[s] && !(Date.parse(results[s]?.at || '') > reported[s])) || recheck[s] || !(results[s] && !results[s].ok && !results[s].retry)))
+    .sort((a, b) => (reported[b] ? 2 : recheck[b] ? 1 : 0) - (reported[a] ? 2 : recheck[a] ? 1 : 0)).slice(0, limit);   // user reports first, then re-checks   // confirmed failures wait for regeneration
   log(`=== strict check: ${todo.length} problem(s), concurrency ${concurrency}`);
 
   let next = 0, pass = 0, fail = 0;
@@ -489,10 +558,17 @@ async function main() {
     while (next < todo.length) {
       const slug = todo[next++];
       let r;
-      try { r = await checkProblem(slug, { problemData, leetcode, log }); }
+      const reports = reported[slug] ? (reportDetails[slug] || []) : [];
+      try { r = await checkProblem(slug, { problemData, leetcode, log, reportedCases: reports.map(d => d.note) }); }
       catch (e) { r = { slug, ok: false, why: e.message, retry: true }; }
+      if (reported[slug]) recordReportOutcome(slug, r, reports, reported[slug], log);
+      else if (recheck[slug]) recordRecheckOutcome(slug, r, recheck[slug], log);
       results[slug] = { ...r, at: new Date().toISOString() };
-      writeFileSync(RESULTS, JSON.stringify(results, null, 1) + '\n');
+      // Merge with what is on disk: another strict-check run may be writing too
+      const onDisk = existsSync(RESULTS) ? JSON.parse(readFileSync(RESULTS, 'utf8')) : {};
+      onDisk[slug] = results[slug];
+      writeFileSync(RESULTS + '.tmp', JSON.stringify(onDisk, null, 1) + '\n');
+      renameSync(RESULTS + '.tmp', RESULTS);
       if (r.ok) { pass++; log(`  ✓ ${slug}: passed ${r.tests.join(' + ')} · max ${r.maxMs} ms · optimal (${r.reviewer})`); }
       else { fail++; log(`  ✗ ${slug}: ${r.why}`); }
       if (exhausted.size) log(`  (daily limit reached: ${[...exhausted].join(', ')})`);

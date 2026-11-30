@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// tools/takedown-reported.mjs — accuracy first: a hint file that a user reported
-// ("Report wrong hint" → the Worker's D1 reports table) is taken off the site
-// at once and listed in data/reported.json. tools/publish-cache.mjs only puts it
-// back after tools/strict-check.mjs has verified it again AFTER the report.
+// tools/takedown-reported.mjs — "Report wrong hint" and Fix with a failing test
+// (the Worker's D1 reports table) → data/reported.json. Nothing is taken down
+// on a report alone: someone may press it for fun. tools/strict-check.mjs
+// re-checks every reported problem (with the user's failing test, if one was
+// pasted, as an extra case). Only a CONFIRMED failure takes the file down;
+// a file that passes goes to data/report-reviews.json for the owner to look at.
 // Run hourly by the sync-cache GitHub Action (secrets CF_ACCOUNT_ID,
 // CF_API_TOKEN with D1 → Read, D1_DATABASE_ID), which commits the result.
 //
-//   node tools/takedown-reported.mjs [--out cache-site] [--dry-run]
+//   node tools/takedown-reported.mjs [--dry-run]
 
-import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -28,14 +30,21 @@ async function d1(sql, params) {
   return body.result[0].results;
 }
 
-// { checkedAt, slugs: { slug: lastReportMs } } — pure, tested
+// { checkedAt, slugs: { slug: lastReportMs }, details: { slug: [{ reason, note, at }] } } — pure, tested
+// rows: [{ slug, reason?, note?, created }] (or { slug, last } from older queries)
 export function applyReports(list, rows, now) {
-  const out = { checkedAt: now, slugs: { ...(list?.slugs || {}) } };
+  const out = { checkedAt: now, slugs: { ...(list?.slugs || {}) }, details: { ...(list?.details || {}) } };
   const changed = [];
   for (const r of rows) {
     if (!/^[a-z0-9-]+$/.test(String(r.slug || ''))) continue;
-    const last = Number(r.last) || now;
-    if (!(out.slugs[r.slug] >= last)) { out.slugs[r.slug] = last; changed.push(r.slug); }
+    const at = Number(r.created ?? r.last) || now;
+    if (!(out.slugs[r.slug] >= at)) { out.slugs[r.slug] = at; if (!changed.includes(r.slug)) changed.push(r.slug); }
+    if (r.reason) {
+      const seen = out.details[r.slug] || [];
+      if (!seen.some(d => d.at === at && d.note === (r.note || ''))) {
+        out.details[r.slug] = [...seen, { reason: String(r.reason), note: String(r.note || '').slice(0, 500), at }].slice(-5);
+      }
+    }
   }
   return { list: out, changed };
 }
@@ -48,32 +57,13 @@ export function clearedAfterReport(file, reportedAt) {
 }
 
 async function main() {
-  const argv = process.argv.slice(2);
-  const out = resolve(argv.includes('--out') ? argv[argv.indexOf('--out') + 1] : join(ROOT, 'cache-site'));
-  const dry = argv.includes('--dry-run');
+  const dry = process.argv.includes('--dry-run');
   const list = existsSync(REPORTED) ? JSON.parse(readFileSync(REPORTED, 'utf8')) : { checkedAt: 0, slugs: {} };
   const since = Math.max(0, (list.checkedAt || 0) - 3600 * 1000);   // an hour of overlap
-  const rows = await d1('SELECT slug, MAX(created) AS last FROM reports WHERE created > ? GROUP BY slug', [since]);
+  const rows = await d1('SELECT slug, reason, note, created FROM reports WHERE created > ? ORDER BY created', [since]);
   const { list: next, changed } = applyReports(list, rows, Date.now());
-  const indexFile = join(out, 'index.json');
-  const index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, 'utf8')) : null;
-  let removed = 0;
-  for (const slug of changed) {
-    const f = join(out, 'cache', `${slug}.json`);
-    if (existsSync(f)) {
-      const file = JSON.parse(readFileSync(f, 'utf8'));
-      if (clearedAfterReport(file, next.slugs[slug])) continue;
-      if (!dry) rmSync(f);
-      if (index?.slugs) delete index.slugs[slug];
-      removed++;
-      console.log(`taken down: ${slug}`);
-    }
-  }
-  if (!dry) {
-    writeFileSync(REPORTED, JSON.stringify(next, null, 1) + '\n');
-    if (index && removed) writeFileSync(indexFile, JSON.stringify(index, null, 2) + '\n');
-  }
-  console.log(`${rows.length} reported problem(s) since the last check, ${removed} file(s) taken down${dry ? ' (dry run)' : ''}.`);
+  if (!dry) writeFileSync(REPORTED, JSON.stringify(next, null, 1) + '\n');
+  console.log(`${rows.length} report(s) since the last check, ${changed.length} problem(s) queued for the strict check (nothing taken down)${dry ? ' (dry run)' : ''}.`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main().catch(e => { console.error(e.message); process.exit(1); });

@@ -16,8 +16,9 @@
 //    paths and push to main. Cloudflare Pages redeploys on the push.
 // 3. Gate (accuracy first, tools/trust.mjs): only files that passed every
 //    check go live. A file on origin that did not (no LeetCode examples run,
-//    no optimality review, no strict check) is TAKEN DOWN in the same commit
-//    and kept locally until tools/strict-check.mjs verifies it.
+//    no optimality review, no strict check, or a user report CONFIRMED by the
+//    strict check) is TAKEN DOWN in the same commit and kept locally until
+//    it is verified (regenerated, for a confirmed failure).
 // The local branch, its commits and uncommitted changes are never used, so a
 // dirty or out-of-date checkout can't cause conflicts or push code by mistake.
 
@@ -28,7 +29,6 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { PROMPT_VERSION } from '../shared/prompts.js';
 import { isTrusted } from './trust.mjs';
-import { clearedAfterReport } from './takedown-reported.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = 'cache-site/cache';
@@ -41,14 +41,10 @@ const versionOf = text => { try { return JSON.parse(text).promptVersion || ''; }
 const strictPath = join(ROOT, 'data', 'strict-results.json');
 const strictFailed = new Set(Object.entries(existsSync(strictPath) ? JSON.parse(readFileSync(strictPath, 'utf8')) : {}).filter(([, r]) => r && r.ok === false).map(([s]) => s));
 const slugOf = f => f.slice(CACHE.length + 1, -5);
-// Reported as wrong by a user (data/reported.json on origin, written hourly by
-// the sync-cache Action): off the site until strict-checked AFTER the report
-let reported = null;   // read after the fetch below, on first use
-const reportedAt = slug => {
-  if (!reported) { try { reported = JSON.parse(execFileSync('git', ['show', 'origin/main:data/reported.json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).slugs || {}; } catch { reported = {}; } }
-  return reported[slug];
-};
-const trusted = (text, f) => { try { const j = JSON.parse(text); return isTrusted(j) && (j.verified?.strict?.ok === true || !strictFailed.has(slugOf(f))) && clearedAfterReport(j, reportedAt(slugOf(f))); } catch { return false; } };
+// A report alone changes nothing here: tools/strict-check.mjs re-checks the
+// problem and writes verified.strict.ok = false into the file only when the
+// failure is confirmed (isTrusted then refuses it and it is taken down below)
+const trusted = (text, f) => { try { const j = JSON.parse(text); return isTrusted(j) && (j.verified?.strict?.ok === true || !strictFailed.has(slugOf(f))); } catch { return false; } };
 
 git(ROOT, 'fetch', '-q', 'origin', 'main');
 

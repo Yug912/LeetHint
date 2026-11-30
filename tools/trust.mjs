@@ -14,6 +14,7 @@ import { REVIEW_VERSION } from './prefill-review.mjs';
 export function trustReason(file) {
   const v = file?.verified || {};
   if (v.strict?.ok === true) return '';
+  if (v.strict?.ok === false) return `failed the strict check after a report: ${v.strict.why || ''}`.trim();
   const [passed, total] = String(v.examples || '').split('/').map(Number);
   if (!(total > 0 && passed === total)) return 'LeetCode examples not run';
   if (v.reviewed !== REVIEW_VERSION) return 'no optimality review';
