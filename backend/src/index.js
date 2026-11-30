@@ -12,13 +12,14 @@
 // API keys live only in Worker secrets (wrangler secret put ...).
 
 import { WORKER_VERSION } from './version.js';
+import { sendMail } from './mail.js';
 import { ACTIONS, LANGUAGES, PROMPT_VERSION, buildPrompt,
          INTERVIEW_STAGES, INTERVIEW_EVENTS, INTERVIEW_MINUTES } from '../../shared/prompts.js';
 import { configuredProviders, describeModels, openStream } from './providers.js';
 import { quotaClient } from './quota.js';
 import { openThroughGate } from './gate.js';
 import { refreshNewProblems } from './refresh.js';
-import { hasCache, readCache, writeCache, isCompleteReply, cacheableFrom, hasRequiredSections,saveReport, takeTrial, refundTrial, admitInterview,
+import { hasCache, readCache, writeCache, isCompleteReply, cacheableFrom, hasRequiredSections,saveReport, saveFeedback, takeTrial, refundTrial, admitInterview,
          isBlocked, utcDay, isoWeek, nextUtcMidnightIso, nextMondayIso } from './store.js';
 
 // Input limits — real LeetCode problems fit comfortably inside these
@@ -78,6 +79,15 @@ async function route(request, env, ctx) {
     try {
       await guard(request, env);
       return await handleReport(request, env, cors);
+    } catch (e) {
+      return errorResponse(e, cors);
+    }
+  }
+
+  if (url.pathname === '/v1/feedback' && request.method === 'POST') {
+    try {
+      await guard(request, env);
+      return await handleFeedback(request, env, ctx, cors);
     } catch (e) {
       return errorResponse(e, cors);
     }
@@ -184,6 +194,34 @@ async function handleReport(request, env, cors) {
   const who = installIdOf(request) || 'ip:' + (await sha256(request.headers.get('CF-Connecting-IP') || 'unknown')).slice(0, 16);
   const stored = await saveReport(env, who, { slug, promptVersion, reason: body.reason, note: clip(body.note, 500) });
   console.log(`report ${slug} ${body.reason}${stored ? '' : ' (duplicate, ignored)'}`);
+  return new Response(null, { status: 204, headers: cors });
+}
+
+// POST /v1/feedback { kind, message, contact?, version? } → 204, or 429 when this
+// install already sent FEEDBACK_PER_DAY today. Stored in D1 and emailed to the
+// owner (backend/src/mail.js) when RESEND_API_KEY is set.
+const FEEDBACK_KINDS = ['idea', 'bug', 'other'];
+async function handleFeedback(request, env, ctx, cors) {
+  const raw = await request.text();
+  if (raw.length > 6000) throw clientError(413, 'Request too large.');
+  let body;
+  try { body = JSON.parse(raw); } catch { throw clientError(400, 'Invalid JSON.'); }
+  const kind = FEEDBACK_KINDS.includes(body?.kind) ? body.kind : 'other';
+  const message = clip(body?.message, 2000).trim();
+  if (message.length < 3) throw clientError(400, 'Please write a little more.');
+  const contact = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[a-z]{2,}$/i.test(String(body?.contact || '').trim()) ? String(body.contact).trim() : '';
+  const version = clip(body?.version, 20);
+  const who = installIdOf(request) || 'ip:' + (await sha256(request.headers.get('CF-Connecting-IP') || 'unknown')).slice(0, 16);
+  const stored = await saveFeedback(env, who, { kind, message, contact, version });
+  if (!stored) throw replyError(429, { error: 'feedback_limit', message: 'Thanks! You have sent the most feedback for today; please try again tomorrow.' });
+  const label = { idea: 'Idea', bug: 'Bug', other: 'Feedback' }[kind];
+  const mail = sendMail(env, {
+    subject: `LeetHint ${label.toLowerCase()}: ${message.replace(/\s+/g, ' ').slice(0, 60)}`,
+    text: `${label} from a LeetHint user${version ? ` (extension ${version})` : ''}:\n\n${message}\n\n${contact ? `Reply to: ${contact}` : 'No email given.'}\nInstall: ${who.slice(0, 8)}…`,
+    replyTo: contact
+  }).catch(e => console.log(`feedback mail failed: ${e.message}`));
+  if (ctx?.waitUntil) ctx.waitUntil(mail);
+  console.log(`feedback ${kind} (${message.length} chars)`);
   return new Response(null, { status: 204, headers: cors });
 }
 

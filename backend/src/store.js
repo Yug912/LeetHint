@@ -193,3 +193,16 @@ export async function isBlocked(env, installId) {
     return false;
   }
 }
+
+
+// Feedback (Stats tab): at most FEEDBACK_PER_DAY per install per UTC day → true when stored
+export const FEEDBACK_PER_DAY = 3;
+export async function saveFeedback(env, installId, f, now = Date.now()) {
+  const day = utcDay(now);
+  if (!env.DB) return false;
+  const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM feedback WHERE install_id = ? AND day = ?').bind(installId, day).first())?.n || 0;
+  if (n >= FEEDBACK_PER_DAY) return false;
+  await env.DB.prepare('INSERT INTO feedback (install_id, day, kind, message, contact, version, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(installId, day, f.kind, f.message, f.contact, f.version, now).run();
+  return true;
+}
