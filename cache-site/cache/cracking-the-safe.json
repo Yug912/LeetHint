@@ -1,0 +1,52 @@
+{
+  "slug": "cracking-the-safe",
+  "title": "Cracking the Safe",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-30",
+  "pattern": "De Bruijn Sequence via FKM (Lyndon Words)",
+  "tc": "O(k^n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> a: n+1 ints → O(n)\n- recursion call-stack depth: at most n+1 (t goes 1..n+1) → O(n)\n- string res: this is the returned output, not counted\n- not counted: input n, k, returned string",
+  "approach": "The answer is a linear de Bruijn sequence B(k, n): every length-n string over digits 0..k-1 appears exactly once as a window, so the minimum length is k^n + n - 1. Instead of an Eulerian circuit (Hierholzer, O(k^n) stack), the FKM algorithm builds it directly: recursively enumerate all Lyndon words of length ≤ n in lex order, and concatenate each Lyndon word whose length divides n exactly once - this concatenation is provably a de Bruijn sequence. Finally append the first n-1 characters to make the sequence linear so the wrap-around windows also appear.",
+  "hints": [
+    "If every one of the k^n possible n-digit passwords must appear as a window, and each new digit typed creates exactly one new window, how long must any unlocking string be - and what does that suggest the ideal string looks like, window to window?",
+    "This ideal string is a de Bruijn sequence, and the FKM algorithm builds it with zero extra memory: enumerate Lyndon words (words strictly smaller than every nontrivial rotation) in lexicographic order and concatenate those whose length divides n. For n=2, k=2 the Lyndon words of length dividing 2 are \"0\", \"01\", \"1\" → \"0\"+\"01\"+\"1\" = \"0011\".",
+    "function db(t, p):\n    if t > n:\n        if n mod p == 0:\n            append a[1..p] to result\n    else:\n        a[t] = a[t - p]\n        db(t + 1, p)\n        for j from a[t - p] + 1 to k - 1:\n            a[t] = j\n            db(t + 1, t)\n\ncall db(1, 1) with a[0] = 0\nappend result's first n-1 characters to itself",
+    "**Smallest input n = 1** - the sequence is just \"012...k-1\" and zero wrap-around characters are added.\n`Input: n = 1, k = 2` → `Expected: \"01\"` (any permutation of both digits is accepted)\n⚠️ Bug: unconditionally appending n-1 = -1... using a loop `for i in 0..n-2` that runs when n-1 = 0 is fine, but a solution reserving `res.substr(0, n-1)` with n=1 and mishandling it can return \"01\" plus garbage → wrong length.\n\n**k = 1** - only one digit exists; the recursion's inner loop never runs.\n`Input: n = 4, k = 1` → `Expected: \"0000\"` (length 1^4 + 3 = 4)\n⚠️ Bug: assuming k ≥ 2 and indexing digits as '0'+j with j < k never executing still works, but a solution that seeds the string with k-1 = 0 differently or builds k^n nodes assuming branching returns \"000\" or \"00000\" → wrong length.\n\n**Largest case n = 4, k = 8** - k^n = 4096, answer length 4099.\n`Input: n = 4, k = 8` → `Expected: any 4099-char string covering all 4096 windows`\n⚠️ Bug: a brute force that tries all strings or a set-based DFS that re-checks windows with string keys allocating 4096 × 4-char strings is fine here, but one that stores seen windows as int with k^n = 4096 > 8-bit shift (using `1 << (4*n)` style bitmasks with n=4, k=10 → 10^4 = 10000 states needs ≥ 14 bits; using `int` is fine, using `short` or `1<<n` instead of `1<<(n*log k)` overflows) → returns a string missing windows.\n\n**Wrap-around windows** - the last n-1 windows wrap cyclically and must appear without re-typing.\n`Input: n = 2, k = 2` → `Expected: \"00110\"` (e.g. \"10\" appears at positions 3-4, and the cyclic window is covered by the appended final '0')\n⚠️ Bug: returning only the FKM concatenation \"0011\" of length k^n without appending the first n-1 characters → returns \"0011\", which never shows window \"10\" ending at the string's end... actually \"0011\" shows 00,01,11 but never \"10\" → wrong answer.\n\n**Divisibility condition** - a Lyndon word is appended only when its length divides n; appending every Lyndon word gives a too-long, invalid string.\n`Input: n = 3, k = 2` → `Expected: \"00010111\"` (length 8 = 2^3 + 2)\n⚠️ Bug: dropping the `n % p == 0` check appends words like length-2 Lyndon words for n=3 → returns a 10+ char string whose window count exceeds k^n and repeats windows → wrong (non-minimal) answer."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 15 and k up to 10, so k^n is astronomically large?",
+      "a": "No minimum-length string can be materialized (it has k^n + n - 1 characters), so the problem becomes generating the next digit on demand: FKM's recursion can be adapted to emit the i-th character in O(poly(n)) time, or you stream the Eulerian circuit lazily. Space drops from O(k^n) output to O(n) per query."
+    },
+    {
+      "q": "What if the safe only checks the last n digits against a set of m allowed passwords rather than all k^n?",
+      "a": "Build a de Bruijn-like graph whose vertices are the (n-1)-length prefixes/suffixes present among the allowed passwords and whose edges are the allowed passwords, then find an Eulerian path over only those edges with Hierholzer's algorithm. Time O(m·n) and space O(m·n); if no Eulerian path exists, you must repeat some passwords, which becomes a harder covering problem."
+    },
+    {
+      "q": "Can you verify a candidate string unlocks the safe in less than O(len · n) time?",
+      "a": "Yes - roll the window: treat each length-n window as a base-k integer and update it in O(1) per digit (drop the leading digit, append the new one), collecting seen values in a hash set or bitset of size k^n. Verification becomes O(len) time and O(k^n) bits of space, or O(len) time and O(m) space with a hash set when only m passwords matter."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n, k;\n    vector<int> a;\n    string res;\n\n    void db(int t, int p) {\n        if (t > n) {\n            if (n % p == 0)\n                for (int i = 1; i <= p; ++i) res += char('0' + a[i]);\n        } else {\n            a[t] = a[t - p];\n            db(t + 1, p);\n            for (int j = a[t - p] + 1; j < k; ++j) {\n                a[t] = j;\n                db(t + 1, t);\n            }\n        }\n    }\n\npublic:\n    string crackSafe(int n_, int k_) {\n        n = n_;\n        k = k_;\n        a.assign(n + 1, 0);\n        res.clear();\n        db(1, 1);\n        for (int i = 0; i < n - 1; ++i) res += res[i];\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-30",
+      "checkedAt": "2026-11-30T04:31:55.468Z"
+    }
+  }
+}

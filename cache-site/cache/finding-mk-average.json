@@ -1,0 +1,52 @@
+{
+  "slug": "finding-mk-average",
+  "title": "Finding MK Average",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-30",
+  "pattern": "Sliding Window with Three-Multiset Partition",
+  "tc": "O(n log m)",
+  "sc": "O(m)",
+  "spaceBreakdown": "- queue<int> q: at most m+1 entries → O(m)\n- multiset small: at most k entries → O(k)\n- multiset mid: at most m entries → O(m)\n- multiset large: at most k entries → O(k)\n- recursion depth: none (all iterative)\n- not counted: constructor parameters, returned int",
+  "approach": "Keep the last m elements in a queue and partition them into three multisets: `small` (the k smallest), `mid` (the m−2k middle), and `large` (the k largest), maintaining the sum of `mid`. On each add, remove the evicted element from whichever set holds it, insert the new element into `mid`, then rebalance sizes and fix boundary ordering with at most one swap per boundary. The answer is `sum / (m-2k)` once the window is full. Correctness follows from the invariant `max(small) ≤ min(mid) ≤ max(mid) ≤ min(large)` with exact sizes k / m−2k / k, so `mid` is always exactly the middle m−2k elements.",
+  "hints": [
+    "When the window of the last m elements slides by one, only one value enters and one leaves - what state could you keep so a query never re-scans all m values or re-sorts them?\nThe statement only ever needs the m−2k values that remain after discarding k from each end, and there can be 10^5 queries.",
+    "Use three multisets - `small` (k smallest), `mid` (m−2k middle), `large` (k largest) - plus the running sum of `mid`. In Example 1 after the window [3,1,10] forms: small={1}, mid={3}, large={10}, sum=3, and the answer is 3/1 = 3.",
+    "add(num):\n    push num to queue\n    if queue size > m: pop oldest, erase it from whichever set contains it (fix sum if from mid)\n    insert num into mid, sum += num\n    if queue size >= m: rebalance()\nrebalance():\n    while small too small: move min of mid to small (sum -= it)\n    while large too small: move max of mid to large (sum -= it)\n    if max(small) > min(mid): swap them (sum += a - b)\n    if min(large) < max(mid): swap them (sum += a - b)\ncalculate():\n    if queue size < m: return -1\n    return sum / (m - 2k)",
+    "All-equal values - every element identical, e.g. m=3, k=1, stream 5,5,5,5:\n`[\"MKAverage\",\"addElement\",\"addElement\",\"addElement\",\"addElement\",\"calculateMKAverage\"]` `[[3,1],[5],[5],[5],[5],[]]` → `[null,null,null,null,null,5]`\n⚠️ Bug: using `>=` instead of `>` in the boundary swap conditions makes equal values swap forever / corrupt the sum → wrong output on the 4th add.\n\nWarm-up partitioning - rebalancing before the window is full locks wrong elements into small/large:\n`[\"MKAverage\",\"addElement\",\"addElement\",\"addElement\",\"calculateMKAverage\"]` `[[3,1],[3],[1],[10],[]]` → `[null,null,null,null,3]`\n⚠️ Bug: filling small/large eagerly during warm-up puts 3 in small and 1 in large permanently → returns 1 instead of 3.\n\nOverflow - sum of mid can reach m × 10^5 = 10^5 × 10^5 = 10^10 > 2^31 − 1:\n`m = 10^5, k = 1`, all elements 10^5 → sum = 10^10.\n⚠️ Bug: storing the middle sum in `int` overflows → returns a garbage/negative average instead of 100000.\n\nDuplicate spanning two sets - the evicted value may exist in both small and mid:\n`m = 3, k = 1`, stream 5,5,5 then add 5 (evicts a 5).\n⚠️ Bug: erasing \"all copies\" or erasing from mid without `sum -= v` when the copy was in small → sum drifts, returns 10 or 0 instead of 5."
+  ],
+  "followUps": [
+    {
+      "q": "What if num can be negative or up to 10^9?",
+      "a": "The three-multiset solution works unchanged, since multisets only compare values; keep the sum in long long (|sum| ≤ m × 10^9). Time stays O(n log m), space O(m)."
+    },
+    {
+      "q": "What if m can be up to 10^9 but there are still only 10^5 calls?",
+      "a": "Multisets already hold at most the number of elements seen (≤ 10^5), so only the queue and sets grow with the call count, not m; the same code runs in O(n log n) time and O(n) space where n is the number of calls."
+    },
+    {
+      "q": "What if calculateMKAverage must return the exact average as a double, or the sum of the middle elements?",
+      "a": "Return `(double)sum / (m - 2k)` or `sum` directly - the structure already maintains exactly that quantity, so it is still O(1) per query with no change to addElement."
+    }
+  ],
+  "code": {
+    "cpp": "class MKAverage {\npublic:\n    MKAverage(int m, int k) : m(m), k(k) {}\n    \n    void addElement(int num) {\n        q.push(num);\n        if ((int)q.size() > m) {\n            int old = q.front(); q.pop();\n            eraseVal(old);\n        }\n        mid.insert(num);\n        sum += num;\n        if ((int)q.size() >= m) rebalance();\n    }\n    \n    int calculateMKAverage() {\n        if ((int)q.size() < m) return -1;\n        return (int)(sum / (m - 2 * k));\n    }\n    \nprivate:\n    int m, k;\n    long long sum = 0; // sum of elements in mid\n    queue<int> q;\n    multiset<int> small, mid, large;\n\n    void eraseVal(int v) {\n        auto it = small.find(v);\n        if (it != small.end()) { small.erase(it); return; }\n        it = mid.find(v);\n        if (it != mid.end()) { mid.erase(it); sum -= v; return; }\n        it = large.find(v);\n        large.erase(it);\n    }\n    void moveMinMidToSmall() {\n        auto it = mid.begin();\n        sum -= *it;\n        small.insert(*it);\n        mid.erase(it);\n    }\n    void moveMaxMidToLarge() {\n        auto it = prev(mid.end());\n        sum -= *it;\n        large.insert(*it);\n        mid.erase(it);\n    }\n    void rebalance() {\n        while ((int)small.size() < k && !mid.empty()) moveMinMidToSmall();\n        while ((int)large.size() < k && !mid.empty()) moveMaxMidToLarge();\n        while (!mid.empty() && !small.empty() && *prev(small.end()) > *mid.begin()) {\n            int a = *prev(small.end()), b = *mid.begin();\n            small.erase(prev(small.end()));\n            mid.erase(mid.begin());\n            small.insert(b);\n            mid.insert(a);\n            sum += a - b;\n        }\n        while (!mid.empty() && !large.empty() && *large.begin() < *prev(mid.end())) {\n            int a = *large.begin(), b = *prev(mid.end());\n            large.erase(large.begin());\n            mid.erase(prev(mid.end()));\n            large.insert(b);\n            mid.insert(a);\n            sum += a - b;\n        }\n    }\n};\n\n/**\n * Your MKAverage object will be instantiated and called as such:\n * MKAverage* obj = new MKAverage(m, k);\n * obj->addElement(num);\n * int param_2 = obj->calculateMKAverage();\n */"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 13,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-30",
+      "checkedAt": "2026-11-30T08:01:57.893Z"
+    }
+  }
+}
