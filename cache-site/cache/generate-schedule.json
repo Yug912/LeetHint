@@ -1,0 +1,53 @@
+{
+  "slug": "generate-schedule",
+  "title": "Generate Schedule",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-30",
+  "pattern": "Constructive Round-Robin Scheduling (Circle Method)",
+  "tc": "O(n^2)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- per-round match list `ms`: up to n/2+1 entries → O(n)\n- scalar bookkeeping (prevA, prevB, loop indices): O(1)\n- not counted: returned schedule vector of n(n−1) matches",
+  "approach": "For n ≤ 4 the schedule is provably impossible (for n = 4, every team must play on exactly alternating days, which cannot accommodate all pairs), so return empty; n = 5 uses the statement's sample schedule. For n ≥ 5, build a double round-robin with the circle method: pad odd n with a dummy team, generate n'−1 rounds where each team plays at most once per round, emit each round's matches on consecutive days, then repeat with home/away flipped. The only conflict risk is the day straddling two rounds; since every round has ≥ 3 real matches for n ≥ 6, we can always start the next round with a match avoiding the two teams of the previous round's last match.",
+  "hints": [
+    "Each team plays 2(n−1) matches, there is exactly one match per day, and a team may never play two days in a row. For n = 4 that means 6 matches spread over 12 days - what does that force about exactly which days each team may play on, and can all 12 ordered pairs fit that way?",
+    "Use the circle-method round robin: fix one team, rotate the rest, giving rounds where every team appears at most once; play all matches of a round on consecutive days, then repeat the whole tournament with venues swapped. For n = 6, round 0 is (0,5),(1,4),(2,3) on three straight days - all disjoint teams, so no back-to-back conflict inside a round.",
+    "if n ≤ 4: return empty\nbuild rounds r = 0..N−2 (N = n, or n+1 with a dummy team if n is odd):\n    matches of round r: (i, (r−i) mod (N−1)) for i < j, plus (r·inv2 mod (N−1), fixed team)\n    if the previous emitted match used teams a, b:\n        move a match avoiding both a and b to the front of this round\n    emit the round's matches day by day (home = lower index)\nrepeat the whole loop with home/away swapped",
+    "**Smallest inputs** - n = 2, 3, 4 have no valid schedule at all.\n`Input: n = 4` → `Expected: []`\n⚠️ Bug: attempting a constructive schedule for n = 4 anyway → returns a 12-match list where some team plays on consecutive days (with 6 games in 12 days every team is forced onto alternating days, which cannot cover all pairs).\n\n**Odd n needs a dummy** - with n = 7 the circle method needs an even count, so one team sits out each round.\n`Input: n = 7` → `Expected: 42 matches, no team on consecutive days`\n⚠️ Bug: forgetting to skip the dummy team's match → schedule contains team index 7, which is not a real team, and match counts exceed n(n−1).\n\n**n = 5 boundary** - rounds have only 2 real matches, so the \"avoid the previous last match\" choice can fail.\n`Input: n = 5` → `Expected: 20 valid matches (e.g. the sample schedule)`\n⚠️ Bug: applying the generic round-block construction with only 2 real matches per round → both matches of the next round can be blocked, producing a back-to-back violation like [0,1] followed by [1,4].\n\n**Tournament seam** - the day joining the last round of the first leg and the first round of the second leg is a boundary too.\n`Input: n = 6` → `Expected: 30 matches, valid across the seam`\n⚠️ Bug: resetting the \"previous match\" tracker when the second leg starts → the first match of the second leg may share a team with the last match of the first leg, e.g. (1,3) immediately followed by (3,5)."
+  ],
+  "followUps": [
+    {
+      "q": "What if each pair must play exactly once instead of twice?",
+      "a": "Drop the second leg entirely and keep only the first circle-method pass; the same within-round and boundary handling applies. Time becomes O(n²) with half the output, space still O(n) auxiliary."
+    },
+    {
+      "q": "What if k matches may be played per day instead of one?",
+      "a": "Each round of the circle method is already a perfect matching, so a whole round fits in one day when k ≥ n/2, giving a schedule of 2(n−1) days; for smaller k, pack ⌊k⌋ disjoint matches per day greedily. Time stays O(n²)."
+    },
+    {
+      "q": "What if we must also minimize the longest gap between consecutive games of the same team (compactness)?",
+      "a": "The circle method already gives each team at most one game per round, so the gap is bounded by about two rounds; improving further leads to the known \"minimum break\" sports-scheduling problem, which is NP-hard in general, so heuristics or exact search (O(exponential)) are used for optimal solutions."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> generateSchedule(int n) {\n        if (n <= 4) return {};\n        if (n == 5)\n            return {{0,1},{2,3},{0,4},{1,2},{3,4},{0,2},{1,3},{2,4},{0,3},{1,4},\n                    {2,0},{3,1},{4,0},{2,1},{4,3},{1,0},{3,2},{4,1},{3,0},{4,2}};\n        int N = (n % 2 == 0) ? n : n + 1;   // even count; team N-1 is a dummy when n is odd\n        int fixedT = N - 1;\n        vector<vector<int>> sched;\n        sched.reserve((size_t)n * (n - 1));\n        int prevA = -1, prevB = -1;\n        for (int c = 0; c < 2; ++c) {           // two legs: second with venues flipped\n            for (int r = 0; r < N - 1; ++r) {\n                vector<vector<int>> ms;\n                int f = (int)((long long)r * (N / 2) % (N - 1)); // partner of fixed team\n                if (fixedT < n) ms.push_back({f, fixedT});\n                for (int i = 0; i < N - 1; ++i) {\n                    int j = ((r - i) % (N - 1) + N - 1) % (N - 1);\n                    if (i < j) ms.push_back({i, j});\n                }\n                if (prevA != -1) {\n                    for (int k = 0; k < (int)ms.size(); ++k) {\n                        int a = ms[k][0], b = ms[k][1];\n                        if (a != prevA && a != prevB && b != prevA && b != prevB) {\n                            swap(ms[k], ms[0]);\n                            break;\n                        }\n                    }\n                }\n                for (auto &m : ms) {\n                    if (c == 0) sched.push_back({m[0], m[1]});\n                    else sched.push_back({m[1], m[0]});\n                }\n                prevA = sched.back()[0];\n                prevB = sched.back()[1];\n            }\n        }\n        return sched;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-30",
+      "checkedAt": "2026-11-30T20:11:14.552Z"
+    }
+  }
+}
