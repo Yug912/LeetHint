@@ -276,6 +276,15 @@ async function fetchSolvedOnLeetCode() {
   }`;
   const slugs = [];
   try {
+    // Signed out, LeetCode can't say what you solved — never guess
+    const who = await fetch('/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
+      body: JSON.stringify({ query: 'query { userStatus { isSignedIn username } }' }),
+      signal: AbortSignal.timeout(8000)
+    });
+    const status = who.ok ? (await who.json())?.data?.userStatus : null;
+    if (!status?.isSignedIn) return null;
     for (let skip = 0, page = 0; page < 80; page++) {
       const res = await fetch('/graphql', {
         method: 'POST',
@@ -422,6 +431,18 @@ function watchForSolves() {
     if (armedSlug !== getCurrentSlug()) { armedUntil = 0; return; }
     armedUntil = 0;   // one solve per Submit
     chrome.runtime.sendMessage({ type: 'PROBLEM_SOLVED', slug: armedSlug }).catch(() => {});
+    markSolvedOnLeetCode(armedSlug);
+  }
+
+  // Also add it to the saved "solved on LeetCode" list straight away, so the
+  // Companies tab ticks it even if the side panel was closed during the submit
+  async function markSolvedOnLeetCode(slug) {
+    try {
+      const key = 'leetcodeSolved';
+      const saved = (await chrome.storage.local.get(key))[key] || {};
+      const slugs = Array.isArray(saved.slugs) ? saved.slugs : [];
+      if (!slugs.includes(slug)) await chrome.storage.local.set({ [key]: { ...saved, slugs: [...slugs, slug], at: saved.at || 0 } });
+    } catch { /* extension reloaded: the next full read picks it up */ }
   }
 
   // Cheap: only look while a submission is pending, at most every 400ms

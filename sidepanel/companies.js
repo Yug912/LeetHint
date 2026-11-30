@@ -3,7 +3,7 @@
 // Premium ones, and open any of them. Data: api/company-lists.js.
 // Every storage call is wrapped: a failure only forgets the last choice.
 
-import { loadCompanyLists, companyOptions, companyProblems, filterProblems, solvedSlugs, progress, pickNext, RECENCY } from '../api/company-lists.js';
+import { loadCompanyLists, companyOptions, companyProblems, filterProblems, progress, pickNext, RECENCY, buildCompanyCsv } from '../api/company-lists.js';
 
 const PAGE = 50;          // rows shown at first and per "Show more"
 const TOP = 50;           // "top 50" progress and the practise button
@@ -16,6 +16,9 @@ let ctx = null;
 let prefs = { company: 'Amazon', difficulty: '', period: '', hideSolved: false, hidePremium: false };
 let shown = PAGE;
 let solved = new Set();
+let mine = {};            // stats.problems (LeetHint score + date)
+let onLeetCodeSet = new Set();
+let lcKnown = false;      // LeetCode's list has been read at least once
 
 export async function initCompanies(context) {
   ctx = context;
@@ -23,7 +26,7 @@ export async function initCompanies(context) {
     company: $('co-company'), diffs: [...document.querySelectorAll('#co-difficulty button')], periods: [...document.querySelectorAll('#co-period button')],
     hideSolved: $('co-hide-solved'), hidePremium: $('co-hide-premium'),
     progressText: $('co-progress-text'), barFill: $('co-bar-fill'),
-    next: $('co-next'), list: $('co-list'), more: $('co-more'), source: $('co-source'), empty: $('co-empty')
+    next: $('co-next'), download: $('co-download-csv'), reportNote: $('co-report-note'), list: $('co-list'), more: $('co-more'), source: $('co-source'), empty: $('co-empty')
   };
   if (!el.company || !el.list) return;
 
@@ -38,6 +41,18 @@ export async function initCompanies(context) {
   el.hideSolved.addEventListener('change', () => { prefs.hideSolved = el.hideSolved.checked; shown = PAGE; savePrefs(); render(); });
   el.hidePremium.addEventListener('change', () => { prefs.hidePremium = el.hidePremium.checked; shown = PAGE; savePrefs(); render(); });
   el.more.addEventListener('click', () => { shown += PAGE; render(); });
+  el.download?.addEventListener('click', downloadCsv);
+  // A solve recorded while the panel is open (stats, or the LeetCode list) → tick it at once
+  try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local' || !doc) return;
+      if (changes.stats) mine = changes.stats.newValue?.problems || {};
+      const lc = changes.leetcodeSolved?.newValue;
+      if (lc?.at) setSolved(new Set(lc.slugs || []));
+      else if (changes.stats && !lcKnown) setSolved(null);
+      if (changes.stats || lc) render();
+    });
+  } catch {}
   el.next.addEventListener('click', () => {
     const p = pickNext(companyProblems(doc, prefs.company), solved, { top: TOP });
     if (p) open(p.slug);
@@ -53,21 +68,36 @@ export async function renderCompanies() {
     if (!doc) { el.empty.hidden = false; el.empty.textContent = 'Company lists could not be loaded. Reload the extension and try again.'; return; }
     fillCompanies();
   }
-  try { solved = solvedSlugs((await chrome.storage.local.get('stats')).stats); } catch { solved = new Set(); }
+  try { mine = (await chrome.storage.local.get('stats')).stats?.problems || {}; } catch { mine = {}; }
+  // Show the last known list at once, then LeetCode's fresh one
+  let saved = null;
+  try { saved = (await chrome.storage.local.get(LC_SOLVED_KEY))[LC_SOLVED_KEY]; } catch {}
+  setSolved(saved?.at ? new Set(saved.slugs || []) : null);
   render();
-  // Also everything solved on LeetCode itself (before LeetHint, or without it)
-  const onLeetCode = await solvedOnLeetCode();
-  if (onLeetCode.size) { solved = new Set([...solved, ...onLeetCode]); render(); }
+  const fresh = await solvedOnLeetCode();
+  if (fresh) { setSolved(fresh); render(); }
 }
+
+// ✓ = Accepted on LeetCode (the real record, read with your own session). Only
+// when LeetCode has never been read (no LeetCode tab open yet, or signed out)
+// are LeetHint's own detected Accepted solves used instead.
+function setSolved(onLeetCode) {
+  onLeetCodeSet = onLeetCode || new Set();
+  lcKnown = !!onLeetCode;
+  solved = onLeetCode ? new Set(onLeetCode) : detectedSolves(mine);
+}
+const detectedSolves = problems => new Set(Object.entries(problems).filter(([, p]) => p?.solved === true).map(([s]) => s));
 
 // Problems the user has Accepted on LeetCode, read through an open LeetCode
 // problem tab (the content script, with the user's own session). Kept for 10
 // minutes; with no LeetCode tab open, the last list read is used.
 const LC_SOLVED_KEY = 'leetcodeSolved';
+const LC_FRESH_MS = 2 * 60000;
+// → Set of slugs, or null when LeetCode has never been read
 async function solvedOnLeetCode() {
   let saved = null;
   try { saved = (await chrome.storage.local.get(LC_SOLVED_KEY))[LC_SOLVED_KEY]; } catch {}
-  if (saved?.at && Date.now() - saved.at < 10 * 60000) return new Set(saved.slugs || []);
+  if (saved?.at && Date.now() - saved.at < LC_FRESH_MS) return new Set(saved.slugs || []);
   try {
     const tabs = await chrome.tabs.query({ url: 'https://leetcode.com/problems/*' });
     for (const tab of tabs) {
@@ -78,7 +108,7 @@ async function solvedOnLeetCode() {
       }
     }
   } catch {}
-  return new Set(saved?.slugs || []);
+  return saved?.at ? new Set(saved.slugs || []) : null;
 }
 
 function fillCompanies() {
@@ -93,7 +123,7 @@ function fillCompanies() {
   if (!options.some(o => o.name === prefs.company)) prefs.company = options[0]?.name || '';
   el.company.value = prefs.company;
   el.source.textContent = doc.problems
-    ? `Ranked by how often each problem comes up in that company's interviews (frequency 0–100). Data: github.com/liquidslr/leetcode-company-wise-problems (thank you!), topped up with the 2022 lists of github.com/hxu296/leetcode-company-wise-problems-2022 where a company has few problems. Community data — it can miss questions.`
+    ? `Ranked by how often each problem comes up in that company's interviews (frequency 0–100). Data: github.com/liquidslr/leetcode-company-wise-problems (thank you!), updated ${doc.source.match(/\((\d{4}-\d{2})/)?.[1] || 'recently'}. Community data — it can miss questions.`
     : `Ranked by how often each problem was reported in that company's interviews. Community data (${doc.source}); older lists can miss recent questions.`;
 }
 
@@ -109,9 +139,20 @@ function render() {
 
   const top = progress(all, solved, TOP);
   const whole = progress(all, solved);
-  // How many the filters leave, so "Easy" showing 612 of 2,324 isn't mistaken for missing problems
-  const filtered = rows.length < all.length ? ` · showing ${rows.length.toLocaleString()} of ${all.length.toLocaleString()}` : '';
-  el.progressText.textContent = `Top ${top.total}: ${top.solved} solved · all ${whole.total.toLocaleString()}: ${whole.solved} solved${filtered}`;
+  // Two separate chips: the top 50, and the whole list
+  const chip = (label, solvedN, total) => {
+    const c = document.createElement('span');
+    c.className = 'co-stat';
+    const l = document.createElement('span');
+    l.className = 'co-stat-label';
+    l.textContent = label;
+    const v = document.createElement('span');
+    v.className = 'co-stat-value';
+    v.textContent = `${solvedN.toLocaleString()} / ${total.toLocaleString()}`;
+    c.append(l, v, ' solved');
+    return c;
+  };
+  el.progressText.replaceChildren(chip(`Top ${top.total}`, top.solved, top.total), chip('All', whole.solved, whole.total));
   el.barFill.style.width = `${top.total ? Math.round(top.solved / top.total * 100) : 0}%`;
 
   const maxFreq = Math.max(1, ...all.map(p => p.freq || 0));
@@ -122,6 +163,26 @@ function render() {
   el.empty.textContent = prefs.period ? 'No problems from this company in that period — try a longer one.' : 'No problems match these filters.';
   el.more.hidden = rows.length <= shown;
   el.more.textContent = `Show more (${rows.length - shown} left)`;
+}
+
+// The list as it is filtered now (every row, not just the ones shown) → a CSV file
+function downloadCsv() {
+  if (!doc) return;
+  const rows = filterProblems(companyProblems(doc, prefs.company), { ...prefs, solved });
+  if (!rows.length) { ctx.showToast?.('Nothing to download: no problems match these filters.'); return; }
+  const csv = buildCompanyCsv(rows, { solved, mine, onLeetCode: onLeetCodeSet });
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  const name = prefs.company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'company';
+  const filters = [prefs.difficulty, { '6m': '6-months', '3m': '3-months', '30d': '30-days' }[prefs.period], prefs.hideSolved && 'unsolved', prefs.hidePremium && 'free'].filter(Boolean);
+  a.href = url;
+  a.download = `leethint-${name}${filters.length ? '-' + filters.join('-').toLowerCase() : ''}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  const done = rows.filter(p => solved.has(p.slug)).length;
+  if (el.reportNote) el.reportNote.textContent = `Downloaded ${rows.length.toLocaleString()} problems (${done} solved).`;
 }
 
 // Built with textContent (not innerHTML) — titles come from a data file
@@ -175,6 +236,19 @@ function row(p, maxFreq, maxTimes) {
 function open(slug) {
   try { chrome.tabs.update({ url: `https://leetcode.com/problems/${slug}/` }); } catch {}
   ctx.switchTab?.('hints');
+}
+
+// A different LeetCode problem → the filters go back to their defaults (the chosen company stays)
+let lastSlug = '';
+export function resetCompanyFilters(slug) {
+  if (!slug || slug === lastSlug) return;
+  const first = !lastSlug;
+  lastSlug = slug;
+  if (first) return;   // the panel just opened: keep what was saved
+  prefs = { ...prefs, difficulty: '', period: '', hideSolved: false, hidePremium: false };
+  shown = PAGE;
+  savePrefs();
+  if (el?.list && doc) render();
 }
 
 function savePrefs() {
