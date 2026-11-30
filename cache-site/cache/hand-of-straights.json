@@ -33,7 +33,8 @@
     "cpp": "class Solution {\npublic:\n    bool isNStraightHand(vector<int>& hand, int groupSize) {\n        int n = hand.size();\n        if (n % groupSize != 0) return false;\n        map<int, int> cnt;\n        for (int x : hand) cnt[x]++;\n        for (auto& [v, c] : cnt) {\n            if (c == 0) continue;\n            for (int i = 1; i < groupSize; i++) {\n                if (cnt[v + i] < c) return false;\n                cnt[v + i] -= c;\n            }\n        }\n        return true;\n    }\n};",
     "python3": "from collections import Counter\n\nclass Solution:\n    def isNStraightHand(self, hand: list[int], groupSize: int) -> bool:\n        n = len(hand)\n        if n % groupSize != 0:\n            return False\n        cnt = Counter(hand)\n        for v in sorted(cnt):\n            c = cnt[v]\n            if c == 0:\n                continue\n            for i in range(1, groupSize):\n                if cnt[v + i] < c:\n                    return False\n                cnt[v + i] -= c\n        return True",
     "javascript": "/**\n * @param {number[]} hand\n * @param {number} groupSize\n * @return {boolean}\n */\nvar isNStraightHand = function(hand, groupSize) {\n    const n = hand.length;\n    if (n % groupSize !== 0) return false;\n    const cnt = new Map();\n    for (const x of hand) cnt.set(x, (cnt.get(x) || 0) + 1);\n    const keys = [...cnt.keys()].sort((a, b) => a - b);\n    for (const v of keys) {\n        const c = cnt.get(v);\n        if (c === 0) continue;\n        for (let i = 1; i < groupSize; i++) {\n            const next = cnt.get(v + i) || 0;\n            if (next < c) return false;\n            cnt.set(v + i, next - c);\n        }\n    }\n    return true;\n};",
-    "java": "import java.util.Map;\nimport java.util.TreeMap;\n\nclass Solution {\n    public boolean isNStraightHand(int[] hand, int groupSize) {\n        int n = hand.length;\n        if (n % groupSize != 0) return false;\n        TreeMap<Integer, Integer> cnt = new TreeMap<>();\n        for (int x : hand) cnt.merge(x, 1, Integer::sum);\n        for (Map.Entry<Integer, Integer> e : cnt.entrySet()) {\n            int v = e.getKey();\n            int c = e.getValue();\n            if (c == 0) continue;\n            for (int i = 1; i < groupSize; i++) {\n                int next = cnt.getOrDefault(v + i, 0);\n                if (next < c) return false;\n                cnt.put(v + i, next - c);\n            }\n        }\n        return true;\n    }\n}"
+    "java": "import java.util.Map;\nimport java.util.TreeMap;\n\nclass Solution {\n    public boolean isNStraightHand(int[] hand, int groupSize) {\n        int n = hand.length;\n        if (n % groupSize != 0) return false;\n        TreeMap<Integer, Integer> cnt = new TreeMap<>();\n        for (int x : hand) cnt.merge(x, 1, Integer::sum);\n        for (Map.Entry<Integer, Integer> e : cnt.entrySet()) {\n            int v = e.getKey();\n            int c = e.getValue();\n            if (c == 0) continue;\n            for (int i = 1; i < groupSize; i++) {\n                int next = cnt.getOrDefault(v + i, 0);\n                if (next < c) return false;\n                cnt.put(v + i, next - c);\n            }\n        }\n        return true;\n    }\n}",
+    "c": "#include <stdlib.h>\n#include <stdbool.h>\n\nstatic int cmp(const void* a, const void* b) {\n    int x = *(const int*)a;\n    int y = *(const int*)b;\n    return (x > y) - (x < y);\n}\n\nbool isNStraightHand(int* hand, int handSize, int groupSize) {\n    if (handSize % groupSize != 0) return false;\n    qsort(hand, handSize, sizeof(int), cmp);\n    int* vals = (int*)malloc(handSize * sizeof(int));\n    int* cnt = (int*)malloc(handSize * sizeof(int));\n    int m = 0;\n    for (int i = 0; i < handSize; ) {\n        int j = i;\n        while (j < handSize && hand[j] == hand[i]) j++;\n        vals[m] = hand[i];\n        cnt[m] = j - i;\n        m++;\n        i = j;\n    }\n    for (int idx = 0; idx < m; idx++) {\n        if (cnt[idx] == 0) continue;\n        int c = cnt[idx];\n        int v = vals[idx];\n        for (int i = 1; i < groupSize; i++) {\n            if (idx + i >= m || vals[idx + i] != v + i || cnt[idx + i] < c) {\n                free(vals);\n                free(cnt);\n                return false;\n            }\n            cnt[idx + i] -= c;\n        }\n    }\n    free(vals);\n    free(cnt);\n    return true;\n}"
   },
   "verified": {
     "compiled": true,
@@ -54,7 +55,23 @@
         "ok": true,
         "examples": "2/2",
         "at": "2026-11-30"
+      },
+      "c": {
+        "ok": true,
+        "examples": "2/2",
+        "at": "2026-11-30"
       }
+    }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    bool isNStraightHand(vector<int>& hand, int groupSize) {\n        int n = hand.size();\n        if (n % groupSize != 0) return false;\n        sort(hand.begin(), hand.end());\n        vector<bool> used(n, false);\n        for (int g = 0; g < n / groupSize; g++) {\n            int start = 0;\n            while (start < n && used[start]) start++;\n            if (start == n) return false;\n            used[start] = true;\n            int prev = hand[start];\n            int count = 1;\n            while (count < groupSize) {\n                int j = start + 1;\n                while (j < n && (used[j] || hand[j] != prev + 1)) j++;\n                if (j == n) return false;\n                used[j] = true;\n                prev = hand[j];\n                count++;\n            }\n        }\n        return true;\n    }\n};",
+    "tc": "O(n^2)",
+    "sc": "O(n)",
+    "slow": "For every group, we re-scan the sorted array from near the beginning to locate each needed consecutive value, re-walking over already-processed or used cards every time instead of jumping straight to the value we need.",
+    "idea": "Count occurrences of each value in a sorted map, then process values in ascending order: for each value with a positive count, deduct that same count from the next groupSize−1 consecutive values in one shot via O(1) map lookups, eliminating all repeated linear scanning.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-11-30"
     }
   }
 }
