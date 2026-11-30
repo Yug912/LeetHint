@@ -1,0 +1,52 @@
+{
+  "slug": "encrypt-and-decrypt-strings",
+  "title": "Encrypt and Decrypt Strings",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Hash Table Precomputation (Reverse Mapping)",
+  "tc": "O(D·L)",
+  "sc": "O(D·L)",
+  "spaceBreakdown": "- unordered_map<char,string> encMap: at most 26 entries → O(1)\n- unordered_map<string,int> dictCount: up to D entries, each key up to 2·L chars → O(D·L)\n- recursion depth: none\n- not counted: input parameters, returned string",
+  "approach": "The key insight is that a dictionary word `w` is a valid decryption of `word2` if and only if `encrypt(w) == word2`. This is because decryption chooses, for each 2-character block, some key whose value matches that block - and encrypting the resulting word reproduces exactly those blocks. So instead of enumerating exponentially many decryptions of `word2`, we pre-encrypt every dictionary word once and store a hash map from encrypted string to count. `encrypt` is a straightforward character-to-value mapping; `decrypt` is a single hash-map lookup.",
+  "hints": [
+    "Decrypting word2 can branch at every 2-character block when multiple keys share the same value - what relationship between a dictionary word and word2 lets you check membership without exploring those branches? word2 can be up to 200 characters.",
+    "Pre-encrypt every dictionary word and store results in a hash map (encrypted string → count). In the example, both \"abcd\" and \"abad\" encrypt to \"eizfeiam\", so the map stores count 2 for that key.",
+    "```\ninit(keys, values, dictionary):\n  char_to_val = map each key to its value\n  for each word in dictionary:\n    enc = encrypt(word)\n    if enc not empty: count[enc] += 1\n\nencrypt(word):\n  result = \"\"\n  for c in word:\n    if c not in char_to_val: return \"\"\n    result += char_to_val[c]\n  return result\n\ndecrypt(word):\n  return count[word] if word in count else 0\n```",
+    "**Char not in keys** - a dictionary word contains a character not present in keys\n`keys=['a'], values=[\"xy\"], dictionary=[\"ab\"], decrypt(\"xy\")` → `Expected: 0`\n⚠️ Bug: skipping unknown chars instead of returning \"\" in encrypt.\n\n**Duplicate encryptions** - two different dictionary words encrypt to the same string\n`keys=['a','b'], values=[\"xy\",\"xy\"], dictionary=[\"aa\",\"bb\"], decrypt(\"xyxy\")` → `Expected: 2`\n⚠️ Bug: storing encrypted words in a set instead of a count map.\n\n**All values identical** - every key maps to the same 2-char value, maximizing collisions\n`keys=['a','b','c'], values=[\"xy\",\"xy\",\"xy\"], dictionary=[\"a\",\"b\",\"c\"], decrypt(\"xy\")` → `Expected: 3`\n⚠️ Bug: deduplicating encrypted strings with a set."
+  ],
+  "followUps": [
+    {
+      "q": "What if the dictionary can be modified at runtime (insertions and deletions)?",
+      "a": "Maintain the count map incrementally. On insert, encrypt the word and increment count[enc]; on delete, decrement. Each update is O(L) where L is the word length, and lookup remains O(|word2|)."
+    },
+    {
+      "q": "What if values[i] can have variable length (1 to 26) instead of always 2?",
+      "a": "The equivalence encrypt(w) == word2 still holds, so the approach is unchanged. The only difference is that word2 length is no longer guaranteed even and encrypted segments have variable length - the hash map lookup works identically."
+    },
+    {
+      "q": "What if you must return all valid decryption strings, not just the count?",
+      "a": "Store a list of dictionary words for each encrypted string instead of just a count. Lookup returns the list in O(|word2|) hash time plus O(k) to copy results, where k is the number of matching words. Space becomes O(total dictionary characters)."
+    }
+  ],
+  "code": {
+    "cpp": "class Encrypter {\n    unordered_map<char, string> encMap;\n    unordered_map<string, int> dictCount;\npublic:\n    Encrypter(vector<char>& keys, vector<string>& values, vector<string>& dictionary) {\n        for (int i = 0; i < (int)keys.size(); i++) {\n            encMap[keys[i]] = values[i];\n        }\n        for (const string& w : dictionary) {\n            string enc = encrypt(w);\n            if (!enc.empty()) {\n                dictCount[enc]++;\n            }\n        }\n    }\n    \n    string encrypt(string word1) {\n        string result;\n        result.reserve(word1.size() * 2);\n        for (char c : word1) {\n            auto it = encMap.find(c);\n            if (it == encMap.end()) return \"\";\n            result += it->second;\n        }\n        return result;\n    }\n    \n    int decrypt(string word2) {\n        auto it = dictCount.find(word2);\n        return it != dictCount.end() ? it->second : 0;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 3,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-30",
+      "checkedAt": "2026-11-30T15:23:05.713Z"
+    }
+  }
+}

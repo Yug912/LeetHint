@@ -1,0 +1,53 @@
+{
+  "slug": "length-of-the-longest-increasing-path",
+  "title": "Length of the Longest Increasing Path",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-30",
+  "pattern": "Longest Increasing Subsequence",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<pair<int,int>> lower: up to n entries → O(n)\n- vector<pair<int,int>> upper: up to n entries → O(n)\n- vector<int> tails inside lis(): up to n entries → O(n)\n- sort(): O(log n) stack\n- recursion: none\n- not counted: input, returned int",
+  "approach": "The path must contain coordinates[k] = (xk, yk). Any point before it in the path needs both coordinates strictly smaller; any point after needs both strictly larger. So split the other points into a \"lower\" group (x<xk and y<yk) and an \"upper\" group (x>xk and y>yk), find the longest chain in each, and add 1 for k itself. Within each group, sort by x ascending and y descending on ties (so two points sharing an x can't both be picked), then run the standard O(n log n) LIS on the y-values using `lower_bound` for strict increase.",
+  "hints": [
+    "If the increasing path must contain coordinates[k], which of the other points could possibly appear before it in the path, and which could appear after it? The constraints allow n up to 10^5, so checking every subsequence is too slow.",
+    "Sort each group by x ascending (y descending on ties), then find the Longest Increasing Subsequence on the y values. For Example 1 with coordinates[k]=[2,2], the lower group is [(0,0)] giving LIS=1 and the upper group is [(5,3)] giving LIS=1, so the answer is 1+1+1=3.",
+    "```\nsplit points into lower (x<xk and y<yk) and upper (x>xk and y>yk)\nsort each by x asc, y desc on ties\nL1 = LIS on y of lower\nL2 = LIS on y of upper\nreturn L1 + 1 + L2\n```",
+    "**Smallest input** - n=1, only the required point exists\n`Input: coordinates = [[5,5]], k = 0` → `Expected: 1`\n⚠️ Bug: returning `lisLow + lisUp` without `+ 1` for the point itself → returns 0\n\n**Ties in x** - multiple points share x, only one can be in the path\n`Input: coordinates = [[1,1],[1,2],[1,3],[2,5]], k = 3` → `Expected: 2`\n⚠️ Bug: sorting equal-x by y ascending, then LIS picks all three [1,1],[1,2],[1,3] → returns 4\n\n**Boundary k with strictness** - k=0, the required point is first\n`Input: coordinates = [[0,0],[1,1],[2,2]], k = 0` → `Expected: 1`\n⚠️ Bug: filtering with `<=` instead of `<` includes the point itself in both halves → returns 5\n\n**Equal y, different x** - two points with same y cannot both be in a strictly increasing path\n`Input: coordinates = [[1,5],[2,5],[3,6]], k = 2` → `Expected: 2`\n⚠️ Bug: using `upper_bound` instead of `lower_bound` in LIS allows equal y values → returns 3"
+  ],
+  "followUps": [
+    {
+      "q": "What if coordinates[k] must be the first element of the path?",
+      "a": "Drop the lower group entirely and return 1 + LIS(upper). Same sort-and-LIS approach, O(n log n) time, O(n) space."
+    },
+    {
+      "q": "What if the path allows x_i <= x_{i+1} (non-strict in x)?",
+      "a": "Sort by x ascending with y ascending on ties and use upper_bound in the LIS step so equal y values are allowed. Still O(n log n) time, O(n) space."
+    },
+    {
+      "q": "What if you must answer many queries, each with a different k?",
+      "a": "Precompute, for every point, the LIS ending at it from the lower-left and the LIS starting at it toward the upper-right, using a Fenwick tree over compressed y-values. O(n log n) preprocessing, O(1) per query, O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maxPathLength(vector<vector<int>>& coordinates, int k) {\n        int xk = coordinates[k][0];\n        int yk = coordinates[k][1];\n        \n        vector<pair<int,int>> lower, upper;\n        for (auto& c : coordinates) {\n            if (c[0] < xk && c[1] < yk) {\n                lower.push_back({c[0], c[1]});\n            } else if (c[0] > xk && c[1] > yk) {\n                upper.push_back({c[0], c[1]});\n            }\n        }\n        \n        return lis(lower) + 1 + lis(upper);\n    }\nprivate:\n    int lis(vector<pair<int,int>>& pts) {\n        sort(pts.begin(), pts.end(), [](const pair<int,int>& a, const pair<int,int>& b){\n            if (a.first != b.first) return a.first < b.first;\n            return a.second > b.second;\n        });\n        vector<int> tails;\n        for (auto& p : pts) {\n            int y = p.second;\n            auto it = lower_bound(tails.begin(), tails.end(), y);\n            if (it == tails.end()) {\n                tails.push_back(y);\n            } else {\n                *it = y;\n            }\n        }\n        return (int)tails.size();\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 5,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-11-30",
+      "checkedAt": "2026-11-30T16:25:07.401Z"
+    }
+  }
+}
