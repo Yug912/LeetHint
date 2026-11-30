@@ -453,6 +453,19 @@ export async function reportHint({ slug, promptVersion, reason, note = '' }) {
   }
 }
 
+// No verified hint file for this problem yet → ask for it (only the problem's
+// name is sent). Fire and forget: a failure changes nothing for the user.
+export async function requestVerified(slug) {
+  if (!slug || !/^[a-z0-9-]+$/.test(slug)) return false;
+  try {
+    const res = await fetch(`${BACKEND_URL}/v1/wanted`, {
+      method: 'POST', headers: await backendHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ slug }), signal: AbortSignal.timeout(6000)
+    });
+    return res.ok;
+  } catch { return false; }
+}
+
 // Feedback from the Stats tab → { ok } or { ok: false, message }
 export async function sendFeedback({ kind = 'other', message, contact = '', version = '' }) {
   try {
