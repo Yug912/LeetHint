@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    vector<int> countMentions(int numberOfUsers, vector<vector<string>>& events) {\n        int n = events.size();\n        vector<int> mentions(numberOfUsers, 0);\n\n        for (auto& e : events) {\n            if (e[0] != \"MESSAGE\") continue;\n            int t = stoi(e[1]);\n\n            // Recompute every user's offline status from scratch\n            // by scanning ALL offline events every time.\n            vector<bool> isOffline(numberOfUsers, false);\n            for (auto& oe : events) {\n                if (oe[0] != \"OFFLINE\") continue;\n                int ot = stoi(oe[1]);\n                int u = stoi(oe[2]);\n                if (ot <= t && t < ot + 60)\n                    isOffline[u] = true;\n            }\n\n            // Parse the mentions string token by token\n            string& s = e[2];\n            int i = 0, len = (int)s.size();\n            while (i < len) {\n                while (i < len && s[i] == ' ') i++;\n                if (i >= len) break;\n                int j = i;\n                while (j < len && s[j] != ' ') j++;\n                string tok = s.substr(i, j - i);\n                i = j;\n                if (tok == \"ALL\") {\n                    for (int u = 0; u < numberOfUsers; u++) mentions[u]++;\n                } else if (tok == \"HERE\") {\n                    for (int u = 0; u < numberOfUsers; u++)\n                        if (!isOffline[u]) mentions[u]++;\n                } else {\n                    int u = stoi(tok.substr(2));\n                    mentions[u]++;\n                }\n            }\n        }\n        return mentions;\n    }\n};",
+    "tc": "O(n·(n + U + L)) where n = events.length, U = numberOfUsers, L = max mentions-string length. For each MESSAGE event we re-scan all n events to rebuild offline status.",
+    "sc": "O(U) for the `isOffline` array rebuilt per message (plus the O(U) output).",
+    "slow": "For every MESSAGE event we re-scan the entire events list to rebuild every user's offline status from scratch, even though earlier offline events never change — the same offline event is examined over and over for each subsequent message.",
+    "idea": "Sort events by timestamp (OFFLINE before MESSAGE on ties) and process them in one pass, maintaining an `offlineUntil[u]` array that is updated incrementally — each OFFLINE event writes once, and each MESSAGE event reads the current state directly, eliminating the repeated full rescans.",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-11-30"
+    }
   }
 }
