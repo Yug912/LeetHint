@@ -70,6 +70,16 @@ if [ $# -eq 0 ]; then
 fi
 ARGS+=(${EXTRA[@]+"${EXTRA[@]}"})   # bash 3.2 + set -u: an empty array must not be expanded
 
+# Problems users opened that had no verified hints (tools/wanted.mjs) go FIRST
+git fetch -q origin main 2>/dev/null
+WANTED=(); while read -r s; do [ -n "$s" ] && WANTED+=(--only "$s"); done < <(node tools/wanted.mjs --max 10 2>/dev/null)
+if [ ${#WANTED[@]} -gt 0 ]; then
+  echo "Asked for by users: $(( ${#WANTED[@]} / 2 )) problem(s) first"
+  node tools/prefill.mjs "${WANTED[@]}" --ignore-live ${EXTRA[@]+"${EXTRA[@]}"} 2>&1 | grep -v '^LeetHint:'
+  # anything those runs couldn't fully verify gets the strict check right away
+  node tools/strict-check.mjs "${WANTED[@]}" --concurrency 2 --no-publish 2>&1 | grep -v '^LeetHint:' | tail -3
+fi
+
 # The client's own "LeetHint: ..." lines are noise here; the full log is in logs/
 node tools/prefill.mjs "${ARGS[@]}" 2>&1 | grep -v '^LeetHint:'
 stop_worker; STARTED=""

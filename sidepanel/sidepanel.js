@@ -2,6 +2,7 @@
 // Connects everything: problem data, hints, score, stats
 // Loaded as an ES module (see sidepanel.html)
 
+import { requestVerified } from '../api/ai.js';
 import { generateHints, validateSolutionCode, compareComplexity, checkBackend,
          translateSolution, fetchStaticHints, fetchVerifiedHints, LANGUAGES } from '../api/ai.js';
 import { VERIFIED_ONLY, LIVE_FALLBACK } from '../api/config.js';
@@ -586,6 +587,7 @@ async function loadVerifiedHints(myId, problem, cacheKey) {
     // A saved copy that WAS verified but is gone now (taken down after a report) must not come back
     const saved = (await chrome.storage.local.get(cacheKey).catch(() => ({})))[cacheKey];
     if (saved?.source === 'static') await chrome.storage.local.remove(cacheKey).catch(() => {});
+    requestVerified(problem.slug);   // the pre-fill on the Mac does this problem first
     if (LIVE_FALLBACK) return false;
     showState('error', 'Hints for this problem are still being verified. LeetHint only shows hints and solutions that passed its correctness checks, so every hint you see is right. Check back soon — new problems are usually verified within a day.', '⏳');
     DOM.btnAddKeyError.hidden = true;
