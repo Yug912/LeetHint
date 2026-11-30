@@ -2,9 +2,8 @@
 """
 Builds LeetHint's company data from liquidslr/leetcode-company-wise-problems
 (https://github.com/liquidslr/leetcode-company-wise-problems — lists updated
-2026-10; no licence file: used with credit, removed if the author objects),
-merged with the older hxu296/leetcode-company-wise-problems-2022 lists (MIT)
-already in this repo.
+2026-10; no licence file: used with credit, removed if the author objects).
+Only this data is used (the older 2022 lists were dropped on 2026-11-30).
 
   python3 -I data/build_company_data.py            # clones the repo (data only) into a temp dir
   python3 -I data/build_company_data.py <clone>    # or use an existing clone
@@ -13,24 +12,20 @@ Writes
   data/company-problems.json  — the Companies tab:
     { source, builtAt, problems: [[slug, title, diff, premium], ...],
       companies: { "Amazon": [[problemIndex, freq, recency, oldCount], ...] } }
-      freq     frequency score 0-100 from the new lists (null: only in the 2022 list)
+      freq     frequency score 0-100
       diff     "E" | "M" | "H" | ""        premium 0/1 (LeetCode's own flag)
-      recency  0 last 30 days · 1 last 3 months · 2 last 6 months · 3 older · 4 only in the 2022 list
-      oldCount times reported in the 2022 list (0: not in it)
-    Rows: new-list problems by frequency; a company with fewer than MERGE_BELOW
-    new problems gets its 2022 problems appended (recency 4).
-  data/companies.json — "Asked by" (top 4 companies per problem): { slug: [company, ...] },
-    by frequency in the new lists, topped up from the old tags.
+      recency  0 last 30 days · 1 last 3 months · 2 last 6 months · 3 older
+      oldCount always 0 (kept for the format)
+    Rows: by frequency; companies with fewer than MIN_PROBLEMS problems are left out.
+  data/companies.json — "Asked by" (top 4 companies per problem by frequency): { slug: [company, ...] }.
 Nothing in the clone is executed: only its CSV files are read.
 """
 import csv, json, os, re, ssl, subprocess, sys, tempfile, datetime, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = "https://github.com/liquidslr/leetcode-company-wise-problems.git"
-MERGE_BELOW = 30     # a company with fewer new problems also gets its 2022 list
 MIN_PROBLEMS = 5     # smaller lists aren't worth a dropdown entry
 PERIODS = [("1. Thirty Days.csv", 0), ("2. Three Months.csv", 1), ("3. Six Months.csv", 2)]
-ALIASES = {"facebook": "Meta", "tiktok": "TikTok"}   # old (2022) spelling → new name
 
 ctx = ssl.create_default_context(cafile="/etc/ssl/cert.pem" if os.path.exists("/etc/ssl/cert.pem") else None)
 norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
@@ -108,35 +103,12 @@ def main():
     new = new_lists(root)
     print(f"{len(new)} companies in the new lists")
 
-    # The 2022 lists, kept beside the data (not shipped): copied once from the old files
-    legacy, legacy_tags = os.path.join(HERE, "company-problems-2022.json"), os.path.join(HERE, "companies-2022.json")
-    if not os.path.exists(legacy):
-        with open(os.path.join(HERE, "company-problems.json")) as f, open(legacy, "w") as g: g.write(f.read())
-    if not os.path.exists(legacy_tags):
-        with open(os.path.join(HERE, "companies.json")) as f, open(legacy_tags, "w") as g: g.write(f.read())
-    old = json.load(open(legacy))["companies"]
-    old_tags = json.load(open(legacy_tags))
-    by_norm = {norm(c): c for c in new}
-    rename = lambda c: ALIASES.get(norm(c)) or by_norm.get(norm(c)) or c
-
     companies = {}
-    names = set(new) | {rename(c) for c in old}
-    for company in sorted(names, key=str.lower):
+    for company in sorted(new, key=str.lower):
         rows = []
-        fresh = new.get(company, {})
-        for slug, (title, freq, diff, rec) in sorted(fresh.items(), key=lambda kv: (-kv[1][1], kv[1][3], kv[1][0])):
+        for slug, (title, freq, diff, rec) in sorted(new[company].items(), key=lambda kv: (-kv[1][1], kv[1][3], kv[1][0])):
             d, paid = meta.get(slug, (diff, 0))
             rows.append([slug, title, freq, d or diff, paid, rec, 0])
-        old_rows = next((v for k, v in old.items() if rename(k) == company), [])
-        old_count = {r[0]: r[2] for r in old_rows}
-        for r in rows:
-            r[6] = old_count.get(r[0], 0)
-        if len(fresh) < MERGE_BELOW:
-            have = {r[0] for r in rows}
-            for slug, title, count, diff, paid, *_ in old_rows:
-                if slug not in have:
-                    d, p = meta.get(slug, (diff, paid))
-                    rows.append([slug, title, None, d or diff, p, 4, count])
         if len(rows) >= MIN_PROBLEMS:
             companies[company] = rows
 
@@ -150,7 +122,7 @@ def main():
                 problems.append([slug, title, diff, paid])
     companies = {c: [[index[r[0]], r[2], r[5], r[6]] for r in rows] for c, rows in companies.items()}
     doc = {
-        "source": f"github.com/liquidslr/leetcode-company-wise-problems ({commit}), with older lists from github.com/hxu296/leetcode-company-wise-problems-2022 (MIT)",
+        "source": f"github.com/liquidslr/leetcode-company-wise-problems ({commit})",
         "builtAt": datetime.date.today().isoformat(),
         "problems": problems,
         "companies": companies,
@@ -158,26 +130,17 @@ def main():
     with open(os.path.join(HERE, "company-problems.json"), "w") as f:
         json.dump(doc, f, separators=(",", ":"), ensure_ascii=False)
 
-    # "Asked by": top 4 companies per problem by frequency, topped up with the old tags
+    # "Asked by": the top 4 companies per problem, by frequency
     seen = {}
     for company, rows in new.items():
         for slug, (title, freq, diff, rec) in rows.items():
             seen.setdefault(slug, []).append((-freq, rec, company))
-    tags = {}
-    for slug in set(seen) | set(old_tags):
-        top = [c for _, _, c in sorted(seen.get(slug, []))][:4]
-        for c in old_tags.get(slug, []):
-            c = rename(c)
-            if len(top) < 4 and c not in top:
-                top.append(c)
-        if top:
-            tags[slug] = top
+    tags = {slug: [c for _, _, c in sorted(v)][:4] for slug, v in seen.items()}
     with open(os.path.join(HERE, "companies.json"), "w") as f:
         json.dump(tags, f, separators=(",", ":"), ensure_ascii=False)
 
     total = sum(len(v) for v in companies.values())
-    merged = sum(1 for c, v in companies.items() if any(r[2] == 4 for r in v))
-    print(f"\ncompany-problems.json: {len(companies)} companies, {total} rows ({merged} topped up with 2022 data), "
+    print(f"\ncompany-problems.json: {len(companies)} companies, {total} rows, "
           f"{os.path.getsize(os.path.join(HERE, 'company-problems.json')) // 1024} KB")
     print(f"companies.json: {len(tags)} problems, {os.path.getsize(os.path.join(HERE, 'companies.json')) // 1024} KB")
     for c in ("Amazon", "Google", "Meta", "Microsoft"):

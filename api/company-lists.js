@@ -100,3 +100,27 @@ export function pickNext(list, solved, { top = 50, random = Math.random } = {}) 
   const pool = list.slice(0, top).filter(p => !solved.has(p.slug) && !p.premium);
   return pool.length ? pool[Math.floor(random() * pool.length)] : null;
 }
+
+// ── CSV report: one company's problems, what you solved and how ──
+// rows: companyProblems() output (already filtered); solved: Set of slugs;
+// mine: stats.problems from LeetHint (score, date); onLeetCode: Set solved on LeetCode itself
+export const COMPANY_CSV_COLUMNS = ['Rank', 'Problem', 'Difficulty', 'Frequency (0-100)', 'Last asked', 'Premium',
+  'Solved', 'Solved via', 'Your score', 'Solved on', 'Link'];
+const cell = v => {
+  const s = v === null || v === undefined ? '' : String(v);
+  const safe = /^[=+\-@]/.test(s) ? "'" + s : s;               // no spreadsheet formulas
+  return /[",\n\r]/.test(safe) || safe !== s ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+export function buildCompanyCsv(rows, { solved = new Set(), mine = {}, onLeetCode = new Set() } = {}) {
+  const lines = rows.map(p => {
+    const m = mine[p.slug];
+    const isSolved = solved.has(p.slug);                       // the same ✓ as the list
+    const viaLeetHint = isSolved && m?.solved === true;         // LeetHint saw the Accepted
+    return [p.rank, p.title, p.difficulty || '', p.freq != null ? Math.round(p.freq) : '',
+      RECENCY[p.recency] || '', p.premium ? 'Yes' : 'No', isSolved ? 'Yes' : 'No',
+      !isSolved ? '' : viaLeetHint ? 'LeetHint' : 'LeetCode',
+      viaLeetHint && m.score != null ? m.score : '', viaLeetHint ? m.solvedOn || '' : '',
+      `https://leetcode.com/problems/${p.slug}/`].map(cell).join(',');
+  });
+  return '﻿' + [COMPANY_CSV_COLUMNS.join(','), ...lines].join('\r\n') + '\r\n';   // BOM: Excel reads UTF-8
+}

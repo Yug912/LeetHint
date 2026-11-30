@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadCompanyLists, companyOptions, companyProblems, filterProblems, solvedSlugs, progress, pickNext, companyLabel } from '../api/company-lists.js';
+import { loadCompanyLists, companyOptions, companyProblems, filterProblems, solvedSlugs, progress, pickNext, companyLabel, buildCompanyCsv } from '../api/company-lists.js';
 
 const DOC = {
   source: 'test', builtAt: '2026-11-10',
@@ -63,7 +63,7 @@ test('loading: a bad or missing file gives null, never an error', async () => {
   assert.equal(companyProblems(doc, 'Amazon').length, 4);
 });
 
-test('the bundled data file (liquidslr + 2022): big companies, sorted by frequency, valid rows', () => {
+test('the bundled data file (liquidslr only): big companies, sorted by frequency, valid rows', () => {
   const doc = JSON.parse(readFileSync(new URL('../data/company-problems.json', import.meta.url), 'utf8'));
   assert.ok(Array.isArray(doc.problems) && doc.problems.length > 3000);
   assert.ok(Object.keys(doc.companies).length > 200);
@@ -76,11 +76,9 @@ test('the bundled data file (liquidslr + 2022): big companies, sorted by frequen
     assert.ok(list.some(p => p.recency === 0), `${c} has problems from the last 30 days`);
   }
   assert.equal(companyProblems(doc, 'Amazon')[0].slug, 'two-sum');
-  // the 2022 rows come after the new ones and only for small companies
-  for (const [c, rows] of Object.entries(doc.companies)) {
-    const firstOld = rows.findIndex(r => r[2] === 4);
-    if (firstOld >= 0) assert.ok(rows.slice(firstOld).every(r => r[2] === 4), `${c}: 2022 rows last`);
-  }
+  // only the new lists: no 2022 rows, every row has a frequency
+  assert.ok(Object.values(doc.companies).flat().every(r => typeof r[1] === 'number' && r[2] <= 3));
+  assert.doesNotMatch(doc.source, /2022/);
   assert.ok(doc.problems.filter(p => p[2]).length / doc.problems.length > 0.98, 'difficulty known for nearly every problem');
 });
 
@@ -111,5 +109,41 @@ test('problems solved on LeetCode itself (not only with LeetHint) get the ✓', 
   assert.match(content, /filters: \{ status: 'AC' \}/);
   const tab = readFileSync(new URL('../sidepanel/companies.js', import.meta.url), 'utf8');
   assert.match(tab, /type: 'GET_SOLVED_ON_LEETCODE'/);
-  assert.match(tab, /solved = new Set\(\[\.\.\.solved, \.\.\.onLeetCode\]\)/);
+  // LeetCode's Accepted list decides the ✓; LeetHint's own detected solves only until it's been read
+  assert.match(tab, /solved = onLeetCode \? new Set\(onLeetCode\) : detectedSolves\(mine\)/);
+  assert.match(tab, /p\?\.solved === true/);
+  // signed out → no list (never a guess); an Accepted is added at once, even with the panel closed
+  assert.match(content, /if \(!status\?\.isSignedIn\) return null;/);
+  assert.match(content, /markSolvedOnLeetCode\(armedSlug\)/);
+  assert.doesNotMatch(readFileSync(new URL('../sidepanel/sidepanel.html', import.meta.url), 'utf8'), /id="btn-solved"/);
+});
+
+test('Companies tab: no "showing X of Y"; filters reset when the problem changes', () => {
+  const tab = readFileSync(new URL('../sidepanel/companies.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(tab, /showing \$\{rows\.length/);
+  assert.match(tab, /export function resetCompanyFilters\(slug\)/);
+  assert.match(tab, /difficulty: '', period: '', hideSolved: false, hidePremium: false/);
+  const panel = readFileSync(new URL('../sidepanel/sidepanel.js', import.meta.url), 'utf8');
+  assert.match(panel, /resetCompanyFilters\(slug\)/);
+});
+
+test('company CSV: every row, solved via LeetHint (score, date) or LeetCode, safe cells', () => {
+  const rows = [
+    { rank: 1, slug: 'two-sum', title: 'Two Sum', difficulty: 'Easy', freq: 99.6, recency: 0, premium: false },
+    { rank: 2, slug: 'lru-cache', title: 'LRU Cache, "design"', difficulty: 'Medium', freq: 80, recency: 2, premium: false },
+    { rank: 3, slug: 'meeting-rooms-ii', title: '=Meeting Rooms II', difficulty: 'Medium', freq: 50, recency: 3, premium: true },
+    { rank: 4, slug: 'not-done', title: 'Not Done', difficulty: 'Hard', freq: 10, recency: 1, premium: false }
+  ];
+  const csv = buildCompanyCsv(rows, {
+    solved: new Set(['two-sum', 'lru-cache']),
+    mine: { 'two-sum': { solved: true, score: 80, solvedOn: '2026-11-20' }, 'not-done': { solved: true, score: 40 } },
+    onLeetCode: new Set(['lru-cache'])
+  });
+  const lines = csv.replace(/^\uFEFF/, '').trim().split('\r\n');
+  assert.equal(lines.length, 5);
+  assert.match(lines[0], /^Rank,Problem,Difficulty/);
+  assert.equal(lines[1], '1,Two Sum,Easy,100,last 30 days,No,Yes,LeetHint,80,2026-11-20,https://leetcode.com/problems/two-sum/');
+  assert.equal(lines[2], '2,"LRU Cache, ""design""",Medium,80,last 6 months,No,Yes,LeetCode,,,https://leetcode.com/problems/lru-cache/');
+  assert.match(lines[3], /^3,"'=Meeting Rooms II",Medium,50,older,Yes,No,,,,/);
+  assert.match(lines[4], /^4,Not Done,Hard,10,last 3 months,No,No,,,,/);
 });
