@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    int secondMinimum(int n, vector<vector<int>>& edges, int time, int change) {\n        vector<vector<int>> adj(n + 1);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        // Step 1: plain BFS to find shortest hop-count to n\n        vector<int> hops(n + 1, -1);\n        queue<int> bq;\n        hops[1] = 0;\n        bq.push(1);\n        while (!bq.empty()) {\n            int u = bq.front(); bq.pop();\n            for (int v : adj[u])\n                if (hops[v] == -1) {\n                    hops[v] = hops[u] + 1;\n                    bq.push(v);\n                }\n        }\n        // Second-min path uses at most hops[n]+2 edges; derive a time bound\n        int maxHops = hops[n] + 2;\n        int bound  = (maxHops + 1) * (time + change);\n\n        // Step 2: BFS over (node, arrivalTime) states, storing ALL distinct\n        //         arrival times per node (no pruning to top-2)\n        vector<set<int>> times(n + 1);\n        queue<pair<int,int>> q;\n        q.push({1, 0});\n        times[1].insert(0);\n        while (!q.empty()) {\n            auto [u, t] = q.front(); q.pop();\n            int depart = t;\n            int cyc = depart / change;\n            if (cyc % 2 == 1) depart = (cyc + 1) * change; // wait for green\n            int arrive = depart + time;\n            if (arrive > bound) continue;\n            for (int v : adj[u]) {\n                if (!times[v].count(arrive)) {\n                    times[v].insert(arrive);\n                    q.push({v, arrive});\n                }\n            }\n        }\n        // Step 3: second smallest distinct arrival time at node n\n        vector<int> res(times[n].begin(), times[n].end());\n        sort(res.begin(), res.end());\n        for (int i = 1; i < (int)res.size(); i++)\n            if (res[i] > res[0]) return res[i];\n        return -1;\n    }\n};",
+    "tc": "O(V² · (time + change))",
+    "sc": "O(V² · (time + change))",
+    "slow": "The brute force stores and explores every distinct (node, arrival-time) pair, re-visiting the same node at countless time values that can never be among the two smallest — the state space blows up with the time bound rather than with the graph size.",
+    "idea": "The second-shortest path in hop count is at most 2 hops longer than the shortest (detour to a neighbor and back), so we only need the smallest and second-smallest hop counts per node — a single BFS tracking d1[] and d2[] captures both, and the actual clock time is computed afterward by simulating the traffic signal along exactly d2[n] hops.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-11-30"
+    }
   }
 }

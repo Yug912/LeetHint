@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    int mostProfitablePath(vector<vector<int>>& edges, int bob, vector<int>& amount) {\n        int n = amount.size();\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n        long long ans = LLONG_MIN;\n        // Try every leaf as Alice's destination\n        for (int leaf = 1; leaf < n; leaf++) {\n            if (adj[leaf].size() != 1) continue; // not a leaf\n            // Recompute Alice's path from 0 to this leaf via BFS\n            vector<int> alicePath = bfsPath(adj, 0, leaf, n);\n            // Recompute Bob's path from bob to 0 via BFS (same every time!)\n            vector<int> bobPath = bfsPath(adj, bob, 0, n);\n            // Record Bob's arrival time at each node on his path\n            unordered_map<int,int> bobTime;\n            for (int t = 0; t < (int)bobPath.size(); t++)\n                if (!bobTime.count(bobPath[t]))\n                    bobTime[bobPath[t]] = t;\n            // Simulate Alice's walk, comparing her time with Bob's\n            long long income = 0;\n            for (int t = 0; t < (int)alicePath.size(); t++) {\n                int node = alicePath[t];\n                if (!bobTime.count(node))       income += amount[node];\n                else if (bobTime[node] <  t)    { /* Bob already opened */ }\n                else if (bobTime[node] == t)    income += amount[node] / 2;\n                else                            income += amount[node];\n            }\n            ans = max(ans, income);\n        }\n        return (int)ans;\n    }\nprivate:\n    vector<int> bfsPath(vector<vector<int>>& adj, int start, int end, int n) {\n        vector<int> parent(n, -1);\n        vector<char> vis(n, 0);\n        queue<int> q;\n        q.push(start); vis[start] = 1;\n        while (!q.empty()) {\n            int u = q.front(); q.pop();\n            if (u == end) break;\n            for (int v : adj[u])\n                if (!vis[v]) { vis[v] = 1; parent[v] = u; q.push(v); }\n        }\n        vector<int> path;\n        for (int cur = end; cur != -1; cur = parent[cur])\n            path.push_back(cur);\n        reverse(path.begin(), path.end());\n        return path;\n    }\n};",
+    "tc": "O(n²)",
+    "sc": "O(n)",
+    "slow": "The brute force runs a full BFS to recompute Bob's path (bob→0) for every candidate leaf, even though Bob's route is identical every time. It also redoes a separate BFS for Alice's path to each leaf, ignoring that all root-to-leaf paths share prefixes.",
+    "idea": "Bob's path is fixed, so compute it once: a single BFS from node 0 gives parent[] and depth[] (depth = Alice's arrival time); then walk from bob to 0 via parent pointers to record Bob's arrival time at each node. Now one DFS from node 0 carrying Alice's running income suffices — at each node, compare depth[u] (Alice's time) with bobTime[u] (Bob's time) to decide full / half / zero contribution, and update the answer at every leaf.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-11-30"
+    }
   }
 }
