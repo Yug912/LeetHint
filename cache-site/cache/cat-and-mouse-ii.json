@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    bool canMouseWin(vector<string>& grid, int catJump, int mouseJump) {\n        int rows = grid.size(), cols = grid[0].size();\n        int n = rows * cols;\n        int sm = 0, sc = 0, fd = 0;\n        for (int i = 0; i < rows; i++)\n            for (int j = 0; j < cols; j++) {\n                if (grid[i][j] == 'M') sm = i * cols + j;\n                else if (grid[i][j] == 'C') sc = i * cols + j;\n                else if (grid[i][j] == 'F') fd = i * cols + j;\n            }\n\n        map<tuple<int,int,int,int>, int> memo;\n\n        function<int(int,int,int,int)> solve = [&](int m, int c, int turn, int moves) -> int {\n            if (m == c || c == fd) return 2;\n            if (m == fd) return 1;\n            if (moves >= 1000) return 2;\n\n            auto key = make_tuple(m, c, turn, moves);\n            auto it = memo.find(key);\n            if (it != memo.end()) return it->second;\n\n            int jump = (turn == 0) ? mouseJump : catJump;\n            int pos = (turn == 0) ? m : c;\n            int r = pos / cols, cc = pos % cols;\n            int dr[4] = {1,-1,0,0}, dc[4] = {0,0,1,-1};\n\n            vector<int> nexts;\n            nexts.push_back(pos);\n            for (int d = 0; d < 4; d++)\n                for (int s = 1; s <= jump; s++) {\n                    int nr = r + dr[d]*s, nc = cc + dc[d]*s;\n                    if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] == '#') break;\n                    nexts.push_back(nr * cols + nc);\n                }\n\n            int result;\n            if (turn == 0) {\n                bool win = false;\n                for (int np : nexts)\n                    if (solve(np, c, 1, moves + 1) == 1) { win = true; break; }\n                result = win ? 1 : 2;\n            } else {\n                bool win = false;\n                for (int np : nexts)\n                    if (solve(m, np, 0, moves + 1) == 2) { win = true; break; }\n                result = win ? 2 : 1;\n            }\n\n            memo[key] = result;\n            return result;\n        };\n\n        return solve(sm, sc, 0, 0) == 1;\n    }\n};",
+    "tc": "O(n² · 1000 · (catJump + mouseJump) · log(n² · 1000)) where n = rows · cols",
+    "sc": "O(n² · 1000)",
+    "slow": "The brute force uses the literal 1000-turn limit from the problem statement instead of the tighter 2n bound, creating roughly 8× more states for the largest grids. It also uses a std::map for memoization (O(log S) per lookup vs O(1) for a flat array) and recomputes the valid-move list from scratch at every state instead of precomputing it once.",
+    "idea": "Two insights close the gap: (1) By the pigeonhole principle, the game cannot exceed 2·rows·cols turns without a (mouse, cat, turn) triple repeating, so capping turns at 2n instead of 1000 shrinks the state space dramatically. (2) Precompute each position's jump adjacency list once, then use a flat array indexed by (mouse, cat, turn, moves) for O(1) access and fill it bottom-up from terminal states backward — this eliminates the map's log factor, the per-state move recomputation, and the recursion overhead all at once.",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-12-01"
+    }
   }
 }
