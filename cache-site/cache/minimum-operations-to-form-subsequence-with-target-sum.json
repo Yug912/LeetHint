@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    int minOperations(vector<int>& nums, int target) {\n        long long total = 0;\n        for (int x : nums) total += x;\n        if (total < target) return -1;\n\n        int ops = 0;\n        while (true) {\n            // Try to build the target bit by bit (LSB -> MSB) with the current array.\n            vector<char> used(nums.size(), 0);\n            bool ok = true;\n            for (int b = 0; b < 31 && ok; b++) {\n                if (!((target >> b) & 1)) continue;\n                long long need = 1LL << b, have = 0;\n                // greedily grab largest unused elements <= 2^b\n                for (int v = b; v >= 0 && have < need; v--) {\n                    for (int i = 0; i < (int)nums.size(); i++) {\n                        if (!used[i] && nums[i] == (1LL << v) && have + (1LL << v) <= need) {\n                            used[i] = 1;\n                            have += 1LL << v;\n                        }\n                    }\n                }\n                if (have < need) {\n                    // can't fill this bit: split the smallest element strictly bigger than 2^b\n                    int best = -1;\n                    for (int i = 0; i < (int)nums.size(); i++)\n                        if (nums[i] > need && (best == -1 || nums[i] < nums[best])) best = i;\n                    long long v = nums[best];\n                    nums.erase(nums.begin() + best);\n                    nums.push_back(v / 2);\n                    nums.push_back(v / 2);\n                    ops++;\n                    ok = false; // restart the whole bit sweep on the new array\n                }\n            }\n            if (ok) return ops;\n        }\n    }\n};",
+    "tc": "O(n² · log(target)) — up to O(n · log(target)) splits, each followed by a full O(n · log(target)) re-scan of all bits and elements",
+    "sc": "O(n)",
+    "slow": "Every time one split happens, the brute force throws away all its work and restarts the entire bit sweep from scratch, re-scanning the whole array (and re-marking used elements) for every bit of target. It also physically simulates the array with erase/push_back instead of just counting powers of two.",
+    "idea": "Only counts per exponent matter, not the array itself: keep cnt[b] = number of 2^b's, maintain a running \"pool\" of leftover pieces as you sweep bits LSB→MSB (halving the pool each bit, since unused 2^b's become two 2^(b-1)'s for the next bit). When a set bit of target lacks pieces, find the next larger available power 2^j in O(1) amortized, pay j−b operations, and add 2^(j−b)−1 pieces to the pool — no restart, no simulation, giving O(n + log V) time and O(1) space.",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-12-01"
+    }
   }
 }
