@@ -25,7 +25,7 @@ test('with ADAPTION_API_KEY: interview turns go to Adaption (Qwen3.5-397B, no th
   assert.equal(r.status, 200);
   assert.match(calls[0].url, /adaptionlabs\.ai/);
   assert.equal(calls[0].body.model, 'qwen3.5-397b');
-  assert.equal(calls[0].body.reasoning_effort, 'low');
+  assert.equal(calls[0].body.reasoning_effort, 'none');
   calls.length = 0;
   await (await post(env, { action: 'hints', problem })).text();
   assert.ok(calls.length > 0 && calls.every(c => !/adaptionlabs/.test(c.url)), 'hints must not use the paid credit');

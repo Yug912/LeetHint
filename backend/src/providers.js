@@ -301,7 +301,9 @@ function maxTokensFor(cfg, prompt, wanted) {
 // Reasoning effort ('low' | 'medium' | 'high') — only GPT-OSS models take the
 // parameter; sending it to others can get the request rejected
 function reasoningParams(cfg, model, effort, easy = false) {
-  if (cfg.name === 'Adaption') return { reasoning_effort: 'low' };   // a spoken turn must come back fast
+  // A spoken turn must come back fast: even 'low' made Qwen think ~25 s before every reply
+  // (measured 2026-12-01: 'low' 27 s to the first word, 'none' 1.2 s, same reply quality)
+  if (cfg.name === 'Adaption') return { reasoning_effort: 'none' };
   if (!effort || !/gpt-oss/i.test(model)) return {};
   // Under a tight tokens/minute cap, "high" thinking can use up the whole
   // token budget before a single word of the answer is written
