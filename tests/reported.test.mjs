@@ -63,3 +63,10 @@ test('Fix and "wrong solution" reports need a real failing test from LeetCode', 
   const panel = readFileSync(new URL('../sidepanel/sidepanel.js', import.meta.url), 'utf8');
   assert.match(panel, /if \(!extras\.looksLikeFailingTest\(failure\)\)/);
 });
+
+test('all jobs share one publish gap (Cloudflare Pages: 500 builds a month)', () => {
+  const src = readFileSync(new URL('../tools/publish-cache.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const MIN_GAP_MIN = 120;/);
+  assert.match(src, /if \(!args\.has\('--now'\) && waitMin > 0\)/);
+  assert.match(src, /writeFileSync\(LAST, JSON\.stringify\(\{ at: Date\.now\(\), what \}\)/);
+});

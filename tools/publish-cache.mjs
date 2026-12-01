@@ -5,6 +5,7 @@
 //   node tools/publish-cache.mjs              # bring origin's files in, then publish ours
 //   node tools/publish-cache.mjs --pull-only  # only bring origin's files in (start of a run)
 //   node tools/publish-cache.mjs --dry-run    # say what would happen
+//   node tools/publish-cache.mjs --now        # publish now, even within the 2-hour gap (Pages build limit)
 //
 // 1. Pull in: every cache-site/cache/<slug>.json on origin/main that is
 //    missing here, or older than the current prompt version here, is written
@@ -80,6 +81,19 @@ console.log(`${toPublish.length} file(s) to publish, ${toRemove.length} unverifi
             (dry ? ': ' + [...toPublish, ...toRemove.map(f => '-' + f)].slice(0, 10).join(', ') : ''));
 if (dry) process.exit(0);
 
+// Cloudflare Pages: every push to main is a build, and the free plan has 500 a month.
+// All the jobs (pre-fill, strict check, translations, brute force, Feature 5) share ONE
+// gap: at most one publish every MIN_GAP_MIN minutes; a job that asks sooner leaves its
+// files for the next publish (they are kept locally and go out together). --now skips it.
+const MIN_GAP_MIN = 120;
+const LAST = join(ROOT, 'data', 'last-publish.json');
+const lastAt = (() => { try { return JSON.parse(readFileSync(LAST, 'utf8')).at || 0; } catch { return 0; } })();
+const waitMin = Math.ceil((lastAt + MIN_GAP_MIN * 60000 - Date.now()) / 60000);
+if (!args.has('--now') && waitMin > 0) {
+  console.log(`Waiting to publish: the last one was under ${MIN_GAP_MIN} min ago (Pages build limit) — these go out with the next publish in ~${waitMin} min.`);
+  process.exit(0);
+}
+
 for (let attempt = 1; ; attempt++) {
   const dir = mkdtempSync(join(tmpdir(), 'leethint-publish-'));
   try {
@@ -110,6 +124,7 @@ for (let attempt = 1; ; attempt++) {
     const what = [toPublish.length && `${toPublish.length} hint file(s)`, toRemove.length && `took down ${toRemove.length} unverified`].filter(Boolean).join(', ');
     git(dir, 'commit', '-q', '-m', `Pre-fill: ${what} (${new Date().toISOString().slice(0, 10)})`);
     git(dir, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+    writeFileSync(LAST, JSON.stringify({ at: Date.now(), what }) + '\n');
     console.log(`Pushed to main: ${what} — Pages is redeploying.`);
     break;
   } catch (e) {
