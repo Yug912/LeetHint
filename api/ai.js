@@ -300,12 +300,10 @@ export function serverError(status, body = {}) {
     err.resetsAt = body.resetsAt;
     const when = body.resetsAt ? new Date(body.resetsAt) : null;
     const back = when && !isNaN(when)
-      ? (body.action === 'interview'
-          ? when.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
-          : `at ${when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`)
-      : 'later';
+      ? `at ${when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+      : 'tomorrow';
     err.message = body.action === 'interview'
-      ? `This week's free mock interview is used up. Add a free key in 2 minutes, or come back ${back}.`
+      ? `Today's free mock interviews are used up. Add your own free key in 2 minutes for unlimited interviews, or come back ${back}.`
       : `Free trials are used up for today. Add a free key in 2 minutes, or come back ${back}.`;
   } else if (err.code === 'blocked') {
     err.message = 'LeetHint can’t answer requests from this browser right now.';
