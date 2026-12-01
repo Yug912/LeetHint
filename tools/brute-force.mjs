@@ -108,14 +108,21 @@ async function main() {
   const stop = () => { try { if (proxy) process.kill(-proxy.pid); } catch {} };
   process.on('exit', stop); process.on('SIGINT', () => process.exit(130)); process.on('SIGTERM', () => process.exit(143));
 
+  // An EMPTY reply means the model spent its whole budget thinking: ask again in brief mode
+  // (lowEffort: less thinking, so the answer fits) — an empty reply never counts as a try
   const ask = async prompt => {
-    const res = await fetch(`http://localhost:${port}/v1/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt }), signal: AbortSignal.timeout(20 * 60000) });
-    if (res.status === 429 || res.status >= 500) throw Object.assign(new Error(`AI busy (${res.status})`), { transient: true });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return (await res.json()).text;
+    for (const lowEffort of [false, true]) {
+      const res = await fetch(`http://localhost:${port}/v1/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, lowEffort }), signal: AbortSignal.timeout(20 * 60000) });
+      if (res.status === 429 || res.status >= 500) throw Object.assign(new Error(`AI busy (${res.status})`), { transient: true });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = (await res.json()).text || '';
+      if (text.trim()) return text;
+    }
+    throw Object.assign(new Error('empty reply twice'), { transient: true });
   };
 
+  let lastPublish = Date.now();   // publish at most once an hour: fewer commits on main
   let next = 0, saved = 0, rejected = 0, done = 0, sinceUpload = 0;
   const publish = () => {
     if (argv.includes('--no-publish')) return;
@@ -159,7 +166,7 @@ async function main() {
       entry.at = new Date().toISOString();
       saveState();
       if (++done % 25 === 0) log(`progress: ${done}/${slugs.length} · ${saved} saved, ${rejected} not saved`);
-      if (sinceUpload >= 60) { sinceUpload = 0; publish(); }
+      if (sinceUpload && Date.now() - lastPublish >= 60 * 60000) { sinceUpload = 0; lastPublish = Date.now(); publish(); }
     }
   }));
   log(`=== done: ${done} · ${saved} saved, ${rejected} not saved`);
