@@ -451,7 +451,13 @@ async function loadHints() {
   if (VERIFIED_ONLY && await loadVerifiedHints(myId, problem, cacheKey)) return;
   if (myId !== hintsGenerationId) return;
   // No verified file: the AI, live — clearly marked as not verified
-  if (DOM.unverified) DOM.unverified.hidden = false;
+  if (DOM.unverified) {
+    DOM.unverified.hidden = false;
+    const text = document.getElementById('unverified-text');
+    if (text) text.textContent = isVerifiable(state.problem)
+      ? "⚠️ Not verified yet: these hints were generated just now by AI and may contain mistakes. We've asked for a fully tested version of this problem; it is usually ready within a few hours."
+      : `⚠️ AI hints, not verified: LeetHint tests solutions for algorithm problems; ${state.problem?.category || 'this kind of'} problems get live AI hints, which may contain mistakes.`;
+  }
 
   // Check cache first
   const cached = await chrome.storage.local.get(cacheKey);
@@ -587,7 +593,7 @@ async function loadVerifiedHints(myId, problem, cacheKey) {
     // A saved copy that WAS verified but is gone now (taken down after a report) must not come back
     const saved = (await chrome.storage.local.get(cacheKey).catch(() => ({})))[cacheKey];
     if (saved?.source === 'static') await chrome.storage.local.remove(cacheKey).catch(() => {});
-    requestVerified(problem.slug);   // the pre-fill on the Mac does this problem first
+    if (isVerifiable(problem)) requestVerified(problem.slug);   // the pre-fill on the Mac does this problem first
     if (LIVE_FALLBACK) return false;
     showState('error', 'Hints for this problem are still being verified. LeetHint only shows hints and solutions that passed its correctness checks, so every hint you see is right. Check back soon — new problems are usually verified within a day.', '⏳');
     DOM.btnAddKeyError.hidden = true;
@@ -954,6 +960,13 @@ function buildSolutionUI(el, code, approachNote) {
   }
 }
 
+
+// Only algorithm (and concurrency) problems are pre-filled and verified: they have C++ solutions.
+// SQL, pandas, shell and JavaScript-only problems get live AI hints (an unknown category counts as verifiable).
+function isVerifiable(problem) {
+  const c = String(problem?.category || '');
+  return !c || /^(algorithms|concurrency)$/i.test(c);
+}
 
 // Several short lines, no **headings**, mostly code-like → a pseudocode outline
 function isPseudocode(text) {

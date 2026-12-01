@@ -33,5 +33,9 @@ test('a verified file always wins; without one the AI answers live, marked "Not 
   assert.ok(load.indexOf('DOM.unverified.hidden = true') < load.indexOf('loadVerifiedHints('));
   assert.ok(load.indexOf('DOM.unverified.hidden = false') > load.indexOf('loadVerifiedHints('));
   const html = readFileSync(new URL('../sidepanel/sidepanel.html', import.meta.url), 'utf8');
-  assert.match(html, /id="unverified-banner"[^>]*hidden>\s*⚠️ Not verified yet/);
+  assert.match(html, /id="unverified-banner"[^>]*hidden>\s*<span id="unverified-text">⚠️ Not verified yet/);
+  // SQL / shell / pandas problems are never pre-filled: no request, and the banner says so honestly
+  const panel = readFileSync(new URL('../sidepanel/sidepanel.js', import.meta.url), 'utf8');
+  assert.match(panel, /if \(isVerifiable\(problem\)\) requestVerified\(problem\.slug\)/);
+  assert.match(panel, /\/\^\(algorithms\|concurrency\)\$\/i/);
 });

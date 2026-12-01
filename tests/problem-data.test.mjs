@@ -34,8 +34,10 @@ test('one mapping for the extension and the pre-fill: GraphQL question → probl
     slug: 'two-sum', title: 'Two Sum', difficulty: 'Easy', problemNumber: '1',
     description: 'Given nums and target.\n\n- 2 <= n <= 10^4',
     topicTags: ['Array', 'Hash Table'], officialHints: ['Use a map.'],
-    cppSnippet: 'class Solution {};', codeSnippets: { cpp: 'class Solution {};', python3: 'class Solution:' }
+    cppSnippet: 'class Solution {};', codeSnippets: { cpp: 'class Solution {};', python3: 'class Solution:' }, category: ''
   });
+  assert.equal(problemFromQuestion({ ...q, categoryTitle: 'Database' }, { slug: 'x', htmlToText }).category, 'Database');
+  assert.match(QUESTION_QUERY, /categoryTitle/);
   assert.ok(SNIPPET_LANGS.includes('cpp') && !SNIPPET_LANGS.includes('mysql'));
 });
 

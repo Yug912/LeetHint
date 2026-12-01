@@ -15,7 +15,7 @@
   // The fields content.js asks LeetCode for — the pre-fill asks for the same
   const QUESTION_QUERY = `query questionData($titleSlug: String!) {
     question(titleSlug: $titleSlug) {
-      questionFrontendId title difficulty content hints
+      questionFrontendId title difficulty content hints categoryTitle
       topicTags { name }
       codeSnippets { langSlug code }
     }
@@ -54,7 +54,10 @@
       topicTags:     (q.topicTags || []).map(t => t.name),
       officialHints: (q.hints || []).map(htmlToText),
       cppSnippet:    codeSnippets.cpp || '',
-      codeSnippets
+      codeSnippets,
+      // Algorithms / Concurrency / Database / Shell / JavaScript / pandas — only the first two
+      // are pre-filled and verified (they have C++ solutions)
+      category:      q.categoryTitle || ''
     };
   }
 
