@@ -38,8 +38,8 @@ const NOT_CHAT = /whisper|tts|guard|playai|orpheus|compound|embed|vision|audio|t
 // prefer.hard: Hard problems' hints/solutions/fixes — large models only, and
 // ones that can use the full thinking budget come first.
 const PROVIDERS = {
-  // Adaption (paid credit, ADAPTION_API_KEY): MOCK INTERVIEWS ONLY, with low
-  // thinking so a spoken turn comes back in seconds. Its tokens
+  // Adaption (paid credit, ADAPTION_API_KEY): MOCK INTERVIEWS ONLY, with no
+  // thinking so a spoken turn comes back in about a second. Its tokens
   // come out of the separate paid budget (ADAPTION_DAILY_TOKENS), never the
   // free providers' daily share; when it is used up, the free providers take over.
   adaption: {
@@ -49,9 +49,13 @@ const PROVIDERS = {
     endpoint: 'https://api.prod.adaptionlabs.ai/api/v1/chat/completions',
     onlyTiers: ['interview'],
     paid: true,
-    // Qwen3.5-397B: the most reliable model in the pre-fill, ~2 s per spoken turn (measured
-    // 2026-12-01); GLM-5.3-flash takes over on the same credit if Qwen is busy
-    tiers: { interview: ['qwen3.5-397b', 'glm-5.3-flash'] }
+    // Qwen3.5-397B: the most reliable model in the pre-fill, ~1-2 s per spoken turn with
+    // reasoning_effort 'none' (measured 2026-12-01); GLM-5.3-flash takes over on the same credit if Qwen is busy
+    tiers: { interview: ['qwen3.5-397b', 'glm-5.3-flash'] },
+    // Adaption refuses requests from Cloudflare Workers (HTTP 403), so it can go through
+    // a small relay on another host (relay/adaption-relay.ts) that holds the real key:
+    // ADAPTION_RELAY_URL + ADAPTION_RELAY_SECRET set → the relay; otherwise ADAPTION_API_KEY direct
+    relay: { url: 'ADAPTION_RELAY_URL', secret: 'ADAPTION_RELAY_SECRET' }
   },
   cerebras: {
     name: 'Cerebras',
@@ -161,8 +165,18 @@ export function configuredProviders(env, paused = {}) {
   // Adaption goes first whenever its key is set (it only ever answers interview turns)
   return ['adaption', ...(order.length ? order : DEFAULT_ORDER).filter(id => id !== 'adaption')]
     .map(id => PROVIDERS[id])
-    .filter(cfg => cfg && (cfg.binding ? env[cfg.binding] : env[cfg.secret]))
+    .filter(cfg => cfg && (cfg.binding ? env[cfg.binding] : (env[cfg.secret] || usesRelay(cfg, env))))
     .filter(cfg => !(paused[cfg.name] > Date.now()));
+}
+
+// The relay (both settings) wins over the direct key: from Cloudflare the direct call is refused
+export const usesRelay = (cfg, env) => !!(cfg?.relay && env[cfg.relay.url] && env[cfg.relay.secret]);
+export const adaptionConfigured = env => !!(env.ADAPTION_API_KEY || usesRelay(PROVIDERS.adaption, env));
+// → { cfg, key }: where this provider's request goes and with which secret
+export function routeFor(cfg, env) {
+  return usesRelay(cfg, env)
+    ? { cfg: { ...cfg, endpoint: String(env[cfg.relay.url]).replace(/\/+$/, '') + '/v1/chat/completions' }, key: env[cfg.relay.secret] }
+    : { cfg, key: env[cfg.secret] };
 }
 
 const nextUtcMidnight = () => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.getTime(); };
@@ -414,7 +428,8 @@ export async function openStream(env, prompt, opts = {}) {
       }
     }
     if (c.cfg.kind === 'workersai') return attemptWorkersAI(c, label);
-    const { url, init } = buildRequest(c.cfg, env[c.cfg.secret], c.model, prompt, opts, plain);
+    const route = routeFor(c.cfg, env);
+    const { url, init } = buildRequest(route.cfg, route.key, c.model, prompt, opts, plain);
     let res;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), FIRST_BYTE_MS);

@@ -15,7 +15,7 @@ import { WORKER_VERSION } from './version.js';
 import { sendMail } from './mail.js';
 import { ACTIONS, LANGUAGES, PROMPT_VERSION, buildPrompt,
          INTERVIEW_STAGES, INTERVIEW_EVENTS, INTERVIEW_MINUTES } from '../../shared/prompts.js';
-import { configuredProviders, describeModels, openStream } from './providers.js';
+import { configuredProviders, describeModels, openStream, adaptionConfigured } from './providers.js';
 import { quotaClient } from './quota.js';
 import { openThroughGate } from './gate.js';
 import { refreshNewProblems } from './refresh.js';
@@ -279,7 +279,7 @@ async function checkTrial(env, installId, action, signatureFix, interview) {
     const quota = quotaClient(env);
     const id = interview.interviewId;
     if (action === 'interview_turn' && interview.event === 'start') {
-      const r = await quota.admitInterview({ id, paid: !!env.ADAPTION_API_KEY });
+      const r = await quota.admitInterview({ id, paid: adaptionConfigured(env) });
       if (!r.ok) throw r.reason === 'busy' ? busyError(60000) : trialUsed('interview');
     } else if (action === 'interview_score') await quota.endInterview({ id });
     else await quota.touchInterview({ id });
