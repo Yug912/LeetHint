@@ -100,7 +100,7 @@ test('server messages: rate_limited, trial_used, blocked — no retry', async ()
   const t = msg(403, { error: 'trial_used', action: 'fix', resetsAt: '2026-11-24T00:00:00Z' });
   assert.equal(t.code, 'trial_used');
   assert.match(t.message, /^Free trials are used up for today\. Add a free key in 2 minutes, or come back at /);
-  assert.match(msg(403, { error: 'trial_used', action: 'interview', resetsAt: '2026-11-30T00:00:00Z' }).message, /free mock interview is used up/);
+  assert.match(msg(403, { error: 'trial_used', action: 'interview', resetsAt: '2026-11-30T00:00:00Z' }).message, /Today's free mock interviews are used up/);
   assert.equal(msg(403, { error: 'blocked' }).code, 'blocked');
   assert.equal(msg(500, { error: 'The AI service could not answer — please retry.' }).message, 'The AI service could not answer — please retry.');
   serve(() => Response.json({ error: 'trial_used', action: 'fix', resetsAt: '2026-11-24T00:00:00Z' }, { status: 403 }));

@@ -38,6 +38,21 @@ const NOT_CHAT = /whisper|tts|guard|playai|orpheus|compound|embed|vision|audio|t
 // prefer.hard: Hard problems' hints/solutions/fixes — large models only, and
 // ones that can use the full thinking budget come first.
 const PROVIDERS = {
+  // Adaption (paid credit, ADAPTION_API_KEY): MOCK INTERVIEWS ONLY, with low
+  // thinking so a spoken turn comes back in seconds. Its tokens
+  // come out of the separate paid budget (ADAPTION_DAILY_TOKENS), never the
+  // free providers' daily share; when it is used up, the free providers take over.
+  adaption: {
+    name: 'Adaption',
+    secret: 'ADAPTION_API_KEY',
+    kind: 'openai',
+    endpoint: 'https://api.prod.adaptionlabs.ai/api/v1/chat/completions',
+    onlyTiers: ['interview'],
+    paid: true,
+    // Qwen3.5-397B: the most reliable model in the pre-fill, ~2 s per spoken turn (measured
+    // 2026-12-01); GLM-5.3-flash takes over on the same credit if Qwen is busy
+    tiers: { interview: ['qwen3.5-397b', 'glm-5.3-flash'] }
+  },
   cerebras: {
     name: 'Cerebras',
     secret: 'CEREBRAS_API_KEY',
@@ -143,7 +158,8 @@ const MAX_WAIT_MS = 8000;
 export function configuredProviders(env, paused = {}) {
   workersAiOverride = (env.WORKERSAI_MODELS || '').split(',').map(s => s.trim()).filter(Boolean);
   const order = (env.PROVIDER_ORDER || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  return (order.length ? order : DEFAULT_ORDER)
+  // Adaption goes first whenever its key is set (it only ever answers interview turns)
+  return ['adaption', ...(order.length ? order : DEFAULT_ORDER).filter(id => id !== 'adaption')]
     .map(id => PROVIDERS[id])
     .filter(cfg => cfg && (cfg.binding ? env[cfg.binding] : env[cfg.secret]))
     .filter(cfg => !(paused[cfg.name] > Date.now()));
@@ -256,6 +272,7 @@ function refillWaitMs(snap, key, cfg, need) {
 }
 
 function maxTokensFor(cfg, prompt, wanted) {
+  if (cfg.paid) return Math.max(wanted, 4000);   // room for its (short) thinking plus the reply
   if (!cfg.tokensPerMinute) return wanted;
   // A request larger than the whole per-minute budget is rejected outright
   const cap = cfg.tokensPerMinute - estimateTokens(prompt) - 300;
@@ -270,6 +287,7 @@ function maxTokensFor(cfg, prompt, wanted) {
 // Reasoning effort ('low' | 'medium' | 'high') — only GPT-OSS models take the
 // parameter; sending it to others can get the request rejected
 function reasoningParams(cfg, model, effort, easy = false) {
+  if (cfg.name === 'Adaption') return { reasoning_effort: 'low' };   // a spoken turn must come back fast
   if (!effort || !/gpt-oss/i.test(model)) return {};
   // Under a tight tokens/minute cap, "high" thinking can use up the whole
   // token budget before a single word of the answer is written
@@ -341,6 +359,7 @@ export async function openStream(env, prompt, opts = {}) {
   const candidatesFor = async t => {
     const out = [];
     for (const cfg of providers) {
+      if (cfg.onlyTiers && !cfg.onlyTiers.includes(t)) continue;   // Adaption: interviews only
       for (const model of await modelsFor(cfg, env[cfg.secret], t)) {
         if (!(paused[`${cfg.name}/${model}`] > Date.now())) out.push({ cfg, model });
       }
@@ -387,7 +406,7 @@ export async function openStream(env, prompt, opts = {}) {
     const label = `${c.cfg.name} (${c.model})`;
     // Reserve this request's tokens in the global book first; refused → next model
     if (!reserved) {
-      const r = await quota.reserve({ key, provider: c.cfg.name, tokens: need(c), share });
+      const r = await quota.reserve({ key, provider: c.cfg.name, tokens: need(c), share: c.cfg.paid ? 'paid' : share });
       if (!r.ok) {
         if (r.reason === 'daily_share') dailyShareUsed = true;
         errors.push(apiError(label, 429, `quota: ${r.reason}`));

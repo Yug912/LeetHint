@@ -71,7 +71,7 @@ function renderTrialInfo() {
   const el = $('trial-info');
   if (!el) return;
   el.textContent = ownKeySet ? 'Using your own key — no daily limits from LeetHint.'
-    : `Free without a key: Fix ${config.trialFixesPerDay}× a day${config.interview ? `, ${config.trialInterviewsPerWeek} mock interview (${config.trialInterviewMinutes} min) a week` : ''}. Hints are always free.`;
+    : `Free without a key: Fix ${config.trialFixesPerDay}× a day${config.interview ? `, ${config.trialInterviewsPerDay} mock interviews (${config.trialInterviewMinutes} min) a day` : ''}. Hints are always free.`;
 }
 
 

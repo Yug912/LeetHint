@@ -24,10 +24,13 @@ test('a bad request is refused before anything is sent', () => {
   assert.throws(() => adaptionRequest({ action: 'fix', problem }, { key: 'k', model: 'm' }), /No code/);
 });
 
-test('the live Worker never lists Adaption as a provider', async () => {
+test('on the live Worker, Adaption (paid credit) answers ONLY mock-interview turns, from its own budget', async () => {
   const { readFileSync } = await import('node:fs');
-  assert.doesNotMatch(readFileSync(new URL('../backend/src/providers.js', import.meta.url), 'utf8'), /adaption/i);
-  assert.doesNotMatch(readFileSync(new URL('../backend/wrangler.toml', import.meta.url), 'utf8'), /adaption/i);
+  const src = readFileSync(new URL('../backend/src/providers.js', import.meta.url), 'utf8');
+  assert.match(src, /onlyTiers: \['interview'\]/);
+  assert.match(src, /if \(cfg\.onlyTiers && !cfg\.onlyTiers\.includes\(t\)\) continue;/);
+  assert.match(src, /share: c\.cfg\.paid \? 'paid' : share/);
+  assert.doesNotMatch(readFileSync(new URL('../backend/wrangler.toml', import.meta.url), 'utf8'), /ADAPTION_API_KEY\s*=/);   // a secret, never a var
 });
 
 test('a note is appended to the prompt; a raw prompt is sent as is, without streaming', () => {

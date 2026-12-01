@@ -23,19 +23,22 @@
 export const SHARES = { hints: 0.70, trial: 0.25, reserve: 0.05 };
 const DEFAULT_DAILY_TOKENS = 3_000_000;   // all free providers together; QUOTA_DAILY_TOKENS overrides
 export const INTERVIEW_TOKENS = 60_000;   // what one trial interview costs, roughly
-export const MAX_TRIAL_INTERVIEWS = 3;    // running at the same time
+export const MAX_TRIAL_INTERVIEWS = 3;    // running at the same time (free providers only)
+export const MAX_PAID_INTERVIEWS = 40;    // with the Adaption credit
+const DEFAULT_PAID_DAILY_TOKENS = 10_000_000;   // spending guard for the paid credit; ADAPTION_DAILY_TOKENS overrides
 const INTERVIEW_IDLE_MS = 40 * 60 * 1000; // an interview silent this long is over
 
 const utcDay = now => new Date(now).toISOString().slice(0, 10);
 
 // The bookkeeping itself — pure, so it can be tested and run anywhere
 export class QuotaBook {
-  constructor(saved = {}, dailyTokens = DEFAULT_DAILY_TOKENS) {
+  constructor(saved = {}, dailyTokens = DEFAULT_DAILY_TOKENS, paidDailyTokens = DEFAULT_PAID_DAILY_TOKENS) {
     this.dailyTokens = dailyTokens;
+    this.paidDailyTokens = paidDailyTokens;
     this.buckets = new Map();                                   // "Provider/model" → { remaining, limit, at }
     this.paused = new Map(Object.entries(saved.paused || {}));  // "Provider/model" or "Provider" → until (ms)
     this.day = saved.day || '';
-    this.used = { hints: 0, trial: 0, reserve: 0, ...saved.used };
+    this.used = { hints: 0, trial: 0, reserve: 0, paid: 0, ...saved.used };
     this.byProvider = { ...saved.byProvider };                  // today's reserved tokens per provider
     this.interviews = new Map(Object.entries(saved.interviews || {}));   // interviewId → lastSeen
   }
@@ -44,7 +47,7 @@ export class QuotaBook {
     const d = utcDay(now);
     if (d === this.day) return;
     this.day = d;
-    this.used = { hints: 0, trial: 0, reserve: 0 };
+    this.used = { hints: 0, trial: 0, reserve: 0, paid: 0 };
     this.byProvider = {};
   }
 
@@ -59,6 +62,13 @@ export class QuotaBook {
   reserve({ key, provider, tokens, share = 'hints' }, now = Date.now()) {
     this.rollDay(now);
     if (this.paused.get(key) > now || this.paused.get(provider) > now) return { ok: false, reason: 'paused' };
+    // The paid credit has its own daily spending guard, separate from the free shares
+    if (share === 'paid') {
+      if (this.used.paid + tokens > this.paidDailyTokens) return { ok: false, reason: 'paid_daily' };
+      this.used.paid += tokens;
+      if (provider) this.byProvider[provider] = (this.byProvider[provider] || 0) + tokens;
+      return { ok: true };
+    }
     // The day's share: hints may borrow the reserve once their own 70% is gone
     const ownLeft = this.dailyTokens * SHARES[share] - this.used[share];
     let from = share;
@@ -82,11 +92,15 @@ export class QuotaBook {
 
   // Free trial interviews: a new one only while fewer than 3 run and the
   // trial share still holds a whole interview. → { ok, reason? }
-  admitInterview({ id }, now = Date.now()) {
+  // paid: the Adaption credit is set — then up to MAX_PAID_INTERVIEWS at once, paid for by
+  // its daily guard; the free trial share is the fallback once that is used up
+  admitInterview({ id, paid = false }, now = Date.now()) {
     for (const [k, seen] of this.interviews) if (now - seen > INTERVIEW_IDLE_MS) this.interviews.delete(k);
     if (this.interviews.has(id)) { this.interviews.set(id, now); return { ok: true }; }
-    if (this.interviews.size >= MAX_TRIAL_INTERVIEWS) return { ok: false, reason: 'busy' };
-    if (this.shareLeft('trial', now) < INTERVIEW_TOKENS) return { ok: false, reason: 'daily_share' };
+    this.rollDay(now);
+    const paidRoom = paid && this.paidDailyTokens - this.used.paid >= INTERVIEW_TOKENS;
+    if (this.interviews.size >= (paidRoom ? MAX_PAID_INTERVIEWS : MAX_TRIAL_INTERVIEWS)) return { ok: false, reason: 'busy' };
+    if (!paidRoom && this.shareLeft('trial', now) < INTERVIEW_TOKENS) return { ok: false, reason: 'daily_share' };
     this.interviews.set(id, now);
     return { ok: true };
   }
@@ -99,7 +113,7 @@ export class QuotaBook {
       buckets: Object.fromEntries(this.buckets),
       paused: Object.fromEntries([...this.paused].filter(([, until]) => until > now)),
       day: this.day, used: { ...this.used }, byProvider: { ...this.byProvider },
-      dailyTokens: this.dailyTokens,
+      dailyTokens: this.dailyTokens, paidDailyTokens: this.paidDailyTokens, paidLeft: Math.max(0, this.paidDailyTokens - this.used.paid),
       left: Object.fromEntries(Object.keys(SHARES).map(s => [s, Math.max(0, this.dailyTokens * SHARES[s] - this.used[s])])),
       interviewsRunning: this.interviews.size
     };
@@ -121,10 +135,11 @@ export class QuotaKeeper {
     this.ctx = ctx;
     this.book = null;
     this.dailyTokens = Number(env.QUOTA_DAILY_TOKENS) || DEFAULT_DAILY_TOKENS;
+    this.paidDailyTokens = Number(env.ADAPTION_DAILY_TOKENS) || DEFAULT_PAID_DAILY_TOKENS;
   }
 
   async fetch(request) {
-    if (!this.book) this.book = new QuotaBook(await this.ctx.storage.get('book') || {}, this.dailyTokens);
+    if (!this.book) this.book = new QuotaBook(await this.ctx.storage.get('book') || {}, this.dailyTokens, this.paidDailyTokens);
     const op = new URL(request.url).pathname.slice(1);
     if (!OPS.includes(op)) return new Response('unknown op', { status: 404 });
     const args = request.method === 'POST' ? await request.json() : {};

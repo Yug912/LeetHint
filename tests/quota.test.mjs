@@ -13,7 +13,7 @@ test('the day is split 70 / 25 / 5', () => {
   assert.equal(b.reserve({ key: 'G/m', provider: 'G', tokens: 700, share: 'hints' }, T0).ok, true);
   // hints may borrow the 5% reserve, trials may not
   assert.equal(b.reserve({ key: 'G/m', provider: 'G', tokens: 50, share: 'hints' }, T0).ok, true);
-  assert.deepEqual(b.snapshot({}, T0).used, { hints: 700, trial: 250, reserve: 50 });
+  assert.deepEqual(b.snapshot({}, T0).used, { hints: 700, trial: 250, reserve: 50, paid: 0 });
   assert.equal(b.reserve({ key: 'G/m', provider: 'G', tokens: 1, share: 'hints' }, T0).ok, false);
   assert.equal(b.snapshot({}, T0).byProvider.G, 1000);
 });
@@ -81,4 +81,16 @@ test('server: trial share used up → trial_used, while hints keep working', asy
   assert.equal(r.status, 403);
   assert.equal((await r.json()).error, 'trial_used');
   assert.equal((await call('hints')).status, 200);
+});
+
+test('the Adaption credit has its own daily guard and lets more interviews run at once', () => {
+  const b = new QuotaBook({}, 1000, 200000);
+  assert.equal(b.reserve({ key: 'A/m', provider: 'Adaption', tokens: 150000, share: 'paid' }, T0).ok, true);
+  assert.deepEqual(b.reserve({ key: 'A/m', provider: 'Adaption', tokens: 60000, share: 'paid' }, T0), { ok: false, reason: 'paid_daily' });
+  assert.equal(b.snapshot({}, T0).used.trial, 0);   // never touches the free shares
+  const c = new QuotaBook({}, 1000, 10000000);
+  for (let i = 0; i < 10; i++) assert.equal(c.admitInterview({ id: `i${i}`, paid: true }, T0).ok, true);   // > 3 at once
+  const d = new QuotaBook({}, 10000000);
+  for (let i = 0; i < 3; i++) d.admitInterview({ id: `f${i}` }, T0);
+  assert.deepEqual(d.admitInterview({ id: 'f3' }, T0), { ok: false, reason: 'busy' });   // free providers: still 3
 });

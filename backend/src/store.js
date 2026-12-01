@@ -174,7 +174,7 @@ export async function refundTrial(env, installId, action, period) {
 export async function admitInterview(env, installId, interviewId, limit, now = Date.now()) {
   const known = await env.DB.prepare('SELECT install_id FROM trial_interviews WHERE interview_id = ?').bind(interviewId).first();
   if (known) return known.install_id === installId ? 'known' : 'refused';
-  if (!(await takeTrial(env, installId, 'interview', isoWeek(now), limit))) return 'refused';
+  if (!(await takeTrial(env, installId, 'interview', utcDay(now), limit))) return 'refused';   // counted per UTC day
   await env.DB.prepare('INSERT OR IGNORE INTO trial_interviews (interview_id, install_id, created) VALUES (?, ?, ?)')
     .bind(interviewId, installId, now).run();
   return 'admitted';

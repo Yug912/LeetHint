@@ -1,6 +1,7 @@
 // Per-install rate limit (A6) and GET /config (A7) — run with: node --test tests/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 globalThis.fetch = async (url) => {
   if (String(url).endsWith('/models')) return Response.json({ data: [{ id: 'openai/gpt-oss-120b' }] });
@@ -63,10 +64,16 @@ test('GET /config: contract defaults, vars override, cached 1 hour', async () =>
   let r = await get({});
   assert.equal(r.headers.get('Cache-Control'), 'public, max-age=3600');
   assert.ok(r.headers.get('Access-Control-Allow-Origin'));
-  assert.deepEqual(await r.json(), { interview: true, fix: true, trialInterviewsPerWeek: 1, trialInterviewMinutes: 15, trialFixesPerDay: 3, message: '' });
+  assert.deepEqual(await r.json(), { interview: true, fix: true, trialInterviewsPerDay: 2, trialInterviewsPerWeek: 14, trialInterviewMinutes: 15, trialFixesPerDay: 3, message: '' });
   r = await get({ CONFIG_INTERVIEW: 'false', CONFIG_TRIAL_FIXES_PER_DAY: '5', CONFIG_MESSAGE: 'Maintenance tonight' });
   const c = await r.json();
   assert.equal(c.interview, false);
   assert.equal(c.trialFixesPerDay, 5);
   assert.equal(c.message, 'Maintenance tonight');
+});
+
+test('rate limits: 20/min per install, 600/min per IP (a whole hackathon room shares one Wi-Fi IP)', () => {
+  const toml = readFileSync(new URL('../backend/wrangler.toml', import.meta.url), 'utf8');
+  assert.match(toml, /name = "INSTALL_LIMITER"\nnamespace_id = "1002"\nsimple = \{ limit = 20, period = 60 \}/);
+  assert.match(toml, /name = "RATE_LIMITER"\nnamespace_id = "1001"\nsimple = \{ limit = 600, period = 60 \}/);
 });

@@ -168,10 +168,10 @@ async function handleStats(url, env) {
     pausedUntil: Object.fromEntries(Object.entries(q.paused || {}).map(([k, t]) => [k, new Date(t).toISOString()]))
   };
   if (env.DB) {
-    const day = utcDay(), week = isoWeek();
+    const day = utcDay();
     const rows = (await env.DB.prepare(`SELECT action, SUM(count) AS n, COUNT(*) AS installs FROM usage
                                          WHERE (action = 'fix' AND period = ?) OR (action = 'interview' AND period = ?) GROUP BY action`)
-      .bind(day, week).all()).results;
+      .bind(day, day).all()).results;
     out.trialsGranted = Object.fromEntries(rows.map(r => [r.action, { count: r.n, installs: r.installs }]));
     out.reportsToday = (await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE day = ?').bind(day).first())?.n || 0;
     out.cachedReplies = (await env.DB.prepare('SELECT COUNT(*) AS n FROM cache').first())?.n || 0;
@@ -267,7 +267,7 @@ async function rateLimit(request, env) {
 
 // Contract: HTTP 403 { error: "trial_used", action, resetsAt }
 function trialUsed(action) {
-  return replyError(403, { error: 'trial_used', action, resetsAt: action === 'fix' ? nextUtcMidnightIso() : nextMondayIso() });
+  return replyError(403, { error: 'trial_used', action, resetsAt: nextUtcMidnightIso() });   // Fix and interviews: daily
 }
 
 // → null (not a trial) or { refund() }; throws trial_used when none are left
@@ -279,7 +279,7 @@ async function checkTrial(env, installId, action, signatureFix, interview) {
     const quota = quotaClient(env);
     const id = interview.interviewId;
     if (action === 'interview_turn' && interview.event === 'start') {
-      const r = await quota.admitInterview({ id });
+      const r = await quota.admitInterview({ id, paid: !!env.ADAPTION_API_KEY });
       if (!r.ok) throw r.reason === 'busy' ? busyError(60000) : trialUsed('interview');
     } else if (action === 'interview_score') await quota.endInterview({ id });
     else await quota.touchInterview({ id });
@@ -297,7 +297,7 @@ async function checkTrial(env, installId, action, signatureFix, interview) {
     throw replyError(400, { error: 'code_checks_off', message: 'Code checks are not part of free trial interviews.' });
   }
   if (action === 'interview_turn' && interview?.event === 'start' && interview.interviewId) {
-    const verdict = await admitInterview(env, installId, interview.interviewId, cfg.trialInterviewsPerWeek);
+    const verdict = await admitInterview(env, installId, interview.interviewId, cfg.trialInterviewsPerDay);
     if (verdict === 'refused') throw trialUsed('interview');
   }
   return null;   // later turns of an admitted interview are never refused
@@ -330,7 +330,9 @@ export function remoteConfig(env) {
   return {
     interview: flag(env.CONFIG_INTERVIEW, true),
     fix: flag(env.CONFIG_FIX, true),
-    trialInterviewsPerWeek: count(env.CONFIG_TRIAL_INTERVIEWS_PER_WEEK, 1),
+    // 2 free mock interviews a day (on the Adaption credit); older extensions read the weekly number
+    trialInterviewsPerDay: count(env.CONFIG_TRIAL_INTERVIEWS_PER_DAY, 2),
+    trialInterviewsPerWeek: 7 * count(env.CONFIG_TRIAL_INTERVIEWS_PER_DAY, 2),
     trialInterviewMinutes: count(env.CONFIG_TRIAL_INTERVIEW_MINUTES, 15),
     trialFixesPerDay: count(env.CONFIG_TRIAL_FIXES_PER_DAY, 3),
     message: String(env.CONFIG_MESSAGE || '').slice(0, 300)

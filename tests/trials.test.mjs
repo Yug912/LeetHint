@@ -53,14 +53,18 @@ test('signature fixes and requests without an install ID are not trials', async 
   assert.equal((await fix(env)).status, 200);   // the user still has all 3 trials
 });
 
-test('2nd new interview of a week is refused; later turns of the admitted one are not', async () => {
+test('2 free interviews a day: the 3rd new one is refused until midnight UTC; later turns of admitted ones are not', async () => {
   const env = { GROQ_API_KEY: 't', PROVIDER_ORDER: 'groq', DB: fakeD1() };
   assert.equal((await turn(env, IV(1), 'start')).status, 200);
   assert.equal((await turn(env, IV(1), 'start')).status, 200);    // a retried start counts once
   for (let i = 0; i < 5; i++) assert.equal((await turn(env, IV(1), 'answer')).status, 200);
-  const r = await turn(env, IV(2), 'start');
+  await turn(env, IV(1), 'score');                                 // the first one ends
+  assert.equal((await turn(env, IV(2), 'start')).status, 200);    // the 2nd one today
+  const r = await turn(env, IV(3), 'start');
   assert.equal(r.status, 403);
-  assert.equal((await r.json()).action, 'interview');
+  const body = await r.json();
+  assert.equal(body.action, 'interview');
+  assert.equal(new Date(body.resetsAt).getUTCHours(), 0);          // back at the next midnight UTC (05:30 IST)
 });
 
 test('a fix that fails before generating gives the trial back', async () => {
