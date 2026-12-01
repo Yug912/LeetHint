@@ -82,6 +82,7 @@ async function main() {
   const client = await loadClient(`http://localhost:${port}`);
   Object.assign(client.TIMEOUTS, { headersMs: 10 * 60000, idleMs: 5 * 60000, totalMs: 20 * 60000 });
 
+  let lastPublish = Date.now();   // publish at most once an hour: fewer commits on main
   let next = 0, saved = 0, failed = 0, skipped = 0, done = 0, sinceUpload = 0, transientStreak = 0;
   const publish = () => {
     if (argv.includes('--no-publish')) return;
@@ -133,7 +134,7 @@ async function main() {
       saveState();
       done++;
       if (done % 25 === 0) log(`progress: ${done}/${slugs.length} problems · ${saved} translations saved, ${failed} failed, ${skipped} untestable`);
-      if (sinceUpload >= 60) { sinceUpload = 0; publish(); }
+      if (sinceUpload && Date.now() - lastPublish >= 60 * 60000) { sinceUpload = 0; lastPublish = Date.now(); publish(); }
     }
   }));
   log(`=== done: ${done} problems · ${saved} translations saved, ${failed} failed, ${skipped} untestable`);

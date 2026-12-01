@@ -10,7 +10,9 @@
 
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const TOOLS_DIR = dirname(fileURLToPath(import.meta.url));
 import { tmpdir } from 'node:os';
 import { htmlToText } from '../shared/html-text.js';
 import { ANY_ORDER, expectedOutputs, statementInputs, normalise, sameAnswer, preferStated } from './examples.mjs';
@@ -246,6 +248,7 @@ const C_PRELUDE = `#include <stdio.h>
 #include <math.h>
 #include <ctype.h>
 #include <stdint.h>
+#include "uthash.h"   /* LeetCode's C judge provides uthash (tools/c/uthash.h, BSD licence) */
 struct ListNode { int val; struct ListNode *next; };
 struct TreeNode { int val; struct TreeNode *left; struct TreeNode *right; };
 static struct ListNode* __mkList(const int* v, int n) { struct ListNode d, *t = &d; d.next = NULL;
@@ -415,7 +418,7 @@ export async function runExamplesLang(slug, lang, code, { leetcode, setup = null
     let out;
     if (lang === 'c') {
       writeFileSync(join(dir, 'sol.c'), program);
-      try { execFileSync(tools.cc, ['-std=gnu11', '-O1', '-w', 'sol.c', '-o', 'sol', '-lm'], { cwd: dir, timeout: 60000, stdio: 'pipe' }); }
+      try { execFileSync(tools.cc, ['-std=gnu11', '-O1', '-w', '-I', join(TOOLS_DIR, 'c'), 'sol.c', '-o', 'sol', '-lm'], { cwd: dir, timeout: 60000, stdio: 'pipe' }); }
       catch (e) { return { ok: false, passed: 0, total, failures: [{ error: 'compile: ' + firstError(e, /error:/, true).replace(/^.*?sol\.c:\d+:\d+:\s*/, '') }] }; }
       out = execFileSync(join(dir, 'sol'), [], { cwd: dir, timeout: 10000, stdio: 'pipe' });
     } else if (lang === 'python3') {

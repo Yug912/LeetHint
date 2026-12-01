@@ -103,6 +103,19 @@ test('C: a returned list of trees is printed (unique-binary-search-trees-ii)', a
     for (int i = 0; i < 2; i++) { r[i] = calloc(1, sizeof(struct TreeNode)); r[i]->val = n + i; } r[1]->left = calloc(1, sizeof(struct TreeNode)); r[1]->left->val = 9; return r; }`;
   const prog = programFor('c', code, meta, [[1]], 'struct TreeNode** f(int n, int* returnSize) {\n}');
   const dir = mkdtempSync(join(tmpdir(), 'lh-c-')); writeFileSync(join(dir, 'a.c'), prog);
-  execFileSync('clang', ['-w', join(dir, 'a.c'), '-o', join(dir, 'a')]);
+  execFileSync('clang', ['-w', '-I', new URL('../tools/c', import.meta.url).pathname, join(dir, 'a.c'), '-o', join(dir, 'a')]);
   assert.equal(execFileSync(join(dir, 'a')).toString().trim(), '[[1],[2,9]]');
+});
+
+test('C: uthash is available, as on LeetCode', async () => {
+  const { runExamplesLang } = await import('../tools/lang-examples.mjs');
+  const code = `struct E { int key; UT_hash_handle hh; };
+int* twoSum(int* nums, int numsSize, int target, int* returnSize) { struct E *h = NULL, *e; int* r = malloc(2 * sizeof(int)); *returnSize = 2;
+  for (int i = 0; i < numsSize; i++) { int need = target - nums[i]; HASH_FIND_INT(h, &need, e);
+    if (e) { for (int j = 0; j < i; j++) if (nums[j] == need) { r[0] = j; r[1] = i; return r; } }
+    e = malloc(sizeof *e); e->key = nums[i]; HASH_ADD_INT(h, key, e); } return r; }`;
+  const setup = { meta: { name: 'twoSum', params: [{ name: 'nums', type: 'integer[]' }, { name: 'target', type: 'integer' }], return: { type: 'integer[]' } },
+    cases: [[[2, 7, 11, 15], 9]], expected: ['[0,1]'], raw: ['x'], statement: '' };
+  const r = await runExamplesLang('two-sum', 'c', code, { setup, snippet: 'int* twoSum(int* nums, int numsSize, int target, int* returnSize) {\n}' });
+  assert.equal(r.ok, true, JSON.stringify(r));
 });
