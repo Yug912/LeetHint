@@ -807,9 +807,10 @@ function buildSolutionUI(el, code, approachNote) {
   const langs = languagesFor(state.problem);
   if (!langs.includes(solutionLanguage)) solutionLanguage = 'cpp';
 
-  // Feature 3: a verified brute force → a Brute force | Optimal toggle
+  // Feature 3: a verified brute force → a Brute force | Optimal toggle. No brute force
+  // (none slower, or none we could check) → the Brute force tab shows the optimal code
   const brute = state.hints?.brute?.code ? state.hints.brute : null;
-  let mode = brute ? solutionMode : 'optimal';
+  let mode = solutionMode;
   const verified = state.hints?.source === 'static';
 
   el.innerHTML = `
@@ -818,9 +819,9 @@ function buildSolutionUI(el, code, approachNote) {
         <select class="solution-lang-select" title="Solution language" aria-label="Solution language">
           ${langs.map(l => `<option value="${l}"${l === solutionLanguage ? ' selected' : ''}>${LANGUAGES[l].name}</option>`).join('')}
         </select>
-        ${brute ? `<div class="solution-mode" role="group" aria-label="Solution">
+        <div class="solution-mode" role="group" aria-label="Solution">
           <button data-mode="brute">Brute force</button><button data-mode="optimal">Optimal</button>
-        </div>` : ''}
+        </div>
         <div class="solution-header-btns">
           <button class="btn-validate-code" title="LeetCode rejected this code? Paste the failing test below, then Fix">🔧 Fix</button>
           <button class="btn-copy-code" title="Copy code">📋 Copy</button>
@@ -829,7 +830,7 @@ function buildSolutionUI(el, code, approachNote) {
       ${brute ? `<div class="brute-warning">
         <span>⚠ For learning only: this brute force is correct but may get <b>Time Limit Exceeded</b> on LeetCode. Submit the optimal solution.</span>
         <button class="brute-switch">Switch to optimal</button>
-      </div>` : ''}
+      </div>` : `<p class="brute-same">ⓘ <b>Brute force is the same as Optimal for this problem.</b> ${verified ? "The code below is the optimal solution, so it's safe to submit." : 'The code below is the AI solution (not verified yet).'}</p>`}
       <pre class="solution-pre"><code class="solution-code"></code></pre>
       ${brute ? `<p class="brute-complexity">Brute force · TC ${escape(brute.tc || '?')} · SC ${escape(brute.sc || '?')}</p>
       <details class="brute-bridge">
@@ -860,13 +861,14 @@ function buildSolutionUI(el, code, approachNote) {
   let shownCode = code;   // what Copy copies
   failureInput.addEventListener('input', () => failureInput.classList.remove('needs-input'));   // red only until they type
 
-  const isBrute = () => mode === 'brute';
+  const isBrute = () => mode === 'brute' && !!brute;   // the Brute force tab with no brute force behaves as Optimal
   async function showLanguage(lang) {
     const isCpp = lang === 'cpp';
     const src = isBrute() ? brute.code : code;
     // Brute force: learning only (no Fix, no approach line); Optimal: as before
     el.querySelectorAll('.brute-warning, .brute-complexity, .brute-bridge').forEach(n => { n.hidden = !isBrute(); });
     el.querySelector('.solution-approach')?.toggleAttribute('hidden', isBrute());
+    el.querySelector('.brute-same')?.toggleAttribute('hidden', mode !== 'brute' || !!brute);
     el.querySelectorAll('.solution-mode button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
     copyBtn.title = isBrute() ? 'Copy the brute force (may get Time Limit Exceeded)' : 'Copy code';
     fixBtn.hidden = isBrute() || !isCpp || !extras.remote().fix;   // Fix works on the verified C++ version (and can be switched off remotely)
