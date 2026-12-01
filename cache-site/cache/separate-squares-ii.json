@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    double separateSquares(vector<vector<int>>& squares) {\n        int n = squares.size();\n        // Compute union area of the portion of all squares below (or above) yCut.\n        auto unionArea = [&](double yCut, bool below) -> double {\n            vector<double> rx1, ry1, rx2, ry2, xs;\n            for (auto& s : squares) {\n                double x1 = s[0], y1 = s[1], l = s[2];\n                double x2 = x1 + l, y2 = y1 + l;\n                double cy1 = below ? y1 : max(y1, yCut);\n                double cy2 = below ? min(y2, yCut) : y2;\n                if (cy2 > cy1) {\n                    rx1.push_back(x1); ry1.push_back(cy1);\n                    rx2.push_back(x2); ry2.push_back(cy2);\n                    xs.push_back(x1);  xs.push_back(x2);\n                }\n            }\n            sort(xs.begin(), xs.end());\n            xs.erase(unique(xs.begin(), xs.end()), xs.end());\n            double area = 0;\n            for (size_t i = 0; i + 1 < xs.size(); i++) {\n                double xa = xs[i], xb = xs[i + 1];\n                vector<pair<double,double>> ivs;\n                for (size_t j = 0; j < rx1.size(); j++)\n                    if (rx1[j] <= xa && xb <= rx2[j])\n                        ivs.push_back({ry1[j], ry2[j]});\n                sort(ivs.begin(), ivs.end());\n                double h = 0, s = -1, e = -1;\n                for (auto& iv : ivs) {\n                    if (iv.first > e) { h += e - s; s = iv.first; e = iv.second; }\n                    else e = max(e, iv.second);\n                }\n                h += e - s;\n                area += (xb - xa) * h;\n            }\n            return area;\n        };\n        // Binary search on y: area-below is monotonic non-decreasing.\n        double lo = 0, hi = 2e9;\n        for (int it = 0; it < 100; it++) {\n            double mid = (lo + hi) / 2;\n            if (unionArea(mid, true) < unionArea(mid, false)) lo = mid;\n            else hi = mid;\n        }\n        return lo;\n    }\n};",
+    "tc": "O(n²)",
+    "sc": "O(n)",
+    "slow": "Each of the ~100 binary-search probes recomputes the entire union area from scratch via an O(n²) x-sweep with interval merging, repeating identical work for y-values that share the same set of active rectangles.",
+    "idea": "The union width is piecewise constant between square boundary y-coordinates, so area-below is piecewise linear. Sweep y once from bottom to top, maintaining the active union width incrementally with a segment tree (inserting/removing rectangles at their y-bounds), accumulate area, and solve the linear equation exactly when the running area crosses total/2 — eliminating both the repeated recomputation and the binary search.",
+    "verified": {
+      "examples": "2/2",
+      "at": "2026-12-01"
+    }
   }
 }
