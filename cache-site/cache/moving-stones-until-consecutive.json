@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "#include <vector>\n#include <algorithm>\n#include <map>\n#include <tuple>\n#include <queue>\n#include <functional>\nusing namespace std;\n\nclass Solution {\npublic:\n    vector<int> numMovesStones(int a, int b, int c) {\n        auto key = [](int p, int q, int r) {\n            int arr[3] = {p, q, r};\n            sort(arr, arr + 3);\n            return make_tuple(arr[0], arr[1], arr[2]);\n        };\n\n        auto start = key(a, b, c);\n\n        // BFS for minimum moves\n        map<tuple<int,int,int>, int> dist;\n        queue<tuple<int,int,int>> q;\n        q.push(start);\n        dist[start] = 0;\n        int minMoves = 0;\n        while (!q.empty()) {\n            auto [x, y, z] = q.front(); q.pop();\n            if (z - x == 2) { minMoves = dist[{x,y,z}]; break; }\n            for (int k = x + 1; k < z; k++) {\n                if (k == y) continue;\n                auto ns1 = key(k, y, z);   // move left endpoint to k\n                auto ns2 = key(x, y, k);   // move right endpoint to k\n                if (!dist.count(ns1)) { dist[ns1] = dist[{x,y,z}] + 1; q.push(ns1); }\n                if (!dist.count(ns2)) { dist[ns2] = dist[{x,y,z}] + 1; q.push(ns2); }\n            }\n        }\n\n        // DFS with memo for maximum moves (longest path in DAG — span shrinks each move)\n        map<tuple<int,int,int>, int> memo;\n        function<int(tuple<int,int,int>)> dfs = [&](tuple<int,int,int> s) -> int {\n            auto [x, y, z] = s;\n            if (z - x == 2) return 0;\n            if (memo.count(s)) return memo[s];\n            int best = 0;\n            for (int k = x + 1; k < z; k++) {\n                if (k == y) continue;\n                best = max(best, 1 + dfs(key(k, y, z)));\n                best = max(best, 1 + dfs(key(x, y, k)));\n            }\n            memo[s] = best;\n            return best;\n        };\n        int maxMoves = dfs(start);\n\n        return {minMoves, maxMoves};\n    }\n};",
+    "tc": "O(n⁴) — there are O(C(n,3)) = O(n³) distinct states (n = max coordinate = 100), and each state branches into O(n) possible moves.",
+    "sc": "O(n³) — storing all visited states in the BFS map and DFS memo map.",
+    "slow": "The brute force enumerates every reachable board configuration and every legal move from each, storing and revisiting O(n³) intermediate states — but the answer for any state depends only on the two gap sizes (y−x and z−y), not on the absolute positions, so nearly all of that exploration is redundant.",
+    "idea": "After sorting so that x < y < z, the maximum is simply the count of empty slots between the endpoints, z − x − 2, because each move can fill at most one slot and the span must shrink by at least 1. The minimum is 0 if already consecutive (gap of 2), 1 if either gap is ≤ 2 (one stone can jump directly next to its neighbor), and 2 otherwise (always achievable: place one stone adjacent to another, then the third next to both). This collapses the entire state-space search into a constant-time formula.",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-12-01"
+    }
   }
 }
