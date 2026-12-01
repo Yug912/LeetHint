@@ -3,75 +3,52 @@
   "title": "Apply Operations to Make All Array Elements Equal to Zero",
   "difficulty": "Medium",
   "promptVersion": "p9",
-  "generatedAt": "2026-11-28",
-  "pattern": "Greedy + Difference Array",
+  "generatedAt": "2026-12-01",
+  "generatedBy": "adaption:qwen3.5-397b",
+  "pattern": "Greedy with Sliding Window / Difference Array",
   "tc": "O(n)",
-  "sc": "O(n)",
-  "spaceBreakdown": "- vector<long long> d of size n+1 → O(n)\n- running scalar cur → O(1)\n- not counted: input nums",
-  "approach": "Greedy left-to-right: the leftmost nonzero element forces exactly nums[i] operations starting at i (any earlier window can no longer cover it). Track how many active operations currently cover index i using a difference array; if the required count is negative or a needed operation would extend past the array end, return false.",
+  "sc": "O(1)",
+  "spaceBreakdown": "- long long current_ops: 1 variable → O(1)\n- input modification: nums array reused for operation counts → O(1) auxiliary\n- not counted: input vector",
+  "approach": "The problem requires reducing elements to zero using range decrements of fixed size $k$. Processing from left to right allows us to greedily determine the exact number of operations starting at each index $i$ needed to zero out $nums[i]$, as previous decisions fix the cumulative reduction at $i$. We track the active operations using a running sum and subtract the effect of operations that expire (slide out of the window), overwriting the input array to store operation counts for $O(1)$ auxiliary space.",
   "hints": [
-    "Once you process the array from left to right, what decides how many operations must begin exactly at the current index? Note n can be 10^5, so simulating each decrement one by one is out of the question.",
-    "Use a difference array to track how many chosen windows currently cover each index. E.g. in [2,2,3,1,1,0], k=3: at index 0 you start 2 windows, so indices 0-2 each feel 2 extra decrements.",
-    "cur = 0, d = array of zeros\nfor i in 0..n-1:\n    cur -= d[i]\n    need = nums[i] - cur\n    if need < 0: return false\n    if i + k > n and need > 0: return false\n    d[i+k] += need, cur += need\nreturn true",
-    "**Single element** - n=1, k=1 forces exactly nums[0] operations on that one spot.\n`Input: nums = [5], k = 1` → `Expected: true`\n⚠️ Bug: checking `i + k > n` with `>=` instead of `>` rejects the last valid window.\n\n**Zero element already done** - a 0 in the middle must not trigger any operation.\n`Input: nums = [0,0,0], k = 2` → `Expected: true`\n⚠️ Bug: unconditionally starting max(0,…) windows without the need>0 guard still works here, but starting 1 window when need=0 makes later indices negative.\n\n**Window overruns the end** - a needed operation starting near the end cannot fit.\n`Input: nums = [1,3,1,1], k = 2` → `Expected: false`\n⚠️ Bug: ignoring the i+k>n boundary and clamping windows.\n\n**Negative running coverage** - an index covered by more active windows than its value.\n`Input: nums = [1,0,1], k = 3` → `Expected: false`\n⚠️ Bug: skipping the `need < 0` check (only checking i+k>n)."
+    "Since operations affect a fixed range to the right, what forces your hand at the leftmost non-zero element?\nConsider how the effect of an operation starting at index $i$ persists for the next $k$ elements.",
+    "Use a variable to track the cumulative effect of active operations (Sliding Window Sum).\nFor Example 1: at index 0, value is 2, so start 2 operations. These 2 operations affect indices 0, 1, 2.",
+    "Initialize current_ops = 0\nFor i from 0 to n-1:\n    If i >= k:\n        current_ops -= ops_count[i-k]\n    needed = nums[i] - current_ops\n    If needed < 0: return false\n    If needed > 0:\n        If i + k > n: return false\n        ops_count[i] = needed\n        current_ops += needed\nReturn true",
+    "**Large k** - k is equal to array length, only one operation possible\n`Input: nums = [1, 2], k = 2` → `Expected: false`\n⚠️ Bug: Not checking `i + k > n` before starting operation → returns `true`\n\n**Negative Intermediate** - operations cause value to drop below zero\n`Input: nums = [1, 0], k = 2` → `Expected: false`\n⚠️ Bug: Only checking `nums[i] != 0` at end → returns `true` (misses negative check)\n\n**Zero Elements** - array contains zeros initially\n`Input: nums = [0, 0, 0], k = 1` → `Expected: true`\n⚠️ Bug: Assuming `needed > 0` always → logic fails to skip zero elements correctly"
   ],
   "followUps": [
     {
-      "q": "What if you must return the minimum number of operations instead of feasibility?",
-      "a": "The greedy already performs the minimum: each operation is forced by the leftmost uncovered deficit, so the answer is the sum of all `need` values computed. Same O(n) time, O(n) space (O(1) with a rolling window trick)."
+      "q": "What if you could also increase elements by 1 in the operation?",
+      "a": "The problem becomes solvable if the difference between adjacent elements satisfies specific modular arithmetic properties, but generally requires checking if the array can be transformed to all zeros using both +1 and -1 range ops, solvable via difference array checking if all diff values are zero."
     },
     {
-      "q": "What if the operation adds 1 to a window of size exactly k instead of subtracting, with a target array?",
-      "a": "Symmetric: greedily match the target left to right, using the same difference-array coverage count; feasibility fails when a needed increment would start past n−k. Still O(n) time and space."
+      "q": "What if the operation size $k$ was not fixed but could be any size up to $K$?",
+      "a": "This becomes a more complex DP or greedy problem where you choose the optimal $k$ at each step, likely increasing complexity to $O(n \\cdot K)$ or requiring a segment tree for range updates."
     },
     {
-      "q": "Can you do it in O(1) auxiliary space?",
-      "a": "Yes - instead of a difference array, keep a queue-free running sum and subtract the operation count that started at i−k (store it back into nums[i−k] before overwriting, or keep a small circular buffer of size k). Time stays O(n), space drops to O(1) (or O(k) with the buffer)."
+      "q": "How would you solve this if the array was too large to fit in memory (streaming)?",
+      "a": "You would need to store only the last $k$ operation counts in a circular buffer of size $k$, maintaining $O(k)$ space instead of $O(n)$ or $O(1)$ in-place."
     }
   ],
   "code": {
-    "cpp": "class Solution {\npublic:\n    bool checkArray(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<long long> d(n + 1, 0);\n        long long cur = 0;\n        for (int i = 0; i < n; i++) {\n            cur -= d[i];\n            long long need = (long long)nums[i] - cur;\n            if (need < 0) return false;\n            if (i + k > n) {\n                if (need != 0) return false;\n            } else {\n                d[i + k] += need;\n                cur += need;\n            }\n        }\n        return true;\n    }\n};",
-    "python3": "class Solution:\n    def checkArray(self, nums: List[int], k: int) -> bool:\n        n = len(nums)\n        d = [0] * (n + 1)\n        cur = 0\n        for i in range(n):\n            cur -= d[i]\n            need = nums[i] - cur\n            if need < 0:\n                return False\n            if i + k > n:\n                if need != 0:\n                    return False\n            else:\n                d[i + k] += need\n                cur += need\n        return True",
-    "javascript": "/**\n * @param {number[]} nums\n * @param {number} k\n * @return {boolean}\n */\nvar checkArray = function(nums, k) {\n    const n = nums.length;\n    const d = new Array(n + 1).fill(0);\n    let cur = 0;\n    for (let i = 0; i < n; i++) {\n        cur -= d[i];\n        const need = nums[i] - cur;\n        if (need < 0) return false;\n        if (i + k > n) {\n            if (need !== 0) return false;\n        } else {\n            d[i + k] += need;\n            cur += need;\n        }\n    }\n    return true;\n};",
-    "java": "class Solution {\n    public boolean checkArray(int[] nums, int k) {\n        int n = nums.length;\n        long[] d = new long[n + 1];\n        long cur = 0;\n        for (int i = 0; i < n; i++) {\n            cur -= d[i];\n            long need = (long) nums[i] - cur;\n            if (need < 0) return false;\n            if (i + k > n) {\n                if (need != 0) return false;\n            } else {\n                d[i + k] += need;\n                cur += need;\n            }\n        }\n        return true;\n    }\n}",
-    "c": "bool checkArray(int* nums, int numsSize, int k) {\n    int n = numsSize;\n    long long* d = (long long*)calloc(n + 1, sizeof(long long));\n    long long cur = 0;\n    bool result = true;\n    for (int i = 0; i < n; i++) {\n        cur -= d[i];\n        long long need = (long long)nums[i] - cur;\n        if (need < 0) {\n            result = false;\n            break;\n        }\n        if (i + k > n) {\n            if (need != 0) {\n                result = false;\n                break;\n            }\n        } else {\n            d[i + k] += need;\n            cur += need;\n        }\n    }\n    free(d);\n    return result;\n}"
+    "cpp": "class Solution {\npublic:\n    bool checkArray(vector<int>& nums, int k) {\n        long long current_ops = 0;\n        int n = nums.size();\n        \n        for (int i = 0; i < n; ++i) {\n            if (i >= k) {\n                current_ops -= nums[i - k];\n            }\n            \n            long long needed = nums[i] - current_ops;\n            \n            if (needed < 0) {\n                return false;\n            }\n            \n            if (needed > 0) {\n                if (i + k > n) {\n                    return false;\n                }\n                current_ops += needed;\n            }\n            \n            nums[i] = (int)needed;\n        }\n        \n        return true;\n    }\n};"
   },
   "verified": {
     "compiled": true,
     "examples": "2/2",
     "reviewed": 2,
-    "langs": {
-      "python3": {
-        "ok": true,
-        "examples": "2/2",
-        "at": "2026-11-30"
-      },
-      "javascript": {
-        "ok": true,
-        "examples": "2/2",
-        "at": "2026-11-30"
-      },
-      "java": {
-        "ok": true,
-        "examples": "2/2",
-        "at": "2026-11-30"
-      },
-      "c": {
-        "ok": true,
-        "examples": "2/2",
-        "at": "2026-11-30"
-      }
-    }
-  },
-  "brute": {
-    "code": "class Solution {\npublic:\n    bool checkArray(vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<long long> ops(n, 0); // ops[i] = operations starting at index i\n        for (int i = 0; i < n; i++) {\n            // Recompute total decrement applied to position i so far\n            long long cur = 0;\n            for (int j = max(0, i - k + 1); j <= i; j++) {\n                cur += ops[j];\n            }\n            long long need = (long long)nums[i] - cur;\n            if (need < 0) return false;\n            if (i + k > n) {\n                if (need != 0) return false;\n            } else {\n                ops[i] = need;\n            }\n        }\n        return true;\n    }\n};",
-    "tc": "O(n * k)",
-    "sc": "O(n)",
-    "slow": "For every index `i`, the inner loop re-sums up to `k` previous `ops` values to find the total decrement already applied to position `i`, even though consecutive indices share almost all the same terms — the sum for `i+1` differs from the sum for `i` by only one added and one removed term.",
-    "idea": "Maintain a running counter `cur` of the active decrement using a difference array: when we decide `need` operations start at `i`, add `need` to `cur` and record a deferred subtraction at `i+k` (via `d[i+k]`). Each step then updates `cur` in O(1) by subtracting `d[i]`, eliminating the inner loop entirely and yielding the optimal O(n) solution.",
-    "verified": {
-      "examples": "2/2",
-      "at": "2026-11-30"
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:gemma-4-31b-it",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:glm-5.2",
+      "at": "2026-12-01",
+      "checkedAt": "2026-12-01T03:39:23.572Z"
     }
   }
 }

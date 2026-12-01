@@ -74,5 +74,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    long long minCost(int n, string colors, vector<vector<int>>& edges) {\n        vector<vector<int>> g(n);\n        for (auto &e : edges) {\n            g[e[0]].push_back(e[1]);\n            g[e[1]].push_back(e[0]);\n        }\n\n        // Build rooted tree (root = 0)\n        vector<vector<int>> children(n);\n        function<void(int, int)> build = [&](int u, int p) {\n            for (int v : g[u]) {\n                if (v != p) {\n                    children[u].push_back(v);\n                    build(v, u);\n                }\n            }\n        };\n        build(0, -1);\n\n        // Subtree sizes\n        vector<int> sz(n, 1);\n        function<void(int)> computeSize = [&](int u) {\n            for (int v : children[u]) {\n                computeSize(v);\n                sz[u] += sz[v];\n            }\n        };\n        computeSize(0);\n\n        // redCost[u] = cost to flip every Red node in u's subtree to Blue\n        vector<long long> redCost(n, 0);\n        function<void(int)> computeRedCost = [&](int u) {\n            if (colors[u] == 'R') redCost[u] = sz[u];\n            for (int v : children[u]) {\n                computeRedCost(v);\n                redCost[u] += redCost[v];\n            }\n        };\n        computeRedCost(0);\n\n        long long base = redCost[0]; // all-Blue cost\n\n        // Min cost to form a connected Red component inside u's subtree that includes u\n        function<long long(int)> solve = [&](int u) -> long long {\n            long long cost = (colors[u] == 'R') ? 0 : (long long)sz[u];\n            for (int v : children[u]) {\n                cost += min(solve(v), redCost[v]); // include child or exclude it\n            }\n            return cost;\n        };\n\n        // Try every node as the \"top\" (closest to root) of the Red component\n        long long ans = base; // empty Red set\n        for (int u = 0; u < n; u++) {\n            long long outsideCost = base - redCost[u]; // flip all Red outside u's subtree\n            ans = min(ans, outsideCost + solve(u));\n        }\n        return ans;\n    }\n};",
+    "tc": "O(n²)",
+    "sc": "O(n)",
+    "slow": "For each of the n candidate \"top\" nodes, `solve(u)` re-traverses the entire subtree of u from scratch. A node deep in the tree gets visited once per ancestor, so the total work is the sum of all subtree sizes — O(n²) for a chain.",
+    "idea": "The per-node `solve(u)` values are not independent: `solve(u)` already computes `solve(v)` for every child v during its own traversal. By doing a single bottom-up DFS that stores `dp[u]` for every node (using the reformulated weight = ±size[u] and `dp[u] = weight[u] + sum(max(0, dp[v]))`), we compute all n answers in one pass and just take the maximum, collapsing O(n²) into O(n).",
+    "verified": {
+      "examples": "4/4",
+      "at": "2026-12-01"
+    }
   }
 }
