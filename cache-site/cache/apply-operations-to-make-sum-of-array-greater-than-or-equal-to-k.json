@@ -3,75 +3,52 @@
   "title": "Apply Operations to Make Sum of Array Greater Than or Equal to k",
   "difficulty": "Medium",
   "promptVersion": "p9",
-  "generatedAt": "2026-11-29",
-  "pattern": "Math / Greedy Enumeration",
-  "tc": "O(√k)",
+  "generatedAt": "2026-12-01",
+  "generatedBy": "adaption:qwen3.5-397b",
+  "pattern": "Mathematical Enumeration",
+  "tc": "O(\\sqrt{k})",
   "sc": "O(1)",
-  "spaceBreakdown": "- int ans, limit, v, d, ops: scalar variables → O(1)\n- no containers, no recursion, no heap\n- not counted: input parameter k, returned int",
-  "approach": "We do all increments first (making the single element equal to some value v, costing v−1 ops) then all duplicates (making d+1 copies, costing d ops), so the sum is v·(d+1) ≥ k and total ops = (v−1)+d. The optimum lies near v ≈ d+1 ≈ √k, so we only need to enumerate v up to √k (computing d = ⌈k/v⌉−1) and enumerate d up to √k (computing v = ⌈k/(d+1)⌉), taking the minimum - O(√k) time, O(1) space.",
+  "spaceBreakdown": "- primitive variables (min_ops, i, j, ops): O(1)\n- recursion depth: none\n- not counted: input, returned integer",
+  "approach": "The key insight is that to minimize operations, we should perform all increment operations on the single initial element first, and then perform all duplicate operations. This transforms the problem into finding two integers $A$ (value) and $B$ (count) such that $A \\times B \\ge k$, minimizing $(A-1) + (B-1)$. We can iterate through possible values of $A$ from 1 up to $\\sqrt{k}$, calculate the required $B$, and track the minimum total operations.",
   "hints": [
-    "For k = 11, write the total operation count when you increase the initial 1 to v = 2, 3, 4, 5 before duplicating. How does the total change as v grows?",
-    "Enumerate candidate values of v near √k (both v and duplicate count d up to √k). For k = 11, v = 4 gives d = ⌈11/4⌉ − 1 = 2, total = 3 + 2 = 5.",
-    "```\nlimit = sqrt(k) + 2\nans = k\nfor v in 1 to limit:\n    d = ceil(k / v) - 1\n    ans = min(ans, (v - 1) + d)\nfor d in 0 to limit:\n    v = ceil(k / (d + 1))\n    ans = min(ans, (v - 1) + d)\nreturn ans\n```",
-    "**Smallest input** - k = 1, sum already meets target.\n`Input: k = 1` → `Expected: 0`\n⚠️ Bug: initializing ans = 0 and using min.\n\n**Non-divisible target** - k = 7, ceil needed for duplicate count.\n`Input: k = 7` → `Expected: 4`\n⚠️ Bug: using d = k/v − 1 (floor division) instead of ceil(k/v) − 1.\n\n**Increment cost** - k = 2, increment cost is v − 1 not v.\n`Input: k = 2` → `Expected: 1`\n⚠️ Bug: using v instead of v − 1 for increment count.\n\n**Duplicate-only** - k = 11, not considering increments.\n`Input: k = 11` → `Expected: 5`\n⚠️ Bug: only trying v = 1 (no increments)."
+    "How does the order of increasing a value versus duplicating it affect the final sum?\nThe operations allow changing an element's value and the array's size independently.",
+    "Use Mathematical Enumeration to test possible values for the element after increments.\nFor $k=11$, if we increase the initial 1 to 4 (3 operations), we need 3 elements to reach sum 12 (2 duplicate operations), totaling 5.",
+    "```\nmin_ops = k - 1\nfor i from 1 while i * i <= k:\n    j = ceil(k / i)\n    current_ops = (i - 1) + (j - 1)\n    min_ops = min(min_ops, current_ops)\nreturn min_ops\n```",
+    "**Minimum Input** - The smallest valid k requires zero operations.\n`Input: k = 1` → `Expected: 0`\n⚠️ Bug: Initializing min_ops to a large value without handling k=1 logic → returns large value instead of 0\n\n**Perfect Square** - The optimal split is exactly the square root.\n`Input: k = 100` → `Expected: 18`\n⚠️ Bug: Using loop condition i * i < k → misses i=10 case, returns 19 instead of 18\n\n**Integer Division** - Calculating required count needs ceiling division.\n`Input: k = 11` → `Expected: 5`\n⚠️ Bug: Using j = k / i (floor division) → calculates j=3 for i=3, sum=9 < 11, returns invalid ops count"
   ],
   "followUps": [
     {
-      "q": "What if k can be up to 10^12?",
-      "a": "The O(√k) approach handles 10^12 in about 10^6 iterations, still fast. Use long long for v, d, and intermediate products since v·(d+1) can reach 10^12. TC: O(√k), SC: O(1)."
+      "q": "How would the solution change if k could be up to 10^18?",
+      "a": "The O(\\sqrt{k}) loop would be too slow (10^9 iterations). We would need an O(1) mathematical solution using integer square root directly to find the optimal A near \\sqrt{k}."
     },
     {
-      "q": "What if you start with an arbitrary array of n elements instead of [1]?",
-      "a": "Increment the maximum element to v, then duplicate it. The cost is (v − max_element) + (⌈k/v⌉ − 1). Iterate v near √k as before. TC: O(n + √k), SC: O(1)."
+      "q": "What if the initial array was [A] instead of [1]?",
+      "a": "The logic remains the same, but the initial value is A. We would iterate target value V starting from A, and the cost for increments becomes (V - A) instead of (V - 1)."
     },
     {
-      "q": "What if each duplication costs c operations instead of 1?",
-      "a": "Total cost becomes (v−1) + c·(⌈k/v⌉ − 1). The optimal v shifts to near √(c·k). Iterate v up to √(c·k) and d up to √(k/c). TC: O(√(c·k)), SC: O(1)."
+      "q": "What if increment operations cost X and duplicate operations cost Y?",
+      "a": "The objective function changes to minimize X * (A - 1) + Y * (B - 1). We would still iterate A up to \\sqrt{k} but calculate cost using the weighted formula."
     }
   ],
   "code": {
-    "cpp": "class Solution {\npublic:\n    int minOperations(int k) {\n        int ans = k - 1; // worst case: increment 1 up to k\n        int limit = (int)sqrt((double)k) + 2;\n        // Enumerate the final element value v (after increments).\n        for (int v = 1; v <= limit; v++) {\n            int d = (k + v - 1) / v - 1; // ceil(k / v) - 1 duplicates needed\n            if (d < 0) d = 0;\n            int ops = (v - 1) + d;\n            if (ops < ans) ans = ops;\n        }\n        // Enumerate the number of duplicates d.\n        for (int d = 0; d <= limit; d++) {\n            int v = (k + d) / (d + 1); // ceil(k / (d+1))\n            if (v < 1) v = 1;\n            int ops = (v - 1) + d;\n            if (ops < ans) ans = ops;\n        }\n        return ans;\n    }\n};",
-    "python3": "import math\n\n\nclass Solution:\n    def minOperations(self, k: int) -> int:\n        ans = k - 1  # worst case: increment 1 up to k\n        limit = int(math.sqrt(k)) + 2\n        # Enumerate the final element value v (after increments).\n        for v in range(1, limit + 1):\n            d = (k + v - 1) // v - 1  # ceil(k / v) - 1 duplicates needed\n            if d < 0:\n                d = 0\n            ops = (v - 1) + d\n            if ops < ans:\n                ans = ops\n        # Enumerate the number of duplicates d.\n        for d in range(0, limit + 1):\n            v = (k + d) // (d + 1)  # ceil(k / (d+1))\n            if v < 1:\n                v = 1\n            ops = (v - 1) + d\n            if ops < ans:\n                ans = ops\n        return ans",
-    "javascript": "/**\n * @param {number} k\n * @return {number}\n */\nvar minOperations = function(k) {\n    let ans = k - 1; // worst case: increment 1 up to k\n    let limit = Math.floor(Math.sqrt(k)) + 2;\n    // Enumerate the final element value v (after increments).\n    for (let v = 1; v <= limit; v++) {\n        let d = Math.floor((k + v - 1) / v) - 1; // ceil(k / v) - 1 duplicates needed\n        if (d < 0) d = 0;\n        let ops = (v - 1) + d;\n        if (ops < ans) ans = ops;\n    }\n    // Enumerate the number of duplicates d.\n    for (let d = 0; d <= limit; d++) {\n        let v = Math.floor((k + d) / (d + 1)); // ceil(k / (d+1))\n        if (v < 1) v = 1;\n        let ops = (v - 1) + d;\n        if (ops < ans) ans = ops;\n    }\n    return ans;\n};",
-    "java": "class Solution {\n    public int minOperations(int k) {\n        int ans = k - 1; // worst case: increment 1 up to k\n        int limit = (int) Math.sqrt((double) k) + 2;\n        // Enumerate the final element value v (after increments).\n        for (int v = 1; v <= limit; v++) {\n            int d = (k + v - 1) / v - 1; // ceil(k / v) - 1 duplicates needed\n            if (d < 0) d = 0;\n            int ops = (v - 1) + d;\n            if (ops < ans) ans = ops;\n        }\n        // Enumerate the number of duplicates d.\n        for (int d = 0; d <= limit; d++) {\n            int v = (k + d) / (d + 1); // ceil(k / (d+1))\n            if (v < 1) v = 1;\n            int ops = (v - 1) + d;\n            if (ops < ans) ans = ops;\n        }\n        return ans;\n    }\n}",
-    "c": "#include <math.h>\n\nint minOperations(int k) {\n    int ans = k - 1; // worst case: increment 1 up to k\n    int limit = (int)sqrt((double)k) + 2;\n    // Enumerate the final element value v (after increments).\n    for (int v = 1; v <= limit; v++) {\n        int d = (k + v - 1) / v - 1; // ceil(k / v) - 1 duplicates needed\n        if (d < 0) d = 0;\n        int ops = (v - 1) + d;\n        if (ops < ans) ans = ops;\n    }\n    // Enumerate the number of duplicates d.\n    for (int d = 0; d <= limit; d++) {\n        int v = (k + d) / (d + 1); // ceil(k / (d+1))\n        if (v < 1) v = 1;\n        int ops = (v - 1) + d;\n        if (ops < ans) ans = ops;\n    }\n    return ans;\n}"
+    "cpp": "class Solution {\npublic:\n    int minOperations(int k) {\n        if (k <= 1) return 0;\n        int min_ops = k - 1;\n        for (long long i = 1; i * i <= k; ++i) {\n            long long j = (k + i - 1) / i;\n            int ops = (i - 1) + (j - 1);\n            if (ops < min_ops) {\n                min_ops = ops;\n            }\n        }\n        return min_ops;\n    }\n};"
   },
   "verified": {
     "compiled": true,
     "examples": "2/2",
     "reviewed": 2,
-    "langs": {
-      "python3": {
-        "ok": true,
-        "examples": "2/2",
-        "at": "2026-11-30"
-      },
-      "javascript": {
-        "ok": true,
-        "examples": "2/2",
-        "at": "2026-11-30"
-      },
-      "java": {
-        "ok": true,
-        "examples": "2/2",
-        "at": "2026-11-30"
-      },
-      "c": {
-        "ok": true,
-        "examples": "2/2",
-        "at": "2026-11-30"
-      }
-    }
-  },
-  "brute": {
-    "code": "class Solution {\npublic:\n    int minOperations(int k) {\n        int ans = k - 1; // worst case: increment 1 up to k, no duplicates\n        // Try every possible number of increment ops (i) and duplicate ops (d).\n        for (int i = 0; i < k; i++) {\n            for (int d = 0; d < k; d++) {\n                // After i increments the element is (1+i); after d duplicates\n                // there are (d+1) copies, so the sum is (1+i)*(d+1).\n                long long sum = (long long)(1 + i) * (d + 1);\n                if (sum >= k) {\n                    ans = min(ans, i + d);\n                }\n            }\n        }\n        return ans;\n    }\n};",
-    "tc": "O(k²)",
-    "sc": "O(1)",
-    "slow": "The brute force exhaustively checks all O(k²) pairs of (increments, duplicates), testing each combination's sum against k. For a fixed number of increments, it re-scans every possible duplicate count one-by-one instead of computing the minimum directly.",
-    "idea": "For a fixed final element value v = 1 + i, the minimum duplicates needed is simply ceil(k / v) − 1, computable in O(1) with a ceiling division — this collapses the inner loop and gives O(k). Then, since total ops (v−1) + ceil(k/v) − 1 is minimized when the two terms are balanced (v ≈ √k), we only need to enumerate values near √k, reducing the search to O(√k).",
-    "verified": {
-      "examples": "2/2",
-      "at": "2026-12-01"
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:glm-5.2",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:glm-5.2",
+      "at": "2026-12-01",
+      "checkedAt": "2026-12-01T03:42:07.233Z"
     }
   }
 }

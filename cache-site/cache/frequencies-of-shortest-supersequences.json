@@ -62,5 +62,16 @@
         "at": "2026-12-01"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    vector<vector<int>> supersequences(vector<string>& words) {\n        int id[26];\n        memset(id, -1, sizeof(id));\n        int k = 0;\n        for (auto& w : words)\n            for (char c : w)\n                if (id[c - 'a'] < 0) id[c - 'a'] = k++;\n\n        vector<pair<int,int>> edges;\n        for (auto& w : words)\n            edges.push_back({id[w[0] - 'a'], id[w[1] - 'a']});\n\n        vector<vector<int>> res;\n        int best = INT_MAX;\n        int full = (1 << k) - 1;\n\n        for (int S = 0; S <= full; S++) {\n            int once = full ^ S;\n\n            // Rebuild graph and run Kahn's algorithm from scratch\n            vector<int> indeg(k, 0);\n            vector<vector<int>> adj(k);\n            for (auto& [a, b] : edges) {\n                if ((once >> a & 1) && (once >> b & 1)) {\n                    adj[a].push_back(b);\n                    indeg[b]++;\n                }\n            }\n\n            queue<int> q;\n            for (int i = 0; i < k; i++)\n                if ((once >> i & 1) && indeg[i] == 0) q.push(i);\n\n            int cnt = 0;\n            while (!q.empty()) {\n                int u = q.front(); q.pop(); cnt++;\n                for (int v : adj[u]) if (--indeg[v] == 0) q.push(v);\n            }\n\n            if (cnt != __builtin_popcount(once)) continue;\n\n            int len = k + __builtin_popcount(S);\n            if (len < best) { best = len; res.clear(); }\n            if (len == best) {\n                vector<int> f(26, 0);\n                for (int c = 0; c < 26; c++)\n                    if (id[c] >= 0) f[c] = 1 + ((S >> id[c]) & 1);\n                res.push_back(f);\n            }\n        }\n        return res;\n    }\n};",
+    "tc": "O(2^k · (n + k)) where k ≤ 16 is the number of unique characters and n ≤ 256 is the number of words. For each of the 2^k frequency assignments, we rebuild the constraint graph from the raw edge list (O(n)) and rerun a full Kahn's topological sort from scratch (O(k + n)).",
+    "sc": "O(k + n) auxiliary space for the edges list, adjacency list, indegree array, and queue (rebuilt per iteration but only one copy alive at a time).",
+    "slow": "For each of the 2^k subsets, the brute force rebuilds the constraint graph from the raw word list (O(n) per subset) and reruns a full topological sort (O(k + n) per subset). The graph structure only depends on which characters are \"once\" vs \"twice\", so the vast majority of this work is redundant across subsets.",
+    "idea": "Precompute a boolean dag[mask] for every subset mask using DP: dag[mask] is true if some vertex v in mask has no incoming edges from within mask and dag[mask \\ {v}] is also true (the standard \"is this induced subgraph a DAG\" recurrence). Build the incoming-edge bitmask inM[v] once in O(n), then evaluate all 2^k subsets in a single O(2^k · k) pass — no graph rebuild or Kahn's rerun per subset.",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-12-01"
+    }
   }
 }

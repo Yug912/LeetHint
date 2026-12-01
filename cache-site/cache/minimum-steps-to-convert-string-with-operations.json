@@ -62,5 +62,16 @@
         "at": "2026-12-01"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\n    int segCost(const string& a, const string& b, int l, int r, bool rev) {\n        int len = r - l + 1;\n        vector<int> mism;\n        for (int i = 0; i < len; i++) {\n            char x = a[l + i];\n            char y = rev ? b[r - i] : b[l + i];\n            if (x != y) mism.push_back(i);\n        }\n        int m = mism.size();\n        // enumerate every pair of mismatched positions that could form a valid swap\n        vector<pair<int,int>> swaps;\n        for (int p = 0; p < m; p++)\n            for (int q = p + 1; q < m; q++) {\n                int i = mism[p], j = mism[q];\n                char xi = a[l+i], xj = a[l+j];\n                char yi = rev ? b[r-i] : b[l+i];\n                char yj = rev ? b[r-j] : b[l+j];\n                if (xi == yj && xj == yi) swaps.push_back({p, q});\n            }\n        // try every subset of swaps, keep the one with most disjoint swaps\n        int k = swaps.size();\n        int bestSwaps = 0;\n        for (int mask = 0; mask < (1 << k); mask++) {\n            int used = 0, cnt = 0;\n            bool ok = true;\n            for (int b = 0; b < k; b++) {\n                if (mask & (1 << b)) {\n                    if ((used >> swaps[b].first) & 1 ||\n                        (used >> swaps[b].second) & 1) { ok = false; break; }\n                    used |= (1 << swaps[b].first);\n                    used |= (1 << swaps[b].second);\n                    cnt++;\n                }\n            }\n            if (ok) bestSwaps = max(bestSwaps, cnt);\n        }\n        return m - bestSwaps;  // each swap saves 1 op vs two replaces\n    }\npublic:\n    int minOperations(string word1, string word2) {\n        int n = word1.size();\n        vector<int> dp(n + 1, INT_MAX);\n        dp[0] = 0;\n        for (int i = 1; i <= n; i++) {\n            for (int j = 0; j < i; j++) {\n                int f  = segCost(word1, word2, j, i - 1, false);\n                int rv = segCost(word1, word2, j, i - 1, true) + 1;\n                int best = min(f, rv);\n                if (dp[j] != INT_MAX && dp[j] + best < dp[i])\n                    dp[i] = dp[j] + best;\n            }\n        }\n        return dp[n];\n    }\n};",
+    "tc": "O(2^(n²)) — for each of O(n²) segments we enumerate all 2^k subsets of candidate swap pairs, where k can be Θ(n²).",
+    "sc": "O(n²) — storing the candidate swap pairs for the largest segment.",
+    "slow": "For every segment the brute force exhaustively tries all 2^k subsets of swap pairs to find the maximum number of disjoint swaps, re-examining the same character-pair structure over and over instead of computing it once.",
+    "idea": "Two mismatched positions with the same (word1-char, word2-char) values are interchangeable, so we never need to try individual swaps: just count c[x][y] = how many positions have word1=x and word2=y, and the maximum disjoint swaps for the pair (x,y) is exactly min(c[x][y], c[y][x]). Summing over all 26×26 pairs gives the total swaps in O(L + 26²) = O(L) per segment, turning the overall DP from exponential into O(n³).",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-12-01"
+    }
   }
 }

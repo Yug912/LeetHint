@@ -62,5 +62,16 @@
         "at": "2026-12-01"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    long long subtreeInversionSum(vector<vector<int>>& edges, vector<int>& nums, int k) {\n        int n = nums.size();\n        vector<vector<int>> adj(n), children(n);\n        for (auto& e : edges) { adj[e[0]].push_back(e[1]); adj[e[1]].push_back(e[0]); }\n        vector<int> par(n, -1), depth(n, 0);\n        vector<int> order = {0};\n        vector<char> vis(n, 0); vis[0] = 1;\n        for (int i = 0; i < (int)order.size(); i++) {\n            int u = order[i];\n            for (int w : adj[u]) if (!vis[w]) {\n                vis[w] = 1; par[w] = u; depth[w] = depth[u] + 1;\n                children[u].push_back(w); order.push_back(w);\n            }\n        }\n        auto isAncestor = [&](int a, int b) {\n            int x = b, d = depth[b] - depth[a];\n            if (d < 0) return false;\n            while (d--) x = par[x];\n            return x == a;\n        };\n        long long best = LLONG_MIN;\n        for (int mask = 0; mask < (1 << n); mask++) {\n            vector<int> inv;\n            for (int i = 0; i < n; i++) if (mask & (1 << i)) inv.push_back(i);\n            bool ok = true;\n            for (int a : inv) for (int b : inv) if (a != b &&\n                (isAncestor(a, b) || isAncestor(b, a)) &&\n                abs(depth[a] - depth[b]) < k) { ok = false; break; }\n            if (!ok) continue;\n            vector<int> sign(n, 1);\n            for (int a : inv) {\n                vector<int> st = {a};\n                while (!st.empty()) { int u = st.back(); st.pop_back();\n                    sign[u] *= -1; for (int c : children[u]) st.push_back(c); }\n            }\n            long long sum = 0;\n            for (int i = 0; i < n; i++) sum += (long long)sign[i] * nums[i];\n            best = max(best, sum);\n        }\n        return best;\n    }\n};",
+    "tc": "O(2^n * n^2)",
+    "sc": "O(n)",
+    "slow": "It re-considers every one of the 2^n subsets from scratch, and for each subset it re-checks all ancestor/distance pairs and re-walks entire subtrees to flip signs, even though the effect of an inversion at a node only depends on the parity of ancestor inversions and the distance to the nearest one.",
+    "idea": "Use tree DP with state (node, parityFromAncestorInversions, distSinceLastInversion): the parity captures the cumulative sign flip from ancestors (so we never track which specific ancestors inverted), and distSinceLastInversion (capped at k) is exactly the info needed to decide whether inverting here is legal. Process nodes bottom-up, combining children's DP values and taking the max of \"don't invert\" vs \"invert (only allowed when dist == k)\".",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-12-01"
+    }
   }
 }
