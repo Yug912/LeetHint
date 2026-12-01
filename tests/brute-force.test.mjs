@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseBrute, needsBrute, buildBrutePrompt, MAX_TRIES } from '../tools/brute-force.mjs';
-import { mapStaticFile } from '../api/ai.js';
+import { mapStaticFile, leadingBigO } from '../api/ai.js';
 
 const reply = '---BRUTE---\n```cpp\nclass Solution { };\n```\n---TC---\nO(n^2)\n---SC---\nO(1)\n---SLOW---\nChecks every pair.\n---IDEA---\nRemember seen values in a hash map.\n---END---';
 
@@ -31,4 +31,17 @@ test('the panel only shows a brute force that passed the examples, behind a togg
   assert.match(panel, /may get <b>Time Limit Exceeded<\/b>/);
   assert.match(panel, /<details class="brute-bridge">/);   // closed by default
   assert.match(panel, /fixBtn\.hidden = isBrute\(\)/);
+});
+
+test('an empty AI reply is asked again in brief mode, and never counts as a try', () => {
+  const src = readFileSync(new URL('../tools/brute-force.mjs', import.meta.url), 'utf8');
+  assert.match(src, /for \(const lowEffort of \[false, true\]\)/);
+  assert.match(src, /empty reply twice'\), \{ transient: true \}/);
+});
+
+test('the brute force complexity shows only the O(...) part', () => {
+  assert.equal(leadingBigO('O(n * m), where n is the number of buildings and m is the number of restrictions.'), 'O(n * m)');
+  assert.equal(leadingBigO('O(2^k · k) time (every pop/push sequence is enumerated)'), 'O(2^k · k)');
+  assert.equal(leadingBigO('O(n log(n))'), 'O(n log(n))');
+  assert.equal(leadingBigO(''), '');
 });

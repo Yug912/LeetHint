@@ -548,6 +548,19 @@ export function parseHintsReply(raw) {
 //     the exact LeetCode signature), so reading one costs no AI call at all.
 // ─────────────────────────────────────────────
 
+// "O(n · m), where n is the number of …" → "O(n · m)" (the AI sometimes explains its variables)
+export function leadingBigO(s) {
+  const t = String(s || '').trim();
+  const i = t.indexOf('O(');
+  if (i < 0) return t.slice(0, 40);
+  let depth = 0;
+  for (let k = i + 1; k < t.length; k++) {
+    if (t[k] === '(') depth++;
+    else if (t[k] === ')' && --depth === 0) return t.slice(i, k + 1);
+  }
+  return t.slice(0, 40);
+}
+
 // The file (shared contract item 1) → the object the side panel already shows
 export function mapStaticFile(file) {
   if (!file || !Array.isArray(file.hints) || file.hints.length < 4 || !file.code?.cpp) return null;
@@ -561,7 +574,7 @@ export function mapStaticFile(file) {
     translations: Object.fromEntries(Object.entries(others).filter(([l, c]) => LANGUAGES[l] && c)),
     followUps: Array.isArray(file.followUps) ? file.followUps.filter(f => f?.q && f?.a).slice(0, 3) : [],
     // Feature 3: only a brute force that compiled and passed LeetCode's examples
-    brute: file.brute?.verified && file.brute.code ? { code: file.brute.code, tc: file.brute.tc || '', sc: file.brute.sc || '', slow: file.brute.slow || '', idea: file.brute.idea || '' } : null,
+    brute: file.brute?.verified && file.brute.code ? { code: file.brute.code, tc: leadingBigO(file.brute.tc), sc: leadingBigO(file.brute.sc), slow: file.brute.slow || '', idea: file.brute.idea || '' } : null,
     solution: { code: cpp, approach: file.approach || '', tc: file.tc || '', sc: file.sc || '' },
     source: 'static',
     promptVersion: file.promptVersion || ''
