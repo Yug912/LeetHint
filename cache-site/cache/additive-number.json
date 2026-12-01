@@ -1,0 +1,54 @@
+{
+  "slug": "additive-number",
+  "title": "Additive Number",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-01",
+  "generatedBy": "adaption:deepseek-v4-flash",
+  "pattern": "Backtracking over first-two splits",
+  "tc": "O(n^3)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- substrings x, y and sum z: each up to n characters → O(n)\n- recursion depth: none (iterative check)\n- not counted: input string",
+  "approach": "Once the first two numbers are chosen, the entire sequence is forced: each next number must equal the sum of the previous two, so we just verify the rest of the string greedily. Try every valid split (i, j) for the first two numbers (respecting no leading zeros), and check the remainder with string-based addition (no overflow). n ≤ 35 makes this tiny.",
+  "hints": [
+    "After you pick the first two numbers of the sequence, how much freedom is left for the rest of the string? The length is at most 35, so even trying many starting choices is cheap.",
+    "Enumerate the split points of the first two numbers, then walk forward: the next number must be exactly the sum of the previous two. For \"199100199\": pick 1 and 99, then 1+99=100 must match the next digits \"100\", then 99+100=199 matches \"199\" → true.",
+    "for each length i of first number (no leading zero unless \"0\")\n  for each length j of second number (no leading zero unless \"0\")\n    x = first, y = second, pos = end of second\n    while pos < n\n      z = string_add(x, y)\n      if string starting at pos does not start with z: fail this split\n      x = y, y = z, pos += length(z)\n    if pos == n: return true\nreturn false",
+    "**Single \"0\" first number** - \"0\" is valid as a number, only multi-digit leading zeros are banned.\n`Input: \"011\"` → `Expected: true`\n⚠️ Bug: rejecting any first number starting with '0' entirely → returns false on \"011\" (valid: 0, 1, 1).\n\n**All zeros** - 0+0=0 chains forever.\n`Input: \"000\"` → `Expected: true`\n⚠️ Bug: skipping splits where both numbers are \"0\" → returns false.\n\n**No third number** - a split consuming the whole string has no sequence.\n`Input: \"1023\"` → `Expected: false`\n⚠️ Bug: accepting when the two chosen numbers exactly cover the string without checking a third sum exists → returns true.\n\n**Sums beyond 32-bit** - with n = 35 a sum can have ~18 digits, far past 2^31−1 (e.g. 10^17 + 10^17 = 2×10^17 > 2.1×10^9).\n`Input: \"99999999999999999999999999999999999\"` → `Expected: false`\n⚠️ Bug: adding with int/long long instead of digit-wise string addition → overflow, wrong comparison, possible wrong answer.\n\n**Leading-zero second number** - the ban applies to every term, not just the first.\n`Input: \"1023\"` → `Expected: false`\n⚠️ Bug: allowing \"02\" as the second number (1, 02, 3) → returns true."
+  ],
+  "followUps": [
+    {
+      "q": "How would you handle overflow for very large inputs?",
+      "a": "Don't convert to integers at all - add the two numbers as strings digit by digit with a carry, and compare the sum against the substring directly. This makes the algorithm work for arbitrarily long numbers with no numeric limit."
+    },
+    {
+      "q": "What if the string length were 1000 instead of 35?",
+      "a": "The split enumeration is O(n^2) and each verification is O(n^2), giving O(n^4) ≈ 10^12, too slow. You can prune: the third number's length must be at least max(len1, len2), and the total length of the sequence bounds i and j by n/2, which cuts the constant heavily; string addition can also be replaced by comparing lengths first."
+    },
+    {
+      "q": "Can you return the actual additive sequence instead of true/false?",
+      "a": "Yes - while verifying a split, record each matched number (its substring) in a vector and return that vector when pos reaches n; space becomes O(n) for the sequence and time is unchanged."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    bool isAdditiveNumber(string num) {\n        int n = num.size();\n        for (int i = 1; i <= n / 2; ++i) {\n            if (num[0] == '0' && i > 1) break;\n            for (int j = i + 1; j < n; ++j) {\n                if (num[i] == '0' && j - i > 1) break;\n                if (check(num, i, j)) return true;\n            }\n        }\n        return false;\n    }\n\nprivate:\n    bool check(string &s, int i, int j) {\n        int n = s.size();\n        string x = s.substr(0, i);\n        string y = s.substr(i, j - i);\n        int pos = j;\n        while (pos < n) {\n            string z = add(x, y);\n            if (s.compare(pos, z.size(), z) != 0) return false;\n            pos += z.size();\n            x = y;\n            y = z;\n        }\n        return pos == n;\n    }\n\n    string add(string &a, string &b) {\n        string r;\n        int i = a.size() - 1, j = b.size() - 1, c = 0;\n        while (i >= 0 || j >= 0 || c) {\n            int t = c;\n            if (i >= 0) t += a[i--] - '0';\n            if (j >= 0) t += b[j--] - '0';\n            r.push_back('0' + t % 10);\n            c = t / 10;\n        }\n        reverse(r.begin(), r.end());\n        return r;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-01",
+      "checkedAt": "2026-12-01T05:19:31.550Z"
+    }
+  }
+}
