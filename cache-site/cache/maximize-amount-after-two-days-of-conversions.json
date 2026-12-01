@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    double maxAmount(string initialCurrency, vector<vector<string>>& pairs1, vector<double>& rates1, vector<vector<string>>& pairs2, vector<double>& rates2) {\n        unordered_map<string, vector<pair<string, double>>> g1, g2;\n        for (int i = 0; i < (int)pairs1.size(); i++) {\n            g1[pairs1[i][0]].push_back({pairs1[i][1], rates1[i]});\n            g1[pairs1[i][1]].push_back({pairs1[i][0], 1.0 / rates1[i]});\n        }\n        for (int i = 0; i < (int)pairs2.size(); i++) {\n            g2[pairs2[i][0]].push_back({pairs2[i][1], rates2[i]});\n            g2[pairs2[i][1]].push_back({pairs2[i][0], 1.0 / rates2[i]});\n        }\n\n        set<string> currencies;\n        currencies.insert(initialCurrency);\n        for (auto& p : pairs1) { currencies.insert(p[0]); currencies.insert(p[1]); }\n        for (auto& p : pairs2) { currencies.insert(p[0]); currencies.insert(p[1]); }\n\n        double ans = 1.0;\n        for (const string& c : currencies) {\n            // For each intermediate currency c, recompute a fresh DFS\n            // on day 1 (initialCurrency -> c) and on day 2 (c -> initialCurrency).\n            double r1 = dfsRate(initialCurrency, c, g1);\n            double r2 = dfsRate(c, initialCurrency, g2);\n            if (r1 > 0.0 && r2 > 0.0)\n                ans = max(ans, r1 * r2);\n        }\n        return ans;\n    }\n\nprivate:\n    double dfsRate(const string& src, const string& dst,\n                   unordered_map<string, vector<pair<string, double>>>& g) {\n        unordered_map<string, double> rate;\n        rate[src] = 1.0;\n        dfs(src, g, rate);\n        auto it = rate.find(dst);\n        return it != rate.end() ? it->second : -1.0;\n    }\n\n    void dfs(const string& cur,\n             unordered_map<string, vector<pair<string, double>>>& g,\n             unordered_map<string, double>& rate) {\n        auto it = g.find(cur);\n        if (it == g.end()) return;\n        for (auto& [nxt, r] : it->second) {\n            if (!rate.count(nxt)) {\n                rate[nxt] = rate[cur] * r;\n                dfs(nxt, g, rate);\n            }\n        }\n    }\n};",
+    "tc": "O((n + m)²)",
+    "sc": "O(n + m)",
+    "slow": "For every candidate intermediate currency, the brute force launches a brand-new DFS that re-traverses the entire day-1 or day-2 graph from scratch, recomputing the same reachable rates it already found for other candidates.",
+    "idea": "Run a single DFS from `initialCurrency` on each day's graph once, storing the rate to every currency in `rate1` and `rate2`. Then for any intermediate currency `c`, the day-2 rate from `c` back to `initialCurrency` is simply `1 / rate2[c]`, so the answer is `max(rate1[c] / rate2[c])` over all shared currencies — no per-currency re-traversal needed.",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-12-01"
+    }
   }
 }
