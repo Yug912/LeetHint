@@ -1,0 +1,54 @@
+{
+  "slug": "minimum-interval-selection-to-cover-target-intervals",
+  "title": "Minimum Interval Selection to Cover Target Intervals",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-01",
+  "generatedBy": "adaption:qwen3.5-397b",
+  "pattern": "Greedy Interval Covering",
+  "tc": "O(N log N + M log M)",
+  "sc": "O(N + M)",
+  "spaceBreakdown": "- vector<vector<int>> merged: up to M entries → O(M)\n- priority_queue<int> pq: up to N entries → O(N)\n- sorting availableIntervals: O(log N) stack space\n- not counted: input, returned integer",
+  "approach": "The key insight is to simplify the coverage requirement by merging overlapping or touching target intervals into disjoint components, then covering each component greedily. By sorting available intervals by start time and using a max-heap to track the farthest reach, we can efficiently select the minimum number of intervals to extend coverage continuously across each target component. This avoids checking every pair and handles gaps between target components correctly.",
+  "hints": [
+    "If two target intervals overlap or touch, can they be treated as a single continuous range that needs coverage?\nConsider how merging them might simplify the problem into covering a set of disjoint ranges.",
+    "Sort the available intervals by their start points and use a max-heap to store the end points of valid candidates.\nFor Example 1, when covering the merged target [1, 5], you add intervals starting ≤ 1 to the heap and pick the one ending farthest.",
+    "Merge overlapping target intervals into disjoint ranges.\nSort available intervals by start time.\nInitialize current coverage end `curr = 0`.\nFor each target range [L, R]:\n  If `curr < L`, select an interval covering L (start ≤ L, max end).\n  While `curr < R`, select an interval extending `curr` (start ≤ `curr`, max end).\n  If no valid interval exists, return -1.\nReturn total count.",
+    "**Point Target** - Target interval is a single point [1, 1].\n`Input: availableIntervals = [[1,1]], targetIntervals = [[1,1]]` → `Expected: 1`\n⚠️ Bug: Loop condition `curr < R` skips selection if `curr` is set to `L` → returns 0.\n\n**One Interval Covers Multiple** - One available interval covers disjoint targets.\n`Input: availableIntervals = [[1,10]], targetIntervals = [[1,2],[5,6]]` → `Expected: 1`\n⚠️ Bug: Resetting `curr` to target start without checking previous coverage → returns 2.\n\n**Gap in Targets** - Targets have a gap that doesn't need coverage.\n`Input: availableIntervals = [[1,2],[4,5]], targetIntervals = [[1,2],[4,5]]` → `Expected: 2`\n⚠️ Bug: Merging targets across gaps (e.g. using `start <= end` instead of `start > end`) → returns -1 or incorrect count."
+  ],
+  "followUps": [
+    {
+      "q": "How would you modify the solution if you needed to minimize the total length of selected intervals instead of the count?",
+      "a": "This becomes a weighted interval covering problem, likely requiring Dynamic Programming or a more complex greedy strategy with cost tracking, increasing complexity to O(N^2) or O(N log N) with segment trees."
+    },
+    {
+      "q": "What if the intervals were on a circular domain (e.g., 0 to 360 degrees)?",
+      "a": "You would need to handle the wrap-around case by trying to start coverage at each possible interval that crosses the boundary, effectively running the linear algorithm multiple times or doubling the coordinate space."
+    },
+    {
+      "q": "How would you solve this if every point in the target intervals needed to be covered by at least K intervals?",
+      "a": "You would need to track coverage counts, possibly using a difference array or segment tree to manage overlaps, shifting from a simple greedy selection to a flow or more complex greedy approach."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minSelection(vector<vector<int>>& availableIntervals, vector<vector<int>>& targetIntervals) {\n        sort(targetIntervals.begin(), targetIntervals.end());\n        vector<vector<int>> merged;\n        for (const auto& t : targetIntervals) {\n            if (merged.empty() || t[0] > merged.back()[1]) {\n                merged.push_back(t);\n            } else {\n                merged.back()[1] = max(merged.back()[1], t[1]);\n            }\n        }\n\n        sort(availableIntervals.begin(), availableIntervals.end());\n\n        int n = availableIntervals.size();\n        int availIdx = 0;\n        priority_queue<int> pq;\n        int count = 0;\n        int curr = 0;\n\n        for (const auto& target : merged) {\n            int L = target[0];\n            int R = target[1];\n\n            if (curr < L) {\n                while (availIdx < n && availableIntervals[availIdx][0] <= L) {\n                    pq.push(availableIntervals[availIdx][1]);\n                    availIdx++;\n                }\n                if (pq.empty()) return -1;\n                int maxReach = pq.top();\n                if (maxReach < L) return -1;\n                pq.pop();\n                count++;\n                curr = maxReach;\n            }\n\n            while (curr < R) {\n                while (availIdx < n && availableIntervals[availIdx][0] <= curr) {\n                    pq.push(availableIntervals[availIdx][1]);\n                    availIdx++;\n                }\n                if (pq.empty()) return -1;\n                int maxReach = pq.top();\n                if (maxReach <= curr) return -1;\n                pq.pop();\n                count++;\n                curr = maxReach;\n            }\n        }\n\n        return count;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:gemma-4-31b-it",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 17,
+      "reviewer": "adaption:gemma-4-31b-it",
+      "at": "2026-12-01",
+      "checkedAt": "2026-12-01T13:52:08.477Z"
+    }
+  }
+}
