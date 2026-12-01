@@ -1,0 +1,54 @@
+{
+  "slug": "maximum-value-sum-by-placing-three-rooks-ii",
+  "title": "Maximum Value Sum by Placing Three Rooks II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-01",
+  "generatedBy": "adaption:qwen3.5-397b",
+  "pattern": "Candidate Reduction + Pruned Search",
+  "tc": "O(mn + m^3)",
+  "sc": "O(m)",
+  "spaceBreakdown": "- vector<Cell> candidates: stores up to 3m elements → O(m)\n- recursion depth: none\n- not counted: input board, returned long long",
+  "approach": "The key insight is that for any optimal placement of 3 rooks, each rook must be among the top 3 largest values in its respective row; if a rook were 4th or lower, we could swap it with a larger value in the same row that doesn't conflict with the other two rooks' columns. We collect these top 3 candidates from all rows, sort them globally by value, and iterate to find the best valid triplet, using pruning to skip branches that cannot exceed the current maximum sum.",
+  "hints": [
+    "If a cell is part of the optimal solution, does it necessarily have to be among the largest values in its row?\nWe need to place exactly three rooks such that no two share a row or column.",
+    "Store the top 3 values from each row in a single list.\nFor Example 1, row 0 contributes cells with values 1, 1, 1 to this list.",
+    "collect top 3 cells from each row into a list\nsort the list by value in descending order\ninitialize max_sum to negative infinity\nloop i through list\n  loop j through list after i\n    if i and j conflict, continue\n    loop k through list after j\n      if k conflicts with i or j, continue\n      update max_sum and break inner loop\nreturn max_sum",
+    "**All Negatives** - every cell value is negative, so the sum must be negative\n`Input: [[-5,-5,-5],[-5,-5,-5],[-5,-5,-5]]` → `Expected: -15`\n⚠️ Bug: initializing max_sum to 0 → returns 0\n\n**Column Conflicts** - top values share the same column, forcing selection of smaller values\n`Input: [[10,1,1],[10,1,1],[10,1,1]]` → `Expected: 12`\n⚠️ Bug: picking top 3 global values without checking columns → returns 30\n\n**Integer Overflow** - values are large enough that their sum exceeds 2^31 - 1\n`Input: [[1000000000,1,1],[1,1000000000,1],[1,1,1000000000]]` → `Expected: 3000000000`\n⚠️ Bug: using int for sum calculation → returns incorrect wrapped value"
+  ],
+  "followUps": [
+    {
+      "q": "How would you modify the solution if we needed to place K rooks instead of 3?",
+      "a": "The candidate reduction still holds (top K per row), but the search becomes O((Km)^K). For large K, this requires DP or min-cost max-flow instead of brute force."
+    },
+    {
+      "q": "What if the board is extremely sparse (mostly -infinity)?",
+      "a": "We can store only valid cells in a list and sort them; the complexity depends on the number of valid cells V, becoming O(V log V + V^2) effectively."
+    },
+    {
+      "q": "How would you return the coordinates of the rooks, not just the sum?",
+      "a": "Store the row and column indices in the Cell struct and update a result tuple whenever max_sum is updated; this adds O(1) space overhead."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long maximumValueSum(vector<vector<int>>& board) {\n        int m = board.size();\n        int n = board[0].size();\n        struct Cell {\n            int r, c, val;\n        };\n        vector<Cell> candidates;\n        candidates.reserve(m * 3);\n        \n        for (int i = 0; i < m; ++i) {\n            // Find top 3 in row i in O(n)\n            // We store indices of top 3 values\n            int first_idx = -1, second_idx = -1, third_idx = -1;\n            // To handle duplicates and ordering, we can just collect all and partial_sort\n            // But manual scan is O(n)\n            // Simpler: use a small vector and keep it sorted\n            vector<pair<int, int>> row_top; \n            for (int j = 0; j < n; ++j) {\n                row_top.push_back({board[i][j], j});\n                // Keep only top 3\n                if (row_top.size() > 3) {\n                    // Find min in row_top and remove if current is larger?\n                    // Actually just sort and resize is fast for size 4\n                    sort(row_top.begin(), row_top.end(), [](const pair<int,int>& a, const pair<int,int>& b){\n                        return a.first > b.first;\n                    });\n                    row_top.resize(3);\n                }\n            }\n            // Final sort to ensure order\n            sort(row_top.begin(), row_top.end(), [](const pair<int,int>& a, const pair<int,int>& b){\n                return a.first > b.first;\n            });\n            for (auto& p : row_top) {\n                candidates.push_back({i, p.second, p.first});\n            }\n        }\n        \n        // Sort all candidates globally\n        sort(candidates.begin(), candidates.end(), [](const Cell& a, const Cell& b){\n            return a.val > b.val;\n        });\n        \n        long long max_sum = -3000000000000000000LL; // -3e18\n        int S = candidates.size();\n        \n        for (int i = 0; i < S; ++i) {\n            // Pruning: if best possible sum with this i is <= max_sum, break\n            if (i + 2 < S) {\n                long long potential = (long long)candidates[i].val + candidates[i+1].val + candidates[i+2].val;\n                if (potential <= max_sum) break;\n            }\n            \n            for (int j = i + 1; j < S; ++j) {\n                if (candidates[i].r == candidates[j].r || candidates[i].c == candidates[j].c) continue;\n                \n                // Pruning for j\n                if (j + 1 < S) {\n                    long long potential = (long long)candidates[i].val + candidates[j].val + candidates[j+1].val;\n                    if (potential <= max_sum) break;\n                }\n                \n                for (int k = j + 1; k < S; ++k) {\n                    if (candidates[i].r == candidates[k].r || candidates[i].c == candidates[k].c) continue;\n                    if (candidates[j].r == candidates[k].r || candidates[j].c == candidates[k].c) continue;\n                    \n                    long long current_sum = (long long)candidates[i].val + candidates[j].val + candidates[k].val;\n                    if (current_sum > max_sum) {\n                        max_sum = current_sum;\n                    }\n                    // Since sorted, the first valid k is the best k for this (i, j)\n                    break;\n                }\n            }\n        }\n        \n        return max_sum;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:glm-5.2"
+      ],
+      "cases": 900,
+      "maxMs": 3,
+      "reviewer": "adaption:gemma-4-31b-it",
+      "at": "2026-12-01",
+      "checkedAt": "2026-12-01T11:52:51.954Z"
+    }
+  }
+}
