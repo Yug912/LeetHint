@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    int checkWays(vector<vector<int>>& pairs) {\n        set<pair<int,int>> adj;\n        set<int> nodeset;\n        for (auto& p : pairs) {\n            adj.insert({p[0], p[1]});\n            adj.insert({p[1], p[0]});\n            nodeset.insert(p[0]);\n            nodeset.insert(p[1]);\n        }\n        vector<int> nodes(nodeset.begin(), nodeset.end());\n        int n = nodes.size();\n\n        // Compute degree by scanning all nodes for each node (no caching trick).\n        map<int,int> deg;\n        for (int x : nodes) {\n            int c = 0;\n            for (int y : nodes)\n                if (y != x && adj.count({x, y})) c++;\n            deg[x] = c;\n        }\n\n        // Sort by degree descending — root has the most pairs.\n        sort(nodes.begin(), nodes.end(),\n             [&](int a, int b){ return deg[a] > deg[b]; });\n\n        if (deg[nodes[0]] != n - 1) return 0;\n\n        int ways = 1;\n        for (int i = 1; i < n; i++) {\n            int u = nodes[i];\n            // Parent = closest ancestor = adjacent node with smallest degree >= deg[u].\n            int par = -1;\n            for (int j = i - 1; j >= 0; j--) {\n                if (adj.count({u, nodes[j]})) { par = nodes[j]; break; }\n            }\n            if (par == -1) return 0;\n            if (deg[u] == deg[par]) ways = 2;  // swappable → multiple ways\n            // Verify: every neighbour of u (except par) must also be a neighbour of par.\n            for (int y : nodes) {\n                if (y == u || y == par) continue;\n                if (adj.count({u, y}) && !adj.count({par, y})) return 0;\n            }\n        }\n        return ways;\n    }\n};",
+    "tc": "O(V² log V) where V ≤ 500 is the number of distinct node values",
+    "sc": "O(V²) for the adjacency set (up to V² directed pairs stored)",
+    "slow": "Every adjacency test is an O(log V) `set` lookup, and the superset verification for each node scans all V nodes one-by-one with two lookups each — O(V log V) per node, repeated for all V nodes.",
+    "idea": "Replace the `set<pair<int,int>>` adjacency with a `bitset<501> adj[501]` array: every adjacency test becomes an O(1) indexed bit access, and the entire superset check collapses into a single word-parallel `adj[u] & ~adj[par]` whose `.count()` must equal 1 — turning the O(V log V) per-node verification into O(V/64) and the total from O(V² log V) into O(V² + m).",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-12-01"
+    }
   }
 }

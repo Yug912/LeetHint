@@ -1,0 +1,52 @@
+{
+  "slug": "design-movie-rental-system",
+  "title": "Design Movie Rental System",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-28",
+  "pattern": "Ordered Set / Sorted Multiset",
+  "tc": "O(log E)",
+  "sc": "O(E)",
+  "spaceBreakdown": "- unordered_map<int, set<pair<int,int>>> unrented: up to E entries total across all movies → O(E)\n- set<tuple<int,int,int>> rented: up to E entries → O(E)\n- map<pair<int,int>,int> priceOf: exactly E entries → O(E)\n- recursion depth: none\n- not counted: input, returned vectors",
+  "approach": "Maintain an ordered set per movie holding (price, shop) for every unrented copy, plus one global ordered set holding (price, shop, movie) for every currently rented copy. A map from (shop, movie) → price lets rent/drop know which key to erase. Search iterates the first 5 of the movie's set; report iterates the first 5 of the rented set; rent/drop move one entry between the two structures. All operations are O(log E).",
+  "hints": [
+    "Each operation (search, rent, drop, report) needs to find the cheapest few items of a collection that grows and shrinks over time. What property must the underlying collection maintain so that \"cheapest 5\" is always available without re-sorting?",
+    "Use a `std::set` keyed by (price, shop) for each movie's unrented copies, and one global `std::set` keyed by (price, shop, movie) for rented copies. In the example, `rent(0,1)` removes (5,0) from movie 1's set and inserts (5,0,1) into the rented set.",
+    "```\ninit: for each (shop, movie, price):\n    unrented[movie].insert((price, shop))\n    priceOf[(shop, movie)] = price\nsearch(movie): take first 5 of unrented[movie], return shops\nrent(shop, movie): p = priceOf[(shop,movie)]\n    unrented[movie].erase((p, shop))\n    rented.insert((p, shop, movie))\ndrop(shop, movie): p = priceOf[(shop,movie)]\n    rented.erase((p, shop, movie))\n    unrented[movie].insert((p, shop))\nreport(): take first 5 of rented, return (shop, movie) pairs\n```",
+    "**Price tie in search** - two shops with the same price for the same movie\n`Input: [\"MovieRentingSystem\",\"search\"], [[3,[[0,1,5],[1,1,5]]],[1]]` → `Expected: [null,[0,1]]`\n⚠️ Bug: keying the unrented set by price only.\n\n**Price+shop tie in report** - same shop rents two different movies at the same price\n`Input: [\"MovieRentingSystem\",\"rent\",\"rent\",\"report\"], [[1,[[0,1,5],[0,2,5]]],[0,1],[0,2],[]]` → `Expected: [null,null,null,[[0,1],[0,2]]]`\n⚠️ Bug: keying the rented set by (price, shop) only.\n\n**Movie not present** - search for a movie ID that no shop carries\n`Input: [\"MovieRentingSystem\",\"search\"], [[1,[[0,1,5]]],[2]]` → `Expected: [null,[]]`\n⚠️ Bug: accessing `unrented[movie]` without checking existence.\n\n**Fewer than 5 unrented copies** - only 2 shops have the movie\n`Input: [\"MovieRentingSystem\",\"search\"], [[2,[[0,1,5],[1,1,4]]],[1]]` → `Expected: [null,[1,0]]`\n⚠️ Bug: looping exactly 5 times without an end-iterator check.\n\n**Empty report** - no movies rented yet\n`Input: [\"MovieRentingSystem\",\"report\"], [[1,[[0,1,5]]],[]]` → `Expected: [null,[]]`\n⚠️ Bug: assuming rented set is non-empty before iterating."
+  ],
+  "followUps": [
+    {
+      "q": "What if the number to return (currently fixed at 5) were a parameter k per call?",
+      "a": "Same data structures work; just iterate up to k instead of 5. Time becomes O(k) per call, space unchanged."
+    },
+    {
+      "q": "What if prices could change dynamically via a new `updatePrice(shop, movie, newPrice)` operation?",
+      "a": "You must erase the old (price, shop) or (price, shop, movie) entry from whichever set currently holds it, update `priceOf`, then re-insert with the new price. Each update is O(log E)."
+    },
+    {
+      "q": "What if `search` must return the cheapest 5 shops across ALL movies combined (not per movie)?",
+      "a": "Replace the per-movie map with one global ordered set of (price, shop, movie) for unrented copies; search becomes iterating its first 5. Rent/drop still move entries between the unrented and rented global sets, both O(log E)."
+    }
+  ],
+  "code": {
+    "cpp": "class MovieRentingSystem {\n    unordered_map<int, set<pair<int,int>>> unrented; // movie -> {(price, shop)}\n    set<tuple<int,int,int>> rented;                  // {(price, shop, movie)}\n    map<pair<int,int>, int> priceOf;                 // (shop, movie) -> price\n\npublic:\n    MovieRentingSystem(int n, vector<vector<int>>& entries) {\n        for (auto& e : entries) {\n            int shop = e[0], movie = e[1], p = e[2];\n            unrented[movie].insert({p, shop});\n            priceOf[{shop, movie}] = p;\n        }\n    }\n\n    vector<int> search(int movie) {\n        vector<int> res;\n        auto it = unrented.find(movie);\n        if (it == unrented.end()) return res;\n        int cnt = 0;\n        for (auto& pr : it->second) {\n            res.push_back(pr.second);\n            if (++cnt == 5) break;\n        }\n        return res;\n    }\n\n    void rent(int shop, int movie) {\n        int p = priceOf[{shop, movie}];\n        unrented[movie].erase({p, shop});\n        rented.insert(make_tuple(p, shop, movie));\n    }\n\n    void drop(int shop, int movie) {\n        int p = priceOf[{shop, movie}];\n        rented.erase(make_tuple(p, shop, movie));\n        unrented[movie].insert({p, shop});\n    }\n\n    vector<vector<int>> report() {\n        vector<vector<int>> res;\n        int cnt = 0;\n        for (auto& t : rented) {\n            res.push_back({get<1>(t), get<2>(t)});\n            if (++cnt == 5) break;\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 41,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-12-01",
+      "checkedAt": "2026-12-01T00:48:17.349Z"
+    }
+  }
+}
