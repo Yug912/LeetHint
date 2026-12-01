@@ -69,7 +69,10 @@ const JUDGE_ORDER = ['groq:openai/gpt-oss-120b', 'adaption:qwen3.5-397b', 'adapt
 
 // Files made by the Adaption pre-fill (from 2026-11-27) were written by glm-5.2;
 // earlier ones by Groq gpt-oss-120b (the old pre-fill, the Worker's cron).
-export const authorFamily = file => (String(file.generatedAt || '') >= '2026-11-27' ? 'zhipu' : 'openai');
+// file.generatedBy (Feature 5's model rotation records it): that model's family is never a judge
+export const authorFamily = file => MODELS[file.generatedBy]?.family || FAMILY_OF[String(file.generatedBy || '').replace(/^adaption:/, '')] ||
+  (String(file.generatedAt || '') >= '2026-11-27' ? 'zhipu' : 'openai');
+const FAMILY_OF = { 'glm-5.3-flash': 'zhipu', 'glm-5.2': 'zhipu', 'qwen3.5-397b': 'alibaba', 'deepseek-v4-flash': 'deepseek', 'nemotron-SEA-LION-v4.8-120b-a12b': 'nvidia' };
 
 // The two judges and the reviewer: distinct families, none the author's
 export function pickModels(author, unavailable = new Set()) {

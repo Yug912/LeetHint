@@ -289,6 +289,8 @@ async function generate(client, problem, { compile, promptVersion, langs, tokens
   const file = {
     slug: problem.slug, title: problem.title, difficulty: problem.difficulty,
     promptVersion, generatedAt: new Date().toISOString().slice(0, 10),
+    // GENERATED_BY (Feature 5's model rotation): which model wrote it, so the strict check never lets that family judge it
+    ...(process.env.GENERATED_BY ? { generatedBy: process.env.GENERATED_BY } : {}),
     pattern: result.pattern || '', tc: sol.tc, sc: sol.sc, spaceBreakdown: result.sc_breakdown || '',
     approach: sol.approach || '',
     hints,

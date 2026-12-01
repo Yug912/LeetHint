@@ -6,10 +6,11 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="$HOME/.local/node/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 cd "$ROOT" || exit 1
-PORT=8789
+MODEL="${REGEN_MODEL:-glm-5.2}"   # Feature 5 rotates through models (tools/finish-remaining.mjs)
+PORT="${REGEN_PORT:-8789}"
 echo "=== $(date '+%Y-%m-%d %H:%M') regenerate-failures"
 if ! curl -s -m 2 -o /dev/null http://localhost:$PORT/health; then
-  ( while :; do node tools/adaption-proxy.mjs --port $PORT >> logs/adaption-proxy.log 2>&1; sleep 2; done ) &
+  ( while :; do node tools/adaption-proxy.mjs --port $PORT --model "$MODEL" >> logs/adaption-proxy.log 2>&1; sleep 2; done ) &
   PROXY=$!; trap 'kill $PROXY 2>/dev/null; pkill -f "adaption-proxy.mjs --port $PORT"' EXIT
   for _ in $(seq 1 30); do curl -s -m 2 -o /dev/null http://localhost:$PORT/health && break; sleep 1; done
 fi

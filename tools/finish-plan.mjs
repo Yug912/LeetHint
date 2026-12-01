@@ -2,14 +2,19 @@
 // handles it (Feature 5: the last hard problems). Pure: no network, no files.
 //
 //   • no file yet, Easy/Medium   → generate on Groq (it handles these well)
-//   • no file yet, Hard          → generate on Adaption with a DIFFERENT model
+//   • no file yet, Hard (or Groq failed twice) → generate on Adaption with a DIFFERENT model
 //                                  (qwen3.5-397b; glm-5.2 already failed them)
 //   • a file the strict check failed for good (wrong / too slow / not optimal)
 //                                → regenerate it, telling the model what was wrong
 // Each problem gets a limited number of tries here, so a problem no model can
 // solve correctly stops costing credits; it simply stays off the site.
 
-export const LIMITS = { groqTries: 4, hardTries: 3, regenTries: 3, perRun: { groq: 8, hard: 4, regen: 4 } };
+// Each new try on a hard problem uses the NEXT model (different families), never one that already failed it
+export const ROTATION = ['qwen3.5-397b', 'deepseek-v4-flash', 'nemotron-SEA-LION-v4.8-120b-a12b', 'glm-5.3-flash'];
+export const modelFor = n => ROTATION[n % ROTATION.length];
+// The first model in ROTATION that has NOT tried this problem yet (finish.tried[slug] = [models]), or null
+export const nextModel = (finish, slug) => ROTATION.find(m => !(finish.tried?.[slug] || []).includes(m)) || null;
+export const LIMITS = { groqTries: 4, groqRuns: 2, hardTries: ROTATION.length, regenTries: ROTATION.length, perRun: { groq: 8, hard: 6, regen: 6 } };
 
 // state: data/prefill-state.json · groqState / hardState: the side runs' state files
 // finish: data/finish-state.json { regen: { slug: tries } } · strict: data/strict-results.json
@@ -17,21 +22,25 @@ export const LIMITS = { groqTries: 4, hardTries: 3, regenTries: 3, perRun: { gro
 export function finishPlan({ state = {}, groqState = {}, hardState = {}, finish = {}, strict = {}, difficulty = {}, hasFile = () => false }, limits = LIMITS) {
   const tries = (st, s) => st.failed?.[s]?.attempts || 0;
   const missing = Object.keys(difficulty).filter(s => !hasFile(s) && !state.skipped?.[s]).sort();
-  const groq = missing.filter(s => difficulty[s] !== 'Hard' && tries(groqState, s) < limits.groqTries);
-  const hard = missing.filter(s => difficulty[s] === 'Hard' && tries(hardState, s) < limits.hardTries);
-  // strict failures that are final (not "check again later") and still have tries left
+  // Groq runs that made nothing (its free tier refuses big requests: "could not answer", not
+  // counted as a try) move the problem to the other model after GROQ_RUNS attempts
+  const groqGaveUp = s => (finish.groqRuns?.[s] || 0) >= limits.groqRuns;
+  const groq = missing.filter(s => difficulty[s] !== 'Hard' && tries(groqState, s) < limits.groqTries && !groqGaveUp(s));
+  const hard = missing.filter(s => (difficulty[s] === 'Hard' || groqGaveUp(s) || tries(groqState, s) >= limits.groqTries) && nextModel(finish, s));
+  // strict failures that are final (not "check again later") and still have a model left to try
   const regen = Object.entries(strict)
-    .filter(([s, r]) => r && r.ok === false && !r.retry && hasFile(s) && (finish.regen?.[s] || 0) < limits.regenTries)
+    .filter(([s, r]) => r && r.ok === false && !r.retry && hasFile(s) && nextModel(finish, s))
     .map(([s, r]) => ({ slug: s, note: noteFor(r) }))
     .sort((a, b) => a.slug.localeCompare(b.slug));
   const givenUp = [
     ...missing.filter(s => !groq.includes(s) && !hard.includes(s)),
-    ...Object.entries(strict).filter(([s, r]) => r && r.ok === false && !r.retry && hasFile(s) && (finish.regen?.[s] || 0) >= limits.regenTries).map(([s]) => s)
+    ...Object.entries(strict).filter(([s, r]) => r && r.ok === false && !r.retry && hasFile(s) && !nextModel(finish, s)).map(([s]) => s)
   ].sort();
   return {
     groq: groq.slice(0, limits.perRun.groq),
-    hard: hard.slice(0, limits.perRun.hard),
-    regen: regen.slice(0, limits.perRun.regen),
+    // { slug, model }: the model this try uses (by how many tries the problem already had)
+    hard: hard.slice(0, limits.perRun.hard).map(s => ({ slug: s, model: nextModel(finish, s) })),
+    regen: regen.slice(0, limits.perRun.regen).map(r => ({ ...r, model: nextModel(finish, r.slug) })),
     left: { groq: groq.length, hard: hard.length, regen: regen.length, givenUp: givenUp.length },
     givenUp
   };
