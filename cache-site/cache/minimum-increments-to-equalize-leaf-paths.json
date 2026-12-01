@@ -62,5 +62,16 @@
         "at": "2026-11-30"
       }
     }
+  },
+  "brute": {
+    "code": "class Solution {\npublic:\n    int minIncrease(int n, vector<vector<int>>& edges, vector<int>& cost) {\n        vector<vector<int>> adj(n);\n        for (auto& e : edges) {\n            adj[e[0]].push_back(e[1]);\n            adj[e[1]].push_back(e[0]);\n        }\n\n        // BFS to set parent and rootSum (sum from root to each node)\n        vector<int> parent(n, -1);\n        vector<long long> rootSum(n);\n        rootSum[0] = cost[0];\n        queue<int> q;\n        q.push(0);\n        while (!q.empty()) {\n            int v = q.front(); q.pop();\n            for (int u : adj[v]) {\n                if (u != parent[v]) {\n                    parent[u] = v;\n                    rootSum[u] = rootSum[v] + cost[u];\n                    q.push(u);\n                }\n            }\n        }\n\n        // maxLeaf = largest root-to-leaf path score\n        long long maxLeaf = 0;\n        for (int v = 0; v < n; v++) {\n            bool isLeaf = true;\n            for (int u : adj[v])\n                if (u != parent[v]) { isLeaf = false; break; }\n            if (isLeaf) maxLeaf = max(maxLeaf, rootSum[v]);\n        }\n\n        // For each node, recompute max path from v to a leaf in its subtree\n        // from scratch — this is the wasteful part.\n        function<long long(int, int)> maxDown = [&](int v, int p) -> long long {\n            long long mx = 0;\n            for (int u : adj[v])\n                if (u != p) mx = max(mx, maxDown(u, v));\n            return cost[v] + mx;\n        };\n\n        // need[v] = how much must be added at/above v so the best path\n        //           through v reaches maxLeaf\n        vector<long long> need(n, 0);\n        for (int v = 1; v < n; v++) {\n            long long md = maxDown(v, parent[v]);\n            need[v] = maxLeaf - (rootSum[v] + md - cost[v]);\n        }\n\n        int ans = 0;\n        for (int v = 1; v < n; v++)\n            if (need[v] != need[parent[v]]) ans++;\n        return ans;\n    }\n};",
+    "tc": "O(n²)",
+    "sc": "O(n)",
+    "slow": "For every node `v`, the brute force launches a fresh DFS to compute `maxDown(v)` — the maximum path sum from `v` down to a leaf in its subtree. This recomputes overlapping subproblems: a child's entire subtree is re-explored every time any ancestor calls `maxDown`, so in a line tree the total work is `n + (n-1) + … + 1 = O(n²)`.",
+    "idea": "Compute `down[v]` (the max path sum from `v` to a leaf in its subtree, inclusive of `cost[v]`) for **all** nodes in a single bottom-up pass — process children before their parent so each subtree is visited exactly once. Then `need[v] = maxLeaf - rootSum[v] - (down[v] - cost[v])` is an O(1) formula per node, and the answer is simply the count of nodes whose `need` differs from their parent's `need`.",
+    "verified": {
+      "examples": "3/3",
+      "at": "2026-12-01"
+    }
   }
 }
