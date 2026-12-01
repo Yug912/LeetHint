@@ -1,0 +1,54 @@
+{
+  "slug": "maximum-product-pair-with-target-sum",
+  "title": "Maximum Product Pair With Target Sum",
+  "difficulty": "Easy",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-01",
+  "generatedBy": "adaption:deepseek-v4-flash",
+  "pattern": "Frequency Array Complement Lookup",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- two fixed arrays firstIdx[201], cnt[201]: constant size → O(1)\n- returned vector: not counted\n- not counted: input nums",
+  "approach": "A valid pair is two distinct values a > b with a + b = target, so for each present value a its only possible partner is b = target - a. Since values lie in [-100, 100], a fixed 201-slot frequency array lets us test in O(1) whether b exists and grab its first index. Scanning all candidate larger values a and keeping the pair with the maximum product (even negative) gives the answer in O(n) time and O(1) space.",
+  "hints": [
+    "Every valid pair consists of two values that sum to target - for a given larger value, how many choices does its partner really have?\nValues are bounded: -100 ≤ nums[i], target ≤ 100.",
+    "Use a fixed-size frequency array indexed by value+100 (size 201) that also stores the first index of each value. For nums = [1,2,3,4], target = 5: value 4's partner is 1 (product 4), value 3's partner is 2 (product 6) → answer [2,1].",
+    "for each value v present, record count and first index\nbest = -infinity\nfor each value a present:\n    b = target - a\n    if b exists and a > b:\n        prod = a * b\n        if prod > best: best = prod, answer = (first index of a, first index of b)\nreturn answer, or [-1,-1] if none",
+    "**Equal values** - a pair like 3 + 3 = 6 has nums[i] == nums[j], which is invalid.\n`Input: nums = [3,3,5], target = 6` → `Expected: [-1,-1]`\n⚠️ Bug: allowing a == b in the complement check → returns [0,1] instead of [-1,-1]\n\n**Negative product must still win** - with only negative products, the largest (closest to zero) is the answer.\n`Input: nums = [-3,-1,4,2], target = 1` → `Expected: [3,1]`\n⚠️ Bug: initialising best to 0 instead of -infinity → returns [-1,-1] instead of [3,1]\n\n**Negative values shift the index** - value -3 must map to array slot 97, not -3.\n`Input: nums = [-3,-1,4,2], target = 1` → `Expected: [3,1]`\n⚠️ Bug: indexing the frequency array by the raw value → negative index, undefined behaviour / wrong lookup\n\n**Order of returned indices** - the larger value's index comes first.\n`Input: nums = [1,2,3,4], target = 5` → `Expected: [2,1]`\n⚠️ Bug: returning [smaller index, larger index] as [1,2] → wrong order, rejected"
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be 10^5 and values are unbounded (up to 10^9)?",
+      "a": "Replace the fixed array with an unordered_map from value to (count, first index); the logic is identical. Time stays O(n) expected, space becomes O(n)."
+    },
+    {
+      "q": "Return all pairs achieving the maximum product instead of one.",
+      "a": "First pass finds the best product, second pass collects every value pair (a, b) with a > b, a + b = target and a*b = best, emitting their index combinations. Still O(n) time; output size can be O(n^2) pairs in the worst case."
+    },
+    {
+      "q": "Stream the numbers one at a time and answer after each element.",
+      "a": "Keep the same frequency/first-index table and update the running best product as each new value arrives by checking only its complement - O(1) amortized per element, O(V) space where V is the value range (or O(n) with a hash map)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> maxProductPair(vector<int>& nums, int target) {\n        int firstIdx[201];\n        int cnt[201];\n        for (int i = 0; i < 201; i++) { firstIdx[i] = -1; cnt[i] = 0; }\n        int n = nums.size();\n        for (int i = 0; i < n; i++) {\n            int v = nums[i] + 100;\n            if (firstIdx[v] == -1) firstIdx[v] = i;\n            cnt[v]++;\n        }\n        long long best = LLONG_MIN;\n        vector<int> ans = {-1, -1};\n        for (int a = 0; a < 201; a++) {\n            if (cnt[a] == 0) continue;\n            int b = target - (a - 100);      // required partner value\n            int bv = b + 100;\n            if (bv < 0 || bv > 200) continue;\n            if (cnt[bv] == 0) continue;\n            if (a <= bv) continue;           // need nums[i] > nums[j]\n            long long prod = (long long)(a - 100) * (long long)b;\n            if (prod > best) {\n                best = prod;\n                ans = {firstIdx[a], firstIdx[bv]};\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-01",
+      "checkedAt": "2026-12-01T13:21:46.939Z"
+    }
+  }
+}
