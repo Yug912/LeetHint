@@ -1,0 +1,41 @@
+{
+  "slug": "search-suggestions-system",
+  "title": "Search Suggestions System",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-02",
+  "generatedBy": "adaption:nemotron-SEA-LION-v4.8-120b-a12b",
+  "pattern": "Trie",
+  "tc": "O(N log N * L + M * L)",
+  "sc": "O(N * L)",
+  "spaceBreakdown": "- Trie nodes: up to sum of product lengths → O(N * L)\n- suggestions vectors: at most 3 strings per node → O(N * L)\n- recursion depth: none\n- not counted: input, returned vector",
+  "approach": "Sort products lexicographically. Build a Trie where each node stores up to three smallest words passing through it. Traverse the Trie with searchWord, collecting suggestions at each step. This ensures O(1) retrieval per prefix and correct lexicographic order.",
+  "hints": [
+    "How can we organize the products so that all words sharing a prefix are stored together?\nThe sum of product lengths is at most 20,000.",
+    "Use a Trie where each node stores up to three lexicographically smallest words passing through it.\nInsert \"mobile\",\"moneypot\",\"monitor\",\"mouse\",\"mousepad\" in sorted order; the node for \"mo\" gets the first three.",
+    "sort products lexicographically\nbuild Trie: for each product, traverse characters, create nodes, add product to node's suggestions if size < 3\ntraverse searchWord: for each char, move to child; if exists, append node's suggestions; else append empty and break",
+    "**Unsorted products** - products given in reverse lexicographic order\n`Input: products = [\"mouse\",\"mobile\",\"moneypot\",\"monitor\",\"mousepad\"], searchWord = \"m\"` → `Expected: [[\"mobile\",\"moneypot\",\"monitor\"]]`\n⚠️ Bug: Inserting products without sorting first → returns [[\"mouse\",\"mobile\",\"moneypot\"]]\n\n**More than three matches** - four products share the same prefix\n`Input: products = [\"a\",\"aa\",\"aaa\",\"aaaa\"], searchWord = \"a\"` → `Expected: [[\"a\",\"aa\",\"aaa\"]]`\n⚠️ Bug: Storing all matches instead of limiting to three → returns [[\"a\",\"aa\",\"aaa\",\"aaaa\"]]\n\n**Prefix mismatch** - searchWord continues beyond any product prefix\n`Input: products = [\"mobile\"], searchWord = \"mouse\"` → `Expected: [[\"mobile\"],[],[],[],[]]`\n⚠️ Bug: Not breaking when node becomes null → segmentation fault\n\n**Empty suggestions** - no product matches a prefix\n`Input: products = [\"mobile\"], searchWord = \"moon\"` → `Expected: [[\"mobile\"],[],[],[]]`\n⚠️ Bug: Not resetting node to null after mismatch → returns [[\"mobile\"],[\"mobile\"],[\"mobile\"],[\"mobile\"]]"
+  ],
+  "followUps": [
+    {
+      "q": "What if we cannot modify the input products array and must use O(1) extra space?",
+      "a": "Sort a copy of products or use binary search on the sorted array for each prefix. Time complexity becomes O(N log N * L + M * log N * L) with O(N * L) space for the copy."
+    },
+    {
+      "q": "How would you handle the problem if products could contain uppercase letters and digits?",
+      "a": "Extend the Trie to support 62 children (26 lowercase, 26 uppercase, 10 digits) or use a hash map for children. Time and space complexity remain the same asymptotically."
+    },
+    {
+      "q": "What if the searchWord is extremely long (up to 10^6) but the total product length is small?",
+      "a": "We can stop traversing the Trie once we reach a leaf or a node with no children, as further characters will yield empty suggestions. Time complexity becomes O(N * L + min(M, maxProductLength) * L)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    struct TrieNode {\n        TrieNode* children[26];\n        vector<string> suggestions;\n        TrieNode() {\n            for (int i = 0; i < 26; ++i) children[i] = nullptr;\n        }\n    };\n\n    void insert(TrieNode* root, const string& word) {\n        TrieNode* node = root;\n        for (char c : word) {\n            int idx = c - 'a';\n            if (!node->children[idx]) node->children[idx] = new TrieNode();\n            node = node->children[idx];\n            if (node->suggestions.size() < 3) {\n                node->suggestions.push_back(word);\n            }\n        }\n    }\n\n    vector<vector<string>> suggestedProducts(vector<string>& products, string searchWord) {\n        sort(products.begin(), products.end());\n        TrieNode* root = new TrieNode();\n        for (const string& p : products) {\n            insert(root, p);\n        }\n        vector<vector<string>> res;\n        TrieNode* node = root;\n        for (char c : searchWord) {\n            int idx = c - 'a';\n            if (node && node->children[idx]) {\n                node = node->children[idx];\n                res.push_back(node->suggestions);\n            } else {\n                node = nullptr;\n                res.push_back({});\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2
+  }
+}
