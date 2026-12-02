@@ -1,0 +1,54 @@
+{
+  "slug": "minimum-cost-to-divide-array-into-subarrays",
+  "title": "Minimum Cost to Divide Array Into Subarrays",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-02",
+  "generatedBy": "adaption:glm-5.3-flash",
+  "pattern": "Suffix DP + Monotone Convex Hull Trick (deque)",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<long long> P, C (prefix sums): n+1 entries each → O(n)\n- vector<long long> dp: n+1 entries → O(n)\n- vector<long long> M, B (deque of hull lines): n+1 entries each → O(n)\n- recursion depth: none (iterative)\n- not counted: input vectors nums, cost",
+  "approach": "Define dp[i] = minimum cost of splitting the suffix starting at i; prepending a subarray [i..j) before an already-priced suffix shifts every later subarray's order by 1, adding exactly k·(C[n]−C[j]) where C is the prefix sum of cost. This gives dp[i] = min over j>i of (P[j]·C[j] + dp[j] − C[i]·P[j]) + k·C[n] − k·C[i], a minimization of lines y = (−P[j])·x + (P[j]·C[j]+dp[j]) at x = C[i]. Since slopes −P[j] are added in increasing order and queries x = C[i] arrive in decreasing order, a monotone convex hull trick with a deque answers each query in amortized O(1), giving O(n) total.",
+  "hints": [
+    "If you price the split from right to left, prepending one more subarray in front of an already-priced suffix bumps every later subarray's order index by one - using example 2's pieces (525, 250, 210), what single quantity measures the total penalty of that bump?\nEach subarray's cost is a prefix sum of nums multiplied by a contiguous sum of cost values.",
+    "Suffix DP where each transition is a linear function of C[i] - evaluate it with a monotone convex hull trick kept in a deque (lines added with increasing slope, queries with decreasing x). In example 1, dp[1] = 90 comes from split point j=2: line value 78 plus the shift term k·(C[3]−C[1]) = 12.",
+    "P, C = prefix sums of nums, cost\ndp[n] = 0\nfor i = n−1 down to 0:\n    add line (m = −P[i+1], b = P[i+1]·C[i+1] + dp[i+1]) to hull, popping dominated lines from the back\n    v = query hull at x = C[i], popping dead lines from the front\n    dp[i] = v + k·C[n] − k·C[i]\nreturn dp[0]",
+    "**Single element** - n = 1 forces exactly one subarray covering everything.\n`Input: nums = [5], cost = [3], k = 2` → `Expected: 21`\n⚠️ Bug: looping the split point from i+2 or requiring at least two subarrays → returns 0.\n\n**All-equal tie** - both divisions cost the same, so the min must be taken over all split points.\n`Input: nums = [1,1], cost = [1,1], k = 1` → `Expected: 6`\n⚠️ Bug: omitting the order-shift term k·(C[n]−C[j]) from the recurrence → returns 4.\n\n**Large k dominates** - with k = 1000 the shift term decides the optimum, not the prefix sums.\n`Input: nums = [2,1], cost = [1,5], k = 1000` → `Expected: 6018`\n⚠️ Bug: building lines with slope −C[j] instead of −P[j] → returns 6012.\n\n**First-element boundary** - the last query happens at x = C[0] = 0, where every line's value is just its intercept.\n`Input: nums = [7], cost = [2], k = 1000` → `Expected: 2014`\n⚠️ Bug: treating the first subarray as order i = 0 (0-indexed) → returns 14."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^6?",
+      "a": "The monotone CHT solution is already O(n) time and O(n) space, so it scales directly; only fast input reading matters. No asymptotic change."
+    },
+    {
+      "q": "What if cost[i] could be negative?",
+      "a": "Then queries x = C[i] are no longer monotone and the deque CHT breaks. Replace it with a Li Chao tree over the range of possible C values for O(n log V) time, or a dynamic CHT for O(n log n)."
+    },
+    {
+      "q": "How would you return the actual division, not just the cost?",
+      "a": "Store the argmin line index for each i when querying (findable by binary search on the hull), then walk i → chosen j from 0 to n to output the subarrays. This adds O(n) space and no time asymptotics."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long minimumCost(vector<int>& nums, vector<int>& cost, int k) {\n        int n = nums.size();\n        vector<long long> P(n + 1, 0), C(n + 1, 0), dp(n + 1, 0);\n        for (int i = 0; i < n; i++) {\n            P[i + 1] = P[i] + nums[i];\n            C[i + 1] = C[i] + cost[i];\n        }\n        // monotone CHT deque stored in arrays [head, tail)\n        vector<long long> M(n + 1), B(n + 1);\n        int head = 0, tail = 0;\n        // line l2 (middle) is unnecessary between l1 (smaller slope) and l3 (larger slope)\n        // iff intersect(l2,l3) >= intersect(l1,l2)\n        auto bad = [&](long long m1, long long b1, long long m2, long long b2,\n                       long long m3, long long b3) -> bool {\n            return (__int128)(b2 - b3) * (m2 - m1) >= (__int128)(b1 - b2) * (m3 - m2);\n        };\n        for (int i = n - 1; i >= 0; i--) {\n            long long j = i + 1;\n            long long m = -P[j], b = P[j] * C[j] + dp[j];\n            while (tail - head >= 2 && bad(M[tail - 2], B[tail - 2], M[tail - 1], B[tail - 1], m, b))\n                tail--;\n            M[tail] = m; B[tail] = b; tail++;\n            long long x = C[i];\n            while (tail - head >= 2 && M[head + 1] * x + B[head + 1] <= M[head] * x + B[head])\n                head++;\n            dp[i] = M[head] * x + B[head] + (long long)k * C[n] - (long long)k * C[i];\n        }\n        return dp[0];\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-02",
+      "checkedAt": "2026-12-02T09:22:03.420Z"
+    }
+  }
+}
