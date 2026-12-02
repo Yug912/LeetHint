@@ -1,0 +1,41 @@
+{
+  "slug": "palindrome-pairs",
+  "title": "Palindrome Pairs",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-02",
+  "generatedBy": "adaption:glm-5.3-flash",
+  "pattern": "Hash Map of Reversed Words + Rolling-Hash Palindrome Checks",
+  "tc": "O(S)",
+  "sc": "O(S)",
+  "spaceBreakdown": "- unordered_map<ull,int> dict: up to n entries → O(n)\n- power tables p1, p2: 301 entries each → O(1) (length capped at 300)\n- per-word hash arrays H1s/H2s/H1r/H2r: 4 × (L+1) ≤ 4 × 301 entries, reused → O(maxLen) = O(1) given the cap, O(S) in general terms\n- reversed copy r of current word: O(maxLen)\n- recursion: none; not counted: input words, returned vector",
+  "approach": "For a pair X + w to be a palindrome, one word must exactly cover one side of the center: either X = reverse(w's prefix) with w's remaining suffix being a palindrome, or X = reverse(w's suffix) with w's remaining prefix being a palindrome. So for each word and each split point, we only need to know whether the other piece is a palindrome (checked in O(1) with precomputed forward/reverse rolling hashes) and whether its reverse exists as a word (O(1) lookup in a hash map keyed by double rolling hashes). Every pair is found exactly once because the shorter (or equal) side is always charged to the longer word's split analysis, and equal-length pairs are only taken from one of the two cases.",
+  "hints": [
+    "When two strings are glued into a palindrome, one of the two strings must span the entire middle of the result - what does that force the *other* string to look like relative to a chunk of the first one? Note the total length of all words is bounded (each word ≤ 300 chars), so per-character work summed over all words is cheap, but comparing every pair of words is not.",
+    "Use a hash map from each word's rolling hash to its index, plus rolling hashes of each word and its reverse so any substring's \"is it a palindrome?\" test is O(1). Walkthrough: for \"sssll\", split as \"ss\" + \"sll\"; \"ss\" is a palindrome and the reverse of \"sll\" - namely \"lls\" - is found in the map, giving pair (2,4).",
+    "build map: hash(word) → index\nfor each word w:\n    precompute prefix hashes of w and of reversed w\n    for each split k in 0..len(w):\n        if suffix w[k..] is a palindrome:\n            look up hash of reverse(w[0..k)) in map → emit (that index, i)\n        if k > 0 and prefix w[0..k) is a palindrome:\n            look up hash of reverse(w[k..]) in map → emit (i, that index)",
+    "**Empty string word** - \"\" concatenated with any palindrome word is a palindrome on both sides.\n`Input: words = [\"a\",\"\"]` → `Expected: [[0,1],[1,0]]`\n⚠️ Bug: skipping the k=0 / k=len split lookups (which query the empty string's hash 0) → returns `[]`.\n\n**Equal-length pair counted twice** - a pair like \"ab\"+\"ba\" is found by case A (k=len) on \"ba\" AND case B (k=0) on \"ab\".\n`Input: words = [\"ab\",\"ba\"]` → `Expected: [[0,1],[1,0]]`\n⚠️ Bug: running the suffix case at k=0 as well → returns `[[0,1],[1,0],[0,1]]` (duplicate).\n\n**Self-pair** - a palindrome word's own reverse hashes to itself.\n`Input: words = [\"a\"]` → `Expected: []`\n⚠️ Bug: not checking `found index != i` → returns `[[0,0]]`.\n\n**Whole word is a palindrome, \"\" present** - the empty partner pairs on both sides.\n`Input: words = [\"aa\",\"\"]` → `Expected: [[0,1],[1,0]]`\n⚠️ Bug: only checking proper (non-empty) prefixes/suffixes for the palindrome side → misses both pairs, returns `[]`.\n\n**64-bit hash arithmetic** - prefix-hash subtraction multiplies two ~10^9 values.\n`Input: words = [\"a\",\"\"]` → `Expected: [[0,1],[1,0]]`\n⚠️ Bug: computing `H[l]*p[len]` in 32-bit int overflows (≈10^18 > 2^31−1) → wrong hash keys → wrong/missing pairs."
+  ],
+  "followUps": [
+    {
+      "q": "What if words could contain duplicates?",
+      "a": "Store the hash map value as a vector of indices per hash (or dedupe first). Each duplicate index forms valid pairs, so emit all of them; time stays O(S) plus output size, space O(n + S)."
+    },
+    {
+      "q": "What if we must return only the count of palindrome pairs under a strict memory limit (streaming words)?",
+      "a": "Keep only the hash map of seen words (still O(n) keys, unavoidable for exact answers) and process each new word against the map on arrival, inserting it after; time remains O(S) total, and no per-word hash arrays beyond O(maxLen) are needed if you hash on the fly."
+    },
+    {
+      "q": "What if words[i] could be up to 10^5 characters and you need all pairs?",
+      "a": "Replace the O(1) rolling-hash palindrome test with Manacher's algorithm per word to get all palindromic prefix/suffix lengths in O(len) deterministically (no collision risk); total time stays O(S), space O(maxLen) per word."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> palindromePairs(vector<string>& words) {\n        using ull = unsigned long long;\n        const ull M1 = 1000000007ULL, M2 = 998244353ULL, B = 131ULL;\n        int n = words.size();\n        vector<ull> p1(301), p2(301);\n        p1[0] = p2[0] = 1;\n        for (int i = 1; i < 301; i++) {\n            p1[i] = p1[i-1] * B % M1;\n            p2[i] = p2[i-1] * B % M2;\n        }\n        auto comb = [](ull a, ull b){ return (a << 31) | b; };\n        unordered_map<ull,int> dict;\n        dict.reserve(n * 2);\n        for (int i = 0; i < n; i++) {\n            ull h1 = 0, h2 = 0;\n            for (unsigned char c : words[i]) {\n                h1 = (h1 * B + c) % M1;\n                h2 = (h2 * B + c) % M2;\n            }\n            dict[comb(h1, h2)] = i;\n        }\n        vector<vector<int>> res;\n        vector<ull> H1s, H2s, H1r, H2r;\n        for (int i = 0; i < n; i++) {\n            string &s = words[i];\n            int L = s.size();\n            string r(s.rbegin(), s.rend());\n            H1s.assign(L+1, 0); H2s.assign(L+1, 0);\n            H1r.assign(L+1, 0); H2r.assign(L+1, 0);\n            for (int j = 0; j < L; j++) {\n                H1s[j+1] = (H1s[j]*B + s[j]) % M1;\n                H2s[j+1] = (H2s[j]*B + s[j]) % M2;\n                H1r[j+1] = (H1r[j]*B + r[j]) % M2 * 0 + (H1r[j]*B + r[j]) % M1;\n                H2r[j+1] = (H2r[j]*B + r[j]) % M2;\n            }\n            auto sub1 = [&](vector<ull>&H, int l, int len_)->ull{\n                return (H[l+len_] + M1*M1 - H[l]*p1[len_] % M1) % M1;\n            };\n            auto sub2 = [&](vector<ull>&H, int l, int len_)->ull{\n                return (H[l+len_] + M2*M2 - H[l]*p2[len_] % M2) % M2;\n            };\n            auto isPal = [&](int l, int rr)->bool{\n                int len_ = rr - l;\n                return sub1(H1s, l, len_) == sub1(H1r, L-rr, len_) &&\n                       sub2(H2s, l, len_) == sub2(H2r, L-rr, len_);\n            };\n            for (int k = 0; k <= L; k++) {\n                // case A: suffix w[k..L) is a palindrome; the found word\n                // rev(w[0..k)) is placed AFTER w  ->  pair (i, found)\n                if (isPal(k, L)) {\n                    ull key = comb(sub1(H1r, L-k, k), sub2(H2r, L-k, k));\n                    auto it = dict.find(key);\n                    if (it != dict.end() && it->second != i)\n                        res.push_back({i, it->second});\n                }\n                // case B: prefix w[0..k) is a palindrome; the found word\n                // rev(w[k..L)) is placed BEFORE w  ->  pair (found, i)\n                // (skip k == 0: that equal-length pair is already produced\n                //  by case A with k = L on the reversed word)\n                if (k > 0 && isPal(0, k)) {\n                    ull key = comb(sub1(H1r, 0, L-k), sub2(H2r, 0, L-k));\n                    auto it = dict.find(key);\n                    if (it != dict.end() && it->second != i)\n                        res.push_back({it->second, i});\n                }\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}
