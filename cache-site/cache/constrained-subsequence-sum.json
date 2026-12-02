@@ -8,12 +8,12 @@
   "tc": "O(n)",
   "sc": "O(k)",
   "spaceBreakdown": "- deque<pair<int,int>> dq: at most k+1 entries → O(k)\n- not counted: input vector nums, returned int",
-  "approach": "Define dp[i] = max sum of a valid subsequence ending exactly at index i. Then dp[i] = nums[i] + max(0, max(dp[i-k..i-1])), and the answer is max(dp[i]). We maintain a monotonic deque (decreasing by dp value) of (index, dp value) pairs over the last k indices: pop stale front entries whose index < i-k, read the front as the window max, then pop back entries with value <= dp[i] before pushing (i, dp[i]). Each index enters and leaves the deque once, giving O(n) time and O(k) space with no separate dp array.",
+  "approach": "Define dp[i] = max sum of a valid subsequence ending exactly at index i. Then dp[i] = nums[i] + max(0, max(dp[i-k..i-1])), and the answer is max(dp[i]). We maintain a monotonic deque (decreasing by dp value) of (index, dp value) pairs over the last k indices: pop stale front entries whose index < i-k, read the front as the window max, then pop back entries with value <= dp[i] before pushing (i, dp[i]). Each index enters and leaves the deque once, giving O(n) time and O(k) space with no separate dp array.\nTIME O(n) · SPACE O(k)",
   "hints": [
     "When extending a subsequence to include nums[i], which earlier indices are still allowed to be the previous element, and among those, what single quantity about them is enough to make the optimal choice?",
     "Use a monotonic deque (decreasing by dp value) of (index, dp value) pairs over a sliding window of the last k indices. For nums=[10,2,-10,5,20], k=2: at i=3 the deque front holds dp[1]=12, so dp[3]=5+12=17.",
     "```\nans = -inf\ndeque = empty\nfor i in 0..n-1:\n    while deque not empty and deque.front.index < i-k:\n        deque.pop_front()\n    best = deque.empty ? 0 : deque.front.value\n    cur = nums[i] + max(0, best)\n    while deque not empty and deque.back.value <= cur:\n        deque.pop_back()\n    deque.push_back((i, cur))\n    ans = max(ans, cur)\nreturn ans\n```",
-    "**Single element** - n=1, no predecessors available\n`Input: nums=[5], k=1` → `Expected: 5`\n⚠️ Bug: initializing ans to 0 instead of INT_MIN.\n\n**All negatives** - best subsequence is the single largest element\n`Input: nums=[-1,-2,-3], k=1` → `Expected: -1`\n⚠️ Bug: initializing ans to 0.\n\n**Window boundary** - index exactly i-k must be excluded, index i-k+1..i-1 kept\n`Input: nums=[10,-5,10], k=2` → `Expected: 20`\n⚠️ Bug: using `<= i-k` instead of `< i-k` in the front-pop check.\n\n**Ties in dp values** - equal dp values must evict the older one to keep the window tight\n`Input: nums=[5,5,5,5], k=2` → `Expected: 20`\n⚠️ Bug: using `<` instead of `<=` when popping back."
+    "**Negative predecessors** - adding negative sums reduces current value\n`Input: nums=[-5, -2, -9], k=1` → `Expected: -2`\n⚠️ Bug: `cur = nums[i] + best` without `max(0, best)`.\n\n**All negatives** - best subsequence is the single largest element\n`Input: nums=[-1,-2,-3], k=1` → `Expected: -1`\n⚠️ Bug: initializing ans to 0.\n\n**Window boundary** - indices strictly less than i-k must be excluded, index i-k is valid\n`Input: nums=[10,-5,10], k=2` → `Expected: 20`\n⚠️ Bug: using `<= i-k` instead of `< i-k` in the front-pop check.\n\n**Deque content** - storing values only prevents checking window expiry\n`Input: nums=[10, -100, 10], k=1` → `Expected: 10`\n⚠️ Bug: storing only dp values in deque instead of (index, value) pairs."
   ],
   "followUps": [
     {
@@ -73,5 +73,18 @@
       "examples": "3/3",
       "at": "2026-11-30"
     }
+  },
+  "hintsRepaired": {
+    "at": "2026-12-02",
+    "by": "adaption:qwen3.5-397b",
+    "judges": [
+      "adaption:deepseek-v4-flash",
+      "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+    ],
+    "issues": [
+      "Hint 4 'Window boundary' text states 'index exactly i-k must be excluded', which is incorrect; index i-k is valid (distance k). This contradicts the provided code (`< i-k` keeps i-k) and the bug warning.",
+      "Hint 4's tie claim is false: 'equal dp values must evict the older one to keep the window tight' and 'Bug: using `<` instead of `<=` when popping back' are incorrect. Using `<` still gives a valid monotonic deque; equal older entries are harmless and are removed when stale. For nums=[5,5,5,5], k=2, using `<` also returns 20.",
+      "Hint 4's single-element example 'Input: nums=[5], k=1' does not expose the stated 'Bug: initializing ans to 0 instead of INT_MIN'; ans=0 would still return 5. The all-negatives example does expose that bug."
+    ]
   }
 }
