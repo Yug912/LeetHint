@@ -1,0 +1,53 @@
+{
+  "slug": "merge-bsts-to-create-single-bst",
+  "title": "Merge BSTs to Create Single BST",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-03",
+  "generatedBy": "adaption:glm-5.3-flash",
+  "pattern": "Hash Map Leaf Matching + BST Bounds Validation",
+  "tc": "O(n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map rootOf (leaf/root value → tree): up to n entries → O(n)\n- unordered_map leafCnt: up to 2n entries → O(n)\n- unordered_set used: up to n entries → O(n)\n- merge stack + validation stack: up to O(n) entries (skewed chain)\n- not counted: input trees, returned tree",
+  "approach": "Every tree except the final root must be hung under a leaf whose value equals that tree's root, so the final root is the unique root value that never appears as a leaf (if there are 0 or ≥2 such roots, answer is null). Build a map from leaf value → tree root, then grow the candidate tree with a stack: whenever a leaf's value matches an unused root, splice that root in place of the leaf. Finally verify with a bounded DFS (lo/hi) that the result is a valid BST, that all n trees were consumed, and that the node count equals total − (n−1); otherwise return null.",
+  "hints": [
+    "Look at the set of all leaf values across all n trees: what relationship must the value of the final root have to this set, and how many roots can satisfy it?",
+    "Use a hash map from leaf value → the tree whose root has that value. In Example 1 the leaves are {1, 2, 5, 4}, so root 3 is the only candidate; splice candidate trees into matching leaves, then check BST validity with (lo, hi) bounds.",
+    "build map: leaf value → root of tree with that value\ncount leaf values; candidate = root whose value is not a leaf value\nif candidates != 1 → fail\nstack = [candidate]; used = {candidate}\nwhile stack not empty:\n    for each child of current node:\n        if child is a leaf and its value maps to an unused root:\n            replace child with that root, mark used\n        push child\nvalidate result with (lo, hi) bounds, counting nodes\nif all n trees used and node count == total − (n − 1) → return root, else null",
+    "**Single tree** - n = 1 has no leaves to match and must be returned as-is.\n`Input: trees = [[7]]` → `Expected: [7]`\n⚠️ Bug: returning null when no leaf matches any root (skipping the n = 1 path) → returns null.\n\n**Two candidate roots** - two roots absent from the leaf-value set means no single final tree.\n`Input: trees = [[5,4],[3]]` → `Expected: []`\n⚠️ Bug: picking the first root without counting candidates → returns [5,4] instead of null.\n\n**Cycle of leaf/root values** - every root value appears as some leaf, so no merge chain can start.\n`Input: trees = [[2,1,3],[3,2,4]]` → `Expected: []`\n⚠️ Bug: defaulting to trees[0] as the final root → returns [2,1,3] instead of null.\n\n**BST violation after merging** - splicing is possible but breaks the ordering bound.\n`Input: trees = [[5,3,8],[3,2,6]]` → `Expected: []`\n⚠️ Bug: merging without (lo, hi) ancestor bounds → returns [5,3,2,6,8] instead of null.\n\n**Dangling duplicate leaf value** - two leaves share a value but only one tree root exists, so one tree stays unused.\n`Input: trees = [[2,1,3],[4,3,5],[3],[6,4,7]]` → `Expected: []`\n⚠️ Bug: not checking that all n trees were consumed → returns [2,1,3,null,null,3] instead of null."
+  ],
+  "followUps": [
+    {
+      "q": "What if each tree can have arbitrarily many nodes (grandchildren allowed)?",
+      "a": "The candidate-root detection and leaf→root map stay the same, but after each splice you must validate with (lo, hi) bounds over the whole grown tree in one final DFS. Total time stays O(N) for N total nodes, space O(N)."
+    },
+    {
+      "q": "What if we must return the maximum number of trees that can be merged when a full merge is impossible?",
+      "a": "Build a directed relation \"leaf value = some root value\" and greedily/with DFS count how many trees can be attached from each candidate root, taking the best. This becomes O(N) per candidate or O(N log N) with careful sharing."
+    },
+    {
+      "q": "What if node values can be up to 10^9 and trees arrive as a stream?",
+      "a": "Replace any value-indexed array with a hash map keyed by the 64-bit value; the algorithm is unchanged, still O(N) expected time and O(N) space, and no overflow since only comparisons are done (use long long bounds)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    TreeNode* canMerge(vector<TreeNode*>& trees) {\n        int n = trees.size();\n        unordered_map<int, TreeNode*> rootOf;\n        unordered_map<int, int> leafCnt;\n        long long total = 0;\n        for (TreeNode* t : trees) {\n            rootOf[t->val] = t;\n            total += 1 + (t->left ? 1 : 0) + (t->right ? 1 : 0);\n        }\n        for (TreeNode* t : trees) {\n            if (t->left) leafCnt[t->left->val]++;\n            if (t->right) leafCnt[t->right->val]++;\n        }\n        TreeNode* start = nullptr;\n        for (TreeNode* t : trees) {\n            if (!leafCnt.count(t->val)) {\n                if (start) return nullptr;\n                start = t;\n            }\n        }\n        if (!start) {\n            if (n == 1) start = trees[0];\n            else return nullptr;\n        }\n        // merge: splice unused roots into matching leaves\n        unordered_set<TreeNode*> used;\n        used.insert(start);\n        vector<TreeNode*> stk;\n        stk.push_back(start);\n        while (!stk.empty()) {\n            TreeNode* cur = stk.back();\n            stk.pop_back();\n            if (cur->left) {\n                tryMerge(&cur->left, rootOf, used);\n                stk.push_back(cur->left);\n            }\n            if (cur->right) {\n                tryMerge(&cur->right, rootOf, used);\n                stk.push_back(cur->right);\n            }\n        }\n        // validate BST with bounds and count nodes\n        long long seen = 0;\n        vector<tuple<TreeNode*, long long, long long>> st2;\n        st2.push_back({start, 0LL, 1LL << 62});\n        while (!st2.empty()) {\n            auto [node, lo, hi] = st2.back();\n            st2.pop_back();\n            if (node->val <= lo || node->val >= hi) return nullptr;\n            seen++;\n            if (node->left) st2.push_back({node->left, lo, (long long)node->val});\n            if (node->right) st2.push_back({node->right, (long long)node->val, hi});\n        }\n        if (used.size() != (size_t)n || seen != total - (n - 1)) return nullptr;\n        return start;\n    }\n\nprivate:\n    void tryMerge(TreeNode** slot,\n                  unordered_map<int, TreeNode*>& rootOf,\n                  unordered_set<TreeNode*>& used) {\n        TreeNode* ch = *slot;\n        if (ch && !ch->left && !ch->right) {\n            auto it = rootOf.find(ch->val);\n            if (it != rootOf.end() && !used.count(it->second)) {\n                used.insert(it->second);\n                *slot = it->second;\n            }\n        }\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 19,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-03",
+      "checkedAt": "2026-12-03T11:24:17.745Z"
+    }
+  }
+}
