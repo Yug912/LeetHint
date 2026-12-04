@@ -1,0 +1,53 @@
+{
+  "slug": "design-task-manager",
+  "title": "Design Task Manager",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-04",
+  "generatedBy": "adaption:nemotron-SEA-LION-v4.8-120b-a12b",
+  "pattern": "Heap with Lazy Deletion",
+  "tc": "O((add + edit + execTop) log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int, pair<int,int>> taskInfo: up to n entries → O(n)\n- priority_queue<Task> pq: up to O(add + edit) entries → O(n)\n- recursion depth: none\n- not counted: input, returned vector",
+  "approach": "Use a max-heap (priority queue) to store tasks ordered by priority and taskId, and a hash map to track each task's current priority and userId. For edits and removals, push new heap entries and update the map; stale heap entries are discarded lazily during execTop. This ensures O(log n) amortized time per operation.",
+  "hints": [
+    "With up to 2*10^5 operations, how can we maintain the highest priority task while allowing priority changes and deletions in logarithmic time? The total number of operations is bounded by 2*10^5.",
+    "Use a max-heap (priority queue) with lazy deletion and a hash map for current task info. When editing task 102 from priority 20 to 8, push a new heap entry (8,102) and update the map; the old entry becomes stale.",
+    "class TaskManager:\n    pq = max-heap of (priority, taskId, userId)\n    map = taskId -> (priority, userId)\n\n    add(userId, taskId, priority):\n        map[taskId] = (priority, userId)\n        pq.push((priority, taskId, userId))\n\n    edit(taskId, newPriority):\n        userId = map[taskId].userId\n        map[taskId].priority = newPriority\n        pq.push((newPriority, taskId, userId))\n\n    rmv(taskId):\n        map.erase(taskId)\n\n    execTop():\n        while pq not empty:\n            top = pq.pop()\n            if taskId in map and map[taskId].priority == top.priority:\n                map.erase(taskId)\n                return top.userId\n        return -1",
+    "**Empty system** - execTop on no tasks returns -1\n`Input: [\"TaskManager\", \"execTop\"] [[[]], []] → Expected: [-1]`\n⚠️ Bug: returning 0 or not handling empty heap → returns 0\n\n**Tie-breaking by taskId** - same priority, higher taskId wins\n`Input: [\"TaskManager\", \"add\", \"add\", \"execTop\"] [[[]], [[1,1,5], [2,2,5]], []] → Expected: 2`\n⚠️ Bug: using min-heap or wrong comparator → returns 1\n\n**Multiple edits** - stale entries accumulate\n`Input: [\"TaskManager\", \"add\", \"edit\", \"edit\", \"execTop\"] [[[]], [[1,1,10]], [1,5], [1,15], []] → Expected: 1`\n⚠️ Bug: not pushing new entry on edit → returns -1\n\n**Remove then execTop** - removed task skipped\n`Input: [\"TaskManager\", \"add\", \"rmv\", \"execTop\"] [[[]], [[1,1,10]], [1], []] → Expected: -1`\n⚠️ Bug: not removing from map or not skipping stale → returns 1"
+  ],
+  "followUps": [
+    {
+      "q": "How would you support querying the top k tasks without removing them?",
+      "a": "Use an order statistic tree (e.g., policy-based data structure) or a balanced BST with subtree sizes to find the k-th largest in O(log n) time. Each query would be O(k log n) if extracting, or O(log n) for just the k-th element."
+    },
+    {
+      "q": "If priorities are bounded (e.g., 0 to 10^5), how can you optimize execTop to O(1) amortized?",
+      "a": "Use an array of vectors (buckets) for each priority, and maintain a pointer to the current max priority. Insertions and edits are O(1), and execTop pops from the highest non-empty bucket, updating the pointer as needed."
+    },
+    {
+      "q": "How would you handle a streaming scenario where tasks arrive continuously and you must output execTop results online with O(1) memory per task?",
+      "a": "Use a heap with lazy deletion as before; memory is O(n) for n tasks, which is optimal. If memory is strictly O(1), it's impossible because you must store all tasks to support arbitrary edits and removals."
+    }
+  ],
+  "code": {
+    "cpp": "class TaskManager {\nprivate:\n    struct Task {\n        int priority;\n        int taskId;\n        int userId;\n        Task(int p, int t, int u) : priority(p), taskId(t), userId(u) {}\n    };\n    struct Compare {\n        bool operator()(const Task& a, const Task& b) const {\n            if (a.priority != b.priority) return a.priority < b.priority;\n            return a.taskId < b.taskId;\n        }\n    };\n    priority_queue<Task, vector<Task>, Compare> pq;\n    unordered_map<int, pair<int, int>> taskInfo; // taskId -> {priority, userId}\n    \n    void addTask(int userId, int taskId, int priority) {\n        taskInfo[taskId] = {priority, userId};\n        pq.push(Task(priority, taskId, userId));\n    }\npublic:\n    TaskManager(vector<vector<int>>& tasks) {\n        for (auto& t : tasks) {\n            addTask(t[0], t[1], t[2]);\n        }\n    }\n    \n    void add(int userId, int taskId, int priority) {\n        addTask(userId, taskId, priority);\n    }\n    \n    void edit(int taskId, int newPriority) {\n        if (taskInfo.find(taskId) != taskInfo.end()) {\n            int userId = taskInfo[taskId].second;\n            taskInfo[taskId].first = newPriority;\n            pq.push(Task(newPriority, taskId, userId));\n        }\n    }\n    \n    void rmv(int taskId) {\n        taskInfo.erase(taskId);\n    }\n    \n    int execTop() {\n        while (!pq.empty()) {\n            Task top = pq.top();\n            pq.pop();\n            auto it = taskInfo.find(top.taskId);\n            if (it != taskInfo.end() && it->second.first == top.priority) {\n                int userId = it->second.second;\n                taskInfo.erase(it);\n                return userId;\n            }\n        }\n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 19,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-04",
+      "checkedAt": "2026-12-04T07:09:52.141Z"
+    }
+  }
+}
