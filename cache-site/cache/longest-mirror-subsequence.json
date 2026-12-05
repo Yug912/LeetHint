@@ -1,0 +1,54 @@
+{
+  "slug": "longest-mirror-subsequence",
+  "title": "Longest Mirror Subsequence",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-05",
+  "generatedBy": "adaption:deepseek-v4-flash",
+  "pattern": "Length-by-Length Prefix/Suffix Bitset DP",
+  "tc": "O(n^2)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- 4 vectors of bitset<1024> (prevL, curL, prevR, curR): 4 × (n+1) × 1024 bits → O(n * V / 64)\n- lambda/loop temporaries: O(V/64) per op\n- recursion depth: none\n- not counted: input vector",
+  "approach": "A mirror subsequence of length 2c (or 2c+1 with ignored middle element at index m) splits into c elements taken from a prefix and c elements taken from the matching suffix, needing equal sums. For each count c, compute bitsets of reachable sums using exactly c elements from every prefix and every suffix (each row extends the previous by one element, shifting the (c−1)-row by the new value). Then for every split/middle position test whether the prefix and suffix bitsets intersect. This is O(n²·V/64) time and O(n·V/64) space since only the current and previous count layers are kept.",
+  "hints": [
+    "A mirror subsequence ignores at most one middle element - so its two halves always come from a left chunk and a right chunk of the array. What determines how many elements each chunk must contribute, and what must match between them?\nValues satisfy -20 ≤ nums[i] ≤ 20, so with n ≤ 50 any half's sum lies in a small fixed range.",
+    "Use bitsets over reachable sums, one layer per selection count. For nums = [4,-5,9,2,3,-4] with middle 9: the 2-element layer of prefix [4,-5] holds sum -1, and the 2-element layer of suffix [2,3,-4] also holds -1 (3 + -4) - the intersection gives length 5.",
+    "for c = 1 .. n/2:\n    curL[i] = curL[i-1] OR shift(prevL[i-1], nums[i-1])   for i = 1..n\n    curR[j] = curR[j-1] OR shift(prevR[j-1], nums[n-j])   for j = 1..n\n    for each split i:\n        if curL[i] AND curR[n-i] nonzero: ans = max(ans, 2c)\n        if curL[i] AND curR[n-i-1] nonzero: ans = max(ans, 2c+1)\n    swap(prev, cur)\nreturn ans (initialized to 1)",
+    "**Single element** - n = 1 has no split at all.\n`Input: [5]` → `Expected: 1`\n⚠️ Bug: initializing ans to 0 and only updating on intersections → returns 0.\n\n**Order matters with cancelling values** - a subsequence keeps original order, so [3,-3] cannot mirror.\n`Input: [3,-3]` → `Expected: 1`\n⚠️ Bug: treating the array as an unordered multiset and pairing 3 with -3 → returns 2.\n\n**Zeros** - zero elements make every partial sum 0, so all counts match.\n`Input: [0,0]` → `Expected: 2`\n⚠️ Bug: skipping zero values when building sum layers → returns 1.\n\n**Middle element reuse** - the ignored middle must be excluded from both halves.\n`Input: [1,-1,1]` → `Expected: 3`\n⚠️ Bug: allowing the middle element to also count in a half (suffix taken from index m, not m+1) → returns 2 or a wrong parity answer.\n\n**All equal values** - every count layer is a single sum, so the maximum even length wins.\n`Input: [7,7,7,7]` → `Expected: 4`\n⚠️ Bug: breaking after the first matching count c=1 instead of scanning all counts → returns 2."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 but values stay in [-20, 20]?",
+      "a": "The count layers can no longer be rebuilt per count over all prefixes in O(n²); instead note the answer is at most 2·20·(range-limited) - actually keep the same layer recurrence but observe only O(√(sum range)) distinct counts matter, or use the meet-in-the-middle fact that with 41 distinct values a mirror subsequence of length > ~41+1 always exists, giving an O(n + V²) style answer. Time drops to roughly O(n + V²·V/64)."
+    },
+    {
+      "q": "What if values can be up to 10^9 in magnitude?",
+      "a": "The sum bitset range explodes, so replace bitsets with hash sets of (sum → reachable) per count layer, merging layer by layer. Time becomes O(n²·c) with c the answer count (small in practice), space O(n·c) stored sums."
+    },
+    {
+      "q": "Can you solve it with O(V/64) working space (streaming)?",
+      "a": "Yes - process counts one at a time but you still need all prefix rows for the current count, so instead iterate the split position outermost and maintain incremental per-split layers, recomputing each split's layers in O(n·V/64), for O(n²·V/64) time and O(V/64) space per split (only two bitsets live at once if you interleave left/right layer construction)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestMirrorSubsequence(vector<int>& nums) {\n        int n = nums.size();\n        const int W = 1024, OFF = 512;\n        using BS = bitset<W>;\n        auto shift = [&](const BS& b, int d) -> BS {\n            return d >= 0 ? (b << d) : (b >> (-d));\n        };\n        BS zero; zero.set(OFF);\n        vector<BS> prevL(n + 1, zero), curL(n + 1);\n        vector<BS> prevR(n + 1, zero), curR(n + 1);\n        int ans = 1;\n        int maxc = n / 2;\n        for (int c = 1; c <= maxc; c++) {\n            curL[0].reset();\n            curR[0].reset();\n            for (int i = 1; i <= n; i++)\n                curL[i] = curL[i - 1] | shift(prevL[i - 1], nums[i - 1]);\n            for (int j = 1; j <= n; j++)\n                curR[j] = curR[j - 1] | shift(prevR[j - 1], nums[n - j]);\n            for (int i = 0; i <= n; i++) {\n                if ((curL[i] & curR[n - i]).any()) ans = max(ans, 2 * c);\n                if (i < n && (curL[i] & curR[n - i - 1]).any()) ans = max(ans, 2 * c + 1);\n            }\n            swap(prevL, curL);\n            swap(prevR, curR);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-05",
+      "checkedAt": "2026-12-05T19:15:49.792Z"
+    }
+  }
+}
