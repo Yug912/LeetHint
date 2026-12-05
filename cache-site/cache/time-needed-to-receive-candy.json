@@ -1,0 +1,54 @@
+{
+  "slug": "time-needed-to-receive-candy",
+  "title": "Time Needed to Receive Candy",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-05",
+  "generatedBy": "adaption:qwen3.5-397b",
+  "pattern": "Mathematical Simulation (Phase Analysis)",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- variables (A, C, T, k, rounds): constant number of primitive types → O(1)\n- recursion depth: none\n- not counted: input, returned int",
+  "approach": "The key insight is that the candy distribution follows a predictable pattern: initially, both queues are saturated (Adults $\\ge$ 4, Children $\\ge$ 8), consuming 4 and 8 candies per round respectively. Once one queue drops below its threshold, the spillover logic changes the consumption rate. We can calculate the number of saturated rounds in O(1) using division, then simulate the remaining few rounds where the rates change. This avoids iterating through every single bag for large inputs.",
+  "hints": [
+    "How many full bags can be distributed before either the adults' queue drops below 4 or the children's queue drops below 8?\nNote that each full bag removes exactly 4 adults and 8 children when both queues are large enough.",
+    "Use arithmetic to skip the saturated phase, then handle the transition where one queue empties faster.\nFor Example 1 (9 adults, 16 children), 1 full bag removes 4 adults and 8 children, leaving 5 adults and 8 children at time 5.",
+    "Calculate saturated rounds k = min(adults / 4, (children - 1) / 8)\nUpdate adults, children, and time by k * 5\nIf children <= 8, return current time\nElse, process the round where adults clear (children -= 12 - adults)\nCalculate remaining rounds for children with 12 candies per bag\nReturn total time",
+    "**Bob is the only child** - Input has 0 children ahead of Bob\n`Input: numAdults = 0, numChildren = 0` → `Expected: 0`\n⚠️ Bug: Assuming at least one full round is needed → returns 5\n\n**Adults empty before Children** - Adults queue is small initially\n`Input: numAdults = 2, numChildren = 20` → `Expected: 10`\n⚠️ Bug: Ignoring spillover to children when adults < 4 → returns 15\n\n**Large Children Queue** - Children queue dominates the time\n`Input: numAdults = 100, numChildren = 100` → `Expected: 60`\n⚠️ Bug: Using simulation loop for 10^9 inputs → TLE (Time Limit Exceeded)\n\n**Exact Threshold** - Children count equals 8 after saturated rounds\n`Input: numAdults = 8, numChildren = 15` → `Expected: 5`\n⚠️ Bug: Checking children < 8 instead of <= 8 → returns 10"
+  ],
+  "followUps": [
+    {
+      "q": "What if the bag size or split ratio changes dynamically each round?",
+      "a": "The O(1) math approach would fail; you would need to simulate round-by-round or use a segment tree if patterns repeat, increasing TC to O(N) or O(N log N)."
+    },
+    {
+      "q": "How would you handle numAdults and numChildren up to 10^18?",
+      "a": "The current O(1) math solution already handles this using 64-bit integers (long long), as it relies on division rather than iteration."
+    },
+    {
+      "q": "What if Bob is not the last child but at a specific position K?",
+      "a": "Treat the total children count as K instead of numChildren + 1; the logic remains identical since only the target count matters."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int candyDistribution(int numAdults, int numChildren) {\n        long long A = numAdults;\n        long long C = (long long)numChildren + 1;\n        long long T = 0;\n        \n        // Phase 1: Both queues saturated (A >= 4, C >= 8)\n        // We can skip full rounds where 4 adults and 8 children are served\n        long long k = 0;\n        if (A >= 4 && C > 8) {\n            long long maxRoundsA = A / 4;\n            long long maxRoundsC = (C - 1) / 8;\n            k = (maxRoundsA < maxRoundsC) ? maxRoundsA : maxRoundsC;\n        }\n        \n        A -= 4 * k;\n        C -= 8 * k;\n        T += 5 * k;\n        \n        // Phase 2: At least one queue is not saturated\n        // Next distribution happens at time T\n        \n        if (C <= 8) {\n            // Children capacity is at least 8 (plus any adult spillover)\n            // Bob is within the first 8, so he gets served now\n            return (int)T;\n        }\n        \n        // If we are here, C > 8, which implies A < 4 (from Phase 1 condition)\n        // Process the round where Adults clear out\n        // Adults take A candies, Children take 12 - A candies\n        long long childrenServed = 12 - A;\n        C -= childrenServed;\n        A = 0;\n        T += 5; // Move to start of next round\n        \n        if (C <= 0) {\n            // Bob was served in the round that just finished (started at T-5)\n            return (int)(T - 5);\n        }\n        \n        // Phase 3: Adults empty, all 12 candies go to Children\n        long long rounds = (C + 11) / 12;\n        // The first of these rounds starts at current T\n        // The last one starts at T + (rounds - 1) * 5\n        T += (rounds - 1) * 5;\n        \n        return (int)T;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:glm-5.2"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:glm-5.2",
+      "at": "2026-12-05",
+      "checkedAt": "2026-12-05T19:00:28.012Z"
+    }
+  }
+}
