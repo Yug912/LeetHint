@@ -23,7 +23,7 @@ export const hasCache = env => !!(env.DB || env.HINTS_CACHE);
 // wrong answer from a small fallback model would otherwise be served to every
 // later user (and exported to the static site). Translations of verified code
 // are fine from any model. label: "Groq (openai/gpt-oss-120b)" etc.
-export const LARGE_MODEL = /gpt-oss-120b|kimi-k2|deepseek-r1|qwen-3-235b|qwen-3-coder|nemotron-3-ultra|gemini-3\.8-flash|gemini-flash-latest/i;
+export const LARGE_MODEL = /gpt-oss-120b|kimi-k2|deepseek-r1|qwen-3-235b|qwen-3-coder|qwen3\.5-397b|nemotron-3-ultra|gemini-3\.8-flash|gemini-flash-latest/i;
 export function cacheableFrom(key, label) {
   const action = String(key).split(':')[1] || '';
   if (!/^(hints|solve|fix)(-|$)/.test(action)) return true;

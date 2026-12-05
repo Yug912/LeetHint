@@ -13,7 +13,7 @@
 
 import { WORKER_VERSION } from './version.js';
 import { sendMail } from './mail.js';
-import { ACTIONS, LANGUAGES, PROMPT_VERSION, buildPrompt,
+import { ACTIONS, LANGUAGES, PROMPT_VERSION, SPEED_LANGUAGES, buildPrompt,
          INTERVIEW_STAGES, INTERVIEW_EVENTS, INTERVIEW_MINUTES } from '../../shared/prompts.js';
 import { configuredProviders, describeModels, openStream, adaptionConfigured } from './providers.js';
 import { quotaClient } from './quota.js';
@@ -270,8 +270,16 @@ function trialUsed(action) {
   return replyError(403, { error: 'trial_used', action, resetsAt: nextUtcMidnightIso() });   // Fix and interviews: daily
 }
 
+// Contract: HTTP 503 { error: "interviews_full", retryAfter } — too many mock interviews
+// running at once; the free ones left today are kept
+export function interviewsFull() {
+  return replyError(503, { error: 'interviews_full', retryAfter: 120 }, { 'Retry-After': '120' });
+}
+
 // → null (not a trial) or { refund() }; throws trial_used when none are left
 async function checkTrial(env, installId, action, signatureFix, interview) {
+  // Check speed is new: every extension that asks for it sends an install ID, so none = no free checks
+  if (action === 'speed' && !installId) throw trialUsed('speed');
   if (!installId) return null;
   // Trial interviews: a new one only while fewer than 3 run and today's trial
   // budget still holds a whole interview (QuotaKeeper)
@@ -280,12 +288,20 @@ async function checkTrial(env, installId, action, signatureFix, interview) {
     const id = interview.interviewId;
     if (action === 'interview_turn' && interview.event === 'start') {
       const r = await quota.admitInterview({ id, paid: adaptionConfigured(env) });
-      if (!r.ok) throw r.reason === 'busy' ? busyError(60000) : trialUsed('interview');
+      // Full: say so right away (no waiting line) — the user's own key skips the limit.
+      // Nothing is counted: the day's free interviews are taken further down, after this.
+      if (!r.ok) throw r.reason === 'busy' ? interviewsFull() : trialUsed('interview');
     } else if (action === 'interview_score') await quota.endInterview({ id });
     else await quota.touchInterview({ id });
   }
+  // Check speed with the AI: a few free checks a day per install (then the user's own key)
   if (!env.DB) return null;
   const cfg = remoteConfig(env);
+  if (action === 'speed') {
+    const period = utcDay();
+    if (!(await takeTrial(env, installId, 'speed', period, cfg.trialSpeedChecksPerDay))) throw trialUsed('speed');
+    return { refund: () => refundTrial(env, installId, 'speed', period) };
+  }
   if (action === 'fix' && !signatureFix) {
     const period = utcDay();
     if (!(await takeTrial(env, installId, 'fix', period, cfg.trialFixesPerDay))) throw trialUsed('fix');
@@ -335,6 +351,8 @@ export function remoteConfig(env) {
     trialInterviewsPerWeek: 7 * count(env.CONFIG_TRIAL_INTERVIEWS_PER_DAY, 2),
     trialInterviewMinutes: count(env.CONFIG_TRIAL_INTERVIEW_MINUTES, 15),
     trialFixesPerDay: count(env.CONFIG_TRIAL_FIXES_PER_DAY, 3),
+    // AI "Check speed" (on the Adaption credit): free checks a day, then the user's own key
+    trialSpeedChecksPerDay: count(env.CONFIG_TRIAL_SPEED_CHECKS_PER_DAY, 2),
     message: String(env.CONFIG_MESSAGE || '').slice(0, 300)
   };
 }
@@ -345,7 +363,7 @@ export function requestPrompt(body) {
   const action = ACTIONS.includes(body.action) ? body.action : null;
   if (!action) throw clientError(400, 'Unknown action.');
   const problem = sanitizeProblem(body.problem);
-  const needsCode = action === 'fix' || action === 'translate' || action === 'translate_all';
+  const needsCode = action === 'fix' || action === 'translate' || action === 'translate_all' || action === 'speed';
   const code = needsCode ? clip(body.code, LIMITS.code) : '';
   if (needsCode && !code) throw clientError(400, 'No code given.');
 
@@ -359,6 +377,8 @@ export function requestPrompt(body) {
   }
   // Fix: what LeetCode reported for this code (failing test or compile error)
   if (action === 'fix') extra.failure = clip(body.failure, LIMITS.failure);
+  // Check speed: the language the user's code is in (it can be any LeetCode language)
+  if (action === 'speed') extra.codeLanguage = SPEED_LANGUAGES.includes(body.codeLanguage) ? body.codeLanguage : 'cpp';
   if (action === 'translate_all') {
     extra.languages = [...new Set(Array.isArray(body.languages) ? body.languages : [])].filter(isLanguage).sort();
     if (!extra.languages.length) throw clientError(400, 'No languages given.');
@@ -399,7 +419,7 @@ async function handleGenerate(request, env, ctx, cors) {
   // Interviewer turns are short spoken replies — low reasoning keeps them
   // fast enough for a conversation (the hidden reference does the judging);
   // the scorecard is graded once, so it gets more thought
-  const effort = translating || action === 'interview_turn' || action === 'interview_summary' || body.lowEffort === true ? 'low'
+  const effort = translating || action === 'interview_turn' || action === 'interview_summary' || action === 'speed' || body.lowEffort === true ? 'low'
                : action === 'interview_score' ? 'medium' : hard ? 'high' : 'medium';
 
   // Ask only for the tokens each job needs (thinking included) — free tiers
@@ -410,7 +430,8 @@ async function handleGenerate(request, env, ctx, cors) {
   const maxTokens = {
     hints: hard ? 8000 : 4500, solve: hard ? 7000 : 3500, fix: hard ? 6000 : 4000,
     translate: 1500, translate_all: 500 + 650 * (extra.languages?.length || 0),
-    interview_turn: 1200, interview_score: 2500, interview_summary: 800
+    interview_turn: 1200, interview_score: 2500, interview_summary: 800,
+    speed: 2500   // Adaption answers with no thinking (~1,100 tokens); free backups think a little
   }[action] + (extra.language && !translating ? 400 : 0);
 
   // Translations go to a smaller/faster model first, keeping the big model's
@@ -423,7 +444,8 @@ async function handleGenerate(request, env, ctx, cors) {
   // a different model than hints do, so they don't share a per-minute budget
   // Hard hints/solutions/fixes: strong models only, with their full thinking
   // budget (small models and cut-off replies produced the wrong Hard solutions)
-  const tier = translating || quickTurn || action === 'interview_summary' ? 'fast'
+  const tier = action === 'speed' ? 'speed'   // Adaption first (its credit), the free models as backup
+             : translating || quickTurn || action === 'interview_summary' ? 'fast'
              : action === 'interview_score' ? 'judge'
              : interviewing ? 'interview'
              : hard ? 'hard' : 'main';
@@ -436,7 +458,8 @@ async function handleGenerate(request, env, ctx, cors) {
   // fixed came from the shared cache, so every user sends the same prompt and
   // gets the same stored fix. Other code only ever fills its own key.
   const signatureFix = action === 'fix' && body.reason === 'signature' && !extra.failure;
-  const cacheable = (action !== 'fix' || signatureFix) && !interviewing && hasCache(env);
+  // Check speed is the user's own code too: never cached or shared
+  const cacheable = (action !== 'fix' || signatureFix) && action !== 'speed' && !interviewing && hasCache(env);
   const keyFor = async (act, lang, p) => `${PROMPT_VERSION}:${act}${lang ? '-' + lang : ''}:${problem.slug}:${await sha256(p)}`.slice(0, 500);
   const cacheKey = cacheable ? await keyFor(action, signatureFix ? 'signature' : extra.language, prompt) : '';
   // Hints/solution in a user's language also count as the problem's SHARED
@@ -462,14 +485,18 @@ async function handleGenerate(request, env, ctx, cors) {
   const easy = /easy/i.test(problem.difficulty);
   // Which part of the day's budget pays: Fix (a user's own code) and mock
   // interviews are trials (25%); everything shared by all users is hints (70%)
-  const share = (action === 'fix' && !signatureFix) || interviewing ? 'trial' : 'hints';
+  const share = (action === 'fix' && !signatureFix) || interviewing || action === 'speed' ? 'trial' : 'hints';
   // A cache miss goes through its ProblemGate when bound: identical misses
   // arriving together share one AI call (and the gate writes the cache)
   const opts = { effort, maxTokens, tier, easy, share };
   const open = cacheable && env.GATE ? openThroughGate(env, cacheKey, prompt, opts, cacheKeys) : openStream(env, prompt, opts);
   const { upstream, kind, label, gated } = await open.catch(async e => {
     await trial?.refund();   // nothing was generated — the trial isn't used up
-    if (e.dailyShare === 'trial') throw trialUsed(action === 'fix' ? 'fix' : 'interview');
+    // An interview whose opening line failed never ran: free its slot now, not when it goes idle
+    if (interviewing && extra.interview?.event === 'start' && extra.interview.interviewId) {
+      await quotaClient(env).endInterview({ id: extra.interview.interviewId });
+    }
+    if (e.dailyShare === 'trial') throw trialUsed(action === 'fix' || action === 'speed' ? action : 'interview');
     throw e.busy ? busyError(e.retryAfterMs) : e;
   });
   console.log(`${tag} (${effort}, ${maxTokens} tok) → ${label}`);

@@ -96,6 +96,12 @@ export async function initInterview(context) {
 export function setInterviewOptions({ allowed: on = true, trialMinutes: minutes = 0 } = {}) {
   allowed = on !== false;
   trialMinutes = Number(minutes) || 0;
+  // A key added while waiting on "server busy": the interview that hasn't begun becomes a full one
+  if (session && session.trial && !trialMinutes && !session.history.some(h => h.role === 'interviewer')) {
+    session.trial = false;
+    session.durationMin = INTERVIEW_MINUTES;
+    save();
+  }
   const sub = el.start?.querySelector('.interview-bar-sub');
   if (sub) sub.textContent = `${trialMinutes || INTERVIEW_MINUTES} min · voice${trialMinutes ? ' · free trial' : ''}`;
   if (el.view) syncInterview(ctx?.getProblem());
@@ -168,7 +174,7 @@ function resume() {
   if (!session || busy || queued.size) return;
   if (session.scorecard) return;                                    // just show it
   if (session.ended) return void finishInterview(session.endReason || 'ended');
-  const elapsed = Date.now() - session.startedAt;
+  const elapsed = session.history.some(h => h.role === 'interviewer') ? Date.now() - session.startedAt : 0;   // not begun: no time used
   if (elapsed > durationMs() + 5 * 60 * 1000 || (elapsed >= durationMs() && session.timeupSent)) {
     return void finishInterview('timeup');                          // time ran out while away
   }
@@ -278,6 +284,11 @@ async function runTurn(event, codeOverride) {
     session.stage = event === 'timeup' ? 'feedback' : result.stage;
     if (result.hintGiven) session.hintsGiven++;
     reply = result.reply;
+    // The clock starts when the interviewer first speaks — time spent waiting on "server busy" isn't counted
+    if (reply && !session.history.some(h => h.role === 'interviewer')) {
+      session.startedAt = Date.now();
+      session.lastActivityAt = session.lastCodeCheckAt = session.startedAt;
+    }
     if (reply) addMessage('interviewer', reply, { hint: result.hintGiven });
     markActivity();   // the idle clock restarts after the interviewer speaks
     await save();
@@ -285,6 +296,10 @@ async function runTurn(event, codeOverride) {
   } catch (e) {
     if (quiet(event)) { console.warn('LeetHint: interviewer check-in skipped →', e.message); return; }
     if (e.code === 'trial_used') setStatus(`⏳ ${e.message}`, () => ctx.openKeySettings?.(), 'Add a free key');
+    else if (e.code === 'interviews_full') {
+      const ownKey = () => { ctx.openKeySettings?.(); setStatus('🔑 Once your key is saved, tap Start.', () => queueTurn(event), 'Start'); };
+      setStatus(`⏳ ${e.message}`, ownKey, 'Use my own key', { label: 'Try again', onClick: () => queueTurn(event) });
+    }
     else setStatus(`⚠️ ${e.message}`, () => queueTurn(event));
     return;
   } finally {
@@ -353,6 +368,8 @@ function stopTicking() {
 
 function tick() {
   if (!session || session.ended) return stopTicking();
+  // Not begun yet (e.g. waiting on "server busy"): the clock stands still
+  if (!session.history.some(h => h.role === 'interviewer')) return renderTimer(durationMs());
   const now = Date.now();
   const left = Math.max(0, durationMs() - (now - session.startedAt));
   renderTimer(left);
@@ -510,14 +527,15 @@ function renderTimer(leftMs) {
   el.timer.classList.toggle('low', leftMs < 5 * 60 * 1000);
 }
 
-function setStatus(text, retry, label = 'Retry') {
+function setStatus(text, retry, label = 'Retry', second = null) {
   el.status.replaceChildren();
   if (!text) { el.status.hidden = true; return; }
   el.status.hidden = false;
   el.status.appendChild(textEl('span', text));
-  if (retry) {
-    const b = textEl('button', label, 'iv-link');
-    b.addEventListener('click', () => { setStatus(''); retry(); });
+  for (const [fn, name] of [[retry, label], [second?.onClick, second?.label]]) {
+    if (!fn) continue;
+    const b = textEl('button', name, 'iv-link');
+    b.addEventListener('click', () => { setStatus(''); fn(); });
     el.status.appendChild(b);
   }
 }

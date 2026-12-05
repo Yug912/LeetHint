@@ -103,3 +103,42 @@ test('a blocked install gets 403 blocked on every /v1 request', async () => {
   assert.deepEqual(await r.json(), { error: 'blocked' });
   assert.equal((await post(env, '/v1/report', { slug: 'two-sum', reason: 'other' })).status, 403);
 });
+
+const speed = (env, extra = {}, install) => post(env, '/v1/generate', { action: 'speed', problem, code: 'class Solution { int f(vector<int>& a) { return 0; } };', codeLanguage: 'cpp', ...extra }, install);
+
+test('AI Check speed: 2 free a day per install, then trial_used (speed); none without an install ID', async () => {
+  const env = { GROQ_API_KEY: 't', PROVIDER_ORDER: 'groq', DB: fakeD1() };
+  assert.equal((await speed(env)).status, 200);
+  assert.equal((await speed(env)).status, 200);
+  const r = await speed(env);
+  assert.equal(r.status, 403);
+  const b = await r.json();
+  assert.equal(b.error, 'trial_used');
+  assert.equal(b.action, 'speed');
+  assert.equal((await speed(env, {}, '')).status, 403);                 // no install ID → no free checks
+  assert.equal((await fix(env)).status, 200);                           // a separate count from Fix
+  assert.equal((await speed(env, { code: '' })).status, 400);           // code is required
+});
+
+test('AI Check speed is never cached: the same code asks the AI again (and counts again)', async () => {
+  const cache = new Map();
+  const env = { GROQ_API_KEY: 't', PROVIDER_ORDER: 'groq', DB: fakeD1(),
+                HINTS_CACHE: { get: async k => cache.get(k) ?? null, put: async (k, v) => { cache.set(k, v); } } };
+  const before = aiCalls;
+  await speed(env); await speed(env);
+  assert.equal(aiCalls - before, 2);
+  assert.equal(cache.size, 0);
+});
+
+// Interviews full: a clear reply right away (no waiting line), the free interviews are kept
+import { interviewsFull } from '../backend/src/index.js';
+import { serverError as _serverError } from '../api/ai.js';
+test('interviews full → 503 interviews_full, the message offers the own key and keeps the free ones', () => {
+  const e = interviewsFull();
+  assert.equal(e.status, 503);
+  assert.equal(e.body.error, 'interviews_full');
+  const c = _serverError(503, e.body);
+  assert.equal(c.code, 'interviews_full');
+  assert.match(c.message, /own free key/);
+  assert.match(c.message, /kept/);
+});

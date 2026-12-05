@@ -93,7 +93,7 @@ async function leetcodeMeta(slug, leetcode) {
 const WORK = join(tmpdir(), 'leethint-pitfalls');
 
 // → { checked, wrong: [block index], skipped: reason }
-async function checkFile(slug, file, leetcode) {
+export async function checkFile(slug, file, leetcode) {
   const blocks = blocksOf(file.hints[3]);
   const info = await leetcodeMeta(slug, leetcode);
   if (!info) return { skipped: 'no metadata' };

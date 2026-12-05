@@ -64,7 +64,7 @@ test('GET /config: contract defaults, vars override, cached 1 hour', async () =>
   let r = await get({});
   assert.equal(r.headers.get('Cache-Control'), 'public, max-age=3600');
   assert.ok(r.headers.get('Access-Control-Allow-Origin'));
-  assert.deepEqual(await r.json(), { interview: true, fix: true, trialInterviewsPerDay: 2, trialInterviewsPerWeek: 14, trialInterviewMinutes: 15, trialFixesPerDay: 3, message: '' });
+  assert.deepEqual(await r.json(), { interview: true, fix: true, trialInterviewsPerDay: 2, trialInterviewsPerWeek: 14, trialInterviewMinutes: 15, trialFixesPerDay: 3, trialSpeedChecksPerDay: 2, message: '' });
   r = await get({ CONFIG_INTERVIEW: 'false', CONFIG_TRIAL_FIXES_PER_DAY: '5', CONFIG_MESSAGE: 'Maintenance tonight' });
   const c = await r.json();
   assert.equal(c.interview, false);

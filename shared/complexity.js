@@ -21,23 +21,39 @@ export function parseBound(expr) {
   return coef * (exp !== undefined ? (m[4] !== undefined ? base * 10 ** Number(exp) : base ** Number(exp)) : base);
 }
 
-// A constraint about SIZE (how many items), not about values
+// A constraint about SIZE (how many items), not about values. Ranked, because a
+// bare n or k is often a VALUE (1 <= k <= 10^9, 0 <= n <= 10^9 in math problems):
+//   2  a length / count: nums.length, s.size(), "number of nodes", or a letter
+//      declared as one (n == nums.length)
+//   1  a bare n or m (usually the size when nothing else is given)
+//   0  any other size-like word (k, queries, ...): only when nothing better exists
+const STRONG = /\.length|\.size\(?\)?|\blen\(|number of|\bnodes\b|\bedges\b|\brows\b|\bcols\b|\bcolumns\b/i;
 const SIZE_HINT = /\.length|\.size\(?\)?|\blen\(|\bn\b|\bm\b|\bk\b|number of|count|size|nodes|edges|rows|cols|columns|queries|words|points|intervals/i;
 
-// → { bound, text } for the largest size bound, or null
+// → { bound, text } for the input size, or null
 export function maxConstraint(statement) {
+  const text = String(statement || '');
+  // letters that name a length: "n == nums.length", "m == grid.length"
+  const lengthVars = new Set([...text.matchAll(/\b([a-zA-Z])\s*==\s*[\w.\[\]]+\.(?:length|size\(\))/g)].map(m => m[1]));
   let best = null;
-  const lines = String(statement || '').split(/\n|;/);
-  for (const line of lines) {
+  const consider = (left, expr, rankHint) => {
+    const bound = parseBound(expr);
+    if (!Number.isFinite(bound) || bound < 2) return;
+    const letters = [...left.matchAll(/\b([a-zA-Z])\b/g)].map(m => m[1]);
+    const rank = rankHint ?? (STRONG.test(left) || letters.some(v => lengthVars.has(v)) ? 2 : /\b[nm]\b/.test(left) ? 1 : 0);
+    if (!best || rank > best.rank || (rank === best.rank && bound > best.bound)) best = { bound, text: expr.trim().replace(/\s+/g, ' '), rank };
+  };
+  for (const line of text.split(/\n|;/)) {
     for (const m of line.matchAll(/([^<≤=\n]{0,60}?)\s*(?:<=|≤|<)\s*([\d.\s*x×·^⁰¹²³⁴⁵⁶⁷⁸⁹e]+?)(?=\s*(?:$|,|\.\s|\)|[a-z]))/gi)) {
       const left = m[1];
       if (!SIZE_HINT.test(left) || /\[[^\]]*\]\s*$/.test(left.trim()) && !/\.length|size/i.test(left)) continue;
-      const bound = parseBound(m[2]);
-      if (!Number.isFinite(bound) || bound < 2) continue;
-      if (!best || bound > best.bound) best = { bound, text: m[2].trim().replace(/\s+/g, ' ') };
+      consider(left, m[2]);
     }
+    // "The number of nodes in the tree is in the range [0, 10^4]."
+    const r = /(number of|nodes|edges|length|size)[^[\n]{0,60}\[\s*[-\d.^*x×·\s]+,\s*([\d.\s*x×·^⁰¹²³⁴⁵⁶⁷⁸⁹e]+?)\s*\]/i.exec(line);
+    if (r) consider(r[1], r[2], 2);
   }
-  return best;
+  return best && { bound: best.bound, text: best.text };
 }
 
 // Comments and string literals out, so "for" inside them doesn't count
@@ -116,16 +132,58 @@ export function loopDepth(code, lang = 'cpp') {
   return lang === 'python3' || lang === 'python' ? pythonLoopDepth(c) : braceLoopDepth(c);
 }
 
-// A function that calls itself at least twice, with no memo in sight
-export function exponentialRecursion(code, lang = 'cpp') {
-  const c = stripNoise(code, lang);
-  if (/memo|\bdp\b|\bcache\b|lru_cache|@cache|unordered_map|HashMap|new Map\(/i.test(c)) return false;
-  const names = lang === 'python3' || lang === 'python'
-    ? [...c.matchAll(/\bdef\s+(\w+)\s*\(/g)].map(m => m[1])
-    : [...c.matchAll(/(?:^|[\s*&>])(\w+)\s*\([^;{)]*\)\s*(?:const\s*)?\{/gm)].map(m => m[1])
-        .filter(n => !['if', 'for', 'while', 'switch', 'catch', 'function'].includes(n));
-  return names.some(n => (c.match(new RegExp(`\\b${n}\\s*\\(`, 'g')) || []).length >= 3);   // definition + 2 calls
+// Each function's name and body (brace languages: by braces; Python: by indentation)
+function functionsOf(c, lang) {
+  if (lang === 'python3' || lang === 'python') {
+    const lines = c.split('\n'), out = [];
+    lines.forEach((l, i) => {
+      const m = /^(\s*)def\s+(\w+)\s*\(/.exec(l);
+      if (!m) return;
+      let j = i + 1;
+      while (j < lines.length && (!lines[j].trim() || lines[j].match(/^\s*/)[0].length > m[1].length)) j++;
+      out.push({ name: m[2], body: lines.slice(i + 1, j).join('\n') });
+    });
+    return out;
+  }
+  const out = [];
+  for (const m of c.matchAll(/(?:^|[\s*&>])(\w+)\s*\([^;{)]*\)\s*(?:const\s*)?(?:->\s*[\w<>:,\s*&]+)?\{/gm)) {
+    if (['if', 'for', 'while', 'switch', 'catch', 'function', 'return'].includes(m[1])) continue;
+    const open = m.index + m[0].length - 1;
+    out.push({ name: m[1], body: c.slice(open + 1, matchClose(c, open, '{', '}') - 1) });
+  }
+  return out;
 }
+
+// How a self-calling function grows (no memo): 'exponential' (fib-like: each call
+// branches on a smaller n), 'divide' (halves the range: merge sort → n log n), or
+// null (calls itself once, walks a tree / linked list, or marks cells visited as in a
+// grid DFS — each node is visited once, so the loops decide the cost).
+export function recursionKind(code, lang = 'cpp', opts = {}) {
+  const c = stripNoise(code, lang);
+  if (/memo|\bdp\b|\bcache\b|lru_cache|@cache|unordered_map|HashMap|new Map\(/i.test(c)) return null;
+  let kind = null;
+  for (const { name, body } of functionsOf(c, lang)) {
+    const calls = [...body.matchAll(new RegExp(`\\b${name}\\s*\\(([^()]*(?:\\([^()]*\\)[^()]*)*)\\)`, 'g'))].map(m => m[1]);
+    // branching = two calls, or one call inside a loop (for each choice: go(j))
+    const py = lang === 'python3' || lang === 'python';
+    const inLoop = () => (py ? parsePythonLoops(body) : parseBraceLoops(body)).some(l => new RegExp(`\\b${name}\\s*\\(`).test(l.body));
+    if (calls.length < 2 && !(calls.length === 1 && inLoop())) continue;
+    const args = calls.join(' | ');
+    if (/->\s*(left|right|next|children)|\.(left|right|next|children)\b|\bchild\b|\bnei|\bnext\b|\bnb\b/i.test(args)) continue;   // tree / graph walk
+    if (new RegExp(`(->|\\.)\\s*(left|right|next)\\s*=\\s*(?:self\\.|this\\.)?${name}\\s*\\(`).test(body)) continue;            // builds a tree: node->left = build(…)
+    if (/\b(visited|vis|seen|used)\b/i.test(body) || /\]\s*=\s*(""|-?\d+|true|false|True|False|'.')/.test(body)) {
+      if (/\b(visited|vis|seen|used)\s*\[[^\]]*\]\s*=\s*(false|False|0)\b/.test(body)) return 'exponential';   // backtracking: unmarks again
+      continue;                                                                                                   // grid / graph DFS
+    }
+    if (/\b(mid|m)\b|\/\s*2|>>\s*1/.test(args)) { kind ||= 'divide'; continue; }
+    if (opts.info) opts.info.subtractsValue = /\b[a-zA-Z_]\w*\s*-\s*[a-zA-Z_(]/.test(args);   // go(target - c[i])
+    return 'exponential';
+  }
+  return kind;
+}
+
+// A function that calls itself at least twice (branching), with no memo in sight
+export const exponentialRecursion = (code, lang = 'cpp') => recursionKind(code, lang) === 'exponential';
 
 export const usesSort = (code, lang) => /\bsort\s*\(|\bsorted\s*\(|\.sort\s*\(|Arrays\.sort|Collections\.sort/.test(stripNoise(code, lang));
 
@@ -212,8 +270,64 @@ function braceLoopAt(code, i, tok) {
   return { kind: tok.startsWith('for') ? 'for' : 'while', header, body: code.slice(k, end), children: parseBraceLoops(code, k, end), end };
 }
 
+const LOG_NAME = /^(LOG|LG|LOGN|LOGK|MAXLOG|MAX_LOG|K_LOG|BITS|log|lg|logn|logk|levels?|LEVELS?|H|height)$/;
 const QUEUE_COND = /!\s*\w+\s*\.\s*(empty|isEmpty)\s*\(\s*\)|\.\s*size\s*\(\s*\)\s*(>|!=)\s*0|\.\s*length\s*(>|!==?)\s*0|^\s*\w+\s*\.\s*length\s*$/;
 const ADJ = /\b(adj|graph|g|edges?|neighbou?rs?|children|nbrs?|tree)\b\s*[\[.]/i;
+
+// ── patterns where a nested loop does at most n steps IN TOTAL (amortised) ──
+const POPS = /\.(pop|pop_back|pop_front|pollLast|pollFirst|removeLast|removeFirst|shift|popleft)\s*\(/;
+const DIRS = /\b(dirs?|directions?|moves|deltas?|offsets?|neighbou?rs4|d4|d8)\b\s*\)?\s*$/i;
+// a cell / node marked as seen: grid[x][y] = '0', visited[v] = true, seen.insert(v), seen.add(v)
+const MARKS = /(\w+)\s*(?:\[[^\]]*\]\s*)+=\s*(""|true|True|-?\d+)\s*;?|\b(\w+)\s*\.\s*(insert|add)\s*\(/;
+// the variable an enclosing loop walks: i in "int i = 0; …", row in "auto& row : grid", x in "x of xs" / "x in xs"
+function loopVar(loop) {
+  const h = loop?.header || '';
+  if (h.split(';').length === 3) return (/(\w+)\s*=/.exec(h.split(';')[0]) || [])[1];
+  return (/(\w+)\s*(?:\]|\))?\s*(?::|\bof\b|\bin\b)\s/.exec(h) || [])[1];
+}
+// for (j = 0; j < lists[i].size(); j++) inside for (i …) over lists — or adj[x].size() while draining a
+// queue: the inner lists together hold the input (each edge / dependency once), not n × n
+function jagged(bound, outer, inQueue, size = 'size') {
+  if (!outer) return false;
+  const m = new RegExp(`^(\\w+)\\s*(?:\\[\\s*(\\w+)\\s*\\]|\\.\\s*get\\s*\\(\\s*(\\w+)\\s*\\))${size ? '\\s*\\.\\s*(?:size\\s*\\(\\s*\\)|length)' : ''}$`).exec(String(bound).trim());
+  if (!m) return false;
+  const idx = m[2] || m[3];
+  return idx === loopVar(outer) || inQueue || ADJ.test(m[1] + '[');
+}
+// Is the loop at most n steps in total across all runs of the outer loop?
+function amortised(loop, outer, python) {
+  if (!outer) return false;
+  const h = loop.header, b = loop.body, rest = outer.body.replace(b, '');
+  const and = python ? /\band\b/ : /&&/;
+  // monotonic stack / deque: "while (!st.empty() && …) st.pop()" — each item is pushed and popped once
+  if (loop.kind === 'while' && and.test(h) && POPS.test(b)) {
+    const first = h.split(and)[0].trim();
+    if (python ? /^(not\s+)?\w+$|^len\(\w+\)/.test(first) : QUEUE_COND.test(first) || /^!?\s*\w+\s*\.\s*(length|size\(\))/.test(first)) return true;
+  }
+  // BFS / DFS from every cell with ONE shared visited mark: each cell enters the queue once
+  const mark = MARKS.exec(b);
+  if (loop.kind === 'while' && (python ? pyQueue(h) : QUEUE_COND.test(h)) && mark) {
+    const name = mark[1] || mark[3];
+    if (!new RegExp(`\\b${name}\\s*(=[^=]|\\(|\\{)|\\b${name}\\s*\\.\\s*(clear|assign|fill)\\b|fill\\s*\\(\\s*${name}`).test(rest)) return true;
+  }
+  // longest consecutive: "if (!s.count(x - 1)) while (s.count(x + len))" — only from the start of a run
+  if (loop.kind === 'while' && (python ? /\bin\s+\w+\s*$/.test(h) : /\.(count|contains|has|find)\s*\(/.test(h))
+      && (python ? /\bnot\s+in\b/ : /!\s*\w+\s*\.\s*(count|contains|has)\s*\(/).test(rest)) return true;
+  // for (x : bucket[i]) inside for (i …), for (x : row) inside for (row : grid): the outer loop's pieces add up to the input
+  const v = loopVar(outer);
+  if (v && loop.kind !== 'while' && new RegExp(`(?::|\\bof\\b|\\bin\\b)\\s*\\w+\\s*\\[\\s*${v}\\s*\\]\\s*\\)?\\s*:?\\s*$|(?::|\\bof\\b|\\bin\\b)\\s*${v}\\s*:?\\s*$`).test(h)) return true;
+  return false;
+}
+// The range is halved (n = half with half = (n + 1) / 2), or narrowed around a pivot (quickselect)
+function shrinks(h, b, vars, python) {
+  const div = python ? /\/\/\s*2|>>\s*1/ : /\/\s*2|>>\s*1/;
+  if (vars.some(v => {
+    const w = new RegExp(`\\b${v}\\s*=\\s*(\\w+)\\s*;?\\s*$`, 'm').exec(b)?.[1];
+    return new RegExp(`\\b${v}\\s*=[^=;\\n]*\\b${v}\\b[^;\\n]*(${div.source})`).test(b) || (w && new RegExp(`\\b${w}\\s*=[^=;\\n]*(${div.source})`).test(b));
+  })) return true;
+  const lo = /\b(l|lo|low|left|start)\s*=\s*(\w+)\s*\+\s*1\b/.exec(b), hi = /\b(r|hi|high|right|end)\s*=\s*(\w+)\s*-\s*1\b/.exec(b);
+  return !!(lo && hi && lo[2] !== lo[1] && hi[2] !== hi[1] && lo[2] === hi[2]);
+}
 
 // The factor of one loop (brace languages). outer: the enclosing loop node or null; inQueue: inside a queue/stack drain
 function braceFactor(loop, outer, inQueue) {
@@ -222,21 +336,31 @@ function braceFactor(loop, outer, inQueue) {
     const [init, cond, step] = h.split(';');
     if (/(\*=|\/=|<<=|>>=)\s*\w|\w+\s*=\s*\w+\s*[*/]\s*\d|\w+\s*=\s*\w+\s*(<<|>>)/.test(step)) return 'log';
     if (/\w+\s*\*\s*\w+\s*<=?/.test(cond) && /\b(\w+)\s*\*\s*\1\b/.test(cond)) return 'sqrt';
-    const bound = /[<>]=?\s*([^&|]+?)\s*$/.exec(cond.trim())?.[1] || '';
+    const bound = /<=?\s*([^&|]+?)\s*$/.exec(cond.trim())?.[1] || '';   // counting UP to a small number (counting down to 0 is not small)
     // a small literal, or a character literal ('z' — blanked to "" with the strings)
     if (isSmallLiteral(bound) || /'[a-zA-Z]'|^""$/.test(bound.trim())) return 'const';
-    if (/^\s*\w+\s*>=?\s*0\s*$/.test(cond) && isSmallLiteral(/=\s*(\d+)\s*$/.exec(init)?.[1] || 'x')) return 'const';
+    // counting DOWN from a small number to a small number: for (v = 50; v >= 1; v--)
+    if (/^\s*\w+\s*>=?\s*-?\d+\s*$/.test(cond) && isSmallLiteral(/=\s*(\d+)\s*$/.exec(init)?.[1] || 'x')) return 'const';
+    // up to a LOG-like bound (binary lifting: LOG = number of bits of k)
+    if (LOG_NAME.test(bound.trim())) return 'log';
     if (/\+=\s*[a-zA-Z_]\w*\s*$/.test(step) || /=\s*\w+\s*\+\s*[a-zA-Z_]\w*\s*$/.test(step)) return outer ? 'log' : 'n';   // j += i: harmonic
+    if (jagged(bound, outer, inQueue)) return 'amort';
     return 'n';
   }
   if (loop.kind === 'for' || loop.kind === 'forEach') {   // for (x : v)
+    if (DIRS.test(h) || /:\s*\{/.test(h)) return 'const';   // the 4 directions
     if (inQueue && (ADJ.test(h) || /\[\s*\w+\s*\]\s*$/.test(h))) return 'amort';
+    // for (v : children[u]) inside a loop over the nodes: all the lists together hold the edges
+    if (outer && /(?::|\bof\b)\s*(adj|graph|g|children|kids|child|nbrs?|neighbou?rs?|tree|edges?|out|in)\s*\[/i.test(h)) return 'amort';
+    if (amortised(loop, outer, false)) return 'amort';
     return 'n';
   }
   // while / do-while
+  if (amortised(loop, outer, false)) return 'amort';
   if (QUEUE_COND.test(h)) return 'n';
   const vars = [...h.matchAll(/\b([a-zA-Z_]\w*)\b/g)].map(m => m[1]).filter(v => !/^(true|false|size|length|empty|int|long)$/.test(v));
   if (/\bmid\b|\bm\s*=\s*\(?\s*\w+\s*\+/.test(b) || vars.some(v => new RegExp(`\\b${v}\\s*(/=|>>=|\\*=|<<=)|\\b${v}\\s*=\\s*${v}\\s*[/*>]`).test(b))) return 'log';
+  if (shrinks(h, b, vars, false)) return 'log';
   if (outer && amortisedPointer(b, outer.body, vars, false)) return 'amort';
   return 'n';
 }
@@ -245,28 +369,34 @@ function braceFactor(loop, outer, inQueue) {
 // that is in its condition or used as an index, and that was set BEFORE the
 // outer loop and is never reset inside it → it moves at most n times in total.
 function amortisedPointer(body, outerBody, condVars, python) {
-  const step = v => python ? new RegExp(`\\b${v}\\s*(\\+=|-=)\\s*1\\b`) : new RegExp(`(\\+\\+|--)\\s*${v}\\b|\\b${v}\\s*(\\+\\+|--|\\+=\\s*1\\b|-=\\s*1\\b)`);
+  const next = v => `|\\b${v}\\s*=\\s*${v}\\s*(->|\\.)\\s*next\\b`;   // a linked-list pointer moving on
+  const step = v => python ? new RegExp(`\\b${v}\\s*(\\+=|-=)\\s*1\\b` + next(v)) : new RegExp(`(\\+\\+|--)\\s*${v}\\b|\\b${v}\\s*(\\+\\+|--|\\+=\\s*1\\b|-=\\s*1\\b)` + next(v));
   const candidates = [...new Set([...body.matchAll(/\b([a-zA-Z_]\w*)\b/g)].map(m => m[1]))].filter(v => step(v).test(body));
   const pointers = candidates.filter(v => condVars.includes(v) || new RegExp(`\\[[^\\]]*\\b${v}\\b[^\\]]*\\]`).test(body));
   if (!pointers.length) return false;
   const rest = outerBody.replace(body, '');
   const reset = v => python ? new RegExp(`(^|\\n)\\s*${v}\\s*=[^=]|\\b${v}\\s*,\\s*\\w+\\s*=|\\w+\\s*,\\s*${v}\\s*=`).test(rest)
-                            : new RegExp(`\\b${v}\\s*=[^=]|\\b(int|long|auto|let|var|size_t|const)\\s+[^;]*\\b${v}\\b`).test(rest);
+                            : new RegExp(`\\b${v}\\s*=[^=]|\\b(int|long|auto|let|var|size_t|const)\\s+(?:[^;]*?,\\s*)?\\*?\\s*${v}\\s*[=;,]`).test(rest);
   return pointers.every(v => !reset(v));
 }
 
 const FACTOR = { n: [1, 0], log: [0, 1], sqrt: [0.5, 0], const: [0, 0], amort: [0, 0] };
 
-// → { power, logs } of the most expensive nesting path
-function worstPath(loops, factorOf, outer = null, inQueue = false) {
+// → { power, logs } of the most expensive nesting path. callCost(body): the cost
+// of the helper functions this loop's body calls (a loop calling a helper that
+// loops over the input is nested work too)
+function worstPath(loops, factorOf, outer = null, inQueue = false, callCost = () => ({ power: 0, logs: 0 }), isQueue = (l, f) => f === 'n' && QUEUE_COND.test(l.header || '')) {
   let best = { power: 0, logs: 0 };
+  const more = (x, y) => x.power > y.power || (x.power === y.power && x.logs > y.logs);
   for (const l of loops) {
     const f = factorOf(l, outer, inQueue);
     const [p, g] = FACTOR[f];
-    const queue = inQueue || (f === 'n' && QUEUE_COND.test(l.header || ''));
-    const inner = worstPath(l.children, factorOf, l, queue);
+    const queue = inQueue || isQueue(l, f);
+    let inner = worstPath(l.children, factorOf, l, queue, callCost, isQueue);
+    const called = callCost(l.body || '');
+    if (more(called, inner)) inner = called;
     const c = { power: p + inner.power, logs: g + inner.logs };
-    if (c.power > best.power || (c.power === best.power && c.logs > best.logs)) best = c;
+    if (more(c, best)) best = c;
   }
   return best;
 }
@@ -306,45 +436,59 @@ function pythonFactor(loop, outer, inQueue) {
       if (isSmallLiteral(args.at(args.length === 1 ? 0 : 1))) return 'const';
     }
     if (/ascii_(lowercase|uppercase|letters)|in\s+['"][a-z]+['"]/.test(h)) return 'const';
+    if (DIRS.test(h) || /\bin\s*[\[(]\s*[\[(]\s*-?\d/.test(h)) return 'const';   // the 4 directions
     if (inQueue && ADJ.test(h + '.')) return 'amort';
+    if (outer && /\bin\s+(adj|graph|g|children|kids|child|nbrs?|neighbou?rs?|tree|edges?|out|inn)\s*\[/i.test(h)) return 'amort';
+    if (r && jagged(/^len\((.*?)\)?$/.exec(r[1].split(',').map(x => x.trim()).at(r[1].includes(',') ? 1 : 0) || '')?.[1] || '', outer, inQueue, '')) return 'amort';
+    if (r && LOG_NAME.test(r[1].split(',').map(x => x.trim()).at(r[1].includes(',') ? 1 : 0) || '')) return 'log';
+    if (amortised(loop, outer, true)) return 'amort';
     return 'n';
   }
+  if (amortised(loop, outer, true)) return 'amort';
   if (pyQueue(h) || /^len\(\s*\w+\s*\)\s*(>\s*0)?$/.test(h.trim())) return 'n';   // while q: — draining a queue / stack
   const vars = [...h.matchAll(/\b([a-zA-Z_]\w*)\b/g)].map(m => m[1]).filter(v => !/^(and|or|not|len|True|False|None|in|is)$/.test(v));
   if (/\bmid\b/.test(b) || vars.some(v => new RegExp(`\\b${v}\\s*(//=|>>=|\\*=|<<=)|\\b${v}\\s*=\\s*${v}\\s*(//|>>|\\*)`).test(b))) return 'log';
+  if (shrinks(h, b, vars, true)) return 'log';
   if (outer && amortisedPointer(b, outer.body, vars, true)) return 'amort';
   return 'n';
 }
 const pyQueue = h => /^(q|queue|dq|deque|stack|st|heap|pq|frontier|todo|bfs)\w*$/i.test(String(h).trim());
 
-// → { power, logs } for the code (most expensive loop nest)
+// → { power, logs } for the code (most expensive loop nest, helpers included)
 export function loopCost(code, lang = 'cpp') {
   const c = stripNoise(code, lang);
-  if (lang === 'python3' || lang === 'python') {
-    const factor = (l, outer, inQueue) => pythonFactor(l, outer, inQueue);
-    const walk = (loops, outer = null, inQueue = false) => {
-      let best = { power: 0, logs: 0 };
-      for (const l of loops) {
-        const [p, g] = FACTOR[factor(l, outer, inQueue)];
-        const inner = walk(l.children, l, inQueue || (l.kind === 'while' && pyQueue(l.header)));
-        const r = { power: p + inner.power, logs: g + inner.logs };
-        if (r.power > best.power || (r.power === best.power && r.logs > best.logs)) best = r;
-      }
-      return best;
-    };
-    return walk(parsePythonLoops(c));
-  }
-  return worstPath(parseBraceLoops(c), braceFactor);
+  const py = lang === 'python3' || lang === 'python';
+  const parse = py ? parsePythonLoops : parseBraceLoops;
+  const factor = py ? pythonFactor : braceFactor;
+  const isQueue = py ? (l => l.kind === 'while' && pyQueue(l.header)) : undefined;
+  // each helper's own cost (one level: a helper's calls to other helpers are not followed)
+  // a helper that only walks linked lists (merge, split) uses up the nodes it walks: calling it
+  // inside a loop over those lists adds no factor (merge sort on a list stays n log n)
+  const listWalk = body => { const ls = parse(body); return ls.length > 0 && ls.every(l => /\b(\w+)\s*=\s*\w+\s*(->|\.)\s*next\b/.test(l.body)); };
+  const own = Object.fromEntries(functionsOf(c, lang).filter(f => !listWalk(f.body))
+    .map(f => [f.name, worstPath(parse(f.body), factor, null, false, undefined, isQueue)]));
+  const callCost = body => {
+    let best = { power: 0, logs: 0 };
+    for (const [name, cost] of Object.entries(own)) {
+      if (!cost.power && !cost.logs) continue;
+      if (new RegExp(`(?<![\\w.])(?:self\\.|this\\.)?${name}\\s*\\(`).test(body.replace(new RegExp(`\\bdef\\s+${name}\\b`), ''))
+          && (cost.power > best.power || (cost.power === best.power && cost.logs > best.logs))) best = cost;
+    }
+    return best;
+  };
+  return worstPath(parse(c), factor, null, false, callCost, isQueue);
 }
 
 const SUP = { 2: '²', 3: '³', 4: '⁴' };
 // → { label: 'O(n²)', power, log, ops(n) } for the code's rough cost
 const POW = p => (p === 0.5 ? '√n' : p === 1 ? 'n' : p === 1.5 ? 'n√n' : Number.isInteger(p) ? `n${SUP[p] || '^' + p}` : `n^${p}`);
 export function estimateCost(code, lang = 'cpp') {
-  if (exponentialRecursion(code, lang)) return { label: 'O(2ⁿ)', exponential: true, ops: n => n > 60 ? Infinity : 2 ** n };
+  const info = {};
+  const rec = recursionKind(code, lang, { info });
+  if (rec === 'exponential') return { label: 'O(2ⁿ)', exponential: true, subtractsValue: !!info.subtractsValue, ops: n => n > 60 ? Infinity : 2 ** n };
   let { power, logs } = loopCost(code, lang);
-  // A sort is n log n on its own
-  if (usesSort(code, lang) && (power < 1 || (power === 1 && logs === 0))) { power = 1; logs = Math.max(logs, 1); }
+  // A sort, or a divide-and-conquer recursion (merge sort), is n log n on its own
+  if ((rec === 'divide' || usesSort(code, lang)) && (power < 1 || (power === 1 && logs === 0))) { power = 1; logs = Math.max(logs, 1); }
   const lg = logs === 0 ? '' : logs === 1 ? ' log n' : ` log${SUP[logs] || '^' + logs} n`;
   const label = power === 0 ? (logs ? `O(log${logs > 1 ? SUP[logs] || '^' + logs : ''} n)` : 'O(1)') : `O(${POW(power)}${lg})`;
   return { label, power, log: logs > 0, logs, ops: n => n ** power * Math.log2(Math.max(2, n)) ** logs };
@@ -369,17 +513,30 @@ export function prettyBound(n) {
 }
 
 // → { message, label, bound, target } when the code looks too slow, else null
-export function tleWarning(statement, code, lang = 'cpp') {
+// The automatic warning (on Run/Submit, no click) speaks only when the estimate is FAR over
+// the limit: on 100 random problems, warning at 10^8 raised false alarms on 15% of correct
+// solutions; at 10^12 on 1.5%. Closer calls are for the AI check (the "Check speed" button).
+export const AUTO_MIN_OPS = 1e12;
+
+export function tleWarning(statement, code, lang = 'cpp', { minOps = BUDGET } = {}) {
   if (!String(code || '').trim()) return null;
   const c = maxConstraint(statement);
   if (!c) return null;
   const cost = estimateCost(code, lang);
-  if (cost.ops(c.bound) <= BUDGET) return null;
-  const target = targetFor(c.bound);
-  const what = cost.exponential ? 'Your recursion calls itself twice with no memo, which looks like O(2ⁿ)'
+  // recursion that spends a VALUE (go(target - c[i]), go(amount - coin)): its depth is that value's
+  // limit, not the list's length — small (target <= 40, pruned search) → fine; big (amount <= 10^4) → that n
+  let n = c.bound;
+  if (cost.exponential && cost.subtractsValue) {
+    const v = /\b(target|amount|sum|total|k)\b[^<≤\n]{0,20}(?:<=|≤)\s*([\d.\s*x×·^⁰¹²³⁴⁵⁶⁷⁸⁹e]+?)\s*(?:$|,|\.\s|\n)/im.exec(String(statement));
+    const vb = v ? parseBound(v[2]) : NaN;
+    if (Number.isFinite(vb)) { if (vb <= 60) return null; n = Math.max(n, vb); }
+  }
+  if (cost.ops(n) <= Math.max(BUDGET, minOps)) return null;
+  const target = targetFor(n);
+  const what = cost.exponential ? 'Your recursion branches (calls itself more than once) with no memo, which looks like O(2ⁿ)'
              : cost.power >= 2 ? `Your nested loops look like ${cost.label}` : `Your code looks like ${cost.label}`;   // power ≥ 2 only when no inner loop is a binary search, a fixed range or an amortised pointer
   return {
-    label: cost.label, bound: c.bound, target,
-    message: `${what}. With n up to ${prettyBound(c.bound)} this may time out; aim for about ${target}.`
+    label: cost.label, bound: n, target,
+    message: `${what}. With n up to ${prettyBound(n)} this may time out; aim for about ${target}.`
   };
 }

@@ -131,3 +131,25 @@ test('own key: Gemini uses streamGenerateContent with x-goog-api-key', async () 
   assert.equal(calls[0].init.headers['x-goog-api-key'], 'AIza_test');
   delete store.ownKey;
 });
+
+// Too many interviews running: the user is told at once (no waiting in line), and after
+// adding their own key the same interview goes straight to their provider, never to the Worker
+test('interviews full → "server busy, use your own key" at once; with a key the interview starts', async () => {
+  let clock = 0; const slept = [];
+  Object.assign(ai.WAIT, { now: () => clock, sleep: async ms => { slept.push(ms); clock += ms; } });
+  serve(url => url.startsWith(BACKEND_URL) ? Response.json({ error: 'interviews_full', retryAfter: 120 }, { status: 503 }) : new Response('', { status: 404 }));
+  const err = await ai.callInterviewer('interview_turn', problem, { interviewId: 'x', event: 'start', history: [] }).catch(e => e);
+  assert.equal(err.code, 'interviews_full');
+  assert.match(err.message, /busy/);
+  assert.match(err.message, /own free key/);
+  assert.deepEqual(slept, []);                                   // no silent waiting
+  Object.assign(ai.WAIT, { now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)) });
+
+  store.ownKey = { provider: 'groq', key: 'gsk_test' };
+  calls.length = 0;
+  serve(url => url.startsWith('https://api.groq.com/') ? new Response(sse('{"reply":"Hi, let us begin.","stage":"intro"}')) : assert.fail(`unexpected ${url}`));
+  const text = await ai.callInterviewer('interview_turn', problem, { interviewId: 'x', event: 'start', history: [] });
+  assert.match(text, /let us begin/);
+  assert.ok(!calls.some(c => c.url.startsWith(BACKEND_URL)));   // the server's limit doesn't apply
+  delete store.ownKey;
+});

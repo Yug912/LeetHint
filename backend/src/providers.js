@@ -47,11 +47,15 @@ const PROVIDERS = {
     secret: 'ADAPTION_API_KEY',
     kind: 'openai',
     endpoint: 'https://api.prod.adaptionlabs.ai/api/v1/chat/completions',
-    onlyTiers: ['interview'],
+    onlyTiers: ['interview', 'speed'],   // mock interviews and AI Check speed
+    // Live hints, Fix and the interview's scorecard: Groq first; when Groq refuses (busy or
+    // its daily limit), Adaption — before the slower free models (Workers AI ~20 s, Gemini 10/min)
+    backupFor: { tiers: ['main', 'hard', 'judge'], after: 'Groq' },
     paid: true,
     // Qwen3.5-397B: the most reliable model in the pre-fill, ~1-2 s per spoken turn with
     // reasoning_effort 'none' (measured 2026-12-01); GLM-5.3-flash takes over on the same credit if Qwen is busy
-    tiers: { interview: ['qwen3.5-397b', 'glm-5.3-flash'] },
+    tiers: { interview: ['qwen3.5-397b', 'glm-5.3-flash'], speed: ['qwen3.5-397b', 'glm-5.3-flash'],
+             main: ['qwen3.5-397b'], hard: ['qwen3.5-397b'], judge: ['qwen3.5-397b'] },
     // Adaption refuses requests from Cloudflare Workers (HTTP 403), so it can go through
     // a small relay on another host (relay/adaption-relay.ts) that holds the real key:
     // ADAPTION_RELAY_URL + ADAPTION_RELAY_SECRET set → the relay; otherwise ADAPTION_API_KEY direct
@@ -162,7 +166,7 @@ const MAX_WAIT_MS = 8000;
 export function configuredProviders(env, paused = {}) {
   workersAiOverride = (env.WORKERSAI_MODELS || '').split(',').map(s => s.trim()).filter(Boolean);
   const order = (env.PROVIDER_ORDER || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  // Adaption goes first whenever its key is set (it only ever answers interview turns)
+  // Adaption goes first whenever its key is set (it only answers interview turns and AI Check speed)
   return ['adaption', ...(order.length ? order : DEFAULT_ORDER).filter(id => id !== 'adaption')]
     .map(id => PROVIDERS[id])
     .filter(cfg => cfg && (cfg.binding ? env[cfg.binding] : (env[cfg.secret] || usesRelay(cfg, env))))
@@ -285,8 +289,10 @@ function refillWaitMs(snap, key, cfg, need) {
   return Math.max(0, (need - availableTokens(snap, key, cfg)) / limit * 60000);
 }
 
-function maxTokensFor(cfg, prompt, wanted) {
-  if (cfg.paid) return Math.max(wanted, 4000);   // room for its (short) thinking plus the reply
+function maxTokensFor(cfg, prompt, wanted, tier = '') {
+  // Adaption: no thinking on interview turns / speed checks; a little for hints, Fix and scorecards
+  // (the relay caps a reply at 8,000 tokens, thinking included)
+  if (cfg.paid) return tier && !ADAPTION_NO_THINKING.includes(tier) ? Math.min(8000, wanted + 3000) : Math.max(wanted, 4000);
   if (!cfg.tokensPerMinute) return wanted;
   // A request larger than the whole per-minute budget is rejected outright
   const cap = cfg.tokensPerMinute - estimateTokens(prompt) - 300;
@@ -300,9 +306,12 @@ function maxTokensFor(cfg, prompt, wanted) {
 
 // Reasoning effort ('low' | 'medium' | 'high') — only GPT-OSS models take the
 // parameter; sending it to others can get the request rejected
-function reasoningParams(cfg, model, effort, easy = false) {
-  // A spoken turn must come back fast: even 'low' made Qwen think ~25 s before every reply
-  // (measured 2026-12-01: 'low' 27 s to the first word, 'none' 1.2 s, same reply quality)
+const ADAPTION_NO_THINKING = ['interview', 'speed', 'main', 'hard', 'judge'];   // all of them (see below)
+function reasoningParams(cfg, model, effort, easy = false, tier = '') {
+  // Adaption never thinks: a spoken turn must come back fast ('low' made Qwen think ~25 s before
+  // every reply), and for hints even 'low' thinking used 5,900–8,000 tokens — over the relay's
+  // 8,000 cap, so the reply came back EMPTY after 70 s (measured 2026-12-02). With 'none' a full
+  // hints reply takes ~13 s, and keeps an Adaption slot busy 5× shorter.
   if (cfg.name === 'Adaption') return { reasoning_effort: 'none' };
   if (!effort || !/gpt-oss/i.test(model)) return {};
   // Under a tight tokens/minute cap, "high" thinking can use up the whole
@@ -324,7 +333,7 @@ function hideReasoningParams(cfg, model) {
 }
 
 // plain: send no optional parameters (used if a model rejects one of them)
-function buildRequest(cfg, apiKey, model, prompt, { effort, maxTokens, easy }, plain = false) {
+function buildRequest(cfg, apiKey, model, prompt, { effort, maxTokens, easy, tier }, plain = false) {
   if (cfg.kind === 'gemini') {
     return {
       url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
@@ -348,9 +357,9 @@ function buildRequest(cfg, apiKey, model, prompt, { effort, maxTokens, easy }, p
         model,
         messages: [{ role: 'user', content: prompt }],
         temperature: TEMPERATURE,
-        max_tokens: maxTokensFor(cfg, prompt, maxTokens),
+        max_tokens: maxTokensFor(cfg, prompt, maxTokens, tier),
         stream: true,
-        ...(plain ? {} : { ...reasoningParams(cfg, model, effort, easy), ...hideReasoningParams(cfg, model) })
+        ...(plain ? {} : { ...reasoningParams(cfg, model, effort, easy, tier), ...hideReasoningParams(cfg, model) })
       })
     }
   };
@@ -372,10 +381,11 @@ export async function openStream(env, prompt, opts = {}) {
 
   // Every (provider, model) pair, in preference order — minus models whose
   // daily limit is used up
-  const candidatesFor = async t => {
+  const candidatesFor = async (t, asBackup = false) => {
     const out = [];
     for (const cfg of providers) {
-      if (cfg.onlyTiers && !cfg.onlyTiers.includes(t)) continue;   // Adaption: interviews only
+      const inTier = !cfg.onlyTiers || cfg.onlyTiers.includes(t);
+      if (asBackup ? inTier || !cfg.backupFor?.tiers.includes(t) : !inTier) continue;   // Adaption: interviews and Check speed (else a backup)
       for (const model of await modelsFor(cfg, env[cfg.secret], t)) {
         if (!(paused[`${cfg.name}/${model}`] > Date.now())) out.push({ cfg, model });
       }
@@ -390,14 +400,20 @@ export async function openStream(env, prompt, opts = {}) {
     : [];
 
   // Models with enough tokens left this minute go first — no wasted 429s
-  const need = c => estimateTokens(prompt) + maxTokensFor(c.cfg, prompt, maxTokens);
+  const need = c => estimateTokens(prompt) + maxTokensFor(c.cfg, prompt, maxTokens, tier);
   const hasRoom = c => availableTokens(snap, `${c.cfg.name}/${c.model}`, c.cfg) >= need(c);
   const byRoom = list => [...list.filter(hasRoom), ...list.filter(c => !hasRoom(c))];
   // Hard: a model that must cut the reply short to fit its tokens/minute cap
   // (Groq's free tier) goes after the ones that can think as long as asked
-  const fullBudget = c => maxTokensFor(c.cfg, prompt, maxTokens) >= maxTokens;
+  const fullBudget = c => maxTokensFor(c.cfg, prompt, maxTokens, tier) >= maxTokens;
   const byBudget = list => tier === 'hard' ? [...list.filter(fullBudget), ...list.filter(c => !fullBudget(c))] : list;
   let ordered = [...byBudget(byRoom(candidates)), ...byRoom(backup)];
+  // A backup provider (Adaption for hints / Fix / scorecards) goes right after the provider it backs up
+  for (const b of await candidatesFor(tier, true)) {
+    const after = b.cfg.backupFor.after;
+    const last = ordered.map(c => c.cfg.name).lastIndexOf(after);
+    ordered.splice(last >= 0 ? last + 1 : ordered.length, 0, b);
+  }
 
   // Accuracy: for solving and grading, the best model is worth a short wait —
   // if its budget refills within ~5 s, wait for it instead of using a smaller
@@ -417,18 +433,28 @@ export async function openStream(env, prompt, opts = {}) {
   const deadProviders = new Set();
   let dailyShareUsed = false;
 
-  const attempt = async (c, plain = false, reserved = false) => {
-    const key = `${c.cfg.name}/${c.model}`;
+  // Reserve this request's tokens in the global book first (refused → next model); an
+  // attempt that produces nothing gives them back, so refusals under load don't use up the day
+  const attempt = async (c, plain = false, held = null) => {
     const label = `${c.cfg.name} (${c.model})`;
-    // Reserve this request's tokens in the global book first; refused → next model
-    if (!reserved) {
-      const r = await quota.reserve({ key, provider: c.cfg.name, tokens: need(c), share: c.cfg.paid ? 'paid' : share });
+    let mine = null;
+    if (!held) {
+      const tokens = need(c);
+      const r = await quota.reserve({ key: `${c.cfg.name}/${c.model}`, provider: c.cfg.name, tokens, share: c.cfg.paid ? 'paid' : share, tier });
       if (!r.ok) {
         if (r.reason === 'daily_share') dailyShareUsed = true;
         errors.push(apiError(label, 429, `quota: ${r.reason}`));
         return null;
       }
+      mine = held = { provider: c.cfg.name, tokens, from: r.from, day: r.day };
     }
+    const opened = await attemptOnce(c, plain, held, label);
+    if (!opened && mine) await quota.release(mine);
+    return opened;
+  };
+
+  const attemptOnce = async (c, plain, held, label) => {
+    const key = `${c.cfg.name}/${c.model}`;
     if (c.cfg.kind === 'workersai') return attemptWorkersAI(c, label);
     const route = routeFor(c.cfg, env);
     const { url, init } = buildRequest(route.cfg, route.key, c.model, prompt, opts, plain);
@@ -464,7 +490,7 @@ export async function openStream(env, prompt, opts = {}) {
     const msg = body.error?.message || (typeof body.detail === 'string' && body.detail) || (typeof body.message === 'string' && body.message) ||
                 `HTTP ${res.status}${text ? ': ' + text.replace(/\s+/g, ' ').slice(0, 120) : ''}`;
     // An optional parameter (reasoning_effort, include_reasoning...) was rejected → once without
-    if (res.status === 400 && !plain && /reasoning|include_|parameter/i.test(msg)) return attempt(c, true, true);
+    if (res.status === 400 && !plain && /reasoning|include_|parameter/i.test(msg)) return attempt(c, true, held);
     const perDay = /per day|\bTPD\b|\bRPD\b/i.test(msg);
     if (res.status === 429 && !perDay && bucketFromMessage(msg)) await quota.record({ key, ...bucketFromMessage(msg) });
     const waitMs = parseFloat(res.headers.get('retry-after')) * 1000 ||

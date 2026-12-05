@@ -52,13 +52,13 @@ export function maxTokensFor(action, problem, extra = {}) {
   const base = {
     hints: hard ? 8000 : 4500, solve: hard ? 7000 : 3500, fix: hard ? 6000 : 4000,
     translate: 1500, translate_all: 500 + 650 * (extra.languages?.length || 0),
-    interview_turn: 1200, interview_score: 2500, interview_summary: 800
+    interview_turn: 1200, interview_score: 2500, interview_summary: 800, speed: 2500
   }[action] || 4000;
   return base + (extra.language && !action.startsWith('translate') ? 400 : 0);
 }
 
 function effortFor(action, problem, lowEffort) {
-  if (lowEffort || action.startsWith('translate') || action === 'interview_turn' || action === 'interview_summary') return 'low';
+  if (lowEffort || action.startsWith('translate') || action === 'interview_turn' || action === 'interview_summary' || action === 'speed') return 'low';
   if (action === 'interview_score') return 'medium';
   return /hard/i.test(problem?.difficulty || '') ? 'high' : 'medium';
 }
@@ -105,9 +105,9 @@ async function providerError(res, name) {
 
 // Same job as callBackend() in api/ai.js, straight to the provider
 export async function callDirect(action, problem, opts = {}, ownKey) {
-  const { code = '', onText, language, snippet, languages, snippets, interview, failure, lowEffort = false } = opts;
+  const { code = '', onText, language, snippet, languages, snippets, interview, failure, codeLanguage, lowEffort = false } = opts;
   const p = OWN_KEY_PROVIDERS[ownKey.provider];
-  const extra = { language, snippet, failure, languages, snippets, interview };
+  const extra = { language, snippet, failure, languages, snippets, interview, codeLanguage };
   const prompt = buildPrompt(action, problem, code, extra);
   const { url, init } = buildDirectRequest(ownKey.provider, ownKey.key, prompt,
     { maxTokens: maxTokensFor(action, problem, extra), effort: effortFor(action, problem, lowEffort) });
