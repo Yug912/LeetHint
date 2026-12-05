@@ -1,0 +1,54 @@
+{
+  "slug": "decrypt-the-message",
+  "title": "Decrypt the Message",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-05",
+  "generatedBy": "adaption:qwen3.5-397b",
+  "pattern": "Index-Based String Parsing",
+  "tc": "O(n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- string res: output, not counted\n- variables (i, start, hash_pos, key, shift, j): O(1)\n- recursion depth: none",
+  "approach": "The problem requires parsing tokens structured as `letters#key` and applying a cyclic shift to the letters. Since the input size is up to $10^5$, an $O(N)$ single-pass solution is necessary. To achieve $O(1)$ auxiliary space (excluding the output), we should process the string using indices rather than creating substring objects for each token. We parse the key integer manually to handle values up to $10^9$ without overflow issues before modulo reduction.",
+  "hints": [
+    "How does the structure of each token (letters, separator, number) allow you to process the message without splitting the string into separate parts?\nThe key determines the shift amount, but only its remainder when divided by 26 affects the letters.",
+    "Use index-based parsing to traverse the string in a single pass, extracting the key integer digit-by-digit.\nFor \"az#27\", you read 'a', 'z', stop at '#', parse 27, compute 27 % 26 = 1, then shift 'a' and 'z' back by 1.",
+    "Initialize result string and index i = 0\nWhile i < length of s:\n  If s[i] is space, append space to result, increment i\n  Else mark start of letters, advance i over letters\n  Skip '#', parse digits into key variable\n  Compute shift = key % 26\n  Loop from start to letter-end, decrypt each char using shift, append to result\nReturn result",
+    "**Large Key** - The key can be up to 10^9, so shifting by the raw key value is incorrect.\n`Input: \"a#27\"` → `Expected: \"z\"`\n⚠️ Bug: Using key directly as shift (27) without modulo 26 → returns \"`\" (ASCII 96) due to negative modulo behavior in C++\n\n**Wrap Around** - Shifting 'a' backward must wrap to 'z'.\n`Input: \"a#1\"` → `Expected: \"z\"`\n⚠️ Bug: Calculating `c - shift` without adding 26 before modulo → returns negative value or incorrect char\n\n**Space Separation** - Tokens are separated by single spaces which must be preserved.\n`Input: \"a#1 b#1\"` → `Expected: \"z a\"`\n⚠️ Bug: Skipping spaces or treating them as token characters → returns \"za\" (missing space)"
+  ],
+  "followUps": [
+    {
+      "q": "What if the encryption key is provided as a string of digits too large for a 64-bit integer?",
+      "a": "Parse the key digit-by-digit and apply modulo 26 at each step (`key = (key * 10 + digit) % 26`) to keep the value small. This maintains O(N) time and O(1) space."
+    },
+    {
+      "q": "Can you decrypt the message in-place without allocating a new result string?",
+      "a": "Yes, by overwriting the input string and shifting characters left to remove the `#key` suffixes, though this requires careful index management to avoid overwriting unprocessed data. Time remains O(N), space becomes O(1) including output."
+    },
+    {
+      "q": "How would you handle the decryption if the input string was provided as a stream of characters?",
+      "a": "Buffer the letters of the current token until the key is fully parsed, then decrypt and emit the letters immediately. This handles streaming input with O(L) buffer space where L is the max token length."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string decryptMessage(string s) {\n        string res;\n        int n = s.length();\n        res.reserve(n);\n        int i = 0;\n        while (i < n) {\n            if (s[i] == ' ') {\n                res += ' ';\n                i++;\n                continue;\n            }\n            int start = i;\n            while (i < n && s[i] >= 'a' && s[i] <= 'z') {\n                i++;\n            }\n            int hash_pos = i;\n            i++; // skip '#'\n            long long key = 0;\n            while (i < n && s[i] >= '0' && s[i] <= '9') {\n                key = key * 10 + (s[i] - '0');\n                i++;\n            }\n            int shift = key % 26;\n            for (int j = start; j < hash_pos; j++) {\n                int val = s[j] - 'a';\n                val = (val - shift + 26) % 26;\n                res += (char)('a' + val);\n            }\n        }\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:glm-5.2"
+      ],
+      "cases": 900,
+      "maxMs": 1,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-05",
+      "checkedAt": "2026-12-05T18:59:30.691Z"
+    }
+  }
+}
