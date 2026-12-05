@@ -427,6 +427,69 @@ ${languages.map(l => `---${codeTag(l)}---\n\`\`\`${LANGUAGES[l].fence}\n...\n\`\
 
 
 // ─────────────────────────────────────────────
+// CHECK SPEED — will the user's OWN code time out? (the extension's "Check speed")
+// Short on purpose: the statement (for the constraints) + the code in, 5 lines out.
+// ─────────────────────────────────────────────
+export const SPEED_LANGUAGES = ['cpp', 'python3', 'python', 'java', 'javascript', 'typescript', 'c', 'csharp', 'golang', 'kotlin', 'swift', 'rust'];
+
+export function buildSpeedPrompt(code, problem, language = 'cpp') {
+  const lang = SPEED_LANGUAGES.includes(language) ? language : 'cpp';
+  return `You are a strict competitive-programming judge. Decide if THIS EXACT CODE will get Time Limit Exceeded on LeetCode
+(about 10^8 simple operations per second; the worst-case input allowed by the constraints).
+
+PROBLEM: "${problem.title || problem.slug}"
+STATEMENT (read the Constraints for each variable's own limit):
+${normalizeDescription(problem.description) || '(statement unavailable — use your knowledge of this exact LeetCode problem)'}
+
+THE USER'S CODE (${lang}):
+\`\`\`
+${code}
+\`\`\`
+
+Rules:
+- Analyse the code as written, line by line — not the intended solution. Its correctness does not matter here.
+- Use the tight worst-case bound. Pointers that only move forward, a monotonic stack, BFS/DFS with a visited mark,
+  and loops over a fixed small range (26 letters, 4 directions, a word of length <= 10 from the constraints) are NOT
+  extra factors of n. A loop that calls a helper which loops IS nested work. Branching recursion without memo is exponential.
+- Judge it the way LeetCode's real tests behave: hash map / set operations are O(1) (average case — LeetCode has no
+  anti-hash tests), randomized algorithms (random-pivot quickselect) take their EXPECTED time, sort is n log n,
+  and a search pruned by a trie or a visited mark is judged by what the constraints really allow (as it runs on LeetCode).
+  Base FITS on that realistic case. Never answer "no" only because of a theoretical worst case (hash collisions,
+  unlucky pivots) — at most mention it in WHY.
+- Recursion WITH a memo / visited set: count the DISTINCT states it can reach (they are computed once), not the
+  branching. A backtracking search on tiny inputs (a 6×6 board, a word of length <= 15, n <= 10) is judged by those
+  tiny limits. A loop that runs once per day / step / unit only runs as many times as the code really makes it — trace it.
+- Answer "no" only if you can name a concrete valid input (sizes within the constraints) on which THIS code does
+  more than about 10^9 operations; otherwise answer "yes" or "borderline".
+- Put each variable's own limit into the bound (e.g. n <= 10^5 and L <= 10 → n·L² = 10^7) and estimate the operations.
+- FITS: "yes" (clearly under ~10^8), "borderline" (10^8 to 10^9, may pass in C++ but not in Python), or "no" (over 10^9 or exponential).
+
+Respond ONLY in this exact format:
+---TIME---
+O(...) in the problem's own variables
+---OPS---
+about 10^x operations at the largest input
+---FITS---
+yes | borderline | no
+---WHY---
+one or two sentences; if it is slow, name the exact line or loop that is slow
+---TARGET---
+the complexity to aim for, e.g. O(n log n) — or the two words: already fine
+---END---`;
+}
+
+// The reply → { time, ops, fits, why, target } or null
+export function parseSpeedReply(text) {
+  const t = String(text || '');
+  const sec = name => (t.match(new RegExp(`---${name}---\\s*([\\s\\S]*?)\\s*(?=---[A-Z]+---|$)`)) || [])[1]?.trim() || '';
+  const fits = (sec('FITS').toLowerCase().match(/\b(yes|borderline|no)\b/) || [])[1] || '';
+  // the model sometimes copies the format's own wording into its answer: dropped
+  const target = sec('TARGET').split('\n')[0].replace(/\s*(needed to be safe|to aim for)\b.*$/i, '').replace(/\s*\(or\s+["']?already fine["']?\)\s*$/i, '').trim();
+  const out = { time: sec('TIME').split('\n')[0], ops: sec('OPS').split('\n')[0], fits, why: sec('WHY'), target };
+  return out.time && out.fits ? out : null;
+}
+
+// ─────────────────────────────────────────────
 // 6. ENTRY POINT used by the backend
 //    action: 'hints' (solve + hints, streamed) | 'solve' (code only) | 'fix'
 //            | 'translate' (C++ → extra.language)
@@ -434,7 +497,7 @@ ${languages.map(l => `---${codeTag(l)}---\n\`\`\`${LANGUAGES[l].fence}\n...\n\`\
 //    extra.language on 'hints' / 'solve': also write the solution in that language
 // ─────────────────────────────────────────────
 
-export const ACTIONS = ['hints', 'solve', 'fix', 'translate', 'translate_all', 'interview_turn', 'interview_score', 'interview_summary'];
+export const ACTIONS = ['hints', 'solve', 'fix', 'translate', 'translate_all', 'interview_turn', 'interview_score', 'interview_summary', 'speed'];
 
 export function buildPrompt(action, problem, code = '', extra = {}) {
   if (action === 'interview_turn') return buildInterviewTurnPrompt(problem, extra.interview);
@@ -443,6 +506,7 @@ export function buildPrompt(action, problem, code = '', extra = {}) {
   const also = { alsoLanguage: extra.language, alsoSnippet: extra.snippet };
   if (action === 'hints') return buildSolutionPrompt(problem, { withHints: true, ...also });
   if (action === 'fix' && code) return buildFixPrompt(code, problem, extra.failure);
+  if (action === 'speed' && code) return buildSpeedPrompt(code, problem, extra.codeLanguage);
   if (action === 'translate' && code) return buildTranslatePrompt(code, problem, extra.language, extra.snippet);
   if (action === 'translate_all' && code) return buildTranslateAllPrompt(code, problem, extra.languages, extra.snippets);
   return buildSolutionPrompt(problem, also);

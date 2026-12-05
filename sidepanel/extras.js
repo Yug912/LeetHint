@@ -9,11 +9,11 @@
 // means a feature shows less, never an error.
 
 import { PATTERN_CHIPS, matchPattern, patternAccuracy, weakPatterns, canonicalPattern } from '../shared/patterns.js';
-import { tleWarning } from '../shared/complexity.js';
+import { tleWarning, AUTO_MIN_OPS } from '../shared/complexity.js';
 import { calibration, CONFIDENCE_MIN, confidenceOutcome, confidenceProgress, tiltCheck, easierProblem, dejaVu, streaks, activityDays, buildCsv } from '../shared/insights.js';
 import { localDate } from '../shared/revision.js';
 import { PROMPT_VERSION } from '../shared/prompts.js';
-import { reportHint, getInstallId, sendFeedback } from '../api/ai.js';
+import { reportHint, getInstallId, sendFeedback, checkSpeedAI } from '../api/ai.js';
 import { OWN_KEY_PROVIDERS, getOwnKey, setOwnKey, testOwnKey } from '../api/direct.js';
 import { getRemoteConfig, CONFIG_DEFAULTS } from '../api/remote.js';
 import { codeChangedMeaningfully } from '../api/interview.js';
@@ -350,6 +350,36 @@ function setupTle() {
 }
 
 let lastChecked = '';
+let aiShownFor = '';   // the code the AI's answer on screen is about (the automatic check leaves it alone)
+let speedRun = 0;      // a newer click wins over an older answer still on its way
+
+// Fills the box: lines of text, an optional note and an optional button
+function showSpeed({ tone, lines, note = '', action = null }) {
+  const box = $('tle-warning'), text = $('tle-text'), n = $('tle-note');
+  text.replaceChildren(...lines.flatMap((l, i) => {
+    const span = document.createElement('span');
+    span.className = i === 0 ? 'tle-head' : 'tle-line';
+    span.textContent = l;
+    return [span];
+  }));
+  n.replaceChildren(document.createTextNode(note));
+  if (action) {
+    const btn = document.createElement('button');
+    btn.className = 'link-btn tle-action';
+    btn.textContent = action.label;
+    btn.addEventListener('click', action.onClick);
+    n.append(' ', btn);
+  }
+  box.classList.toggle('ok', tone === 'ok');
+  box.classList.toggle('warn', tone === 'warn');
+  box.hidden = false;
+}
+
+const QUICK_NOTE = 'Quick estimate from your loops — not exact.';
+
+// manual: the "Check speed" button → the in-browser estimate at once, then the AI's
+// answer for this exact code (free checks a day, unlimited with the user's own key).
+// Automatic (on Run/Submit): the in-browser estimate only, shown only when it warns.
 export async function checkSpeed({ manual = false } = {}) {
   const problem = ctx.getProblem();
   if (!problem?.slug) return;
@@ -360,12 +390,49 @@ export async function checkSpeed({ manual = false } = {}) {
     return;
   }
   lastChecked = ed.code;
-  if (!manual && ed.code === dismissedCode) return;
+  if (!manual && (ed.code === dismissedCode || ed.code === aiShownFor)) return;
+  // Automatic: only when the estimate is far over the limit (rarely wrong); otherwise silent
+  if (!manual) {
+    const far = tleWarning(problem.description, ed.code, ed.lang, { minOps: AUTO_MIN_OPS });
+    if (!far) { box.hidden = true; return; }
+    aiShownFor = '';
+    showSpeed({ tone: 'bad', lines: [`⏱ ${far.message}`], note: `${QUICK_NOTE} Click "Check speed" for an exact AI check.` });
+    return;
+  }
   const w = tleWarning(problem.description, ed.code, ed.lang);
-  if (!w && !manual) { box.hidden = true; return; }
-  $('tle-text').textContent = w ? `⏱ ${w.message}` : '✓ No obvious time-limit risk for these constraints.';
-  box.classList.toggle('ok', !w);
-  box.hidden = false;
+  const quick = w ? `⏱ ${w.message}` : '✓ No obvious time-limit risk for these constraints.';
+
+  const run = ++speedRun;
+  const btn = $('btn-check-speed');
+  // no early verdict (the estimate is wrong too often): the AI answers in a few seconds
+  showSpeed({ tone: 'warn', lines: ['⏳ Checking your exact code against the constraints…'], note: 'AI check — it does not run your code.' });
+  if (btn) btn.disabled = true;
+  try {
+    const r = await checkSpeedAI(problem, ed.code, ed.lang);
+    if (run !== speedRun) return;
+    const head = r.fits === 'yes' ? `✓ Fits the time limit — ${r.time}`
+               : r.fits === 'borderline' ? `⚠ Borderline — ${r.time} may time out (especially in Python/Java)`
+               : `⏱ Likely Time Limit Exceeded — ${r.time}`;
+    const lines = [head];
+    if (r.ops) lines.push(`About ${r.ops.replace(/^about\s+/i, '')} at the largest input.`);
+    if (r.why) lines.push(r.why);
+    if (r.fits !== 'yes' && r.target && !/already fine/i.test(r.target)) lines.push(`Aim for: ${r.target}`);
+    aiShownFor = ed.code;
+    showSpeed({ tone: r.fits === 'yes' ? 'ok' : r.fits === 'borderline' ? 'warn' : 'bad', lines,
+                note: `Checked by AI against the constraints${ownKeySet ? ' (your own key)' : ''}${r.remembered ? ' · same code as before' : ''} — it does not run your code.` });
+  } catch (e) {
+    if (run !== speedRun) return;
+    aiShownFor = '';
+    if (e.code === 'trial_used') {
+      // limit reached: say only that — the rough loop estimate is too often wrong to show alone
+      showSpeed({ tone: 'warn', lines: ['🔒 Free AI speed checks limit reached for today.'], note: e.message,
+                  action: { label: 'Add a free key', onClick: () => openOwnKeySettings() } });
+    } else {
+      showSpeed({ tone: w ? 'bad' : 'ok', lines: [quick], note: `${QUICK_NOTE} (AI check unavailable: ${e.message})` });
+    }
+  } finally {
+    if (run === speedRun && btn) btn.disabled = false;
+  }
 }
 
 
