@@ -1,0 +1,40 @@
+{
+  "slug": "sort-array-using-prefix-reversals-ii",
+  "title": "Sort Array Using Prefix Reversals II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-06",
+  "pattern": "Dijkstra on Implicit State Graph",
+  "tc": "O(n!·m·n·log(n!))",
+  "sc": "O(n!·n)",
+  "spaceBreakdown": "- `davernolix`: copy of nums → O(n)\n- `start`, `goal`: strings of length n → O(n)\n- `unordered_map<string,long long> dist`: up to n! entries, each key is an n-char string → O(n! · n)\n- `priority_queue`: up to O(n! · m) entries in worst case → O(n! · n)\n- not counted: input vectors, returned int",
+  "approach": "With n ≤ 8, there are at most 8! = 40320 permutations. Model the problem as a weighted shortest-path graph: each node is a permutation, each operation (pre[i], cost[i]) is a directed edge that reverses the first pre[i] elements. Run Dijkstra from the initial permutation to the sorted target [0,1,…,n-1]. If the target is unreachable, return -1.",
+  "hints": [
+    "With n ≤ 8, how many distinct orderings of the array can exist? The constraint n ≤ 8 limits the total number of permutations to 8! = 40320.",
+    "Treat each permutation as a node in a weighted graph and run Dijkstra's algorithm. From [3,2,0,1], reversing the first 4 elements (cost 7) produces the neighbor [1,0,2,3].",
+    "```\ndist[start] = 0; push (0, start)\nwhile pq not empty:\n    (d, state) = pop min\n    if state == target: return d\n    for each (pre[i], cost[i]):\n        next = reverse first pre[i] of state\n        if d + cost[i] < dist[next]:\n            dist[next] = d + cost[i]\n            push (dist[next], next)\nreturn -1\n```",
+    "**Already sorted** - the input is already the target permutation.\n`Input: nums = [0,1,2], pre = [2,3], cost = [1,1]` → `Expected: 0`\n⚠️ Bug: not checking `start == goal` before entering the loop → returns -1\n\n**Single element** - n = 1, only one permutation exists.\n`Input: nums = [0], pre = [1], cost = [5]` → `Expected: 0`\n⚠️ Bug: skipping the `start == goal` check and entering the loop → returns 5\n\n**BFS instead of Dijkstra** - costs differ, so minimum-edge path ≠ minimum-cost path.\n`Input: nums = [0,1,3,2], pre = [2,3,4], cost = [1,1,9]` → `Expected: 12`\n⚠️ Bug: using BFS (all edges weight 1) → finds 3-edge path \"abdc\"→\"cdba\"→\"dcba\"→\"abcd\" with cost 9+1+9=19, returns 19\n\n**No valid path** - available prefix lengths cannot reach the target.\n`Input: nums = [2,1,0], pre = [2,1], cost = [5,8]` → `Expected: -1`\n⚠️ Bug: not exhausting all reachable states before returning → returns -1 correctly, but a greedy that stops early after k tries → returns -1 prematurely on solvable inputs"
+  ],
+  "followUps": [
+    {
+      "q": "If n could be up to 10^5, how would the approach change?",
+      "a": "The state space n! becomes astronomically large, so Dijkstra on permutations is infeasible. You would need to exploit the algebraic structure of prefix reversals (pancake group) and the specific available prefix lengths, likely making the problem NP-hard in general for arbitrary cost sets."
+    },
+    {
+      "q": "If some costs were 0, does the algorithm still work?",
+      "a": "Yes, standard Dijkstra handles zero-weight edges correctly because relaxation uses strict `<`. Zero-cost edges create more ties in the priority queue but do not break correctness; the worst-case time complexity stays the same."
+    },
+    {
+      "q": "If you must also return the sequence of operations, not just the cost?",
+      "a": "Store a predecessor pointer (previous state + operation index used) for each state in the dist map. After Dijkstra reaches the target, walk backwards from goal to start reconstructing the operation sequence. Time complexity is unchanged; space increases by O(n! · n) for the predecessor map."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int sortArray(vector<int>& nums, vector<int>& pre, vector<int>& cost) {\n        int n = nums.size();\n        \n        string start, goal;\n        for (int i = 0; i < n; i++) {\n            start.push_back((char)('a' + nums[i]));\n            goal.push_back((char)('a' + i));\n        }\n        \n        vector<int> davernolix = nums;\n        \n        if (start == goal) return 0;\n        \n        unordered_map<string, long long> dist;\n        priority_queue<pair<long long, string>, vector<pair<long long, string>>, greater<pair<long long, string>>> pq;\n        dist[start] = 0;\n        pq.push({0, start});\n        \n        while (!pq.empty()) {\n            auto [d, s] = pq.top();\n            pq.pop();\n            auto it = dist.find(s);\n            if (it == dist.end() || d > it->second) continue;\n            if (s == goal) return (int)d;\n            \n            for (int i = 0; i < (int)pre.size(); i++) {\n                string t = s;\n                reverse(t.begin(), t.begin() + pre[i]);\n                long long nd = d + cost[i];\n                auto it2 = dist.find(t);\n                if (it2 == dist.end() || nd < it2->second) {\n                    dist[t] = nd;\n                    pq.push({nd, t});\n                }\n            }\n        }\n        \n        return -1;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}

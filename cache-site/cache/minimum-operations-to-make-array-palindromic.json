@@ -1,0 +1,40 @@
+{
+  "slug": "minimum-operations-to-make-array-palindromic",
+  "title": "Minimum Operations to Make Array Palindromic",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-06",
+  "pattern": "Union-Find (Disjoint Set Union)",
+  "tc": "O(n α(n))",
+  "sc": "O(n)",
+  "spaceBreakdown": "- unordered_map<int,int> id: up to n entries → O(n)\n- int par[100005], rnk[100005]: fixed arrays sized to max n → O(n)\n- recursion depth: none (iterative find with path compression)\n- not counted: input vector, returned int",
+  "approach": "Each operation replaces ALL occurrences of one value with another, effectively merging two \"value groups.\" For the array to be palindromic, every mirror pair (nums[i], nums[n-1-i]) must end up with the same value. So we union the two values of each mirror pair; values in the same connected component can be made equal with one merge per component-merge. The minimum operations = (number of distinct values) − (number of connected components), since each operation reduces the component count by exactly one until all required equalities hold.",
+  "hints": [
+    "One operation changes every copy of value x into y, not just one position. For each mirror pair nums[i] and nums[n-1-i], what must be true about their final values, and which values are forced to \"become the same\" as which others?",
+    "Use Union-Find: assign each distinct value an id, then for every mirror pair union(nums[i], nums[n-1-i]). In Example 1, unions (1,4) and (2,1) leave components {1,2,4} and {3}, so answer = 4 distinct − 2 components = 2.",
+    "```\nid = map each distinct value to 0..cnt-1\ninit DSU with cnt elements\nfor i in 0..n/2:\n    union(id[nums[i]], id[nums[n-1-i]])\ncomponents = count of roots among 0..cnt-1\nreturn cnt - components\n```",
+    "**Single element** - n=1, already a palindrome.\n`Input: nums = [7]` → `Expected: 0`\n⚠️ Bug: looping `for i in 0..n` (not `n/2`) and pairing (i, n-1-i) processes i=0 with j=0 then i=0 again reversed - harmless here, but with `i <= n/2` on n=2 you double-union and may miscount if you increment an operations counter per iteration → returns 2\n\n**All equal** - every element identical.\n`Input: nums = [5,5,5,5]` → `Expected: 0`\n⚠️ Bug: returning `n - components` instead of `distinct_count - components` → returns 4 − 1 = 3\n\n**Cross-pair value sharing** - same value appears in multiple mirror pairs.\n`Input: nums = [1,2,1,2]` → `Expected: 1`\n⚠️ Bug: counting mirror pairs where nums[i] != nums[n-1-i] → returns 2 (one merge of values 1 and 2 fixes both pairs)\n\n**Already palindrome, distinct values** - mirror pairs match but values differ across positions.\n`Input: nums = [1,2,3,2,1]` → `Expected: 0`\n⚠️ Bug: counting distinct values as operations → returns 3\n\n**Large values** - nums[i] up to 10^9 cannot index an array directly.\n`Input: nums = [1000000000,1,1000000000]` → `Expected: 0`\n⚠️ Bug: using `par[nums[i]]` with raw values as indices → out-of-bounds access / crash"
+  ],
+  "followUps": [
+    {
+      "q": "What if each operation replaces only ONE occurrence of x with y instead of all of them?",
+      "a": "Then it becomes a different problem: for each mirror pair that mismatches you need at least one edit, but shared values still help. You'd model it as: answer = number of mirror pairs with nums[i] != nums[n-1-i], minus savings from chains of equalities - essentially still union-find on pairs, but each \"merge\" now costs the number of positions still needing change. TC stays O(n α(n))."
+    },
+    {
+      "q": "What if replacing value x with y costs |x − y|, and you want minimum total cost?",
+      "a": "Within each connected component you must pick one representative value r and pay sum of |v − r| over all values v in the component; the optimal r is the median of the component's values. So group values by DSU component, sort each group, pick median, sum distances. TC: O(n log n), SC: O(n)."
+    },
+    {
+      "q": "What if the array arrives as a stream and you must answer after each append?",
+      "a": "Maintain DSU online: when a new element arrives, union it with its future mirror partner if known, or buffer until the array length is fixed. Since mirror partners shift as the array grows, you'd rebuild pairings on finalization - amortized O(n α(n)) overall, O(n) SC for the buffer."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int par[100005];\n    int rnk[100005];\n\n    int find(int x) {\n        while (par[x] != x) {\n            par[x] = par[par[x]];\n            x = par[x];\n        }\n        return x;\n    }\n\n    void unite(int x, int y) {\n        int rx = find(x), ry = find(y);\n        if (rx == ry) return;\n        if (rnk[rx] < rnk[ry]) {\n            int t = rx; rx = ry; ry = t;\n        }\n        par[ry] = rx;\n        if (rnk[rx] == rnk[ry]) rnk[rx]++;\n    }\n\n    int minOperations(vector<int>& nums) {\n        vector<int>& norivaltum = nums;\n        int n = (int)norivaltum.size();\n        unordered_map<int,int> id;\n        id.reserve(n * 2);\n        int cnt = 0;\n        for (int i = 0; i < n; i++) {\n            if (id.find(norivaltum[i]) == id.end()) {\n                id[norivaltum[i]] = cnt++;\n            }\n        }\n        for (int i = 0; i < cnt; i++) {\n            par[i] = i;\n            rnk[i] = 0;\n        }\n        for (int i = 0; i < n / 2; i++) {\n            int j = n - 1 - i;\n            unite(id[norivaltum[i]], id[norivaltum[j]]);\n        }\n        int components = 0;\n        for (int i = 0; i < cnt; i++) {\n            if (find(i) == i) components++;\n        }\n        return cnt - components;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2
+  }
+}
