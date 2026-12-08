@@ -174,7 +174,7 @@ export function activityDays({ stats = {}, revisionQueue = {}, activityLog = [] 
 // ─────────────────────────────────────────────
 export function csvCell(v) {
   const s = v === null || v === undefined ? '' : String(v);
-  return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s;
+  return /[",\n\r]/.test(s) || /^[=+\-@\t\r]/.test(s) ? `"${(/^[=+\-@\t\r]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s;
 }
 
 export const CSV_COLUMNS = ['type', 'slug', 'title', 'difficulty', 'date', 'score', 'detail'];

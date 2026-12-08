@@ -58,7 +58,13 @@ function getProblemData(needDifficulty = true) {
 
   const numberEl = document.querySelector('.text-label-3') ||
                    document.querySelector('[data-cy="question-number"]');
-  const problemNumber = numberEl ? numberEl.textContent.trim().replace('.', '') : '';
+  let problemNumber = numberEl ? numberEl.textContent.trim().replace('.', '') : '';
+  // LeetCode's title element reads "1. Two Sum": the panel shows the name only
+  const numbered = title.match(/^(\d+)\.\s+(.+)$/);
+  if (numbered) {
+    title = numbered[2];
+    if (!/^\d+$/.test(problemNumber)) problemNumber = numbered[1];
+  }
 
   // --- DESCRIPTION ---
   // LeetCode class names change frequently — try many selectors in order
@@ -163,6 +169,8 @@ async function waitForDomOf(slug, timeoutMs = 6000) {
 async function getEnrichedProblemData() {
   const slug = getCurrentSlug();
   const q = await fetchQuestionData(slug);
+  // LeetCode's own "Page Not Found" (a mistyped or removed problem): not a problem to show
+  if (!q && /^page not found\b/i.test(document.title.trim())) return { slug, title: '', notFound: true };
 
   // No API data → we depend on the DOM, so make sure it's the NEW problem's DOM
   if (!q) await waitForDomOf(slug);
@@ -210,6 +218,9 @@ function waitForProblemAndExtract() {
     childList: true,   // Watch for added/removed child elements
     subtree: true      // Watch ALL descendants, not just direct children
   });
+  // A page that never shows a title (an error page, a removed problem) isn't watched forever
+  const giveUp = setTimeout(() => observer.disconnect(), 30000);
+  stoppers.push(() => { clearTimeout(giveUp); observer.disconnect(); });
 }
 
 
@@ -385,9 +396,9 @@ titleObserver.observe(titleEl, { childList: true, subtree: true, characterData: 
 const FAILED_VERDICTS = ['Wrong Answer', 'Time Limit Exceeded', 'Runtime Error', 'Memory Limit Exceeded', 'Output Limit Exceeded', 'Compile Error'];
 const SUBMIT_WINDOW_MS = 2 * 60 * 1000;
 
+// Every copy of this script watches for itself: a re-injected copy (extension updated or reloaded
+// while LeetCode is open) must take over, and the old one removes its listeners when it goes stale
 function watchForSolves() {
-  if (window.__leethintSolveWatch) return;   // re-injected content script
-  window.__leethintSolveWatch = true;
 
   // sawPending: the previous result has gone (or isn't "Accepted") since
   // Submit was pressed, so an old "Accepted" still on screen isn't counted
@@ -399,37 +410,44 @@ function watchForSolves() {
     armedSlug = getCurrentSlug();
     sawPending = false;
     sawGone = false;
+    watchPage(true);
     if (!checkTimer) checkTimer = setTimeout(check, 400);
   };
   const ran = () => { if (!stopIfStale()) chrome.runtime.sendMessage({ type: 'CODE_SUBMITTED', slug: getCurrentSlug() }).catch(() => {}); };
 
-  document.addEventListener('click', e => {
+  const onClick = e => {
+    if (stopIfStale()) return;
     if (e.target.closest?.('[data-e2e-locator="console-submit-button"]')) { arm(); ran(); }
     else if (e.target.closest?.('[data-e2e-locator="console-run-button"]')) ran();
-  }, true);
-  document.addEventListener('keydown', e => {
+  };
+  const onKey = e => {
+    if (stopIfStale()) return;
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { arm(); ran(); }
     else if (e.key === "'" && (e.ctrlKey || e.metaKey)) ran();   // LeetCode's Run shortcut
-  }, true);
+  };
+  document.addEventListener('click', onClick, true);
+  document.addEventListener('keydown', onKey, true);
+  stoppers.push(() => document.removeEventListener('click', onClick, true));
+  stoppers.push(() => document.removeEventListener('keydown', onKey, true));
 
   // The result panel of THIS submission says "Accepted"
   function check() {
     if (stopIfStale()) return;
     checkTimer = null;
-    if (!armedUntil || Date.now() > armedUntil) { armedUntil = 0; return; }
+    if (!armedUntil || Date.now() > armedUntil) { armedUntil = 0; watchPage(false); return; }
     const result = document.querySelector('[data-e2e-locator="submission-result"]');
     if (!result) { sawPending = true; sawGone = true; return; }
     const verdict = result.textContent.trim();
     if (FAILED_VERDICTS.includes(verdict)) {
       if (!sawGone || armedSlug !== getCurrentSlug()) { sawPending = true; return; }
-      armedUntil = 0;   // one result per Submit
+      armedUntil = 0; watchPage(false);   // one result per Submit
       chrome.runtime.sendMessage({ type: 'PROBLEM_FAILED', slug: armedSlug, verdict }).catch(() => {});
       return;
     }
     if (verdict !== 'Accepted') { sawPending = true; return; }
     if (!sawPending) return;
-    if (armedSlug !== getCurrentSlug()) { armedUntil = 0; return; }
-    armedUntil = 0;   // one solve per Submit
+    if (armedSlug !== getCurrentSlug()) { armedUntil = 0; watchPage(false); return; }
+    armedUntil = 0; watchPage(false);   // one solve per Submit
     chrome.runtime.sendMessage({ type: 'PROBLEM_SOLVED', slug: armedSlug }).catch(() => {});
     markSolvedOnLeetCode(armedSlug);
   }
@@ -445,11 +463,17 @@ function watchForSolves() {
     } catch { /* extension reloaded: the next full read picks it up */ }
   }
 
-  // Cheap: only look while a submission is pending, at most every 400ms
+  // Only while a submission is pending (2 minutes after Submit), at most every 400ms. The rest
+  // of the time nothing watches the page: typing in the editor costs LeetCode nothing.
   const solveObserver = new MutationObserver(() => {
     if (armedUntil && !checkTimer) checkTimer = setTimeout(check, 400);
   });
-  solveObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+  let watching = false;
+  function watchPage(on) {
+    if (on && !watching) solveObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    else if (!on && watching) solveObserver.disconnect();
+    watching = on;
+  }
   stoppers.push(() => solveObserver.disconnect());
 }
 

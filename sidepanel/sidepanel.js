@@ -2,6 +2,7 @@
 // Connects everything: problem data, hints, score, stats
 // Loaded as an ES module (see sidepanel.html)
 
+import { saveHintCache, touchHintCache, hintKey } from './hint-cache.js';
 import { requestVerified } from '../api/ai.js';
 import { generateHints, validateSolutionCode, compareComplexity, checkBackend,
          translateSolution, fetchStaticHints, fetchVerifiedHints, LANGUAGES } from '../api/ai.js';
@@ -11,11 +12,13 @@ import { loadCompanies } from '../api/companies.js';
 import { initInterview, syncInterview, isInterviewActive, hasInterview, startInterview,
          renderInterviewHistory, setInterviewOptions } from './interview.js';
 import * as extras from './extras.js';
+
 import { initCompanies, renderCompanies, resetCompanyFilters } from './companies.js';
 import { STEPS, SCORE_NAMES, QUEUE_SCORE_MAX, DEFAULT_DAILY_LIMIT, localDate, parseLocalDate, daysBetween,
          clampLimit, outcomeForScore, outcomeForInterview, interviewHintScore, newQueueItem, applyReview,
          markMastered, lastScore, lowerJoinScore, syncJoinScores, migrateQueue, planQueue,
          isDueToday } from '../shared/revision.js';
+const asObject = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};   // a damaged save reads as empty
 
 // ─────────────────────────────────────────────
 // COMPANY DATABASE — from the cache site weekly, bundled copy as fallback
@@ -76,7 +79,6 @@ const DOM = {
   // Header
   problemTitle:   $('problem-title'),
   difficultyBadge: $('difficulty-badge'),
-  problemNumber:  $('problem-number'),
 
   // Tabs
   tabHints:       $('tab-hints'),
@@ -238,7 +240,7 @@ async function init() {
     renderServiceStatus,
     onConfig: cfg => setInterviewOptions({ allowed: cfg.interview, trialMinutes: extras.hasOwnKey() ? 0 : cfg.trialInterviewMinutes })
   });
-  DOM.btnAddKeyError?.addEventListener('click', () => extras.openOwnKeySettings());
+  DOM.btnAddKeyError?.addEventListener('click', () => extras.openOwnKeySettings(DOM.errorMessage?.textContent || ''));
 
   await loadLanguagePreference();
   // Mock interview: needs the problem + its verified solution (hidden reference)
@@ -248,7 +250,7 @@ async function init() {
     showToast,
     isReviewDue: slug => state.review?.slug === slug && !state.review.done,
     onScored:    onInterviewScored,
-    openKeySettings: () => extras.openOwnKeySettings()
+    openKeySettings: (reason, back) => extras.openOwnKeySettings(reason, back)
   });
   renderRevision();   // migrates an old-format queue + the tab badge
   initCompanies({ switchTab, showToast }).catch(e => console.warn('LeetHint: Companies tab unavailable →', e.message));
@@ -273,6 +275,10 @@ function setupTabListeners() {
     switchTab('companies');
     renderCompanies();   // re-reads what's solved each time
   });
+  // Start screen (LeetCode home page, problem list…): shortcuts to the other tabs
+  document.querySelectorAll('.np-btn[data-go]').forEach(b => b.addEventListener('click', () => {
+    ({ revision: DOM.tabRevision, companies: DOM.tabCompanies, stats: DOM.tabStats })[b.dataset.go]?.click();
+  }));
 }
 
 function switchTab(tab) {
@@ -286,6 +292,8 @@ function switchTab(tab) {
   DOM.contentRevision.classList.toggle('active', tab === 'revision');
   DOM.tabCompanies?.classList.toggle('active', tab === 'companies');
   DOM.contentCompanies?.classList.toggle('active', tab === 'companies');
+  // screen readers: which tab is open
+  for (const [b, t] of [[DOM.tabHints, 'hints'], [DOM.tabRevision, 'revision'], [DOM.tabCompanies, 'companies'], [DOM.tabStats, 'stats']]) b?.setAttribute('aria-selected', String(tab === t));
 }
 
 
@@ -310,7 +318,7 @@ async function renderServiceStatus() {
   const health = await checkBackend();
   DOM.aiStatus.textContent = health.ok
     ? `✅ Connected — no setup needed${health.providers?.length ? ` (${health.providers.join(', ')})` : ''}`
-    : '⚠️ Can\'t reach the LeetHint server — hints fall back to Chrome\'s built-in AI';
+    : '⚠️ Can\'t reach the LeetHint server right now. Verified hints still work; live AI (Check speed, Fix, interviews) is paused until it\'s back.';
 }
 
 
@@ -326,6 +334,7 @@ async function fetchCurrentProblem() {
   for (let attempt = 0; attempt < 5; attempt++) {
     const response = await chrome.runtime.sendMessage({ type: 'GET_CURRENT_PROBLEM' }).catch(() => null);
     if (response?.data) return response.data;
+    if (response?.notFound) return { notFound: true };   // LeetCode's own Page Not Found
     await new Promise(r => setTimeout(r, 300));
   }
   return null;
@@ -365,6 +374,13 @@ async function loadCurrentProblem(slugHint = '') {
     return;
   }
 
+  if (problem?.notFound) {   // no such problem on LeetCode: the start screen, never a made-up problem
+    showState('noProblem');
+    syncInterview(null);
+    pendingInterviewSlug = '';
+    return;
+  }
+
   // Nothing could be read from the page, but the tab IS a problem (LeetCode
   // changed its page): carry on with the slug from the URL — the static
   // hint file is found by slug alone
@@ -387,8 +403,16 @@ async function loadCurrentProblem(slugHint = '') {
   loadHints();   // not awaited — it guards itself against newer loads
 }
 
+// LeetCode problems that aren't written in C++ (its "category"): LeetHint's solutions, Fix,
+// Check speed and the TC/SC checker are all about C++ algorithm code, so for these only the
+// hints are shown — never an invented C++ "solution" to a SQL query.
+const NOT_CPP = { Database: 'SQL', Shell: 'Bash', pandas: 'pandas', JavaScript: 'JavaScript' };
+const notCppKind = problem => NOT_CPP[problem?.category] || '';
+
 function updateProblemHeader() {
+  document.body.classList.toggle('non-algo', !!notCppKind(state.problem));
   const { title, difficulty, problemNumber, slug } = state.problem;
+  document.getElementById('problem-info')?.removeAttribute('hidden');
   resetCompanyFilters(slug);   // Companies tab filters back to default on a new problem
 
   DOM.problemTitle.textContent = title || 'Unknown Problem';
@@ -398,7 +422,6 @@ function updateProblemHeader() {
   DOM.difficultyBadge.textContent = difficulty || '?';
   DOM.difficultyBadge.className = `difficulty-badge ${diff}`;
 
-  DOM.problemNumber.textContent = problemNumber ? `#${problemNumber}` : '';
 
   // Render company tags from bundled DB
   renderCompanyTags(slug);
@@ -482,11 +505,12 @@ async function loadHints() {
       // Fall through to fresh generation below
     } else {
       state.hints = cachedHints;
+      touchHintCache(problem.slug);   // recently used: kept longest
       renderHints();
       showState('hints');
       extras.onHintsReady(state.hints);
       // Cached from a reply whose code never arrived — fetch just the solution
-      if (!cachedHints.hint5) fillMissingSolution(myId);
+      if (!cachedHints.hint5 && !notCppKind(problem)) fillMissingSolution(myId);
       else if (nearSolution()) prefetchMyTranslation();
       return;
     }
@@ -495,15 +519,19 @@ async function loadHints() {
   // LeetCode's page couldn't be read (no statement): only the static file,
   // found by the slug in the URL, can still give correct hints
   if (!problem.description) {
-    DOM.siteChanged.hidden = false;
+    if (DOM.unverified) DOM.unverified.hidden = true;
+    // A Premium problem the account can't open is locked, not a changed page
+    if (!problem.premium) DOM.siteChanged.hidden = false;
     const fromFile = await fetchStaticHints(problem.slug);
     if (myId !== hintsGenerationId) return;
     if (fromFile) {
       state.hints = fromFile;
-      await chrome.storage.local.set({ [cacheKey]: fromFile }).catch(() => {});   // not saved → still shown
+      await saveHintCache(problem.slug, fromFile);   // not saved → still shown
       renderHints();
       showState('hints');
       extras.onHintsReady(state.hints);
+    } else if (problem.premium) {
+      showState('error', 'This is a LeetCode Premium problem, and its statement is locked for your account, so LeetHint can\'t read it. With LeetCode Premium it works like any other problem.', '🔒');
     } else {
       showState('error', 'LeetCode changed its page, so this problem can\'t be read right now. An update is coming.');
     }
@@ -544,7 +572,7 @@ async function loadHints() {
 
     // Cache under THIS problem's key even if the user moved on — generation is
     // slow, so coming back to this problem should be instant
-    await chrome.storage.local.set({ [cacheKey]: hints });
+    await saveHintCache(problem.slug, hints);
 
     // Don't render if a newer call has since started (e.g. user navigated away)
     if (myId !== hintsGenerationId) {
@@ -568,7 +596,8 @@ async function loadHints() {
     } else {
       showState('error', e.message);
       // Out of free trials → the fix is a free key of their own
-      DOM.btnAddKeyError.hidden = e.code !== 'trial_used';
+      DOM.btnAddKeyError.hidden = e.code !== 'trial_used' && !e.suggestKey;
+      if (e.code === 'trial_used') extras.openOwnKeySettings(e.message);
     }
   }
 }
@@ -580,7 +609,7 @@ async function loadHints() {
 async function loadVerifiedHints(myId, problem, cacheKey) {
   const show = async hints => {
     state.hints = hints;
-    await chrome.storage.local.set({ [cacheKey]: hints }).catch(() => {});   // not saved → still shown
+    await saveHintCache(problem.slug, hints);   // not saved → still shown
     renderHints();
     showState('hints');
     extras.onHintsReady(state.hints);
@@ -618,7 +647,7 @@ async function fillMissingSolution(myId) {
     const solved = await validateSolutionCode('', problem);
     if (myId !== hintsGenerationId) return;   // user moved on
     state.hints.generating = false;
-    await saveSolutionToCache(solved);
+    await saveSolutionToCache(solved, problem);
     if (nearSolution()) prefetchMyTranslation();
   } catch (e) {
     if (myId !== hintsGenerationId) return;
@@ -648,7 +677,7 @@ function renderHintTexts() {
     const cardKey = cardKeys[i];
     const text = state.hints[key] || '';
     if (cardKey === 'solution') {
-      if (!text && state.hints.generating) DOM.hintTexts.solution.innerHTML = SOLUTION_PENDING_HTML;
+      if (!text && state.hints.generating && !notCppKind(state.problem)) DOM.hintTexts.solution.innerHTML = SOLUTION_PENDING_HTML;
       else renderSolutionCard(text);
     } else if (DOM.hintTexts[cardKey]) {
       const live = state.hints.generating && state.hints.streaming === key;
@@ -663,6 +692,12 @@ function renderHintTexts() {
 function renderSolutionCard(raw) {
   const el = DOM.hintTexts['solution'];
   if (!el) return;
+
+  const kind = notCppKind(state.problem);
+  if (kind) {
+    el.innerHTML = `<div class="solution-empty-msg">This is a ${kind} problem. LeetHint writes and checks code only for algorithm problems, so there is no ready-made code here.<br>Hints 1–4 lead you to the answer: write it in LeetCode's editor.</div>`;
+    return;
+  }
 
   // Extract fenced code block if present
   const fenceMatch = raw.match(/```(?:cpp|c\+\+)?\s*([\s\S]*?)```/i);
@@ -696,8 +731,10 @@ function renderSolutionCard(raw) {
       fixBtn.textContent = '⏳ Generating...';
       fixBtn.disabled = true;
       try {
-        const fixed = await validateSolutionCode('', state.problem);
-        const note = await saveSolutionToCache(fixed);
+        const forProblem = state.problem;
+        const fixed = await validateSolutionCode('', forProblem);
+        const note = await saveSolutionToCache(fixed, forProblem);
+        if (forProblem?.slug !== state.problem?.slug) return;   // user moved on: saved for that problem
         buildSolutionUI(el, fixed.code, '✅ Generated by AI validator' + note);
         showToast('✅ Solution generated!');
       } catch (e) {
@@ -722,17 +759,30 @@ function renderSolutionCard(raw) {
 // The optimal TC/SC follow the code: a fix can change the implementation
 // (e.g. recursion → iteration), and with it the space complexity.
 // Returns a short " · TC … · SC …" note for the card.
-async function saveSolutionToCache({ code, tc, sc, scBreakdown }) {
-  if (!state.hints || !state.problem?.slug || !code) return '';
+// `forProblem`: the problem the code was made for. A fix takes up to a minute; if the
+// user moved to another problem meanwhile, it goes into THAT problem's saved hints,
+// never into the one now on screen.
+async function saveSolutionToCache({ code, tc, sc, scBreakdown }, forProblem = state.problem) {
+  if (!forProblem?.slug || !code) return '';
   const note = [tc && `TC ${tc}`, sc && `SC ${sc}`].filter(Boolean).map(x => ' · ' + x).join('');
-  state.hints.hint5 = '```cpp\n' + code + '\n```' + (note ? `\nApproach:${note}` : '');
-  state.hints.translations = {};   // they were made from the old code
-  if (tc) state.hints.optimal_tc = tc;
-  if (sc) {
-    state.hints.optimal_sc = sc;
-    state.hints.sc_breakdown = scBreakdown || '';
+  const apply = h => {
+    h.hint5 = '```cpp\n' + code + '\n```' + (note ? `\nApproach:${note}` : '');
+    h.translations = {};   // they were made from the old code
+    if (tc) h.optimal_tc = tc;
+    if (sc) {
+      h.optimal_sc = sc;
+      h.sc_breakdown = scBreakdown || '';
+    }
+  };
+  if (forProblem.slug !== state.problem?.slug) {
+    const key = hintKey(forProblem.slug);
+    const saved = (await chrome.storage.local.get(key).catch(() => ({})))[key];
+    if (saved) { apply(saved); await saveHintCache(forProblem.slug, saved); }
+    return note;
   }
-  await chrome.storage.local.set({ [`hints_v3_${state.problem.slug}`]: state.hints });
+  if (!state.hints) return '';
+  apply(state.hints);
+  await saveHintCache(state.problem.slug, state.hints);
 
   // Checker already showing a result → refresh it against the new implementation
   if (DOM.tcscResult?.style.display === 'block' && DOM.tcInput.value.trim() && DOM.scInput.value.trim()) {
@@ -772,7 +822,7 @@ const nearSolution = () => state.hintsUnlocked === 4 || state.hintsUnlocked === 
 // Any other language is translated only if you switch to it.
 function prefetchMyTranslation() {
   const cpp = cppCodeOf(state.hints);
-  if (!cpp || !state.problem?.slug || solutionLanguage === 'cpp') return;
+  if (!cpp || !state.problem?.slug || solutionLanguage === 'cpp' || notCppKind(state.problem)) return;
   if (!languagesFor(state.problem).includes(solutionLanguage)) return;
   getTranslation(cpp, solutionLanguage)
     .catch(e => console.warn('LeetHint: translation prefetch failed →', e.message));
@@ -788,11 +838,15 @@ async function getTranslation(cppCode, lang, store = 'translations') {
 
   const jobKey = `${problem.slug}:${store}:${lang}:${cppCode.length}`;
   if (!translationJobs.has(jobKey)) {
+    const solutionWas = hints?.hint5;
     const job = translateSolution(cppCode, problem, lang)
       .then(async code => {
-        // Save into THIS problem's cached hints, even if the user moved on
+        // Save into THIS problem's cached hints, even if the user moved on —
+        // unless a Fix replaced the solution meanwhile (this is the old code's translation)
+        if (store === 'translations' && hints.hint5 !== solutionWas) return code;
         hints[store] = { ...hints[store], [lang]: code };
-        await chrome.storage.local.set({ [`hints_v3_${problem.slug}`]: hints });
+        if (store === 'translations') hints.liveLangs = [...new Set([...(hints.liveLangs || []), lang])];   // made now by AI, not tested
+        await saveHintCache(problem.slug, hints);
         return code;
       })
       .finally(() => translationJobs.delete(jobKey));
@@ -888,6 +942,11 @@ function buildSolutionUI(el, code, approachNote) {
       if (select.value !== lang || mode !== wanted || !el.contains(codeEl)) return;   // user picked another / card rebuilt
       shownCode = translated;
       codeEl.textContent = translated;
+      const h = state.hints || {};
+      const untested = h.source !== 'static' || h.liveLangs?.includes(lang) || (h.testedLangs && !h.testedLangs.includes(lang));
+      if (!isBrute() && untested) {
+        transNote.textContent = `Translated from the ${h.source === 'static' ? 'verified ' : ''}C++ solution by AI, not tested in this language yet: press Run on LeetCode before Submit.`;
+      }
     } catch (e) {
       if (select.value !== lang) return;
       codeEl.textContent = `⚠️ Couldn't translate to ${LANGUAGES[lang].name}: ${e.message}`;
@@ -940,8 +999,10 @@ function buildSolutionUI(el, code, approachNote) {
       // check (with this test added) confirms it's wrong — a click "for fun" changes nothing
       extras.sendReport(state.problem, 'wrong_solution', failure).catch(() => {});
       try {
-        const fixed = await validateSolutionCode(code, state.problem, failure);
-        const note = await saveSolutionToCache(fixed);
+        const forProblem = state.problem;
+        const fixed = await validateSolutionCode(code, forProblem, failure);
+        const note = await saveSolutionToCache(fixed, forProblem);
+        if (forProblem?.slug !== state.problem?.slug) return;   // user moved on: saved for that problem
         // Rebuild the card with the fixed code (on this computer only)
         buildSolutionUI(el, fixed.code, '⚠️ AI fix using your failing test, not verified yet. Try submitting it. We are also checking the verified solution with your test and will correct it for everyone if it is wrong.' + note);
         showToast('Fixed with your failing test (not verified yet)');
@@ -949,14 +1010,15 @@ function buildSolutionUI(el, code, approachNote) {
         console.error('LeetHint: Validation failed →', e);
         fixBtn.textContent = '🔧 Fix';
         fixBtn.disabled = false;
-        showToast(e.code === 'trial_used' ? '⏳ ' + e.message : '❌ Validation failed: ' + e.message);
-        if (e.code === 'trial_used' && !el.querySelector('.btn-add-key')) {
+        showToast(e.code === 'trial_used' || e.suggestKey ? '⏳ ' + e.message : '❌ Validation failed: ' + e.message);
+        if ((e.code === 'trial_used' || e.suggestKey) && !el.querySelector('.btn-add-key')) {
           const add = document.createElement('button');
           add.className = 'btn-check btn-add-key';
           add.textContent = 'Add a free key';
-          add.addEventListener('click', () => extras.openOwnKeySettings());
+          add.addEventListener('click', () => extras.openOwnKeySettings(e.message));
           failureBox.after(add);
         }
+        if (e.code === 'trial_used' || (e.ownKey && e.daily)) extras.openOwnKeySettings(e.message);
       }
     });
   }
@@ -1134,20 +1196,29 @@ function applyUnlockState(unlockedLevel) {
 // 6. EXPLANATION AUTO-SAVE
 // ─────────────────────────────────────────────
 function setupExplanationAutoSave() {
-  let debounceTimer;
+  let debounceTimer, pending = null;
+  const flush = async () => {
+    clearTimeout(debounceTimer);
+    const p = pending; pending = null;
+    if (!p?.slug) return;
+    await chrome.storage.local.set({ [`explanation_${p.slug}`]: p.text });
+    const status = document.getElementById('notes-status');
+    if (status && state.problem?.slug === p.slug) status.textContent = 'Saved ✓';
+  };
 
   DOM.explanationInput.addEventListener('input', () => {
     // Debounce — save only after user stops typing for 800ms
     clearTimeout(debounceTimer);
     const status = document.getElementById('notes-status');
     if (status) status.textContent = 'Saving…';
-    debounceTimer = setTimeout(async () => {
-      if (!state.problem?.slug) return;
-      const key = `explanation_${state.problem.slug}`;
-      await chrome.storage.local.set({ [key]: DOM.explanationInput.value });
-      if (status) status.textContent = 'Saved ✓';
-    }, 800);
+    // Note and problem are taken NOW: switching problem within the delay must not
+    // save this text under the next problem
+    pending = { slug: state.problem?.slug, text: DOM.explanationInput.value };
+    debounceTimer = setTimeout(flush, 800);
   });
+  // Panel closed or hidden within the delay: save right away, so the last words aren't lost
+  addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 }
 
 
@@ -1279,7 +1350,7 @@ async function loadSavedProgress() {
 async function updateStats({ solved = false } = {}) {
   if (!state.problem) return;
 
-  const { stats = {} } = await chrome.storage.local.get('stats');
+  const stats = asObject((await chrome.storage.local.get('stats')).stats);
 
   const slug       = state.problem.slug;
   const difficulty = (state.problem.difficulty || 'unknown').toLowerCase();
@@ -1322,7 +1393,7 @@ async function updateStats({ solved = false } = {}) {
 }
 
 async function renderStats() {
-  const { stats = {} } = await chrome.storage.local.get('stats');
+  const stats = asObject((await chrome.storage.local.get('stats')).stats);
 
   const total = stats.totalProblems || 0;
   DOM.statTotal.textContent = total;
@@ -1554,7 +1625,8 @@ async function renderRevisionBar() {
   const slug = state.problem?.slug;
   if (!slug) { DOM.revisionBar.hidden = true; return; }
 
-  const [{ queue, limit }, { stats = {} }] = await Promise.all([getRevisionData(), chrome.storage.local.get('stats')]);
+  const [{ queue, limit }, { stats: savedStats }] = await Promise.all([getRevisionData(), chrome.storage.local.get('stats')]);
+  const stats = asObject(savedStats);
   if (state.problem?.slug !== slug) return;
   const item = queue[slug];
   const entry = stats.problems?.[slug];
@@ -1579,13 +1651,17 @@ async function renderRevisionBar() {
     const d = entry?.solvedOn ? formatDay(entry.solvedOn) : '';
     text = d === 'today' ? 'today' : d ? `on ${d}` : '';
     canAdd = true;
+  } else {
+    // not solved and not in the queue yet: it can still be saved for revision straight away
+    text = 'Revise this problem later?';
+    canAdd = true;
   }
-  DOM.revisionBar.hidden = !pill;
+  DOM.revisionBar.hidden = !pill && !canAdd;
   DOM.revisionBar.classList.toggle('is-review', reviewing);
   const badge = document.createElement('span');
   badge.className = `status-pill status-${tone}`;
   badge.textContent = pill;
-  DOM.revisionBarText.replaceChildren(...(pill ? [badge, text ? ` ${text}` : ''] : []));
+  DOM.revisionBarText.replaceChildren(...(pill ? [badge, text ? ` ${text}` : ''] : [text]));
   DOM.btnRevisionAdd.hidden = !canAdd;
 }
 
@@ -1598,6 +1674,8 @@ async function renderRevision() {
   if (document.activeElement !== DOM.revisionLimit) DOM.revisionLimit.value = limit;
   DOM.revisionTabBadge.textContent = dueToday.length;
   DOM.revisionTabBadge.hidden = !dueToday.length;
+  const npDue = document.getElementById('np-due');
+  if (npDue) npDue.textContent = dueToday.length ? `${dueToday.length} problem${dueToday.length === 1 ? '' : 's'} due today` : 'Nothing due today';
   DOM.revisionDueCount.textContent = dueToday.length;
   DOM.revisionUpcomingCount.textContent = upcoming.length;
   DOM.revisionMasteredCount.textContent = mastered.length;
@@ -1701,6 +1779,10 @@ function showState(which, errorMsg = '', icon = '⚠️') {
   if (which !== 'error' && DOM.btnAddKeyError) DOM.btnAddKeyError.hidden = true;
   DOM.loadingState.classList.toggle('visible',   which === 'loading');
   DOM.noProblemState.classList.toggle('visible', which === 'noProblem');
+  // No problem open → no title row (it used to keep the last problem, or the placeholder)
+  const info = document.getElementById('problem-info');
+  if (info) info.hidden = which === 'noProblem';
+  document.body.classList.toggle('no-problem', which === 'noProblem');
   DOM.errorState.style.display  = which === 'error' ? 'flex' : 'none';
   DOM.hintsLayout.style.display = which === 'hints' ? 'grid' : 'none';
   if (which === 'error' && errorMsg) {
@@ -1745,16 +1827,7 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message.type === 'NO_PROBLEM') {
     chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
       if (message.tabId && tab?.id !== message.tabId) return;
-      state.problem       = null;
-      state.hints         = null;
-      state.hintsUnlocked = 1;
-      state.score         = 100;
-      state.review        = null;
-      resetTcScChecker();
-      showState('noProblem');
-      syncInterview(null);
-      renderRevisionBar();
-      extras.onProblemShown(null);
+      showNoProblem();
     }).catch(() => {});
     return;
   }
@@ -1818,9 +1891,25 @@ function slugFromUrl(url) {
   return (String(url || '').match(/leetcode\.com\/problems\/([^/?#]+)/)?.[1] || '').toLowerCase();
 }
 
+// Home page, problem list… → the start screen
+function showNoProblem() {
+  state.problem       = null;
+  state.hints         = null;
+  state.hintsUnlocked = 1;
+  state.score         = 100;
+  state.review        = null;
+  resetTcScChecker();
+  showState('noProblem');
+  syncInterview(null);
+  renderRevisionBar();
+  extras.onProblemShown(null);
+}
+
 function syncWithTab(tab) {
   if (!tab?.active || (panelWindowId !== null && tab.windowId !== panelWindowId)) return;
   const slug = slugFromUrl(tab.url);
+  // Still on leetcode.com but not on a problem: the hints of the last one no longer apply
+  if (!slug && state.problem && /^https:\/\/leetcode\.com(\/|$)/.test(tab.url || '') && !isInitializing) return showNoProblem();
   if (!slug || slug === state.problem?.slug?.toLowerCase()) return;
   if (isInitializing) {
     pendingSlug = slug;   // checked again once the in-flight fetch finishes

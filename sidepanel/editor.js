@@ -8,7 +8,9 @@
 // Monaco language id → our language key (shared/prompts.js LANGUAGES)
 const LANG_IDS = { cpp: 'cpp', 'c++': 'cpp', java: 'java', python: 'python3', python3: 'python3',
                    javascript: 'javascript', typescript: 'typescript', c: 'c', csharp: 'csharp',
-                   go: 'golang', kotlin: 'kotlin', swift: 'swift', rust: 'rust' };
+                   go: 'golang', kotlin: 'kotlin', swift: 'swift', rust: 'rust',
+                   ruby: 'ruby', scala: 'scala', php: 'php', dart: 'dart', elixir: 'elixir', erlang: 'erlang',
+                   racket: 'racket', scheme: 'racket' };
 
 // → { code, lang } or null
 export async function readEditor(slug) {
@@ -20,7 +22,7 @@ export async function readEditor(slug) {
     const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: readMonaco });
     const r = res?.result;
     if (!r || typeof r.code !== 'string') return null;
-    return { code: r.code, lang: LANG_IDS[String(r.lang || '').toLowerCase()] || 'cpp' };
+    return { code: r.code, lang: LANG_IDS[String(r.lang || '').toLowerCase()] || 'cpp' };   // unknown → C++ (the old default)
   } catch (e) {
     console.warn('LeetHint: could not read the editor →', e.message);
     return null;

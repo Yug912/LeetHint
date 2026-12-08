@@ -144,11 +144,17 @@ export function lastScore(item) {
 // ─────────────────────────────────────────────
 const OLD_LEVEL_SCORES = { 1: 100, 2: 80, 3: 60, 4: 40, solution: 20 };
 
+const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
 export function migrateQueue(queue = {}, limit = DEFAULT_DAILY_LIMIT, today = localDate()) {
+  // a damaged save (null, a list, items that aren't objects) must not stop the panel: the bad parts are dropped
+  const bad = !isObject(queue) || Object.values(queue).some(item => !isObject(item));
+  if (bad) queue = Object.fromEntries(Object.entries(isObject(queue) ? queue : {}).filter(([, item]) => isObject(item)));
   const old = Object.entries(queue)
-    .filter(([, item]) => typeof item?.step !== 'number')
+    // (or damaged: not mastered yet no due date — a mastered item has nextDue null on purpose)
+    .filter(([, item]) => typeof item?.step !== 'number' || (!item.mastered && typeof item.nextDue !== 'string'))
     .sort(([, a], [, b]) => (a.addedAt || 0) - (b.addedAt || 0));
-  if (!old.length) return { queue, changed: false };
+  if (!old.length) return { queue, changed: bad };
 
   const per = clampLimit(limit);
   const next = { ...queue };

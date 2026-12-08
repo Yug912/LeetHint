@@ -25,46 +25,110 @@ function setSpeaking(value) {
   speakListeners.forEach(fn => fn(value));
 }
 
-// A clear English voice — Indian English first (matches the en-IN recogniser)
+// ── The interviewer's voice: a natural-sounding FEMALE English voice ──
+// Voice names differ per system, so they're ranked by name:
+//   Windows/Edge: "Microsoft Neerja/Aria/Jenny Online (Natural)", Heera, Zira
+//   Mac: Veena (en-IN), Samantha, Ava/Zoe/Allison (Premium/Enhanced), Karen, Moira, Tessa
+//   Chrome's own: "Google UK English Female", "Google US English" (female)
+const FEMALE = /\b(neerja|aria|jenny|ava|emma|michelle|sonia|libby|natasha|clara|heera|zira|hazel|susan|veena|samantha|allison|zoe|karen|moira|tessa|fiona|victoria|serena|kate|female|google us english|nicky|joelle|isha|lekha)\b/i;
+const MALE = /\b(male|david|mark|ravi|prabhat|guy|ryan|daniel|alex|fred|rishi|aaron|arthur|gordon|oliver|thomas|james|lee|reed|rocko|grandpa|eddy|ralph|albert|junior)\b/i;
+const NATURAL = /natural|online|premium|enhanced|neural/i;
+// Mac's joke and robotic voices — never the interviewer
+const NOVELTY = /\b(bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|grandma|grandpa|junior|ralph|albert|fred|kathy|flo|sandy|shelley|eddy|reed|rocko)\b/i;
+
+// → the best voice, or null. Pure, so it can be tested.
+export function rankVoices(voices) {
+  const score = v => {
+    if (!/^en/i.test(v.lang || '')) return -1000;
+    let s = NOVELTY.test(v.name) ? -300 : 0;
+    const female = FEMALE.test(v.name) && !/\bmale\b/i.test(v.name.replace(/female/i, ''));
+    if (female) s += 100; else if (MALE.test(v.name)) s -= 100;
+    if (NATURAL.test(v.name)) s += 40;                 // neural voices sound far more human
+    if (/^google/i.test(v.name)) s += 20;              // Chrome's own voices beat the old system ones
+    if (v.lang === 'en-IN') s += 8; else if (/en-(US|GB)/i.test(v.lang)) s += 5;   // matches the en-IN recogniser
+    if (v.localService === false) s += 2;
+    return s;
+  };
+  return [...voices].filter(v => score(v) > -1000).sort((a, b) => score(b) - score(a))[0] || null;
+}
 function pickVoice() {
-  const voices = speechSynthesis.getVoices();
-  if (!voices.length) return null;
-  const rank = v => (v.lang === 'en-IN' ? 0 : v.lang === 'en-US' ? 2 : v.lang.startsWith('en') ? 3 : 9)
-                  - (/google|natural|online/i.test(v.name) ? 1 : 0);
-  return [...voices].sort((a, b) => rank(a) - rank(b))[0];
+  const voices = typeof speechSynthesis !== 'undefined' ? speechSynthesis.getVoices() : [];
+  return voices.length ? rankVoices(voices) : null;
 }
 if (typeof speechSynthesis !== 'undefined') {
   speechSynthesis.addEventListener?.('voiceschanged', () => { preferredVoice = pickVoice(); });
 }
 
+// ── What the voice reads: no markdown, and code-ish notation said the way a person says it ──
+export function speechText(text) {
+  return String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')                              // a code block isn't read out
+    .replace(/[*_`#>~]+/g, '')                                    // markdown marks
+    .replace(/\bO\(\s*([^()]*(?:\([^()]*\)[^()]*)*)\s*\)/g, (_, x) => `O of ${x}`)   // O(n log n) → O of n log n
+    .replace(/\b(\w+)\s*\^\s*2\b/g, '$1 squared').replace(/\b(\w+)\s*\^\s*3\b/g, '$1 cubed')
+    .replace(/\b10\s*\^\s*(\d+)/g, '10 to the power $1').replace(/\b(\w+)\s*\^\s*(\w+)/g, '$1 to the power $2')
+    .replace(/[²]/g, ' squared').replace(/[³]/g, ' cubed')
+    .replace(/<=|≤/g, ' less than or equal to ').replace(/>=|≥/g, ' greater than or equal to ')
+    .replace(/!=|≠/g, ' not equal to ').replace(/==/g, ' equals ')
+    .replace(/(\w)\[(\w+)\]/g, '$1 of $2')                        // nums[i] → nums of i
+    .replace(/\blog\s*\(\s*(\w+)\s*\)/gi, 'log $1')                  // log(n) → log n
+    .replace(/\s+/g, ' ').trim();
+}
+// Sentence by sentence: natural pauses, and Chrome's Google voices stop after ~15 s in one utterance
+export function sentences(text) {
+  const out = [];
+  for (const part of String(text || '').match(/[^.!?]+[.!?]+["')]*\s*|[^.!?]+$/g) || []) {
+    const t = part.trim();
+    if (!t) continue;
+    if (out.length && (out.at(-1).length < 25 || t.length < 12)) out[out.length - 1] += ' ' + t;   // don't chop tiny bits
+    else if (t.length > 220) out.push(...t.split(/(?<=[,;:])\s+/));                                 // a very long one: at commas
+    else out.push(t);
+  }
+  return out;
+}
+
+let speakRun = 0;
 // Resolves when the interviewer has finished speaking (or immediately if muted)
 export function speak(text) {
   return new Promise(resolve => {
-    if (muted || !text || typeof speechSynthesis === 'undefined') return resolve();
+    const parts = sentences(speechText(text));
+    if (muted || !parts.length || typeof speechSynthesis === 'undefined') return resolve();
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    const run = ++speakRun;
     preferredVoice = preferredVoice || pickVoice();
-    if (preferredVoice) { u.voice = preferredVoice; u.lang = preferredVoice.lang; } else u.lang = 'en-IN';
-    u.rate = 1.02;
-
-    let done = false;
+    let ended = false;
     const finish = () => {
-      if (done) return;
-      done = true;
-      clearTimeout(guard);
+      if (ended) return;
+      ended = true;
       setSpeaking(false);
       resolve();
     };
-    // Chrome sometimes never fires onend — don't leave the mic locked forever
-    const guard = setTimeout(finish, 4000 + text.length * 90);
-    u.onend = finish;
-    u.onerror = finish;
+    const next = i => {
+      if (run !== speakRun || muted || i >= parts.length) return finish();   // stopped, or all said
+      const u = new SpeechSynthesisUtterance(parts[i]);
+      if (preferredVoice) { u.voice = preferredVoice; u.lang = preferredVoice.lang; } else u.lang = 'en-IN';
+      u.rate = 0.98;      // a calm interviewer's pace
+      u.pitch = 1.0;
+      let done = false;
+      const go = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(guard);
+        setTimeout(() => next(i + 1), 120);   // a short breath between sentences
+      };
+      // Chrome sometimes never fires onend — don't leave the mic locked forever
+      const guard = setTimeout(go, 3000 + parts[i].length * 90);
+      u.onend = go;
+      u.onerror = go;
+      speechSynthesis.speak(u);
+    };
     setSpeaking(true);
-    speechSynthesis.speak(u);
+    next(0);
   });
 }
 
 export function stopSpeaking() {
+  speakRun++;   // ends a sentence-by-sentence run
   if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   if (speaking) setSpeaking(false);
 }
@@ -150,6 +214,10 @@ export class Listener {
         this.onError('not-allowed');
       } else if (e.error === 'network') {
         this.onError('network');
+      } else if (e.error === 'audio-capture' || e.error === 'language-not-supported') {
+        // No microphone (or none Chrome can use): stop, or onend would restart it in a tight loop
+        this.active = false;
+        this.onError(e.error === 'audio-capture' ? 'no-mic' : 'unsupported');
       }
     };
     rec.onend = () => {

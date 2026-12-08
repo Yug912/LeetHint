@@ -7,7 +7,7 @@ import { BACKEND_URL } from './config.js';
 import { backendHeaders } from './ai.js';
 
 export const CONFIG_DEFAULTS = {
-  interview: true, fix: true, trialInterviewsPerDay: 2, trialInterviewsPerWeek: 14, trialInterviewMinutes: 15, trialFixesPerDay: 3, message: ''
+  interview: true, fix: true, trialInterviewsPerDay: 2, trialInterviewsPerWeek: 14, trialInterviewMinutes: 15, trialFixesPerDay: 3, trialSpeedChecksPerDay: 2, message: ''
 };
 const MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -22,6 +22,7 @@ export function normalizeConfig(raw) {
     trialInterviewsPerWeek: num(c.trialInterviewsPerWeek, CONFIG_DEFAULTS.trialInterviewsPerWeek),
     trialInterviewMinutes: num(c.trialInterviewMinutes, CONFIG_DEFAULTS.trialInterviewMinutes),
     trialFixesPerDay: num(c.trialFixesPerDay, CONFIG_DEFAULTS.trialFixesPerDay),
+    trialSpeedChecksPerDay: num(c.trialSpeedChecksPerDay, CONFIG_DEFAULTS.trialSpeedChecksPerDay),
     message: typeof c.message === 'string' ? c.message.slice(0, 300) : ''
   };
 }

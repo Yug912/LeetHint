@@ -69,9 +69,51 @@ export function parseInterviewerReply(raw, currentStage) {
       hintGiven: obj.hintGiven === true || obj.hintGiven === 'true'
     };
   }
-  // No JSON at all — plain prose is still a usable reply
+  // A reply cut off mid-JSON: its "reply" text is still usable
+  const cut = /"reply"\s*:\s*"((?:\\.|[^"\\])*)/.exec(String(raw || ''));
+  if (cut && cut[1].trim().length > 3) {
+    let text = cut[1];
+    try { text = JSON.parse(`"${text}"`); } catch { /* keep the raw text */ }
+    return { reply: cleanSpoken(text), stage: currentStage, hintGiven: false };
+  }
+  // No JSON at all — short plain prose is still a usable reply, but never the model's own
+  // reasoning (it can quote the hidden reference): that is flagged, asked again, never spoken
   const prose = cleanSpoken(String(raw || '').replace(/[{}]/g, ''));
+  if (looksLikeThinking(prose)) return { reply: '', stage: currentStage, hintGiven: false, thinking: true };
   return { reply: prose.length > 3 ? prose : '', stage: currentStage, hintGiven: false };
+}
+
+// The model planning its answer instead of giving it: talks ABOUT the candidate, the stages or the reference
+export function looksLikeThinking(text) {
+  const t = String(text || '');
+  return t.length > 450
+    || /\bthe candidate\b|\bcandidate's\b|\breference (solution|code)\b|\bhidden\b|\bjson\b|"?\b(reply|stage|hintGiven)"?\s*:|\bI (should|need to|will now|must) (ask|move|respond|reply|acknowledge|pick)|\bLet me (think|check|pick|analy[sz]e|consider|re-?read)\b|\baccording to the (stages|rules)\b/i.test(t);
+}
+
+// What the candidate actually said: too little → no scorecard at all (nothing to grade,
+// e.g. the free limit stopped it before it began)
+export function interviewEvidence(session) {
+  const said = (session?.history || []).filter(h => h.role === 'candidate' && String(h.text || '').trim());
+  return { turns: said.length, words: said.reduce((n, h) => n + String(h.text).trim().split(/\s+/).length, 0) };
+}
+export const MIN_TURNS = 2, MIN_WORDS = 30;
+export const tooShortToScore = session => { const e = interviewEvidence(session); return e.turns < MIN_TURNS || e.words < MIN_WORDS; };
+
+// A saved interview worth keeping: enough answers (newer entries), or for older entries
+// without that count, at least 2 minutes long
+export const realInterview = item => !!item?.scorecard?.signal &&
+  (item.answers != null ? item.answers >= MIN_TURNS : (item.durationSec || 0) >= 120);
+
+// The verdict must follow the scores, whatever the model wrote:
+// Hire needs a working solution (coding ≥ 3) and a sound approach (problemSolving ≥ 3);
+// Strong Hire also needs every score ≥ 3, mostly 4s and no hints
+export function enforceSignal(card, { hints = 0 } = {}) {
+  const s = SCORE_KEYS.map(k => card[k].score);
+  const avg = s.reduce((a, b) => a + b, 0) / s.length;
+  const hire = card.coding.score >= 3 && card.problemSolving.score >= 3 && avg >= 2.75;
+  const strong = hire && s.every(x => x >= 3) && s.filter(x => x === 4).length >= 3 && !hints;
+  const allowed = strong ? card.signal : hire ? (card.signal === 'Strong Hire' ? 'Hire' : card.signal) : 'No Hire';
+  return { ...card, signal: allowed };
 }
 
 // → { problemSolving: {score, comment}, ..., signal, improvements[3] } or null
@@ -175,6 +217,7 @@ export function repeatsEarlier(reply, history = []) {
 }
 
 // Spoken when a second draft still names the technique
+const KEEP_GOING = "Okay. Go on, walk me through your thinking.";
 const SAFE_HINT = "I can't give the technique away, but look at what work your current approach keeps repeating. How could you avoid doing that work twice?";
 
 
@@ -182,9 +225,29 @@ const SAFE_HINT = "I can't give the technique away, but look at what work your c
 // 5. SERVER CALLS
 // ─────────────────────────────────────────────
 
+// Each turn is cut to what the server keeps (1,500 characters): a long pasted answer
+// must not make every later request of the interview "too large"
+export const TURN_TEXT_MAX = 1500;
 const spoken = session => session.history
   .filter(h => h.role === 'interviewer' || h.role === 'candidate')
-  .map(h => ({ role: h.role, text: h.text }));
+  .map(h => ({ role: h.role, text: String(h.text ?? '').slice(0, TURN_TEXT_MAX) }));
+
+// The scorecard sends the whole transcript: keep it inside the request limit (80,000
+// characters with the code and the problem) — the first 2 turns and the newest that fit
+export const HISTORY_TEXT_BUDGET = 40000;
+export function fitHistory(turns, budget = HISTORY_TEXT_BUDGET) {
+  const size = t => t.text.length + 30;
+  let total = turns.reduce((n, t) => n + size(t), 0);
+  if (total <= budget) return turns;
+  const head = turns.slice(0, 2), tail = [];
+  total = head.reduce((n, t) => n + size(t), 0);
+  for (let i = turns.length - 1; i >= 2; i--) {
+    if (total + size(turns[i]) > budget) break;
+    total += size(turns[i]);
+    tail.unshift(turns[i]);
+  }
+  return [...head, ...tail];
+}
 
 // The editor code is worth sending once it differs from the starter template,
 // or when the interviewer is judging code (coding → feedback). Before that
@@ -211,7 +274,7 @@ export function interviewPayload(session, event, code, reference, { full = false
     code: full || codeWorthSending(session, code) ? code || '' : '',
     ...(summarised ? { summary: session.summary.slice(0, 1500) } : {}),
     history: summarised ? history.slice(-RECENT_TURNS)
-           : history.length > 80 ? [...history.slice(0, 2), ...history.slice(-78)] : history,
+           : fitHistory(history.length > 80 ? [...history.slice(0, 2), ...history.slice(-78)] : history),
     reference: reference || undefined
   };
 }
@@ -261,7 +324,7 @@ export async function interviewerTurn(problem, session, event, { code, reference
   const payload = interviewPayload(session, event, code, reference);
   const ask = async extra => parseInterviewerReply(
     await callInterviewer('interview_turn', problem, { ...payload, ...extra }), session.stage);
-  const problemOf = r => !r.reply ? null
+  const problemOf = r => r.thinking ? 'thinking' : !r.reply ? null
     : PRE_CODING.includes(session.stage) && leakedTerms(r.reply, { problem, history: session.history, reference }).length ? 'leak'
     : repeatsEarlier(r.reply, session.history) ? 'repeat' : null;
   // Still in the same late stage past its limit → move on (the model's own
@@ -273,11 +336,13 @@ export async function interviewerTurn(problem, session, event, { code, reference
   if (!reason) return done(first);
   console.warn(`LeetHint: interviewer reply rejected (${reason}) — asking again`);
   let second = null;
-  try { second = await ask({ rejected: { reason, draft: first.reply } }); } catch { /* keep the first draft below */ }
+  try { second = await ask({ rejected: { reason, draft: reason === 'thinking' ? '' : first.reply } }); } catch { /* keep the first draft below */ }
   const again = second && problemOf(second);
   if (second && !again) return done(second);
   // Still leaking → a safe nudge instead
   if ((again || reason) === 'leak') return { ...first, reply: SAFE_HINT, hintGiven: true };
+  // Twice its own reasoning instead of a reply → a neutral line; the stage stays as it was
+  if ((again || reason) === 'thinking') return { reply: KEEP_GOING, stage: session.stage, hintGiven: false };
   // Still repeating once the code is written → nothing new is left to ask in
   // this stage: move on instead of asking the same thing again
   if (LIMITS[session.stage]) return moveOn(session.stage);
@@ -291,5 +356,5 @@ export async function scoreInterview(problem, session, { code, reference } = {})
   let card = parseScorecard(await callInterviewer('interview_score', problem, payload));
   if (!card) card = parseScorecard(await callInterviewer('interview_score', problem, payload));   // one retry
   if (!card) throw new Error('The scorecard could not be read — please retry.');
-  return card;
+  return enforceSignal(card, { hints: session.hintsGiven || 0 });
 }

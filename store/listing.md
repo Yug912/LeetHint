@@ -1,63 +1,89 @@
-# Store listing — Chrome Web Store and Edge Add-ons
+# Store listing: Chrome Web Store and Edge Add-ons
 
-Paste these into the store forms. Build the package with `bash store/build.sh`.
+Paste these into the store forms. Build the package with `sh store/build.sh` (makes `dist/leethint-<version>.zip`).
 
 ## Name
-LeetHint
+LeetHint *(the store shows the `name` in manifest.json; "LeetHints" already exists, so pick a clearly different name before
+uploading, e.g. "LeetHint: Verified Hints & Mock Interviews", and put it in manifest.json)*
 
 ## One-line pitch (summary, max 132 characters)
-LeetHint trains how you think, not just what you code — progressive hints, a verified solution and voice mock interviews for LeetCode.
+Tested hints, brute force to optimal, solutions in 5 languages and voice mock interviews, right beside every LeetCode problem.
 
 ## Category
 Developer Tools (Chrome) · Developer tools (Edge)
 
 ## Description
-LeetHint opens beside any LeetCode problem and helps you solve it yourself.
+LeetHint opens beside any LeetCode problem and helps you solve it yourself, without spoiling it.
 
-- Progressive hints: four hints, each a little more specific, then a verified solution in your language. Your score drops only as far as you needed to go.
-- Guess the pattern before Hint 1, and say how confident you are. Stats show which patterns you recognise and whether your confidence matches your results.
-- TLE warning: checks your code's loops against the problem's input size before you submit.
-- A gentle nudge when you're stuck: after a few failed submissions it suggests a break, the next hint, or an easier problem on the same pattern.
-- Interview follow-up questions after every solve, with the answers hidden until you click.
-- Spaced-repetition revision (1 → 3 → 7 → 21 → 60 days), streaks and a CSV export of your history.
-- Voice mock interviews with a scorecard.
-- Company tags for each problem.
+TESTED, NOT JUST GENERATED
+Over 3,000 problems have hints and solutions that were run before you see them: the solution compiles and passes
+LeetCode's examples in all 5 languages, is reviewed for the optimal time and space complexity, and some are also
+stress-tested against a brute force. Problems not covered yet get live AI hints, clearly marked "Not verified yet".
 
-No sign-up and no setup. Your progress stays in your browser. Optional: add your own free Gemini, Groq or OpenRouter key for unlimited Fix and full-length interviews. The key stays on your computer and goes only to that provider.
+- Progressive hints: each a little more specific (approach, data structure, pseudocode, pitfalls), then the solution.
+  Your score drops only as far as you needed to go.
+- Brute force → optimal: see the simple solution first, what makes it slow, and the key idea that leads to the optimal one.
+- Solutions in C++, Python, Java, JavaScript and C, each tested on LeetCode's examples.
+- Check speed: will your own code get Time Limit Exceeded? An AI reads your exact code against the problem's constraints
+  and names the slow line and the complexity to aim for (2 free checks a day, unlimited with your own free key).
+  A quick in-browser estimate also warns when you click Run or Submit.
+- Fix: paste LeetCode's failing test and get the bug explained and fixed.
+- Voice mock interviews: an AI interviewer asks clarifying questions, pushes on your approach, and gives a scorecard.
+  2 free interviews a day.
+- Company lists: problems asked at 260 companies, sorted by how often and how recently, with ticks for what you've solved.
+  Download any list as CSV.
+- Guess the pattern before Hint 1, track your confidence, and see which patterns you recognise.
+- Spaced-repetition revision (1 → 3 → 7 → 21 → 60 days), streaks, notes and interview follow-up questions.
+- Report a wrong hint: it is re-tested automatically and replaced if it really is wrong.
+
+No sign-up and no setup. Your progress stays in your browser. Optional: add your own free Gemini, Groq or OpenRouter key
+for unlimited Fix and interviews. The key stays on your computer and goes only to that provider.
 
 ## Single purpose (Chrome form)
-Helps users solve LeetCode problems on leetcode.com with progressive hints, a verified solution and practice tools shown in the side panel.
+Helps users solve LeetCode problems on leetcode.com with progressive hints, tested solutions and practice tools (mock
+interviews, revision, company lists) shown in the side panel.
 
 ## Permission justifications (Chrome form)
 | Permission | Justification |
 |---|---|
 | sidePanel | The whole UI lives in the side panel next to the LeetCode problem. |
-| storage | Saves hints, progress, stats, revision schedule and settings locally. |
+| storage | Saves hints, progress, stats, revision schedule, notes and settings locally. |
 | tabs | Knows which LeetCode problem the active tab shows, and opens a suggested problem. |
 | scripting | Reads the problem and the editor code on leetcode.com (read-only), and injects the content script into tabs opened before install. |
 | webNavigation | Detects moves between problems inside LeetCode's single-page app. |
 | alarms | Updates the "problems due for revision" badge after midnight. |
-| Host: leetcode.com | Reads the problem statement and submission results. |
-| Host: leethint-api.yugthakral07.workers.dev | LeetHint's server, which generates hints for problems not cached yet. |
-| Host: leethint.pages.dev | Pre-generated hint files and company tags (static files). |
+| Host: leetcode.com | Reads the problem statement, submission results and (when signed in) which problems the user has solved, to tick them in the Companies tab. Nothing is submitted or changed. |
+| Host: leethint-api.yugthakral07.workers.dev | LeetHint's server: live hints for problems not tested yet, Fix, Check speed, mock interviews, reports and feedback. |
+| Host: leethint.pages.dev | Pre-tested hint files and company lists (static files). |
 | Host: api.groq.com, openrouter.ai, generativelanguage.googleapis.com | Only when the user adds their own API key: requests go straight to that provider. |
 
-Remote code: none. All code is in the package.
+Remote code: none. All code is in the package (hint files are JSON data, never executed).
 
 ## Data use (Chrome form)
-- Collected: none of the listed categories. Problem text (public LeetCode content) and an anonymous random install ID are sent to LeetHint's server to generate hints and enforce fair-use limits. Mock interview conversations are sent to generate the interviewer's replies and are not stored on the server.
-- Not sold, not used for anything unrelated to the extension, not used for credit decisions.
-- Privacy policy URL: https://leethint.pages.dev/privacy
+Tick these categories (declaring them is safer than under-declaring):
+- **Website content**: the LeetCode problem, the user's editor code (only for Fix, interviews and the AI Check speed the user
+  clicks; the automatic Run/Submit estimate runs in the browser) and interview text are sent to LeetHint's server to produce
+  hints, speed verdicts and interviewer replies. Interviews, Fix and Check speed requests are not stored.
+- **Personally identifiable information**: only if the user chooses to type a contact (e.g. an email) in the Feedback box.
+- **Location** (Chrome's form lists "IP address" here): the server uses the IP address to limit requests and free uses
+  per address. It keeps only a keyed one-way hash of it in the daily/weekly counters (deleted after at most five weeks),
+  never the address itself.
 
-## Screenshots (1280×800 or 640×400, 3–5)
-1. Hints tab: Hint 1 with the score bar (`screenshots/hints-tab.jpeg`, re-shoot at 1280×800)
-2. Pattern guess + confidence check on a fresh problem
-3. Solution card with language picker and the TLE warning
-4. Stats tab: streak, pattern recognition, confidence
-5. Mock interview with the scorecard
+Certify: not sold to third parties; not used or transferred for purposes unrelated to the single purpose; not used for
+creditworthiness or lending.
 
-## Short GIF (optional, for the README and promo)
-Open a problem → guess the pattern → unlock Hint 2 → solve → follow-up questions appear.
+Privacy policy URL: https://leethint.pages.dev/privacy
+
+## Screenshots (1280×800) and promo tile — ready in store/
+Taken from the packaged extension on the live servers (store/screenshots/):
+1. `1-hints.png` — tested hints with the pattern guess and the score bar
+2. `2-brute-force-to-optimal.png` — the solution with Brute force | Optimal
+3. `3-mock-interview.png` — a voice mock interview in progress
+4. `4-scorecard.png` — the interview scorecard
+5. `5-companies.png` — Google's most-asked list with the CSV button
+
+Small promo tile (440×280): `store/promo-small-440x280.png`. Store icon: `icons/icon128.png`.
 
 ## After publishing
-Send Person A the extension ID so the Worker's `ALLOWED_ORIGINS` can be pinned to it (handoff A16).
+Optional lock-down: set the Worker's `ALLOWED_ORIGINS` to `chrome-extension://<store id>,chrome-extension://<your unpacked
+dev id>` (comma-separated, both, or your own unpacked copy stops working), then `npx wrangler deploy`.

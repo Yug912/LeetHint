@@ -11,7 +11,7 @@
 
 import { INTERVIEW_STAGES, INTERVIEW_MINUTES, STAGE_LABELS, SCORE_KEYS, SCORE_LABELS,
          interviewerTurn, scoreInterview, codeChangedMeaningfully, referenceFromHints,
-         summaryDue, summarise } from '../api/interview.js';
+         summaryDue, summarise, tooShortToScore, interviewEvidence, MIN_TURNS, realInterview } from '../api/interview.js';
 import { speak, stopSpeaking, isSpeaking, onSpeakingChange, setMuted, isMuted,
          Listener, speechSupported, micPermission, openMicPermissionPage } from './voice.js';
 import { readEditorCode } from './editor.js';
@@ -25,6 +25,17 @@ const CODE_CHECK_MS = 60 * 1000;        // read the editor every minute
 const IDLE_NUDGE_MS = 3 * 60 * 1000;    // "think out loud" after 3 quiet minutes
 const MAX_SAVED     = 50;
 const HOLD_MS       = 600;              // held longer than this = push-to-talk
+
+// Line icons (static markup, no user text) — emoji looked out of place on the buttons
+const svg = body => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const ICONS = {
+  mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>'),
+  stop: svg('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>'),
+  skip: svg('<path d="M6 5l9 7-9 7z" fill="currentColor" stroke="none"/><path d="M18 5v14"/>'),
+  sound: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/>'),
+  muted: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>')
+};
+const setIcon = (btn, name) => { if (btn && btn.dataset.icon !== name) { btn.innerHTML = ICONS[name]; btn.dataset.icon = name; } };
 
 let ctx = null;            // { getProblem(), getHintsFor(slug), showToast(msg), isReviewDue(slug), onScored(session, card), openKeySettings() }
 let allowed = true;        // GET /config "interview" — the server can switch interviews off
@@ -87,7 +98,7 @@ export async function initInterview(context) {
   const saved = await chrome.storage.local.get([SESSION_KEY, MUTE_KEY]);
   session = saved[SESSION_KEY] || null;
   setMuted(!!saved[MUTE_KEY]);
-  el.mute.textContent = isMuted() ? '🔇' : '🔊';
+  setIcon(el.mute, isMuted() ? 'muted' : 'sound');
   renderStageChips();
   setInterviewOptions({ allowed, trialMinutes });   // options may have arrived before the DOM was ready
 }
@@ -96,8 +107,14 @@ export async function initInterview(context) {
 export function setInterviewOptions({ allowed: on = true, trialMinutes: minutes = 0 } = {}) {
   allowed = on !== false;
   trialMinutes = Number(minutes) || 0;
+  // A key added while waiting on "server busy": the interview that hasn't begun becomes a full one
+  if (session && session.trial && !trialMinutes && !session.history.some(h => h.role === 'interviewer')) {
+    session.trial = false;
+    session.durationMin = INTERVIEW_MINUTES;
+    save();
+  }
   const sub = el.start?.querySelector('.interview-bar-sub');
-  if (sub) sub.textContent = `${trialMinutes || INTERVIEW_MINUTES} min · voice${trialMinutes ? ' · free trial' : ''}`;
+  if (sub) sub.textContent = `AI interviewer · ${trialMinutes || INTERVIEW_MINUTES} min · voice${trialMinutes ? ' · free trial' : ''}`;
   if (el.view) syncInterview(ctx?.getProblem());
 }
 
@@ -168,7 +185,7 @@ function resume() {
   if (!session || busy || queued.size) return;
   if (session.scorecard) return;                                    // just show it
   if (session.ended) return void finishInterview(session.endReason || 'ended');
-  const elapsed = Date.now() - session.startedAt;
+  const elapsed = session.history.some(h => h.role === 'interviewer') ? Date.now() - session.startedAt : 0;   // not begun: no time used
   if (elapsed > durationMs() + 5 * 60 * 1000 || (elapsed >= durationMs() && session.timeupSent)) {
     return void finishInterview('timeup');                          // time ran out while away
   }
@@ -206,6 +223,15 @@ async function finishInterview(reason) {
   await save();
   renderAll();
   el.scorecard.hidden = false;
+  // Nothing answered yet → nothing to grade: no verdict, not saved, no revision change
+  if (tooShortToScore(session)) {
+    session.scorecard = { tooShort: true };
+    await save();
+    scoring = false;
+    renderAll();
+    updateControls();
+    return;
+  }
   el.scorecard.replaceChildren(textEl('p', '⏳ Writing your scorecard…', 'iv-scoring'));
 
   try {
@@ -278,13 +304,25 @@ async function runTurn(event, codeOverride) {
     session.stage = event === 'timeup' ? 'feedback' : result.stage;
     if (result.hintGiven) session.hintsGiven++;
     reply = result.reply;
+    // The clock starts when the interviewer first speaks — time spent waiting on "server busy" isn't counted
+    if (reply && !session.history.some(h => h.role === 'interviewer')) {
+      session.startedAt = Date.now();
+      session.lastActivityAt = session.lastCodeCheckAt = session.startedAt;
+    }
     if (reply) addMessage('interviewer', reply, { hint: result.hintGiven });
     markActivity();   // the idle clock restarts after the interviewer speaks
     await save();
     setStatus('');
   } catch (e) {
     if (quiet(event)) { console.warn('LeetHint: interviewer check-in skipped →', e.message); return; }
-    if (e.code === 'trial_used') setStatus(`⏳ ${e.message}`, () => ctx.openKeySettings?.(), 'Add a free key');
+    if (e.code === 'trial_used' || e.daily) {
+      setStatus(`⏳ ${e.message}`, () => ctx.openKeySettings?.(e.message), e.daily ? 'Change key' : 'Add a free key');
+      ctx.openKeySettings?.(e.message);
+    }
+    else if (e.code === 'interviews_full') {
+      const ownKey = () => { ctx.openKeySettings?.(); setStatus('🔑 Once your key is saved, tap Start.', () => queueTurn(event), 'Start'); };
+      setStatus(`⏳ ${e.message}`, ownKey, 'Use my own key', { label: 'Try again', onClick: () => queueTurn(event) });
+    }
     else setStatus(`⚠️ ${e.message}`, () => queueTurn(event));
     return;
   } finally {
@@ -353,6 +391,8 @@ function stopTicking() {
 
 function tick() {
   if (!session || session.ended) return stopTicking();
+  // Not begun yet (e.g. waiting on "server busy"): the clock stands still
+  if (!session.history.some(h => h.role === 'interviewer')) return renderTimer(durationMs());
   const now = Date.now();
   const left = Math.max(0, durationMs() - (now - session.startedAt));
   renderTimer(left);
@@ -432,6 +472,8 @@ function handleMicError(kind) {
     openMicPermissionPage();
   } else if (kind === 'network') {
     ctx.showToast('🎙️ Voice recognition needs an internet connection');
+  } else if (kind === 'no-mic') {
+    ctx.showToast('🎙️ No microphone found — plug one in, or type your answer');
   } else if (kind === 'unsupported') {
     ctx.showToast('Voice answers are not supported here — type your answer instead');
   }
@@ -439,8 +481,9 @@ function handleMicError(kind) {
 
 async function toggleMute() {
   setMuted(!isMuted());
-  el.mute.textContent = isMuted() ? '🔇' : '🔊';
+  setIcon(el.mute, isMuted() ? 'muted' : 'sound');
   el.mute.title = isMuted() ? 'Unmute interviewer' : 'Mute interviewer';
+  el.mute.setAttribute('aria-label', el.mute.title);
   await chrome.storage.local.set({ [MUTE_KEY]: isMuted() });
 }
 
@@ -510,14 +553,15 @@ function renderTimer(leftMs) {
   el.timer.classList.toggle('low', leftMs < 5 * 60 * 1000);
 }
 
-function setStatus(text, retry, label = 'Retry') {
+function setStatus(text, retry, label = 'Retry', second = null) {
   el.status.replaceChildren();
   if (!text) { el.status.hidden = true; return; }
   el.status.hidden = false;
   el.status.appendChild(textEl('span', text));
-  if (retry) {
-    const b = textEl('button', label, 'iv-link');
-    b.addEventListener('click', () => { setStatus(''); retry(); });
+  for (const [fn, name] of [[retry, label], [second?.onClick, second?.label]]) {
+    if (!fn) continue;
+    const b = textEl('button', name, 'iv-link');
+    b.addEventListener('click', () => { setStatus(''); fn(); });
     el.status.appendChild(b);
   }
 }
@@ -529,8 +573,12 @@ function updateControls() {
   const listening = !!listener?.active;
 
   el.inputRow.hidden = ended;
+  el.view.querySelector('.iv-live-badge')?.toggleAttribute('hidden', ended);   // not live once it has ended
+  el.view.querySelector('.iv-timer')?.classList.toggle('ended', ended);
+  el.end.classList.toggle('iv-back', !!session?.scorecard);   // a way back, not a red End
   el.mic.classList.toggle('listening', listening);
-  el.mic.textContent = speakingNow ? '⏭' : listening ? '⏹' : '🎙️';
+  setIcon(el.mic, speakingNow ? 'skip' : listening ? 'stop' : 'mic');
+  el.mic.setAttribute('aria-label', speakingNow ? 'Skip' : listening ? 'Stop and send' : 'Talk');
   el.mic.title = speakingNow ? 'Skip — stop the interviewer talking'
                : listening ? 'Stop and send' : 'Tap to talk (tap again to send), or hold to talk';
   el.live.hidden = !listening;
@@ -546,6 +594,13 @@ function updateControls() {
 
 function renderScorecard(card) {
   const wrap = document.createElement('div');
+  if (card.tooShort) {
+    wrap.appendChild(textEl('h3', 'Not scored', 'iv-card-title'));
+    wrap.appendChild(textEl('p', `This interview ended before there was enough to grade (at least ${MIN_TURNS} answers are needed), so it gets no verdict and isn't saved to your history. Start a new one when you're ready.`, 'iv-card-meta'));
+    el.scorecard.replaceChildren(wrap);
+    el.scorecard.hidden = false;
+    return;
+  }
   wrap.appendChild(textEl('h3', 'Scorecard', 'iv-card-title'));
   wrap.appendChild(textEl('span', card.signal, `iv-signal iv-signal-${card.signal.replace(/\s+/g, '-').toLowerCase()}`));
 
@@ -592,7 +647,8 @@ async function save() {
 }
 
 async function saveToHistory(s, card) {
-  const { [HISTORY_KEY]: list = [] } = await chrome.storage.local.get(HISTORY_KEY);
+  const saved = (await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY];
+  const list = Array.isArray(saved) ? saved.filter(i => i && typeof i === 'object') : [];
   list.unshift({
     slug: s.slug, title: s.title, difficulty: s.difficulty, problemNumber: s.problemNumber,
     date: s.startedAt,
@@ -600,6 +656,7 @@ async function saveToHistory(s, card) {
     hintsUsed: s.hintsGiven,
     stageReached: s.stage,
     endReason: s.endReason,
+    answers: interviewEvidence(s).turns,
     scorecard: card
   });
   await chrome.storage.local.set({ [HISTORY_KEY]: list.slice(0, MAX_SAVED) });
@@ -610,7 +667,12 @@ export async function renderInterviewHistory() {
   const listEl = $('interview-history');
   const countEl = $('interview-count');
   if (!listEl) return;
-  const { [HISTORY_KEY]: list = [] } = await chrome.storage.local.get(HISTORY_KEY);
+  const stored = (await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY];
+  const saved = Array.isArray(stored) ? stored : [];   // a damaged save starts over
+  // Interviews graded before there was anything to grade (older versions scored even an
+  // interview the free limit stopped at once): dropped
+  const list = saved.filter(realInterview);
+  if (list.length !== saved.length) await chrome.storage.local.set({ [HISTORY_KEY]: list });
   countEl.textContent = list.length;
   listEl.replaceChildren();
   if (!list.length) {

@@ -117,7 +117,7 @@ function fillCompanies() {
   for (const o of options) {
     const opt = document.createElement('option');
     opt.value = o.name;
-    opt.textContent = `${o.label} (${o.count})`;
+    opt.textContent = `${o.label} (${Number(o.count).toLocaleString()} problems)`;   // "Amazon (2015)" alone read like a year
     el.company.appendChild(opt);
   }
   if (!options.some(o => o.name === prefs.company)) prefs.company = options[0]?.name || '';

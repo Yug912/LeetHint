@@ -9,14 +9,14 @@
 // means a feature shows less, never an error.
 
 import { PATTERN_CHIPS, matchPattern, patternAccuracy, weakPatterns, canonicalPattern } from '../shared/patterns.js';
-import { tleWarning } from '../shared/complexity.js';
+import { tleWarning, AUTO_MIN_OPS } from '../shared/complexity.js';
 import { calibration, CONFIDENCE_MIN, confidenceOutcome, confidenceProgress, tiltCheck, easierProblem, dejaVu, streaks, activityDays, buildCsv } from '../shared/insights.js';
 import { localDate } from '../shared/revision.js';
 import { PROMPT_VERSION } from '../shared/prompts.js';
-import { reportHint, getInstallId, sendFeedback } from '../api/ai.js';
-import { OWN_KEY_PROVIDERS, getOwnKey, setOwnKey, testOwnKey } from '../api/direct.js';
+import { reportHint, getInstallId, sendFeedback, checkSpeedAI } from '../api/ai.js';
+import { OWN_KEY_PROVIDERS, getOwnKey, setOwnKey, testOwnKey, cleanKey, providerOfKey } from '../api/direct.js';
 import { getRemoteConfig, CONFIG_DEFAULTS } from '../api/remote.js';
-import { codeChangedMeaningfully } from '../api/interview.js';
+import { codeChangedMeaningfully, realInterview } from '../api/interview.js';
 import { readEditor } from './editor.js';
 
 const $ = id => document.getElementById(id);
@@ -25,7 +25,8 @@ let config = { ...CONFIG_DEFAULTS };
 let ownKeySet = false;
 
 const store = {
-  get: async keys => { try { return await chrome.storage.local.get(keys); } catch { return {}; } },
+  // a null in a damaged save is left out, so the reader's own default ({} / []) applies
+  get: async keys => { try { return Object.fromEntries(Object.entries(await chrome.storage.local.get(keys)).filter(([, v]) => v !== null)); } catch { return {}; } },
   set: async obj => { try { await chrome.storage.local.set(obj); } catch {} }
 };
 const push = async (key, entry, max = 500) => {
@@ -71,7 +72,7 @@ function renderTrialInfo() {
   const el = $('trial-info');
   if (!el) return;
   el.textContent = ownKeySet ? 'Using your own key — no daily limits from LeetHint.'
-    : `Free without a key: Fix ${config.trialFixesPerDay}× a day${config.interview ? `, ${config.trialInterviewsPerDay} mock interviews (${config.trialInterviewMinutes} min) a day` : ''}. Hints are always free.`;
+    : `Free without a key: ${config.trialSpeedChecksPerDay} AI speed checks and ${config.trialFixesPerDay} fixes a day${config.interview ? `, ${config.trialInterviewsPerDay} mock interviews (${config.trialInterviewMinutes} min) a day` : ''}. Hints are always free.`;
 }
 
 
@@ -83,6 +84,10 @@ let dejavuHiddenFor = '';
 
 export async function onProblemShown(problem) {
   current = problem?.slug || '';
+  // A speed check still on its way is for the previous problem: drop its answer
+  speedRun++;
+  const speedBtn = $('btn-check-speed');
+  if (speedBtn) speedBtn.disabled = false;
   hideAll();
   if (!current) return;
   await Promise.all([showPatternGuess(problem), showConfidence(problem), showDejaVu(problem), startTilt(problem)]);
@@ -350,6 +355,47 @@ function setupTle() {
 }
 
 let lastChecked = '';
+let aiShownFor = '';   // the code the AI's answer on screen is about (the automatic check leaves it alone)
+let speedRun = 0;      // a newer click wins over an older answer still on its way
+
+// Fills the box: lines of text, an optional note and an optional button
+function showSpeed({ tone, lines, note = '', action = null }) {
+  const box = $('tle-warning'), text = $('tle-text'), n = $('tle-note');
+  text.replaceChildren(...lines.flatMap((l, i) => {
+    const span = document.createElement('span');
+    span.className = i === 0 ? 'tle-head' : 'tle-line';
+    span.textContent = l;
+    return [span];
+  }));
+  n.replaceChildren(document.createTextNode(note));
+  if (action) {
+    const btn = document.createElement('button');
+    btn.className = 'link-btn tle-action';
+    btn.textContent = action.label;
+    btn.addEventListener('click', action.onClick);
+    n.append(' ', btn);
+  }
+  box.classList.toggle('ok', tone === 'ok');
+  box.classList.toggle('warn', tone === 'warn');
+  box.hidden = false;
+}
+
+const QUICK_NOTE = 'Quick estimate from your loops — not exact.';
+
+// This problem's verified solutions (the tested static file only, never live AI code): the quick
+// estimate stays quiet when it reads the user's code as no slower than these known-good ones
+function verifiedRefs(problem) {
+  const h = ctx.getHints?.();
+  if (!h || h.source !== 'static' || h.generating) return [];
+  const p = ctx.getProblem?.();
+  if (!p?.slug || p.slug !== problem?.slug) return [];
+  const all = { cpp: h.solution?.code, ...(h.translations || {}) };
+  return Object.entries(all).filter(([, code]) => typeof code === 'string' && code.trim()).map(([lang, code]) => ({ lang, code }));
+}
+
+// manual: the "Check speed" button → the in-browser estimate at once, then the AI's
+// answer for this exact code (free checks a day, unlimited with the user's own key).
+// Automatic (on Run/Submit): the in-browser estimate only, shown only when it warns.
 export async function checkSpeed({ manual = false } = {}) {
   const problem = ctx.getProblem();
   if (!problem?.slug) return;
@@ -360,12 +406,62 @@ export async function checkSpeed({ manual = false } = {}) {
     return;
   }
   lastChecked = ed.code;
-  if (!manual && ed.code === dismissedCode) return;
-  const w = tleWarning(problem.description, ed.code, ed.lang);
-  if (!w && !manual) { box.hidden = true; return; }
-  $('tle-text').textContent = w ? `⏱ ${w.message}` : '✓ No obvious time-limit risk for these constraints.';
-  box.classList.toggle('ok', !w);
-  box.hidden = false;
+  if (!manual && (ed.code === dismissedCode || ed.code === aiShownFor)) return;
+  // Automatic: only when the estimate is far over the limit (rarely wrong); otherwise silent
+  if (!manual) {
+    const far = tleWarning(problem.description, ed.code, ed.lang, { minOps: AUTO_MIN_OPS, refs: verifiedRefs(problem) });
+    if (!far) { box.hidden = true; return; }
+    aiShownFor = '';
+    showSpeed({ tone: 'bad', lines: [`⏱ ${far.message}`], note: `${QUICK_NOTE} Click "Check speed" for an exact AI check.` });
+    return;
+  }
+  // Still LeetCode's empty starter code: nothing to check (and no free AI check spent on it)
+  const squash = c => String(c || '').replace(/\s+/g, '');
+  const starter = problem.codeSnippets?.[ed.lang];
+  if (starter && squash(starter) === squash(ed.code)) {
+    showSpeed({ tone: 'warn', lines: ['✍️ Write your solution in the editor first — Check speed reads your code.'], note: '' });
+    return;
+  }
+  const w = tleWarning(problem.description, ed.code, ed.lang, { refs: verifiedRefs(problem) });
+  const quick = w ? `⏱ ${w.message}` : '✓ No obvious time-limit risk for these constraints.';
+
+  const run = ++speedRun;
+  const btn = $('btn-check-speed');
+  // no early verdict (the estimate is wrong too often): the AI answers in a few seconds
+  showSpeed({ tone: 'warn', lines: ['⏳ Checking your exact code against the constraints…'], note: 'AI check — it does not run your code.' });
+  if (btn) btn.disabled = true;
+  try {
+    const r = await checkSpeedAI(problem, ed.code, ed.lang);
+    if (run !== speedRun) return;
+    const head = r.fits === 'yes' ? `✓ Fits the time limit — ${r.time}`
+               : r.fits === 'borderline' ? `⚠ Borderline — ${r.time} may time out (especially in Python/Java)`
+               : `⏱ Likely Time Limit Exceeded — ${r.time}`;
+    const lines = [head];
+    if (r.ops) lines.push(`About ${r.ops.replace(/^about\s+/i, '').replace(/\s*(at|for) the (largest|maximum|max) input\.?\s*$/i, '').replace(/\.\s*$/, '')} at the largest input.`);
+    if (r.why) lines.push(r.why);
+    if (r.fits !== 'yes' && r.target && !/already fine/i.test(r.target)) lines.push(`Aim for: ${r.target}`);
+    aiShownFor = ed.code;
+    showSpeed({ tone: r.fits === 'yes' ? 'ok' : r.fits === 'borderline' ? 'warn' : 'bad', lines,
+                note: `Checked by AI against the constraints${ownKeySet ? ' (your own key)' : ''}${r.remembered ? ' · same code as before' : ''} — it does not run your code.` });
+  } catch (e) {
+    if (run !== speedRun) return;
+    aiShownFor = '';
+    if (e.code === 'trial_used') {
+      // limit reached: say only that — the rough loop estimate is too often wrong to show alone
+      showSpeed({ tone: 'warn', lines: ['🔒 Free AI speed checks limit reached for today.'], note: e.message,
+                  action: { label: 'Add a free key', onClick: () => openOwnKeySettings(e.message) } });
+      openOwnKeySettings(e.message);
+    } else if (e.suggestKey) {
+      // the server didn't answer in time (too busy): your own key answers straight away
+      showSpeed({ tone: 'warn', lines: ['⏳ LeetHint\'s server is busy right now.', quick], note: e.message,
+                  action: { label: 'Add a free key', onClick: () => openOwnKeySettings(e.message) } });
+    } else {
+      showSpeed({ tone: w ? 'bad' : 'ok', lines: [quick], note: `${QUICK_NOTE} (AI check unavailable: ${e.message})` });
+      if (e.ownKey && e.daily) openOwnKeySettings(e.message);   // your key's day is used up: another provider's key helps
+    }
+  } finally {
+    if (run === speedRun && btn) btn.disabled = false;
+  }
 }
 
 
@@ -576,16 +672,31 @@ function setupSettings() {
     note();
   });
 
+  $('btn-key-back')?.addEventListener('click', () => { $('own-key-reason').hidden = true; ctx.switchTab(keyBackTab); });
+
   $('btn-test-key').addEventListener('click', async () => {
-    const key = input.value.trim();
-    if (!key) { status.textContent = 'Paste a key first.'; status.className = 'settings-hint own-key-status bad'; return; }
-    status.textContent = 'Testing…';
+    if (!input.value.trim()) { status.textContent = 'Paste a key first.'; status.className = 'settings-hint own-key-status bad'; return; }
+    const key = cleanKey(input.value);
+    if (!key) { status.textContent = 'That doesn\'t look like an API key. Copy it again from the provider\'s page (only the key itself).'; status.className = 'settings-hint own-key-status bad'; return; }
+    input.value = key;
+    // A Gemini key with Groq selected (etc.): use the provider the key is for
+    const belongs = providerOfKey(key);
+    let switched = '';
+    if (belongs && belongs !== provider.value && OWN_KEY_PROVIDERS[belongs]) {
+      provider.value = belongs;
+      note();
+      switched = `This is a ${OWN_KEY_PROVIDERS[belongs].name} key, so the provider was switched to it. `;
+    }
+    status.textContent = switched + 'Testing…';
     status.className = 'settings-hint own-key-status';
     try {
-      await testOwnKey(provider.value, key);
+      const result = await testOwnKey(provider.value, key);
       await setOwnKey(provider.value, key);
       ownKeySet = true;
-      status.textContent = '✓ Key works — saved on this computer';
+      status.textContent = switched + (result === 'busy'
+        ? `✓ Key saved. ${OWN_KEY_PROVIDERS[provider.value].name} is busy for everyone right now; until it answers, Check speed and Fix use LeetHint's server.`
+        : '✓ Key works — saved on this computer');
+      if (!$('own-key-reason').hidden) $('own-key-reason-text').textContent = '✅ Key saved. Go back and try again: LeetHint\'s daily limits no longer apply.';
       status.className = 'settings-hint own-key-status ok';
       $('btn-remove-key').hidden = false;
       renderTrialInfo();
@@ -609,6 +720,7 @@ function setupSettings() {
 
   $('btn-export-csv').addEventListener('click', async () => {
     const data = await store.get(['stats', 'revisionQueue', 'interviewHistory']);
+    data.interviewHistory = (Array.isArray(data.interviewHistory) ? data.interviewHistory : []).filter(realInterview);   // not the ungraded ones
     const url = URL.createObjectURL(new Blob([buildCsv(data)], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
@@ -632,10 +744,18 @@ function setupSettings() {
 }
 
 // "Add a free key" buttons (trial used up) → the own-key settings
-export function openOwnKeySettings() {
+// reason: the limit message, shown above the form (the user was moved here from another tab)
+let keyBackTab = 'hints';
+export function openOwnKeySettings(reason = '', backTab = 'hints') {
+  const box = $('own-key-reason');
+  if (box) {
+    box.hidden = !reason;
+    $('own-key-reason-text').textContent = reason ? `🔑 ${reason}` : '';
+    keyBackTab = backTab;
+  }
   ctx.switchTab('stats');
   setTimeout(() => {
-    $('own-key-settings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $(reason ? 'own-key-reason' : 'own-key-settings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     $('own-key-input')?.focus();
   }, 50);
 }

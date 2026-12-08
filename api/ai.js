@@ -16,7 +16,7 @@
 //   CACHE_URL) → the user's own API key if set (api/direct.js) → the Worker.
 
 import { BACKEND_URL, CACHE_URL } from './config.js';
-import { buildHintsPrompt, LANGUAGES, snippetNames } from '../shared/prompts.js';
+import { buildHintsPrompt, LANGUAGES, snippetNames, parseSpeedReply } from '../shared/prompts.js';
 import { getOwnKey, callDirect } from './direct.js';
 
 export { LANGUAGES };
@@ -245,12 +245,13 @@ export function problemPayload(p) {
 // panel happens to run first. Outside the extension (tools/prefill.mjs) there
 // is no ID, and the server then treats the request like an old version's.
 let installIdPromise = null;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function getInstallId() {
   if (typeof chrome === 'undefined' || !chrome.storage?.local) return Promise.resolve('');
   installIdPromise ||= (async () => {
     try {
       const { installId } = await chrome.storage.local.get('installId');
-      if (installId) return installId;
+      if (UUID.test(installId)) return installId;   // a damaged one would read as "no ID" on the server: replaced
       const id = crypto.randomUUID();
       await chrome.storage.local.set({ installId: id });
       return id;
@@ -268,9 +269,16 @@ export async function backendHeaders(extra = {}) {
 
 // ── Waiting line ──
 // "busy" (every AI provider at its limit): wait the server's Retry-After, then
-// 10 s, 20 s, 40 s, 60 s between tries — up to 3 minutes in all, after which
+// 10 s, 20 s, 40 s, 60 s between tries — up to REPLY_LIMIT_MS (40 s) in all, after which
 // the caller falls back (hints: Chrome's built-in AI, as before).
-export const WAIT = { maxMs: 3 * 60 * 1000, sleep: ms => new Promise(r => setTimeout(r, ms)), now: () => Date.now() };
+// The longest a user waits for an answer to START (waiting in line included): past it, the server
+// is too busy right now and the user is offered their own free key instead
+export const REPLY_LIMIT_MS = 40 * 1000;
+export function serverBusy() {
+  return Object.assign(new Error("LeetHint's server is busy right now. Add your own free key (takes 2 minutes) to get answers straight away, or try again in a few minutes."),
+                       { code: 'busy', suggestKey: true });
+}
+export const WAIT = { maxMs: REPLY_LIMIT_MS, sleep: ms => new Promise(r => setTimeout(r, ms)), now: () => Date.now() };
 
 // A reply must START within headersMs; after that it may take as long as it
 // keeps streaming — it is given up only after idleMs without a single byte, or
@@ -283,8 +291,16 @@ export function nextWaitMs(tries, retryAfterSec) {
   return Math.min(60, Math.max(1, sec)) * 1000;
 }
 
+// 125 min → "in about 2 hours"; under an hour → "in 40 minutes"
+export function untilText(ms) {
+  const min = Math.max(1, Math.round(ms / 60000));
+  if (min < 60) return `in ${min} minute${min === 1 ? '' : 's'}`;
+  const h = Math.round(min / 60);
+  return `in about ${h} hour${h === 1 ? '' : 's'}`;
+}
+
 // A server reply that isn't the answer → an Error with a message for the user.
-// code: busy | rate_limited | trial_used | blocked | (none)
+// code: busy | interviews_full | rate_limited | trial_used | blocked | (none)
 export function serverError(status, body = {}) {
   const err = new Error(body.message || body.error || `LeetHint server error (${status})`);
   err.status = status;
@@ -293,6 +309,12 @@ export function serverError(status, body = {}) {
     err.message = 'High demand — every free AI model is busy right now.';
     err.retryAfter = Number(body.retryAfter) || 20;
     err.position = Number(body.position) || 0;
+  } else if (err.code === 'interviews_full') {
+    err.message = 'The interview server is busy — too many mock interviews are running right now. ' +
+                  'Use your own free key to start now (your free interviews for today are kept), or try again in a few minutes.';
+    err.retryAfter = Number(body.retryAfter) || 120;
+  } else if (status === 413) {
+    err.message = 'This is too much text for LeetHint to send (very long code or problem). Shorten your code and try again.';
   } else if (err.code === 'rate_limited') {
     err.message = 'Too many requests — try again in a minute.';
   } else if (err.code === 'trial_used') {
@@ -300,10 +322,19 @@ export function serverError(status, body = {}) {
     err.resetsAt = body.resetsAt;
     const when = body.resetsAt ? new Date(body.resetsAt) : null;
     const back = when && !isNaN(when)
-      ? `at ${when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+      ? `at ${when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true })} (${untilText(when - Date.now())})`
       : 'tomorrow';
-    err.message = body.action === 'interview'
+    const what = { interview: 'mock interviews', fix: 'fixes', speed: 'AI speed checks' }[body.action] || 'AI features';
+    err.everyone = body.scope === 'everyone';
+    // LeetHint's free AI for ALL users is used up today (many people at once) — not this user's own free uses
+    if (err.everyone) err.message = `So many people used LeetHint today that its free AI ${what} are used up for everyone. Add your own free key in 2 minutes for unlimited ${what}, or come back ${back}.`;
+    else if (body.scope === 'network') err.message = `Many people on your network (e.g. college Wi-Fi) used LeetHint's free AI ${what} today, so they're used up for this network. Add your own free key in 2 minutes for unlimited ${what}, or come back ${back}.`;
+    else err.message = body.action === 'interview'
       ? `Today's free mock interviews are used up. Add your own free key in 2 minutes for unlimited interviews, or come back ${back}.`
+      : body.action === 'fix'
+      ? `Today's free fixes are used up. Add your own free key for unlimited fixes, or come back ${back}.`
+      : body.action === 'speed'
+      ? `Today's free AI speed checks are used up. Add your own free key for unlimited checks, or come back ${back}.`
       : `Free trials are used up for today. Add a free key in 2 minutes, or come back ${back}.`;
   } else if (err.code === 'blocked') {
     err.message = 'LeetHint can’t answer requests from this browser right now.';
@@ -314,10 +345,32 @@ export function serverError(status, body = {}) {
 // One answer for an action, from the user's own key or the Worker.
 // Every caller in the extension goes through here.
 // opts.onWait({ position, waitSec }) is told while it waits in line.
+export const CODE_MAX = 40000;   // characters of the user's code: the server takes 80,000 for the whole request
 export async function route(action, problem, opts = {}) {
+  if (String(opts.code || '').length > CODE_MAX) {
+    throw Object.assign(new Error(`Your code is too long to check (over ${CODE_MAX.toLocaleString('en-US')} characters). Remove unused parts and try again.`), { code: 'too_large' });
+  }
   const ownKey = await getOwnKey();
   if (!ownKey) return callBackend(action, problem, opts);
-  const text = await callDirect(action, problemPayload(problem), opts, ownKey);
+  let text;
+  try {
+    text = await callDirect(action, problemPayload(problem), opts, ownKey);
+  } catch (e) {
+    // The user's key is out of requests (daily or per minute): LeetHint's own server answers instead,
+    // with its free daily checks. Not mid-interview: that session lives on the key it started with.
+    if (e.limited && !action.startsWith('interview')) {
+      try {
+        return await callBackend(action, problem, opts);
+      } catch (e2) {
+        if (e2.code !== 'trial_used') throw e2;
+        // Both out: say so — never "add your own key" to someone who has one
+        const err = new Error(`${e.message} LeetHint's free ${action === 'speed' ? 'speed checks' : 'requests'} for today are used up too.`);
+        Object.assign(err, { ownKey: true, limited: true, daily: e.daily, status: e.status });
+        throw err;
+      }
+    }
+    throw e;
+  }
   if (text.trim()) return text;
   if (!opts.lowEffort) return route(action, problem, { ...opts, lowEffort: true });   // all thinking, no answer
   throw new Error('The AI returned an empty reply — please retry.');
@@ -325,18 +378,21 @@ export async function route(action, problem, opts = {}) {
 
 // onText(fullTextSoFar) is called as the reply streams in
 async function callBackend(action, problem, opts = {}) {
-  const { code = '', onText, onWait, language, snippet, languages, snippets, interview, failure, reason, lowEffort = false } = opts;
+  const { code = '', onText, onWait, language, snippet, languages, snippets, interview, failure, reason, codeLanguage, lowEffort = false } = opts;
   const body = JSON.stringify({ action, problem: problemPayload(problem), code, language, snippet, languages, snippets,
-                                interview, failure, reason, lowEffort });
+                                interview, failure, reason, codeLanguage, lowEffort });
   const headers = await backendHeaders({ 'Content-Type': 'application/json' });
   const startedAt = WAIT.now();
   let res, watch;
   for (let tries = 0; ; tries++) {
-    watch = stallWatch();
+    // the answer must start within what is left of REPLY_LIMIT_MS
+    watch = stallWatch(Math.max(1000, Math.min(TIMEOUTS.headersMs, startedAt + WAIT.maxMs - WAIT.now())));
     try {
       res = await fetch(`${BACKEND_URL}/v1/generate`, { method: 'POST', headers, body, signal: watch.signal });
     } catch (e) {
+      const timedOut = watch.signal.aborted;
       watch.stop();
+      if (timedOut) throw serverBusy();   // no answer started in time
       const err = new Error('Could not reach the LeetHint server — check your connection.');
       err.offline = true;
       throw err;
@@ -344,10 +400,11 @@ async function callBackend(action, problem, opts = {}) {
     if (res.ok) break;
     watch.stop();
     const err = serverError(res.status, await res.json().catch(() => ({})));
-    // Busy → wait in line, then try again (never for rate_limited/trial_used)
-    if (err.code !== 'busy') throw err;
-    const waitMs = nextWaitMs(tries, err.retryAfter);
-    if (WAIT.now() - startedAt + waitMs > WAIT.maxMs) throw err;
+    // Busy or too many requests → wait in line, then try again (never for trial_used) — up to REPLY_LIMIT_MS
+    if (err.code !== 'busy' && err.code !== 'rate_limited') throw err;
+    // (a per-minute limit frees up gradually: tried again after 10 s, not the full minute it names)
+    const waitMs = nextWaitMs(tries, err.code === 'rate_limited' ? 10 : err.retryAfter);
+    if (WAIT.now() - startedAt + waitMs > WAIT.maxMs) throw serverBusy();
     onWait?.({ position: err.position, waitSec: Math.round(waitMs / 1000) });
     await WAIT.sleep(waitMs);
   }
@@ -377,9 +434,9 @@ async function callBackend(action, problem, opts = {}) {
 // Abort signal for one request: no headers within TIMEOUTS.headersMs, then no
 // new bytes for TIMEOUTS.idleMs, or TIMEOUTS.totalMs in all. track(res) wraps
 // the body so every chunk re-arms the idle timer.
-function stallWatch() {
+function stallWatch(headersMs = TIMEOUTS.headersMs) {
   const ctrl = new AbortController();
-  let idle = setTimeout(() => ctrl.abort(), TIMEOUTS.headersMs);
+  let idle = setTimeout(() => ctrl.abort(), headersMs);
   const total = setTimeout(() => ctrl.abort(), TIMEOUTS.totalMs);
   const arm = () => { clearTimeout(idle); idle = setTimeout(() => ctrl.abort(), TIMEOUTS.idleMs); };
   const stop = () => { clearTimeout(idle); clearTimeout(total); };
@@ -430,6 +487,20 @@ export async function readAnswerStream(res, kind, onText) {
 
 // Mock interview: one interviewer turn, the final scorecard or a summary.
 // action: 'interview_turn' | 'interview_score' | 'interview_summary'; returns the raw model text
+// AI "Check speed": will the user's own code time out? → { time, ops, fits, why, target }
+// Free checks a day on LeetHint's server, unlimited with the user's own key (route() picks).
+// Answers are remembered for this session: the same code is never sent twice.
+const speedMemo = new Map();
+export async function checkSpeedAI(problem, code, codeLanguage = 'cpp') {
+  const key = `${problem.slug}|${codeLanguage}|${code}`;
+  if (speedMemo.has(key)) return { ...speedMemo.get(key), remembered: true };
+  const out = parseSpeedReply(await route('speed', problem, { code, codeLanguage }), codeLanguage);
+  if (!out) throw new Error('The AI reply could not be read — please retry.');
+  speedMemo.set(key, out);
+  if (speedMemo.size > 50) speedMemo.delete(speedMemo.keys().next().value);
+  return out;
+}
+
 export function callInterviewer(action, problem, interview) {
   return route(action, problem, { interview });
 }
@@ -562,6 +633,8 @@ export function leadingBigO(s) {
 // The file (shared contract item 1) → the object the side panel already shows
 export function mapStaticFile(file) {
   if (!file || !Array.isArray(file.hints) || file.hints.length < 4 || !file.code?.cpp) return null;
+  // a damaged file (hints that aren't text) is treated like a missing one, never half-shown
+  if (!file.hints.slice(0, 4).every(h => typeof h === 'string' && h.trim()) || typeof file.code.cpp !== 'string') return null;
   const { cpp, ...others } = file.code;
   const note = [file.approach, file.tc && `TC ${file.tc}`, file.sc && `SC ${file.sc}`].filter(Boolean).join(' · ');
   return {
@@ -570,6 +643,8 @@ export function mapStaticFile(file) {
     optimal_tc: file.tc || '', optimal_sc: file.sc || '', sc_breakdown: file.spaceBreakdown || '',
     pattern: file.pattern || '',
     translations: Object.fromEntries(Object.entries(others).filter(([l, c]) => LANGUAGES[l] && c)),
+    // languages whose translation passed LeetCode's examples; any other is untested
+    testedLangs: Object.keys(others).filter(l => file.verified?.langs?.[l]?.ok),
     followUps: Array.isArray(file.followUps) ? file.followUps.filter(f => f?.q && f?.a).slice(0, 3) : [],
     // Feature 3: only a brute force that compiled and passed LeetCode's examples
     brute: file.brute?.verified && file.brute.code ? { code: file.brute.code, tc: leadingBigO(file.brute.tc), sc: leadingBigO(file.brute.sc), slow: file.brute.slow || '', idea: file.brute.idea || '' } : null,
@@ -581,11 +656,31 @@ export function mapStaticFile(file) {
 
 // → the mapped file, or null on any error / 404 / 4 s timeout (then the Worker
 // is asked exactly as before). An older promptVersion is still used.
+// Cloudflare Pages sometimes answers a hint file with HTTP 500 for a while (measured 2026-12-02:
+// 40 of 3,137 files, on and off); a retry a moment later usually gets it. Server errors and
+// network drops are retried 3 times (0.5 s, 1.5 s, 3 s); a 404 or a 4xx is final.
+export const HINT_RETRY_MS = [500, 1500, 3000];
+export async function fetchHintFile(url, { fetchFn = fetch, timeoutMs = 6000, sleep = ms => new Promise(r => setTimeout(r, ms)), init = {} } = {}) {
+  let res = null;
+  for (let i = 0; i <= HINT_RETRY_MS.length; i++) {
+    if (i) await sleep(HINT_RETRY_MS[i - 1]);
+    try {
+      res = await fetchFn(i ? `${url}?r=${i}` : url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      if (res.ok || (res.status >= 400 && res.status < 500)) return res;
+    } catch {
+      res = null;
+      // No connection at all: retrying only delays the "check your connection" message
+      if (globalThis.navigator?.onLine === false) return null;
+    }
+  }
+  return res;   // the last 5xx, or null after network errors
+}
+
 export async function fetchStaticHints(slug) {
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
   try {
-    const res = await fetch(`${CACHE_URL}/cache/${slug}.json`, { signal: AbortSignal.timeout(4000) });
-    if (!res.ok) return null;
+    const res = await fetchHintFile(`${CACHE_URL}/cache/${slug}.json`, { timeoutMs: 4000 });
+    if (!res?.ok) return null;
     return mapStaticFile(await res.json());
   } catch {
     return null;
@@ -596,10 +691,11 @@ export async function fetchStaticHints(slug) {
 // Verified-only mode (api/config.js VERIFIED_ONLY): tells a missing file (404:
 // not verified yet, or taken down after a report) from no connection.
 // → { hints } | { missing: true } | { offline: true }
-export async function fetchVerifiedHints(slug, { fetchFn = fetch } = {}) {
+export async function fetchVerifiedHints(slug, { fetchFn = fetch, sleep } = {}) {
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return { missing: true };
   try {
-    const res = await fetchFn(`${CACHE_URL}/cache/${slug}.json`, { signal: AbortSignal.timeout(6000), cache: 'no-cache' });
+    const res = await fetchHintFile(`${CACHE_URL}/cache/${slug}.json`, { fetchFn, init: { cache: 'no-cache' }, sleep });
+    if (!res) return { offline: true };
     if (res.status === 404) return { missing: true };
     if (!res.ok) return { offline: true };
     const hints = mapStaticFile(await res.json());
@@ -698,7 +794,11 @@ export async function generateHints(problemData, { onPartial, onWait, language =
 
 // Returns { code, tc, sc, scBreakdown, ... } — complexity describes the RETURNED code
 // failure: optional — the failing test or compile error LeetCode reported
+export const FAILURE_MAX = 3000;   // the server keeps only this much of a pasted failing test
 export async function validateSolutionCode(code, problem, failure = '') {
+  // A huge pasted test (a 10⁵-element array) must not make the request "too large", or cost
+  // own-key tokens for text the server would cut anyway
+  failure = String(failure || '').slice(0, FAILURE_MAX);
   // (no language option here — Fix/Generate produce the C++ reference only)
   const solved = parseSolutionResponse(await route(code ? 'fix' : 'solve', problem, { code, failure: failure || undefined }));
   if (!solved.code) throw new Error('The AI returned no code — please retry.');
@@ -813,8 +913,19 @@ const SUPERSCRIPTS = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', 
 
 const WORDS = { constant: '1', linear: 'n', linearithmic: 'nlogn', quadratic: 'n^2', cubic: 'n^3', logarithmic: 'logn' };
 
+// A multi-letter variable name (max_days, maxValue, word_len) → ONE variable: a private-use
+// character chosen from the name itself, so the same name maps the same way on both sides
+const nameVar = name => String.fromCharCode(0xE000 + ([...name.toLowerCase()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 6000));
+const LONG_NAME = /\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b|\b[a-z]{2,}[A-Z][A-Za-z0-9]*\b/g;   // max_days, maxValue (not nL = n·L)
+
 function normalizeComplexity(input) {
-  let s = String(input || '').trim();
+  // (a camelCase run that contains log/sqrt/min/max is formula text — nlogV, logN — not a name)
+  let s = String(input || '').trim()
+    .replace(/^\$+|\$+$/g, '').replace(/\\sqrt\s*\{([^{}]*)\}/g, 'sqrt($1)').replace(/\^\s*\{([^{}]*)\}/g, '^($1)')   // LaTeX: $…$, \sqrt{n}, n^{2}
+    .replace(/\\(log|ln|lg|sqrt|min|max|cdot|times)(?![a-z])/g, (_, w) => ({ cdot: '·', times: '×' })[w] || w)   // LaTeX: \log n, n \cdot m
+    .replace(/\balpha\s*\(/gi, 'α(')
+    .replace(/\blog\s*\(\s*([A-Za-z])\s*\)/g, 'log $1')   // log(n) = log n, also when the rest can't be parsed
+    .replace(LONG_NAME, n => !n.includes('_') && /log|sqrt|min|max|ln/i.test(n) ? n : nameVar(n));
   // Unwrap O(...) / Θ(...) / Ω(...) if the user or model included it
   const m = s.match(/^[OoΘθΩ]\s*\(([\s\S]*)\)$/);
   if (m) s = m[1];
@@ -923,7 +1034,8 @@ function canonFactor(s, pos) {
   const rest = s.slice(pos.i);
 
   // min(m,n) / max(m,n) — kept as one opaque factor, arguments sorted
-  const mm = rest.match(/^(min|max)\(/);
+  // α(n) (inverse Ackermann) and C(n, k) / binom(n, k) are opaque the same way
+  const mm = rest.match(/^(min|max|α|binom)\(/) || rest.match(/^(c)\((?=[^()]*,)/);
   if (mm) {
     pos.i += mm[0].length;
     const args = [];
@@ -995,7 +1107,7 @@ function canonFactor(s, pos) {
   }
 
   // Single-letter variable, optional ^exp and optional !
-  if (/[a-z]/.test(s[pos.i])) {
+  if (/[a-z\uE000-\uF8FF]/.test(s[pos.i])) {
     const v = s[pos.i++];
     const e = readExponent(s, pos);
     if (s[pos.i] === '!') { pos.i++; return factorOf({ other: [`${v}!`] }); }

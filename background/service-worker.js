@@ -8,7 +8,8 @@
 import { planQueue, migrateQueue, localDate, DEFAULT_DAILY_LIMIT } from '../shared/revision.js';
 
 // ─────────────────────────────────────────────
-// SIDE PANEL — per tab, only on LeetCode problem pages
+// SIDE PANEL — per tab, on leetcode.com (problem pages show hints; the home page,
+// problem list etc. show "open a problem" plus Revision, Companies and Stats)
 // The panel is DISABLED globally and enabled per tab. A tab-specific panel
 // is hidden automatically when you switch to another tab (e.g. a new tab)
 // and comes back when you return. Opening it with { windowId } instead would
@@ -16,10 +17,11 @@ import { planQueue, migrateQueue, localDate, DEFAULT_DAILY_LIMIT } from '../shar
 // ─────────────────────────────────────────────
 const PANEL_PATH = 'sidepanel/sidepanel.html';
 const isProblemUrl = url => /^https:\/\/leetcode\.com\/problems\/[^/?#]+/.test(url || '');
+const isLeetCodeUrl = url => /^https:\/\/leetcode\.com(\/|$)/.test(url || '');
 
 function syncPanelForTab(tabId, url) {
   return chrome.sidePanel.setOptions(
-    isProblemUrl(url) ? { tabId, path: PANEL_PATH, enabled: true } : { tabId, enabled: false }
+    isLeetCodeUrl(url) ? { tabId, path: PANEL_PATH, enabled: true } : { tabId, enabled: false }
   ).catch(() => {});   // tab may have closed meanwhile
 }
 
@@ -39,20 +41,23 @@ chrome.runtime.onStartup.addListener(initPanels);
 chrome.runtime.onInstalled.addListener(async () => {
   try {
     const { installId } = await chrome.storage.local.get('installId');
-    if (!installId) await chrome.storage.local.set({ installId: crypto.randomUUID() });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(installId)) await chrome.storage.local.set({ installId: crypto.randomUUID() });
   } catch (e) {
     console.warn('LeetHint SW: could not create the install ID', e.message);
   }
 });
 
-// Open the panel for THIS tab when the icon is clicked on a LeetCode problem.
+// Open the panel for THIS tab when the icon is clicked on any LeetCode page.
 // Not awaited before open(): sidePanel.open() must run while the click still
 // counts as a user gesture. Both calls are queued in order.
 chrome.action.onClicked.addListener((tab) => {
-  if (!isProblemUrl(tab.url)) return;
+  if (!isLeetCodeUrl(tab.url)) return;
   chrome.sidePanel.setOptions({ tabId: tab.id, path: PANEL_PATH, enabled: true });
   chrome.sidePanel.open({ tabId: tab.id }).catch(e => console.warn('LeetHint SW: could not open panel', e.message));
 });
+
+// Slug of the last problem the history listener loaded (reset when the tab leaves problems)
+let lastDetectedSlug = '';
 
 // Keep each tab's panel in step with its URL — including in-page (SPA)
 // navigation, which changes the URL without a 'complete' load
@@ -65,6 +70,9 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   // Only send NO_PROBLEM if this tab explicitly navigated to a non-LeetCode URL
   // (Don't fire on tab switches — only on actual page navigations)
   if (!isProblemUrl(url) && url && !url.startsWith('chrome://') && !url.startsWith('chrome-extension://')) {
+    // The history listener below only sees /problems/ URLs, so reset here: going
+    // problem A → home → problem A in-page must load A again, not skip it as "same"
+    lastDetectedSlug = '';
     await chrome.storage.local.remove('currentProblem');
     chrome.runtime.sendMessage({ type: 'NO_PROBLEM', tabId }).catch(() => {});
   }
@@ -78,7 +86,6 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 // tabs.onUpdated with status:'complete' does NOT fire for SPA navigation.
 // ─────────────────────────────────────────────
 
-let lastDetectedSlug = '';
 
 // Get problem data from the tab's content script, injecting it first if it
 // isn't there (e.g. tab opened before the extension was installed/reloaded).
@@ -86,14 +93,14 @@ let lastDetectedSlug = '';
 async function askContentScript(tabId) {
   try {
     const res = await chrome.tabs.sendMessage(tabId, { type: 'GET_PROBLEM_DATA' });
-    if (res?.data?.title) return res.data;
+    if (res?.data?.title || res?.data?.notFound) return res.data;
   } catch (e) {
     console.log('LeetHint SW: content script not ready, injecting...');
     await chrome.scripting.executeScript({ target: { tabId }, files: ['shared/problem-data.js', 'content/content.js'] }).catch(() => {});
   }
   for (let attempt = 0; attempt < 8; attempt++) {
     const res = await chrome.tabs.sendMessage(tabId, { type: 'GET_PROBLEM_DATA' }).catch(() => null);
-    if (res?.data?.title) return res.data;
+    if (res?.data?.title || res?.data?.notFound) return res.data;
     await new Promise(r => setTimeout(r, 150));
   }
   return null;
@@ -102,7 +109,15 @@ async function askContentScript(tabId) {
 chrome.webNavigation.onHistoryStateUpdated.addListener(async (details) => {
   const url  = details.url || '';
   const match = url.match(/leetcode\.com\/problems\/([^/?#]+)/);
-  if (!match) return;
+  if (!match) {
+    // Left the problem (home page, problem list…): coming back to the SAME problem must load it again
+    if (lastDetectedSlug && isLeetCodeUrl(url)) {
+      lastDetectedSlug = '';
+      await chrome.storage.local.remove('currentProblem');
+      chrome.runtime.sendMessage({ type: 'NO_PROBLEM', tabId: details.tabId }).catch(() => {});
+    }
+    return;
+  }
 
   const newSlug = match[1].toLowerCase();
   if (newSlug === lastDetectedSlug) return;   // Same problem — ignore
@@ -180,6 +195,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         // ── SLOW PATH: storage empty — ask content script directly ──
         const data = await askContentScript(tab.id);
+        if (data?.notFound) {   // LeetCode says there's no such problem
+          await chrome.storage.local.remove('currentProblem');
+          sendResponse({ success: true, data: null, notFound: true });
+          return;
+        }
         if (data?.title) {
           await chrome.storage.local.set({ currentProblem: data });
           sendResponse({ success: true, data });

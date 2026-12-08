@@ -108,7 +108,7 @@ export const COMPANY_CSV_COLUMNS = ['Rank', 'Problem', 'Difficulty', 'Frequency 
   'Solved', 'Solved via', 'Your score', 'Solved on', 'Link'];
 const cell = v => {
   const s = v === null || v === undefined ? '' : String(v);
-  const safe = /^[=+\-@]/.test(s) ? "'" + s : s;               // no spreadsheet formulas
+  const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s;               // no spreadsheet formulas
   return /[",\n\r]/.test(safe) || safe !== s ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 export function buildCompanyCsv(rows, { solved = new Set(), mine = {}, onLeetCode = new Set() } = {}) {
