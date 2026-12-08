@@ -1,0 +1,40 @@
+{
+  "slug": "exam-room",
+  "title": "Exam Room",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-01",
+  "generatedBy": "adaption:glm-5.3-flash",
+  "pattern": "Interval Max-Heap with Lazy Deletion + Ordered Set",
+  "tc": "O(log m)",
+  "sc": "O(m)",
+  "spaceBreakdown": "- std::set<int> seats: one entry per occupied seat → O(m)\n- priority_queue of gap tuples: at most 2 pushes per seat() + 1 per leave(), each popped at most once → O(m)\n- no recursion → O(1) stack\n- not counted: LeetCode's own driver input",
+  "approach": "The key insight is that a new student only ever sits inside one of the empty gaps between adjacent occupied seats (with virtual seats -1 and n as walls), and each gap is fully described by its endpoints. Keep a max-heap of gaps keyed by (best distance, then lowest left endpoint) together with an ordered set of occupied seats; stale gaps (whose endpoints are no longer adjacent occupied seats) are skipped lazily on pop. seat() peeks the top gap, plants the seat at its midpoint (or at 0 / n-1 for wall gaps), and pushes the two sub-gaps; leave(p) erases p and pushes the merged gap of its two former neighbors. Each pushed gap is popped at most once, so every operation is O(log m) where m is the number of seated students - independent of n up to 10^9.",
+  "hints": [
+    "A new student always ends up inside one of the empty runs of seats between occupied seats (or between a wall and an occupied seat). What single number, computed from a run's two endpoints, decides which run wins - and as seats are taken and freed, how would you keep the winning run available instantly instead of rescanning every occupied seat? (Note: up to 10^4 calls, but n can be 10^9.)",
+    "Use a max-heap of gap intervals (left endpoint, right endpoint) plus an ordered set of occupied seats, discarding outdated heap entries lazily. Example: in n=10 with seats {0, 9} occupied, the gap [0,9] yields distance (9-0)/2 = 4 and seat 4; after seating 4, the gap [0,9] becomes stale and is skipped later.",
+    "seat():\n    while heap top is a stale gap (its endpoints are no longer adjacent occupied seats): pop it\n    if heap is empty: seat = 0\n    else take top gap (L, R):\n        if L is left wall: seat = 0\n        else if R is right wall: seat = n-1\n        else: seat = (L + R) / 2   (floor)\n    mark seat occupied; push gap (L, seat) and (seat, R) when they contain a free seat\nleave(p):\n    find p's left and right neighbors, remove p, push the merged gap (leftNeighbor, rightNeighbor)",
+    "**Empty room** - the very first seat() with nobody seated.\n`Input: [\"ExamRoom\",\"seat\"] [[10],[]]` → `Expected: [null,0]`\n⚠️ Bug: treating the whole row as gap (-1, 10) and computing the midpoint (-1+10)/2 = 4 → returns 4 instead of 0.\n\n**Tie must go to the lower seat** - the middle gap splits evenly.\n`Input: [\"ExamRoom\",\"seat\",\"seat\",\"seat\"] [[5],[],[],[]]` → `Expected: [null,0,4,2]`\n⚠️ Bug: using ceil((0+4)/2) = 3 for gap [0,4] → returns 3 instead of 2.\n\n**Right wall gap** - after seat 0, the best run touches seat n-1.\n`Input: [\"ExamRoom\",\"seat\",\"seat\"] [[10],[],[]]` → `Expected: [null,0,9]`\n⚠️ Bug: scoring gap [0,10] as an interior midpoint → returns 4 instead of 9.\n\n**leave must merge neighbors** - trace seat×4 (0,9,4,2), leave(4), seat.\n`Input: [\"ExamRoom\",\"seat\",\"seat\",\"seat\",\"seat\",\"leave\",\"seat\"] [[10],[],[],[],[],[4],[]]` → `Expected: [null,0,9,4,2,null,5]`\n⚠️ Bug: leaving stale child gaps [2,4] and [4,9] in the heap as valid after leave(4) → top distance 2 picks seat 6 instead of 5."
+  ],
+  "followUps": [
+    {
+      "q": "What if the number of calls grows to 10^7 while n stays 10^9 - does your solution still fit in memory?",
+      "a": "Yes. Memory is O(m) in the number of occupied seats, completely independent of n, since we never allocate anything per seat of the row. Time stays O(log m) per call, so 10^7 calls run comfortably."
+    },
+    {
+      "q": "What if leave(p) could be called for a seat p that is not occupied?",
+      "a": "First check whether p is in the ordered set and return immediately if it is not; that check is O(log m). The rest of the leave logic is unchanged."
+    },
+    {
+      "q": "What if the seats are arranged in a circle instead of a row?",
+      "a": "Keep the same gap heap, but the two seats adjacent to position 0 form one wrapping gap whose distance and midpoint must be computed modulo n (splitting it into two linear pieces when it is seated or merged). Complexity stays O(log m) per operation with the same lazy-deletion validity checks."
+    }
+  ],
+  "code": {
+    "cpp": "class ExamRoom {\npublic:\n    ExamRoom(int n) : n(n) {}\n    \n    int seat() {\n        while (!pq.empty() && !valid(get<1>(pq.top()), get<2>(pq.top()))) pq.pop();\n        int x;\n        if (pq.empty()) {\n            x = 0;\n        } else {\n            auto t = pq.top(); pq.pop();\n            int s = get<1>(t), e = get<2>(t);\n            if (s == -1) x = 0;\n            else if (e == n) x = n - 1;\n            else x = (s + e) / 2;\n        }\n        seats.insert(x);\n        auto it = seats.find(x);\n        int L = (it == seats.begin()) ? -1 : *prev(it);\n        int R = (next(it) == seats.end()) ? n : *next(it);\n        if (L == -1) { if (x >= 1) pq.push(make_tuple(-x, -1, x)); }\n        else if (x - L >= 2) pq.push(make_tuple(-(x - L) / 2, L, x));\n        if (R == n) { if (x <= n - 2) pq.push(make_tuple(-(n - 1 - x), x, n)); }\n        else if (R - x >= 2) pq.push(make_tuple(-(R - x) / 2, x, R));\n        return x;\n    }\n    \n    void leave(int p) {\n        auto it = seats.find(p);\n        int L = (it == seats.begin()) ? -1 : *prev(it);\n        int R = (next(it) == seats.end()) ? n : *next(it);\n        seats.erase(it);\n        if (L == -1 && R == n) return; // room is now empty\n        if (L == -1) { if (R >= 1) pq.push(make_tuple(-R, -1, R)); }\n        else if (R == n) { if (L <= n - 2) pq.push(make_tuple(-(n - 1 - L), L, n)); }\n        else if (R - L >= 2) pq.push(make_tuple(-(R - L) / 2, L, R));\n    }\n    \nprivate:\n    int n;\n    set<int> seats;\n    // min-heap on tuple (-dist, left, right): top = largest dist, tie -> smallest left\n    priority_queue<tuple<int,int,int>, vector<tuple<int,int,int>>, greater<tuple<int,int,int>>> pq;\n    \n    bool valid(int s, int e) {\n        if (s == -1) return !seats.empty() && *seats.begin() == e;\n        if (e == n) return !seats.empty() && *seats.rbegin() == s;\n        auto it = seats.find(s);\n        return it != seats.end() && next(it) != seats.end() && *next(it) == e;\n    }\n};\n\n/**\n * Your ExamRoom object will be instantiated and called as such:\n * ExamRoom* obj = new ExamRoom(n);\n * int param_1 = obj->seat();\n * obj->leave(p);\n */"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2
+  }
+}

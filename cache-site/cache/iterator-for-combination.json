@@ -1,0 +1,40 @@
+{
+  "slug": "iterator-for-combination",
+  "title": "Iterator for Combination",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-01",
+  "generatedBy": "adaption:glm-5.3-flash",
+  "pattern": "Lazy Combination Iterator (odometer index increment)",
+  "tc": "O(k)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- vector<int> idx: k entries → O(k)\n- string built per next(): length k, reused → O(k)\n- no recursion, no other containers\n- not counted: input string, returned string",
+  "approach": "Keep the current combination as k indices into the sorted string. next() returns the string built from the current indices, then advances the indices like an odometer: find the rightmost index that can still grow, increment it, and reset all later indices to consecutive values. hasNext() simply checks whether the first index is still below n-k. This is the standard lazy next-combination iterator - no precomputation needed.",
+  "hints": [
+    "The characters are given already sorted and distinct - what does the sequence \"ab, ac, bc\" for (\"abc\", 2) look like if you write each combination's positions as index tuples?\n(Constraint: characters.length ≤ 15, so k ≤ 15 too.)",
+    "Store the current combination as k indices and advance them like an odometer. For \"abc\",2: [0,1] → \"ab\", becomes [0,2] → \"ac\", becomes [1,2] → \"bc\", then no move is possible.",
+    "idx = [0,1,...,k-1]\nnext():\n  s = characters[idx[0]] + ... + characters[idx[k-1]]\n  i = k-1\n  while i >= 0 and idx[i] == n-k+i: i = i-1\n  idx[i] = idx[i]+1\n  for j from i+1 to k-1: idx[j] = idx[j-1]+1\n  return s\nhasNext():\n  return idx[0] != n-k",
+    "**Smallest input** - k = n = 1, only one combination exists.\n`CombinationIterator(\"a\", 1)`, next() → `Expected: \"a\"`, hasNext() → `Expected: false`\n⚠️ Bug: checking hasNext() as `idx[k-1] < n-1` instead of `idx[0] < n-k` → after returning \"a\" it reports true, and a further next() reads idx out of range.\n\n**First call must not advance** - next() must return the combination stored at construction before moving.\n`CombinationIterator(\"abc\", 2)`, first next() → `Expected: \"ab\"`\n⚠️ Bug: incrementing indices before building the string → first call returns \"ac\".\n\n**Last combination** - the final one is the last k characters of the string.\n`CombinationIterator(\"abc\", 2)`, third next() → `Expected: \"bc\"`, hasNext() → `Expected: false`\n⚠️ Bug: loop condition `idx[i] < n-1` for all i instead of `idx[i] < n-k+i` → after \"bc\" it produces a duplicate or out-of-range index.\n\n**Rightmost reset** - when an index moves, all later indices must restart consecutively after it.\n`CombinationIterator(\"abcd\", 3)`, sequence of next() → `Expected: \"abc\", \"abd\", \"acd\", \"bcd\"`\n⚠️ Bug: only incrementing idx[k-1] each time (never carrying) → after \"abd\" it returns \"abe\" logic fails / repeats \"abd\" instead of \"acd\"."
+  ],
+  "followUps": [
+    {
+      "q": "What if characters could be up to 10^5 long but combinationLength is small?",
+      "a": "The lazy iterator still works unchanged: each next() is O(k) plus O(1) index arithmetic on the long string, and space stays O(k). Precomputing all C(n,k) strings would be impossible, which is exactly why the lazy approach is preferred."
+    },
+    {
+      "q": "How would you implement prev() to iterate in reverse lexicographical order?",
+      "a": "Start from indices [n-k, ..., n-1] and mirror the odometer: find the rightmost index that can decrease, decrement it, and set each later index to the largest value strictly greater than its predecessor. Each prev() is still O(k)."
+    },
+    {
+      "q": "Can you make next() O(1) amortized instead of O(k)?",
+      "a": "Yes - precompute all C(n,k) combinations once with DFS/backtracking and store them, giving O(1) per next() with a pointer. The cost moves to O(C(n,k)·k) preprocessing time and O(C(n,k)·k) space, which is fine for n ≤ 15 but not for large n."
+    }
+  ],
+  "code": {
+    "cpp": "class CombinationIterator {\n    string chars;\n    int k, n;\n    vector<int> idx;\n    bool done;\npublic:\n    CombinationIterator(string characters, int combinationLength) {\n        chars = characters;\n        n = chars.size();\n        k = combinationLength;\n        idx.resize(k);\n        for (int i = 0; i < k; i++) idx[i] = i;\n        done = false;\n    }\n    \n    string next() {\n        string s;\n        s.reserve(k);\n        for (int i = 0; i < k; i++) s.push_back(chars[idx[i]]);\n        int i = k - 1;\n        while (i >= 0 && idx[i] == n - k + i) i--;\n        if (i < 0) {\n            done = true;\n        } else {\n            idx[i]++;\n            for (int j = i + 1; j < k; j++) idx[j] = idx[j - 1] + 1;\n        }\n        return s;\n    }\n    \n    bool hasNext() {\n        return !done && idx[0] <= n - k;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2
+  }
+}

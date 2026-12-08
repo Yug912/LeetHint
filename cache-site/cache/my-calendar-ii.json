@@ -1,0 +1,53 @@
+{
+  "slug": "my-calendar-ii",
+  "title": "My Calendar II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-01",
+  "generatedBy": "adaption:deepseek-v4-flash",
+  "pattern": "Dynamic Segment Tree (lazy propagation)",
+  "tc": "O(n log V)",
+  "sc": "O(n log V)",
+  "spaceBreakdown": "- dynamically allocated segment tree nodes: each book touches O(log V) nodes per level path, up to O(n log V) nodes total → O(n log V)\n- recursion call-stack depth: O(log V) per query/update call\n- not counted: input arguments",
+  "approach": "Model time as a range [0, 10^9] and track how many events cover each point; a booking is valid iff the maximum coverage on [start, end) is < 2. A dynamic (lazily created) segment tree with range-add and range-max supports both the check and the +1 update in O(log V) per booking, so no O(n) scan of existing events is needed. Correctness follows because triple booking occurs exactly when some point reaches coverage 3, which the max query detects before applying the increment.",
+  "hints": [
+    "When a new event arrives, what single number about the time range [startTime, endTime) decides whether accepting it creates a triple booking - and could you answer that question without ever comparing against every stored event?",
+    "Use a dynamic segment tree over [0, 10^9] with range-add and range-max. For book(5, 15) in the example, the point 10 already has coverage 2 (from [10,20] and [10,40]), so the max on [5,15) is 2 → reject.",
+    "book(s, e):\n  if tree.max_query(s, e) >= 2: return false\n  tree.range_add(s, e, +1)\n  return true\n\nnode stores: max coverage (val), pending add (lazy), left/right child pointers created on demand\npush: apply lazy to children, clear it\nupdate: fully covered → apply add; else push, recurse into halves, recombine val = max(children)\nquery: fully covered → return val; else push, recurse, return max of halves",
+    "**Boundary touch** - events sharing only an endpoint don't overlap since intervals are half-open.\n`Input: [\"MyCalendarTwo\",\"book\",\"book\"] [[],[10,20],[20,30]]` → `Expected: [null,true,true]`\n⚠️ Bug: treating the tree range as closed [lo,hi] with overlap test `r < lo || l > hi` (inclusive ends) → the second book sees coverage 1 at point 20 and still books, but a third [20,30] would then wrongly return true instead of false.\n\n**Triple booking exactly at a shared point** - three intervals meeting at one instant must be rejected.\n`Input: [\"MyCalendarTwo\",\"book\",\"book\",\"book\"] [[],[10,20],[10,20],[10,20]]` → `Expected: [null,true,true,false]`\n⚠️ Bug: checking max > 2 instead of >= 2 before adding → returns true on the third call.\n\n**Large coordinates** - ends reach 10^9, near int limits when computing midpoints.\n`Input: [\"MyCalendarTwo\",\"book\"] [[],[999999999,1000000000]]` → `Expected: [null,true]`\n⚠️ Bug: using int for lo/hi/mid with hi initialized to 10^9 and mid = (lo+hi)/2 is fine, but initializing hi to 2*10^9 in int overflows → wrong partitioning or crash.\n\n**Duplicate identical bookings** - the same interval booked twice is a double booking, still allowed.\n`Input: [\"MyCalendarTwo\",\"book\",\"book\",\"book\"] [[],[5,10],[5,10],[5,10]]` → `Expected: [null,true,true,false]`\n⚠️ Bug: storing events in a set that deduplicates identical intervals → the third book returns true instead of false.\n\n**Rejected booking must not mutate the tree** - a failed book leaves coverage unchanged.\n`Input: [\"MyCalendarTwo\",\"book\",\"book\",\"book\",\"book\"] [[],[10,20],[10,40],[5,15],[5,10]]` → `Expected: [null,true,true,false,true]`\n⚠️ Bug: applying the +1 update before the max check (or not undoing it) → the fourth book returns false instead of true."
+  ],
+  "followUps": [
+    {
+      "q": "What if we must support K-ary bookings (reject the (K+1)-th overlap) for arbitrary K?",
+      "a": "Keep the same dynamic segment tree; the check becomes max >= K and the update is still +1, so each book stays O(log V) time and O(log V) new nodes. Only the threshold constant changes."
+    },
+    {
+      "q": "What if we must also support a cancel(startTime, endTime) operation?",
+      "a": "Apply a range-add of -1 with the same lazy segment tree; coverage never goes negative if cancels only remove previously booked events. Time and space stay O(log V) per operation."
+    },
+    {
+      "q": "What if coordinates arrive as a stream and memory is capped well below O(n log V)?",
+      "a": "Compress coordinates offline if all queries are known, giving an O(n log n) static tree with O(n) nodes; otherwise fall back to the two-list approach (single/double booked intervals) at O(n) time per book and O(n) space."
+    }
+  ],
+  "code": {
+    "cpp": "class MyCalendarTwo {\n    struct Node {\n        int val, lazy;\n        Node *l, *r;\n        Node() : val(0), lazy(0), l(nullptr), r(nullptr) {}\n    };\n    Node* root = nullptr;\n    static const long long LO = 0, HI = 1000000000;\n\n    void apply(Node*& n, int v) {\n        if (!n) n = new Node();\n        n->val += v;\n        n->lazy += v;\n    }\n    void push(Node*& n) {\n        if (!n) n = new Node();\n        if (n->lazy) {\n            apply(n->l, n->lazy);\n            apply(n->r, n->lazy);\n            n->lazy = 0;\n        }\n    }\n    int query(Node*& n, long long lo, long long hi, long long l, long long r) {\n        if (!n || r <= lo || hi <= l) return 0;\n        if (l <= lo && hi <= r) return n->val;\n        push(n);\n        long long mid = (lo + hi) / 2;\n        return max(query(n->l, lo, mid, l, r), query(n->r, mid, hi, l, r));\n    }\n    void update(Node*& n, long long lo, long long hi, long long l, long long r, int v) {\n        if (!n) n = new Node();\n        if (r <= lo || hi <= l) return;\n        if (l <= lo && hi <= r) { apply(n, v); return; }\n        push(n);\n        long long mid = (lo + hi) / 2;\n        update(n->l, lo, mid, l, r, v);\n        update(n->r, mid, hi, l, r, v);\n        n->val = max(n->l->val, n->r->val);\n    }\npublic:\n    MyCalendarTwo() {}\n    \n    bool book(int startTime, int endTime) {\n        long long s = startTime, e = endTime;\n        if (query(root, LO, HI, s, e) >= 2) return false;\n        update(root, LO, HI, s, e, 1);\n        return true;\n    }\n};\n\n/**\n * Your MyCalendarTwo object will be instantiated and called as such:\n * MyCalendarTwo* obj = new MyCalendarTwo();\n * bool param_1 = obj->book(startTime,endTime);\n */"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 4,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-01",
+      "checkedAt": "2026-12-01T22:54:54.511Z"
+    }
+  }
+}

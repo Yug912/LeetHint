@@ -1,0 +1,80 @@
+{
+  "slug": "smallest-k-length-subsequence-with-occurrences-of-a-letter",
+  "title": "Smallest K-Length Subsequence With Occurrences of a Letter",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-02",
+  "generatedBy": "adaption:qwen3.5-397b",
+  "pattern": "Monotonic Stack",
+  "tc": "O(n)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- string stack: stores up to k characters → O(k)\n- integer variables: constant space → O(1)\n- not counted: input string s, returned string (which is the stack content)",
+  "approach": "The problem asks for the lexicographically smallest subsequence of length `k` with a constraint on the minimum count of a specific `letter`. This suggests a **Monotonic Stack** approach, similar to finding the smallest subsequence of length `k`, but with additional checks to ensure the `letter` constraint is met. We iterate through the string, maintaining a stack of characters. For each character, we pop from the stack if the top is larger than the current character, provided that popping it doesn't prevent us from forming a valid subsequence of length `k` with enough `letter`s. We also enforce a cap on the number of non-`letter` characters we can keep (`k - repetition`) to ensure space for the required `letter`s.",
+  "hints": [
+    "When building the result character by character, what condition allows you to remove a previously chosen character to make the subsequence lexicographically smaller?",
+    "Use a stack to build the subsequence. For Example 1 (\"leet\", k=3, 'e', 1), when you encounter the second 'e', consider if the 'l' before it should stay.",
+    "stack = empty\nfor each char c in s:\n  while stack not empty AND stack.top > c AND can_remove(stack.top):\n    pop stack\n  if stack.size < k:\n    push c\nreturn stack",
+    "**Exact Repetition Limit** - The result must have exactly `k` chars with at least `repetition` of `letter`.\n`Input: s = \"aa\", k = 1, letter = \"a\", repetition = 1` → `Expected: \"a\"`\n⚠️ Bug: Popping 'a' without checking if enough 'a's remain → returns \"\" (empty).\n**Non-Letter Cap** - You can only fit `k - repetition` non-`letter` characters.\n`Input: s = \"bbba\", k = 2, letter = \"a\", repetition = 1` → `Expected: \"ba\"`\n⚠️ Bug: Pushing 'b's without limit → returns \"bb\" (invalid, no 'a').\n**End Truncation** - Stack might exceed `k` if not checked during push.\n`Input: s = \"abc\", k = 2, letter = \"a\", repetition = 1` → `Expected: \"ab\"`\n⚠️ Bug: Pushing without size check → returns \"abc\" (length 3)."
+  ],
+  "followUps": [
+    {
+      "q": "What if `repetition` was exactly `k`?",
+      "a": "The problem reduces to finding the smallest subsequence of length `k` consisting only of `letter`. You would simply pick the first `k` occurrences of `letter`."
+    },
+    {
+      "q": "How would you solve this if `s` was a stream of characters?",
+      "a": "You cannot solve it optimally in one pass without knowing the total count of `letter` in advance. You would need to buffer or make two passes (one to count, one to build)."
+    },
+    {
+      "q": "What if we wanted the lexicographically *largest* subsequence?",
+      "a": "Reverse the comparison in the monotonic stack (pop when `top < c`) and adjust the constraints to ensure `letter` count is met (e.g., ensure we don't pop `letter` if we can't replace it)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string smallestSubsequence(string s, int k, char letter, int repetition) {\n        int n = s.length();\n        int total_letter = 0;\n        for (char c : s) {\n            if (c == letter) total_letter++;\n        }\n        \n        string stack;\n        int in_stack_letter = 0;\n        int max_non_letter = k - repetition;\n        \n        for (int i = 0; i < n; ++i) {\n            char c = s[i];\n            bool is_letter = (c == letter);\n            \n            while (!stack.empty()) {\n                char top = stack.back();\n                int current_size = stack.size();\n                \n                // Check if we can pop top\n                // 1. Lexicographical: top > c\n                // 2. Length: stack.size() - 1 + (n - i) >= k\n                // 3. Repetition: if top == letter, in_stack_letter - 1 + total_letter >= repetition\n                \n                bool can_pop_len = (current_size - 1 + (n - i) >= k);\n                bool can_pop_rep = true;\n                if (top == letter) {\n                    if (in_stack_letter - 1 + total_letter < repetition) {\n                        can_pop_rep = false;\n                    }\n                }\n                \n                if (top > c && can_pop_len && can_pop_rep) {\n                    if (top == letter) in_stack_letter--;\n                    stack.pop_back();\n                } else {\n                    break;\n                }\n            }\n            \n            if (stack.size() < k) {\n                if (is_letter) {\n                    stack.push_back(c);\n                    in_stack_letter++;\n                } else {\n                    // Check non-letter cap\n                    int current_non = (int)stack.size() - in_stack_letter;\n                    if (current_non < max_non_letter) {\n                        stack.push_back(c);\n                    }\n                }\n            }\n            \n            if (is_letter) total_letter--;\n        }\n        \n        return stack;\n    }\n};",
+    "python3": "class Solution:\n    def smallestSubsequence(self, s: str, k: int, letter: str, repetition: int) -> str:\n        n = len(s)\n        total_letter = 0\n        for c in s:\n            if c == letter:\n                total_letter += 1\n        \n        stack = []\n        in_stack_letter = 0\n        max_non_letter = k - repetition\n        \n        for i in range(n):\n            c = s[i]\n            is_letter = (c == letter)\n            \n            while stack:\n                top = stack[-1]\n                current_size = len(stack)\n                \n                # Check if we can pop top\n                # 1. Lexicographical: top > c\n                # 2. Length: stack.size() - 1 + (n - i) >= k\n                # 3. Repetition: if top == letter, in_stack_letter - 1 + total_letter >= repetition\n                \n                can_pop_len = (current_size - 1 + (n - i) >= k)\n                can_pop_rep = True\n                if top == letter:\n                    if in_stack_letter - 1 + total_letter < repetition:\n                        can_pop_rep = False\n                \n                if top > c and can_pop_len and can_pop_rep:\n                    if top == letter:\n                        in_stack_letter -= 1\n                    stack.pop()\n                else:\n                    break\n            \n            if len(stack) < k:\n                if is_letter:\n                    stack.append(c)\n                    in_stack_letter += 1\n                else:\n                    # Check non-letter cap\n                    current_non = len(stack) - in_stack_letter\n                    if current_non < max_non_letter:\n                        stack.append(c)\n            \n            if is_letter:\n                total_letter -= 1\n        \n        return ''.join(stack)",
+    "javascript": "/**\n * @param {string} s\n * @param {number} k\n * @param {character} letter\n * @param {number} repetition\n * @return {string}\n */\nvar smallestSubsequence = function(s, k, letter, repetition) {\n    const n = s.length;\n    let total_letter = 0;\n    for (const c of s) {\n        if (c === letter) total_letter++;\n    }\n    \n    let stack = [];\n    let in_stack_letter = 0;\n    const max_non_letter = k - repetition;\n    \n    for (let i = 0; i < n; ++i) {\n        const c = s[i];\n        const is_letter = (c === letter);\n        \n        while (stack.length > 0) {\n            const top = stack[stack.length - 1];\n            const current_size = stack.length;\n            \n            // Check if we can pop top\n            // 1. Lexicographical: top > c\n            // 2. Length: stack.length - 1 + (n - i) >= k\n            // 3. Repetition: if top == letter, in_stack_letter - 1 + total_letter >= repetition\n            \n            const can_pop_len = (current_size - 1 + (n - i) >= k);\n            let can_pop_rep = true;\n            if (top === letter) {\n                if (in_stack_letter - 1 + total_letter < repetition) {\n                    can_pop_rep = false;\n                }\n            }\n            \n            if (top > c && can_pop_len && can_pop_rep) {\n                if (top === letter) in_stack_letter--;\n                stack.pop();\n            } else {\n                break;\n            }\n        }\n        \n        if (stack.length < k) {\n            if (is_letter) {\n                stack.push(c);\n                in_stack_letter++;\n            } else {\n                // Check non-letter cap\n                const current_non = stack.length - in_stack_letter;\n                if (current_non < max_non_letter) {\n                    stack.push(c);\n                }\n            }\n        }\n        \n        if (is_letter) total_letter--;\n    }\n    \n    return stack.join('');\n};",
+    "java": "class Solution {\n    public String smallestSubsequence(String s, int k, char letter, int repetition) {\n        int n = s.length();\n        int totalLetter = 0;\n        for (int i = 0; i < n; i++) {\n            if (s.charAt(i) == letter) totalLetter++;\n        }\n        \n        StringBuilder stack = new StringBuilder();\n        int inStackLetter = 0;\n        int maxNonLetter = k - repetition;\n        \n        for (int i = 0; i < n; i++) {\n            char c = s.charAt(i);\n            boolean isLetter = (c == letter);\n            \n            while (stack.length() > 0) {\n                char top = stack.charAt(stack.length() - 1);\n                int currentSize = stack.length();\n                \n                // Check if we can pop top\n                // 1. Lexicographical: top > c\n                // 2. Length: stack.length() - 1 + (n - i) >= k\n                // 3. Repetition: if top == letter, inStackLetter - 1 + totalLetter >= repetition\n                \n                boolean canPopLen = (currentSize - 1 + (n - i) >= k);\n                boolean canPopRep = true;\n                if (top == letter) {\n                    if (inStackLetter - 1 + totalLetter < repetition) {\n                        canPopRep = false;\n                    }\n                }\n                \n                if (top > c && canPopLen && canPopRep) {\n                    if (top == letter) inStackLetter--;\n                    stack.deleteCharAt(stack.length() - 1);\n                } else {\n                    break;\n                }\n            }\n            \n            if (stack.length() < k) {\n                if (isLetter) {\n                    stack.append(c);\n                    inStackLetter++;\n                } else {\n                    // Check non-letter cap\n                    int currentNon = stack.length() - inStackLetter;\n                    if (currentNon < maxNonLetter) {\n                        stack.append(c);\n                    }\n                }\n            }\n            \n            if (isLetter) totalLetter--;\n        }\n        \n        return stack.toString();\n    }\n}",
+    "c": "char* smallestSubsequence(char* s, int k, char letter, int repetition) {\n    int n = strlen(s);\n    int total_letter = 0;\n    for (int i = 0; i < n; i++) {\n        if (s[i] == letter) total_letter++;\n    }\n    \n    char* stack = (char*)malloc(k + 1);\n    int stack_size = 0;\n    int in_stack_letter = 0;\n    int max_non_letter = k - repetition;\n    \n    for (int i = 0; i < n; i++) {\n        char c = s[i];\n        int is_letter = (c == letter);\n        \n        while (stack_size > 0) {\n            char top = stack[stack_size - 1];\n            int current_size = stack_size;\n            \n            int can_pop_len = (current_size - 1 + (n - i) >= k);\n            int can_pop_rep = 1;\n            if (top == letter) {\n                if (in_stack_letter - 1 + total_letter < repetition) {\n                    can_pop_rep = 0;\n                }\n            }\n            \n            if (top > c && can_pop_len && can_pop_rep) {\n                if (top == letter) in_stack_letter--;\n                stack_size--;\n            } else {\n                break;\n            }\n        }\n        \n        if (stack_size < k) {\n            if (is_letter) {\n                stack[stack_size++] = c;\n                in_stack_letter++;\n            } else {\n                int current_non = stack_size - in_stack_letter;\n                if (current_non < max_non_letter) {\n                    stack[stack_size++] = c;\n                }\n            }\n        }\n        \n        if (is_letter) total_letter--;\n    }\n    \n    stack[stack_size] = '\\0';\n    return stack;\n}"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:glm-5.2",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-02",
+      "checkedAt": "2026-12-02T17:07:45.477Z"
+    },
+    "langs": {
+      "python3": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      },
+      "javascript": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      },
+      "java": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      },
+      "c": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      }
+    }
+  }
+}

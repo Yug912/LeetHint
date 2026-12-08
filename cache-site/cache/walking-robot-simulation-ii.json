@@ -1,0 +1,40 @@
+{
+  "slug": "walking-robot-simulation-ii",
+  "title": "Walking Robot Simulation II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-03",
+  "generatedBy": "adaption:glm-5.3-flash",
+  "pattern": "Modular Cycle Simulation",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- integers w, h, P, total, and computed x/y/dir: O(1)\n- no containers, no recursion\n- not counted: returned vector/string",
+  "approach": "The robot only ever walks the perimeter, which is a cycle of length P = 2*(width+height) - 4. Keep the total number of steps taken; the rest r = total mod P (with r = 0 mapped to P) identifies exactly where the robot stops, and the direction is the direction of travel along the perimeter segment that cell belongs to (corners belong to the incoming segment). Each operation is O(1) arithmetic.",
+  "hints": [
+    "The robot can never leave the border cells of the grid. If you list the border cells in the order the robot visits them, after how many steps does the sequence repeat - and with num up to 10^5 across 10^4 calls, can you afford to walk step by step at all?",
+    "Treat the border as a cycle of length 2*(width+height)-4 and index cells 0..P along it starting at (0,0) heading East. In the example (6×3, P=14), after 11 total steps r=11 lands on the top row at (1,2) facing West - exactly the expected output.",
+    "P = 2*(width+height) - 4\ntotal += num on each step\nr = total mod P; if r == 0: r = P\nif r <= width-1: cell (r, 0), dir East\nelse if r <= width-1 + height-1: cell (width-1, r-(width-1)), dir North\nelse if r <= 2*width + height - 3: cell (width-1-(r-(width+height-2)), height-1), dir West\nelse: cell (0, height-1-(r-(2*width+height-3))), dir South",
+    "**Full laps landing on start** - num a multiple of P puts the robot back at (0,0) facing South (it arrived moving South), not East.\n`Robot(6,3); step(14); getPos(); getDir()` → `[0,0]`, `\"South\"`\n⚠️ Bug: mapping r=0 to index 0 with direction East → returns `\"East\"` instead of `\"South\"`.\n\n**Corner stop direction** - stopping exactly on a corner keeps the incoming direction.\n`Robot(6,3); step(5); getPos(); getDir()` → `[5,0]`, `\"East\"`\n⚠️ Bug: assigning corners to the outgoing segment → returns `\"North\"` on (5,0).\n\n**Minimum grid** - 2×2 has P=4 and every cell is a corner.\n`Robot(2,2); step(4); getPos(); getDir()` → `[0,0]`, `\"South\"`\n⚠️ Bug: a perimeter formula using 2*(w+h) (forgetting -4) gives P=8 → wrong cell after step(4).\n\n**Accumulated total overflow risk** - 10^4 calls × 10^5 steps = 10^9 total steps.\n`Robot(100,100); step(100000) repeated 10^4 times; getPos()` → valid border cell\n⚠️ Bug: storing the running total in a 16-bit or overflowing accumulator wraps → wrong cell; use a 64-bit total (10^9 fits in int but margin is thin)."
+  ],
+  "followUps": [
+    {
+      "q": "What if num can be up to 10^18?",
+      "a": "Nothing changes - keep the running total in a 64-bit integer and reduce mod P; the per-call cost stays O(1). 10^18 fits in long long without overflow."
+    },
+    {
+      "q": "What if some border cells contain obstacles the robot cannot enter (it turns in place instead)?",
+      "a": "Precompute the list of traversable border cells in order; reduce total steps modulo the count of free cells, but skipping blocked cells requires a per-lap walk, giving O(P) preprocessing and O(P) worst case per step call, O(P) space."
+    },
+    {
+      "q": "What if the robot must report its position after every single step (streaming queries)?",
+      "a": "The modular formula already answers any query in O(1) from the running total, so streaming adds nothing; total time O(Q) for Q queries and O(1) space."
+    }
+  ],
+  "code": {
+    "cpp": "class Robot {\n    int w, h, P;\n    long long total = 0;\n    int x = 0, y = 0;\n    string dir = \"East\";\n\n    void update() {\n        int r = (int)(total % P);\n        if (r == 0) r = P;\n        if (r <= w - 1) {\n            x = r; y = 0; dir = \"East\";\n        } else if (r <= w - 1 + h - 1) {\n            x = w - 1; y = r - (w - 1); dir = \"North\";\n        } else if (r <= 2 * w + h - 3) {\n            x = w - 1 - (r - (w + h - 2)); y = h - 1; dir = \"West\";\n        } else {\n            x = 0; y = h - 1 - (r - (2 * w + h - 3)); dir = \"South\";\n        }\n    }\n\npublic:\n    Robot(int width, int height) {\n        w = width;\n        h = height;\n        P = 2 * (w + h) - 4;\n    }\n\n    void step(int num) {\n        total += num;\n    }\n\n    vector<int> getPos() {\n        update();\n        return {x, y};\n    }\n\n    string getDir() {\n        update();\n        return dir;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2
+  }
+}

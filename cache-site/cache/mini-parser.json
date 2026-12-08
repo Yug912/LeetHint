@@ -8,11 +8,11 @@
   "tc": "O(n)",
   "sc": "O(n)",
   "spaceBreakdown": "- stack<NestedInteger> st: up to n entries in worst-case deeply nested input → O(n)\n- result: one NestedInteger → O(1)\n- not counted: input string s, returned NestedInteger tree",
-  "approach": "The string is a serialized nested list where `[` opens a new list and `]` closes it. We use an explicit stack of `NestedInteger` objects: on `[` push a fresh empty list, on a number parse it and append to the top of the stack, on `]` pop the finished list and either attach it to the new top or make it the final result if the stack is now empty. A single bare integer (no brackets) is parsed directly. This processes each character exactly once.",
+  "approach": "The string is a serialized nested list where `[` opens a new list and `]` closes it. We use an explicit stack of `NestedInteger` objects: on `[` push a fresh empty list, on a number parse it and append to the top of the stack, on `]` pop the finished list and either attach it to the new top or make it the final result if the stack is now empty. A single bare integer (no brackets) is parsed directly. This processes each character exactly once.\nTIME O(n) · SPACE O(n)",
   "hints": [
     "The characters `[` and `]` always appear in matched pairs, and every `[` opens a new scope while its matching `]` closes it. What does the nesting depth at any position tell you about which list a number belongs to?",
     "Use a stack of `NestedInteger` objects. On `[` push a new empty list; on `]` pop the top and add it to the new top (or keep it as the result if the stack is empty). For `\"[123,[456]]\"`, pushing on each `[` and popping on each `]` correctly nests `[456]` inside the outer list.",
-    "```\nif s[0] != '[':\n    return NestedInteger(parse_int(s))\nfor each char c in s:\n    if c == '[':  push new empty list\n    if c == ']':  top = pop; if stack empty: result = top else: stack.top.add(top)\n    if c == ',':  skip\n    else:         parse number, stack.top.add(NestedInteger(number))\nreturn result\n```",
+    "```\nif s[0] != '[':\n    return NestedInteger(parse_int(s))\ni = 0\nwhile i < len(s):\n    c = s[i]\n    if c == '[':  push new empty list; i += 1\n    else if c == ']':  top = pop; if stack empty: result = top else: stack.top.add(top); i += 1\n    else if c == ',':  i += 1\n    else:\n        j = i\n        if s[j] == '-': j += 1\n        while j < len(s) and s[j] is digit: j += 1\n        stack.top.add(NestedInteger(parse_int(s[i:j])))\n        i = j\nreturn result\n```",
     "**Bare integer** - input has no brackets at all.\n`Input: \"324\"` → `Expected: 324`\n⚠️ Bug: always pushing a list on the first character without checking for `[` → crashes or returns empty list on `\"324\"`\n\n**Negative number** - a `-` precedes digits inside a list.\n`Input: \"[-123]\"` → `Expected: [-123]`\n⚠️ Bug: only checking `isdigit` and skipping `-` → returns `[123]` instead of `[-123]`\n\n**Empty list** - consecutive `[` and `]` with no content.\n`Input: \"[]\"` → `Expected: []`\n⚠️ Bug: always calling `stack.top().add(top)` after pop without checking if stack is empty → crashes on `\"[]\"`\n\n**Deeply nested** - every `[` is immediately followed by another `[`.\n`Input: \"[[[[[1]]]]]\"` → `Expected: [[[[[1]]]]]`\n⚠️ Bug: using recursion instead of an explicit stack → stack overflow on deeply nested input of length 5×10^4\n\n**Negative at top level** - the entire input is a single negative integer.\n`Input: \"-5\"` → `Expected: -5`\n⚠️ Bug: only entering the integer-parsing branch when `s[0]` is a digit → fails to parse `\"-5\"`"
   ],
   "followUps": [
@@ -48,5 +48,17 @@
       "at": "2026-11-29",
       "checkedAt": "2026-11-29T19:34:51.773Z"
     }
+  },
+  "hintsRepaired": {
+    "at": "2026-12-02",
+    "by": "adaption:qwen3.5-397b",
+    "judges": [
+      "adaption:deepseek-v4-flash",
+      "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+    ],
+    "issues": [
+      "Hint 3 pseudocode uses `for each char` iteration but `parse number` consumes multiple digits; without explicit index skipping, this logic causes re-processing of digits if implemented literally.",
+      "Hint 3's pseudocode has a dangling `else`: the final `else` is attached to `if c == ','`, so literally for `[` and `]` it would also parse a number; it should be an `else if` chain."
+    ]
   }
 }

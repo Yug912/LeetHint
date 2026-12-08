@@ -1,0 +1,67 @@
+{
+  "slug": "the-earliest-and-latest-rounds-where-players-compete",
+  "title": "The Earliest and Latest Rounds Where Players Compete",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-02",
+  "generatedBy": "adaption:nemotron-SEA-LION-v4.8-120b-a12b",
+  "pattern": "Memoized Recursion (Bitmask Transition DP)",
+  "tc": "O(n^3 · 2^(n/2))",
+  "sc": "O(n^3)",
+  "spaceBreakdown": "- memoMin/memoMax arrays: 30·30·30 ints each → O(n^3)\n- recursion depth: one level per round, n halves each round → O(log n)\n- not counted: input, returned vector",
+  "approach": "Memoized DFS on state (n, i, j) = current round size and current positions of the two best players. In each round, position p is paired with n+1−p; players i and j always win their matches, every other pair's winner is a free choice, and the middle player (odd n) auto-advances. Enumerating all 2^(n/2) outcome masks gives the possible new positions (i' = survivors before i + 1, j' = i' + survivors between + 1); if i+j = n+1 they are paired this round. Memoizing each (n, i, j) state makes this fast since n only takes the chain ceil(n/2) values (≤5 distinct sizes for n ≤ 28).",
+  "hints": [
+    "How can we represent the state of the tournament after some rounds, given that the players are always sorted by their original indices?\nThe constraint n ≤ 28 allows a bitmask representation of the remaining players.",
+    "DP with memoization on bitmask. For n=11, initial mask 0x7FF, we pair ends and generate next masks by choosing winners of non-special matches.",
+    "dfs(mask): if a and b paired → return (1,1); else generate all next masks by choosing winners of non-special matches; for each next mask, get (e,l) and add 1; return min e, max l.",
+    "**Minimum n** - n = 2, firstPlayer = 1, secondPlayer = 2\n`Input: n = 2, firstPlayer = 1, secondPlayer = 2` → `Expected: [1,1]`\n⚠️ Bug: forgetting to check if they are paired in the current round → returns [2,2]\n\n**Middle player special** - n = 3, firstPlayer = 1, secondPlayer = 2\n`Input: n = 3, firstPlayer = 1, secondPlayer = 2` → `Expected: [2,2]`\n⚠️ Bug: treating the middle player as a match with two choices → returns [1,1] or [3,3]\n\n**Example from statement** - n = 11, firstPlayer = 2, secondPlayer = 4\n`Input: n = 11, firstPlayer = 2, secondPlayer = 4` → `Expected: [3,4]`\n⚠️ Bug: not exploring all combinations of non-special matches → returns [3,3] or [4,4]\n\n**Large n with no early meeting** - n = 28, firstPlayer = 1, secondPlayer = 28\n`Input: n = 28, firstPlayer = 1, secondPlayer = 28` → `Expected: [1,1]`\n⚠️ Bug: using recursion depth too large or stack overflow → returns wrong or TLE"
+  ],
+  "followUps": [
+    {
+      "q": "What if the tournament pairing changed to first vs second, third vs fourth, etc. (standard bracket)?",
+      "a": "The state would still be a bitmask, but the pairing logic changes to adjacent pairs. The number of reachable states remains O(2^{n/2}) and the same DP approach works with adjusted pairing."
+    },
+    {
+      "q": "What if n can be up to 10^5?",
+      "a": "The bitmask DP would be infeasible. We would need to analyze the tournament tree structure and use combinatorial reasoning to compute earliest and latest rounds directly without enumerating states, likely O(n log n) or O(n) time."
+    },
+    {
+      "q": "What if we need to return the number of distinct ways to achieve the earliest and latest rounds?",
+      "a": "We would extend the DP to count ways alongside min/max, using modulo arithmetic. The state would store a tuple (minRound, maxRound, countMin, countMax) and transitions would aggregate counts for optimal choices."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int memoMin[30][30][30], memoMax[30][30][30];\n\n    pair<int,int> dfs(int n, int i, int j) {\n        if (i + j == n + 1) return {1, 1};\n        if (memoMin[n][i][j]) return {memoMin[n][i][j], memoMax[n][i][j]};\n        int half = n / 2;\n        int nn = half + (n & 1);\n        int mid = (n + 1) / 2;\n        int bestMn = INT_MAX, bestMx = 0;\n        int total = 1 << half;\n        for (int m = 0; m < total; m++) {\n            int cb = 0, cbt = 0;\n            for (int p = 1; p <= half; p++) {\n                int q = n + 1 - p;\n                if (p == i || q == i || p == j || q == j) continue; // i or j wins this pair\n                int w = ((m >> (p - 1)) & 1) ? q : p;\n                if (w < i) cb++;\n                else if (w < j) cbt++;\n            }\n            if ((n & 1) && mid > i && mid < j) cbt++; // middle player advances between them\n            pair<int,int> r = dfs(nn, cb + 1, cb + cbt + 2);\n            if (r.first + 1 < bestMn) bestMn = r.first + 1;\n            if (r.second + 1 > bestMx) bestMx = r.second + 1;\n        }\n        memoMin[n][i][j] = bestMn;\n        memoMax[n][i][j] = bestMx;\n        return {bestMn, bestMx};\n    }\n\npublic:\n    vector<int> earliestAndLatest(int n, int firstPlayer, int secondPlayer) {\n        for (int a = 0; a < 30; a++)\n            for (int b = 0; b < 30; b++)\n                for (int c = 0; c < 30; c++) {\n                    memoMin[a][b][c] = 0;\n                    memoMax[a][b][c] = 0;\n                }\n        pair<int,int> r = dfs(n, firstPlayer, secondPlayer);\n        return {r.first, r.second};\n    }\n};",
+    "python3": "class Solution:\n    def earliestAndLatest(self, n: int, firstPlayer: int, secondPlayer: int) -> list[int]:\n        memoMin = [[[0] * 30 for _ in range(30)] for _ in range(30)]\n        memoMax = [[[0] * 30 for _ in range(30)] for _ in range(30)]\n\n        def dfs(n: int, i: int, j: int):\n            if i + j == n + 1:\n                return (1, 1)\n            if memoMin[n][i][j]:\n                return (memoMin[n][i][j], memoMax[n][i][j])\n            half = n // 2\n            nn = half + (n & 1)\n            mid = (n + 1) // 2\n            bestMn = float('inf')\n            bestMx = 0\n            total = 1 << half\n            for m in range(total):\n                cb = 0\n                cbt = 0\n                for p in range(1, half + 1):\n                    q = n + 1 - p\n                    if p == i or q == i or p == j or q == j:\n                        continue\n                    w = q if ((m >> (p - 1)) & 1) else p\n                    if w < i:\n                        cb += 1\n                    elif w < j:\n                        cbt += 1\n                if (n & 1) and mid > i and mid < j:\n                    cbt += 1\n                r = dfs(nn, cb + 1, cb + cbt + 2)\n                if r[0] + 1 < bestMn:\n                    bestMn = r[0] + 1\n                if r[1] + 1 > bestMx:\n                    bestMx = r[1] + 1\n            memoMin[n][i][j] = bestMn\n            memoMax[n][i][j] = bestMx\n            return (bestMn, bestMx)\n\n        r = dfs(n, firstPlayer, secondPlayer)\n        return [r[0], r[1]]",
+    "javascript": "/**\n * @param {number} n\n * @param {number} firstPlayer\n * @param {number} secondPlayer\n * @return {number[]}\n */\nvar earliestAndLatest = function(n, firstPlayer, secondPlayer) {\n    const memoMin = Array.from({length: 30}, () => Array.from({length: 30}, () => new Array(30).fill(0)));\n    const memoMax = Array.from({length: 30}, () => Array.from({length: 30}, () => new Array(30).fill(0)));\n\n    function dfs(n, i, j) {\n        if (i + j === n + 1) return [1, 1];\n        if (memoMin[n][i][j] !== 0) return [memoMin[n][i][j], memoMax[n][i][j]];\n        const half = Math.floor(n / 2);\n        const nn = half + (n & 1);\n        const mid = Math.floor((n + 1) / 2);\n        let bestMn = Infinity, bestMx = 0;\n        const total = 1 << half;\n        for (let m = 0; m < total; m++) {\n            let cb = 0, cbt = 0;\n            for (let p = 1; p <= half; p++) {\n                const q = n + 1 - p;\n                if (p === i || q === i || p === j || q === j) continue;\n                const w = ((m >> (p - 1)) & 1) ? q : p;\n                if (w < i) cb++;\n                else if (w < j) cbt++;\n            }\n            if ((n & 1) && mid > i && mid < j) cbt++;\n            const r = dfs(nn, cb + 1, cb + cbt + 2);\n            if (r[0] + 1 < bestMn) bestMn = r[0] + 1;\n            if (r[1] + 1 > bestMx) bestMx = r[1] + 1;\n        }\n        memoMin[n][i][j] = bestMn;\n        memoMax[n][i][j] = bestMx;\n        return [bestMn, bestMx];\n    }\n\n    const r = dfs(n, firstPlayer, secondPlayer);\n    return r;\n};",
+    "java": "class Solution {\n    int[][][] memoMin = new int[30][30][30];\n    int[][][] memoMax = new int[30][30][30];\n\n    private int[] dfs(int n, int i, int j) {\n        if (i + j == n + 1) return new int[]{1, 1};\n        if (memoMin[n][i][j] != 0) return new int[]{memoMin[n][i][j], memoMax[n][i][j]};\n        int half = n / 2;\n        int nn = half + (n & 1);\n        int mid = (n + 1) / 2;\n        int bestMn = Integer.MAX_VALUE, bestMx = 0;\n        int total = 1 << half;\n        for (int m = 0; m < total; m++) {\n            int cb = 0, cbt = 0;\n            for (int p = 1; p <= half; p++) {\n                int q = n + 1 - p;\n                if (p == i || q == i || p == j || q == j) continue;\n                int w = ((m >> (p - 1)) & 1) != 0 ? q : p;\n                if (w < i) cb++;\n                else if (w < j) cbt++;\n            }\n            if ((n & 1) != 0 && mid > i && mid < j) cbt++;\n            int[] r = dfs(nn, cb + 1, cb + cbt + 2);\n            if (r[0] + 1 < bestMn) bestMn = r[0] + 1;\n            if (r[1] + 1 > bestMx) bestMx = r[1] + 1;\n        }\n        memoMin[n][i][j] = bestMn;\n        memoMax[n][i][j] = bestMx;\n        return new int[]{bestMn, bestMx};\n    }\n\n    public int[] earliestAndLatest(int n, int firstPlayer, int secondPlayer) {\n        for (int a = 0; a < 30; a++)\n            for (int b = 0; b < 30; b++)\n                for (int c = 0; c < 30; c++) {\n                    memoMin[a][b][c] = 0;\n                    memoMax[a][b][c] = 0;\n                }\n        int[] r = dfs(n, firstPlayer, secondPlayer);\n        return new int[]{r[0], r[1]};\n    }\n}",
+    "c": "#include <stdlib.h>\n#include <limits.h>\n\ntypedef struct { int first, second; } Pair;\n\nstatic int memoMin[30][30][30];\nstatic int memoMax[30][30][30];\n\nstatic Pair dfs(int n, int i, int j) {\n    if (i + j == n + 1) {\n        Pair base = {1, 1};\n        return base;\n    }\n    if (memoMin[n][i][j]) {\n        Pair cached = {memoMin[n][i][j], memoMax[n][i][j]};\n        return cached;\n    }\n    int half = n / 2;\n    int nn = half + (n & 1);\n    int mid = (n + 1) / 2;\n    int bestMn = INT_MAX;\n    int bestMx = 0;\n    int total = 1 << half;\n    for (int m = 0; m < total; m++) {\n        int cb = 0, cbt = 0;\n        for (int p = 1; p <= half; p++) {\n            int q = n + 1 - p;\n            if (p == i || q == i || p == j || q == j) continue;\n            int w = ((m >> (p - 1)) & 1) ? q : p;\n            if (w < i) cb++;\n            else if (w < j) cbt++;\n        }\n        if ((n & 1) && mid > i && mid < j) cbt++;\n        Pair r = dfs(nn, cb + 1, cb + cbt + 2);\n        if (r.first + 1 < bestMn) bestMn = r.first + 1;\n        if (r.second + 1 > bestMx) bestMx = r.second + 1;\n    }\n    memoMin[n][i][j] = bestMn;\n    memoMax[n][i][j] = bestMx;\n    Pair result = {bestMn, bestMx};\n    return result;\n}\n\nint* earliestAndLatest(int n, int firstPlayer, int secondPlayer, int* returnSize) {\n    for (int a = 0; a < 30; a++)\n        for (int b = 0; b < 30; b++)\n            for (int c = 0; c < 30; c++) {\n                memoMin[a][b][c] = 0;\n                memoMax[a][b][c] = 0;\n            }\n    Pair r = dfs(n, firstPlayer, secondPlayer);\n    int* res = (int*)malloc(sizeof(int) * 2);\n    res[0] = r.first;\n    res[1] = r.second;\n    *returnSize = 2;\n    return res;\n}"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "langs": {
+      "python3": {
+        "ok": true,
+        "examples": "2/2",
+        "at": "2026-12-06"
+      },
+      "javascript": {
+        "ok": true,
+        "examples": "2/2",
+        "at": "2026-12-06"
+      },
+      "java": {
+        "ok": true,
+        "examples": "2/2",
+        "at": "2026-12-06"
+      },
+      "c": {
+        "ok": true,
+        "examples": "2/2",
+        "at": "2026-12-06"
+      }
+    }
+  }
+}

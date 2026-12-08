@@ -1,0 +1,80 @@
+{
+  "slug": "minimum-cost-to-set-cooking-time",
+  "title": "Minimum Cost to Set Cooking Time",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-01",
+  "generatedBy": "adaption:qwen3.5-397b",
+  "pattern": "Enumeration",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- string digits: max 4 characters → O(1)\n- recursion depth: none\n- not counted: input parameters, return value",
+  "approach": "The problem asks for the minimum cost to input a specific duration. Since the microwave interprets input as MMSS, a target duration in seconds can be represented by at most two valid pairs of (minutes, seconds): one where seconds are less than 60, and one where we borrow a minute to add 60 seconds (if valid). We calculate the typing cost for each valid pair and return the minimum.",
+  "hints": [
+    "Given that the microwave interprets the last two digits as seconds and the first two as minutes, how many distinct pairs of minutes and seconds can sum up to the same total targetSeconds?\nThe maximum allowed minutes is 99 and maximum seconds is 99.",
+    "Use simple enumeration to check all valid minute-second pairs.\nFor targetSeconds = 60, check 1 minute 0 seconds and 0 minutes 60 seconds.",
+    "function minCost(startAt, moveCost, pushCost, target):\n    min_total = infinity\n    candidates = get_valid_minute_second_pairs(target)\n    for each (m, s) in candidates:\n        cost = calculate_typing_cost(startAt, moveCost, pushCost, m, s)\n        min_total = min(min_total, cost)\n    return min_total",
+    "**Boundary Minutes** - targetSeconds requires checking if minutes exceed 99.\n`Input: startAt = 0, moveCost = 1, pushCost = 1, targetSeconds = 6039` → `Expected: 5`\n⚠️ Bug: Not checking `m <= 99` → returns `9`\n\n**Better Borrow** - borrowing a minute reduces typing cost despite same time.\n`Input: startAt = 0, moveCost = 1, pushCost = 100, targetSeconds = 60` → `Expected: 202`\n⚠️ Bug: Only checking standard division `m = target / 60` → returns `301`\n\n**Start Match** - finger starts on the first digit to be typed.\n`Input: startAt = 1, moveCost = 10, pushCost = 1, targetSeconds = 60` → `Expected: 13`\n⚠️ Bug: Always adding `moveCost` before first digit → returns `23`\n\n**Invalid Borrow** - borrowing results in negative minutes.\n`Input: startAt = 0, moveCost = 1, pushCost = 1, targetSeconds = 1` → `Expected: 2`\n⚠️ Bug: Checking borrowed pair without `m >= 0` → returns `6`"
+  ],
+  "followUps": [
+    {
+      "q": "What if the microwave supports up to 5 digits (e.g. 999 minutes)?",
+      "a": "The logic remains identical because there are still at most 2 valid (M, S) pairs for any targetSeconds, as the constraint on seconds (0-99) limits the range of M tightly. TC remains O(1)."
+    },
+    {
+      "q": "What if moveCost depends on the distance between digits (e.g. |a - b| * cost)?",
+      "a": "The cost calculation function changes to add `abs(curr - d) * moveCost` instead of a flat `moveCost`. The enumeration strategy remains the same. TC remains O(1)."
+    },
+    {
+      "q": "What if there is a 'Clear' button that resets the finger to startAt with a specific cost?",
+      "a": "We would need to consider sequences where we clear and re-type. This might require dynamic programming or BFS on the state (current time set, finger position), increasing complexity to O(targetSeconds)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minCostSetTime(int startAt, int moveCost, int pushCost, int targetSeconds) {\n        int min_cost = 2147483647;\n        \n        int m1 = targetSeconds / 60;\n        int s1 = targetSeconds % 60;\n        if (m1 <= 99 && s1 <= 99) {\n            min_cost = min(min_cost, getCost(startAt, moveCost, pushCost, m1, s1));\n        }\n        \n        int m2 = m1 - 1;\n        int s2 = s1 + 60;\n        if (m2 >= 0 && m2 <= 99 && s2 <= 99) {\n            min_cost = min(min_cost, getCost(startAt, moveCost, pushCost, m2, s2));\n        }\n        \n        return min_cost;\n    }\n\nprivate:\n    int getCost(int startAt, int moveCost, int pushCost, int m, int s) {\n        int val = m * 100 + s;\n        string digits = to_string(val);\n        int cost = 0;\n        int curr = startAt;\n        for (char c : digits) {\n            int d = c - '0';\n            if (curr != d) {\n                cost += moveCost;\n                curr = d;\n            }\n            cost += pushCost;\n        }\n        return cost;\n    }\n};",
+    "python3": "class Solution:\n    def minCostSetTime(self, startAt: int, moveCost: int, pushCost: int, targetSeconds: int) -> int:\n        min_cost = 2147483647\n\n        m1 = targetSeconds // 60\n        s1 = targetSeconds % 60\n        if m1 <= 99 and s1 <= 99:\n            min_cost = min(min_cost, self._getCost(startAt, moveCost, pushCost, m1, s1))\n\n        m2 = m1 - 1\n        s2 = s1 + 60\n        if m2 >= 0 and m2 <= 99 and s2 <= 99:\n            min_cost = min(min_cost, self._getCost(startAt, moveCost, pushCost, m2, s2))\n\n        return min_cost\n\n    def _getCost(self, startAt: int, moveCost: int, pushCost: int, m: int, s: int) -> int:\n        val = m * 100 + s\n        digits = str(val)\n        cost = 0\n        curr = startAt\n        for c in digits:\n            d = ord(c) - ord('0')\n            if curr != d:\n                cost += moveCost\n                curr = d\n            cost += pushCost\n        return cost",
+    "javascript": "/**\n * @param {number} startAt\n * @param {number} moveCost\n * @param {number} pushCost\n * @param {number} targetSeconds\n * @return {number}\n */\nvar minCostSetTime = function(startAt, moveCost, pushCost, targetSeconds) {\n    let min_cost = 2147483647;\n    \n    const getCost = (startAt, moveCost, pushCost, m, s) => {\n        const val = m * 100 + s;\n        const digits = String(val);\n        let cost = 0;\n        let curr = startAt;\n        for (const c of digits) {\n            const d = c.charCodeAt(0) - 48;\n            if (curr !== d) {\n                cost += moveCost;\n                curr = d;\n            }\n            cost += pushCost;\n        }\n        return cost;\n    };\n    \n    let m1 = Math.floor(targetSeconds / 60);\n    let s1 = targetSeconds % 60;\n    if (m1 <= 99 && s1 <= 99) {\n        min_cost = Math.min(min_cost, getCost(startAt, moveCost, pushCost, m1, s1));\n    }\n    \n    let m2 = m1 - 1;\n    let s2 = s1 + 60;\n    if (m2 >= 0 && m2 <= 99 && s2 <= 99) {\n        min_cost = Math.min(min_cost, getCost(startAt, moveCost, pushCost, m2, s2));\n    }\n    \n    return min_cost;\n};",
+    "java": "class Solution {\n    public int minCostSetTime(int startAt, int moveCost, int pushCost, int targetSeconds) {\n        int minCost = Integer.MAX_VALUE;\n        \n        int m1 = targetSeconds / 60;\n        int s1 = targetSeconds % 60;\n        if (m1 <= 99 && s1 <= 99) {\n            minCost = Math.min(minCost, getCost(startAt, moveCost, pushCost, m1, s1));\n        }\n        \n        int m2 = m1 - 1;\n        int s2 = s1 + 60;\n        if (m2 >= 0 && m2 <= 99 && s2 <= 99) {\n            minCost = Math.min(minCost, getCost(startAt, moveCost, pushCost, m2, s2));\n        }\n        \n        return minCost;\n    }\n    \n    private int getCost(int startAt, int moveCost, int pushCost, int m, int s) {\n        int val = m * 100 + s;\n        String digits = Integer.toString(val);\n        int cost = 0;\n        int curr = startAt;\n        for (char c : digits.toCharArray()) {\n            int d = c - '0';\n            if (curr != d) {\n                cost += moveCost;\n                curr = d;\n            }\n            cost += pushCost;\n        }\n        return cost;\n    }\n}",
+    "c": "static int getCost(int startAt, int moveCost, int pushCost, int m, int s) {\n    int val = m * 100 + s;\n    char digits[8];\n    int n = 0;\n    if (val == 0) {\n        digits[n++] = '0';\n    } else {\n        char tmp[8];\n        int t = 0;\n        while (val > 0) {\n            tmp[t++] = (char)('0' + (val % 10));\n            val /= 10;\n        }\n        for (int i = t - 1; i >= 0; i--) {\n            digits[n++] = tmp[i];\n        }\n    }\n    int cost = 0;\n    int curr = startAt;\n    for (int i = 0; i < n; i++) {\n        int d = digits[i] - '0';\n        if (curr != d) {\n            cost += moveCost;\n            curr = d;\n        }\n        cost += pushCost;\n    }\n    return cost;\n}\n\nint minCostSetTime(int startAt, int moveCost, int pushCost, int targetSeconds) {\n    int min_cost = 2147483647;\n\n    int m1 = targetSeconds / 60;\n    int s1 = targetSeconds % 60;\n    if (m1 <= 99 && s1 <= 99) {\n        int c = getCost(startAt, moveCost, pushCost, m1, s1);\n        if (c < min_cost) min_cost = c;\n    }\n\n    int m2 = m1 - 1;\n    int s2 = s1 + 60;\n    if (m2 >= 0 && m2 <= 99 && s2 <= 99) {\n        int c = getCost(startAt, moveCost, pushCost, m2, s2);\n        if (c < min_cost) min_cost = c;\n    }\n\n    return min_cost;\n}"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:glm-5.2"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:glm-5.2",
+      "at": "2026-12-01",
+      "checkedAt": "2026-12-01T13:39:25.297Z"
+    },
+    "langs": {
+      "python3": {
+        "ok": true,
+        "examples": "2/2",
+        "at": "2026-12-06"
+      },
+      "javascript": {
+        "ok": true,
+        "examples": "2/2",
+        "at": "2026-12-06"
+      },
+      "java": {
+        "ok": true,
+        "examples": "2/2",
+        "at": "2026-12-06"
+      },
+      "c": {
+        "ok": true,
+        "examples": "2/2",
+        "at": "2026-12-06"
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "slug": "repeated-string-match-ii",
+  "title": "Repeated String Match II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-02",
+  "generatedBy": "adaption:glm-5.3-flash",
+  "pattern": "KMP String Matching with Periodicity Reduction",
+  "tc": "O(A + lcm(A,B))",
+  "sc": "O(lcm(A,B))",
+  "spaceBreakdown": "- string P (pattern, length K = min(L, lcm) ≤ lcm(A,B) ≤ 10^4) → O(lcm(A,B))\n- string T (text, length A + K - 1 ≤ A + lcm) → O(lcm(A,B))\n- KMP failure array f: m = K entries → O(lcm(A,B))\n- not counted: input strings a, b",
+  "approach": "Since a*x and b*y are periodic with periods A=|a| and B=|b|, a match at offset p is fully determined by the first K = min(L, lcm(A,B)) characters, where L=B*y and N=A*x: if lcm < L, agreeing on lcm characters forces agreement forever (both strings repeat with period lcm). So build pattern P = b repeated to K chars and text T = a repeated to A+K-1 chars, run KMP, and accept an occurrence at position p only if p < A and p + L ≤ N. This avoids ever materializing the huge strings.",
+  "hints": [
+    "x and y can be 10^9, so a*x and b*y can have around 10^11 characters - you can never build or scan them fully. Both strings are built by repeating a short block; after how many characters does the pair of compared characters (one from each string) start repeating itself?",
+    "Use KMP on reduced strings: pattern = b repeated to K = min(L, lcm(A,B)) characters, text = a repeated to A+K-1 characters. Example 3: a=\"abcd\", b=\"cdab\", lcm(4,4)=4, so P=\"cdab\", T=\"abcdabcdabcd\" (7 chars... A+K-1=7 → \"abcdabc\"); KMP finds \"cdab\" at p=2, and 2+4 ≤ 8=N → true.",
+    "A = len(a), B = len(b), N = A*x, L = B*y\nif L > N: return false\nK = min(L, lcm(A,B))\nP = b repeated to K chars; T = a repeated to A+K-1 chars\nrun KMP of P in T\nfor each match at position p:\n    if p < A and p + L <= N: return true\nreturn false",
+    "**Huge x, y overflow** - A*x and B*y reach 10^11, far past 2^31-1.\n`Input: a=\"ab\", b=\"ab\", x=1000000000, y=1000000000` → `Expected: true`\n⚠️ Bug: computing N = A*x and L = B*y in int overflows (2*10^9 > 2^31-1) → wrong comparison → may return false.\n\n**Match too close to the end** - a valid KMP hit can still start too late to fit L characters.\n`Input: a=\"ab\", b=\"ba\", x=2, y=2` → `Expected: false`\n⚠️ Bug: accepting every KMP occurrence without checking p + L ≤ N → KMP finds \"ba\" at p=1 in \"aba\" → returns true, wrong.\n\n**Offset must be inside the first copy** - starts at p ≥ A behave like earlier offsets but leave less room.\n`Input: a=\"abc\", b=\"c\", x=1, y=1` → `Expected: true`\n⚠️ Bug: forgetting p < A and scanning the whole text → still true here, but on `a=\"ab\", b=\"b\", x=1, y=1` the only valid p is 1; a buggy p<A+1 check combined with a wrong bound can miscount available space.\n\n**K = L case** - when L ≤ lcm the pattern is the whole b*y and the periodicity shortcut must not be assumed.\n`Input: a=\"abcd\", b=\"cdab\", x=2, y=1` → `Expected: true`\n⚠️ Bug: always truncating the pattern to lcm without min(L, lcm) when L < lcm → pattern longer than needed is fine, but truncating to lcm when it should be L and skipping the p+L≤N check returns true on Example 2 (`a=\"abc\", b=\"bc\", x=2, y=3` → expected false)."
+  ],
+  "followUps": [
+    {
+      "q": "What if a and b can have length up to 10^5 instead of 100?",
+      "a": "lcm(A,B) can reach 10^10, so the periodicity-reduction trick no longer bounds the work. Instead run KMP of b in a doubled copy of a (a+a) to find all match offsets mod A in O(A+B), then check for each feasible offset whether the periodic comparison holds using the fact that a match of length A+B at an offset implies full periodicity - overall O(A+B)."
+    },
+    {
+      "q": "How would you return the number of distinct starting offsets where b*y fits, rather than a boolean?",
+      "a": "Collect every KMP match position p in the reduced text with p < A and p + L ≤ N; each is one distinct offset. Time stays O(A + lcm(A,B)) since the reduced text has that length."
+    },
+    {
+      "q": "Can you solve it in O(1) extra space (streaming)?",
+      "a": "Yes - instead of materializing P and T, run KMP where the pattern character at index i is b[i % B] and the text character at index i is a[i % A], both computed on the fly; the failure array still needs O(K) space, but the strings themselves take O(1). Total time is unchanged at O(A + lcm(A,B))."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    long long gcd(long long a, long long b) { while (b) { long long t = a % b; a = b; b = t; } return a; }\npublic:\n    bool repeatedStringMatch(string a, string b, int x, int y) {\n        long long A = a.size(), B = b.size();\n        long long N = A * (long long)x, L = B * (long long)y;\n        if (L > N) return false;\n        long long l = A / gcd(A, B) * B;\n        long long K = min(L, l);\n        string P; P.reserve(K);\n        for (long long i = 0; i < K; i++) P.push_back(b[i % B]);\n        long long Tlen = A + K - 1;\n        string T; T.reserve(Tlen);\n        for (long long i = 0; i < Tlen; i++) T.push_back(a[i % A]);\n        int m = P.size(), n = T.size();\n        vector<int> f(m, 0);\n        for (int i = 1, k = 0; i < m; i++) {\n            while (k && P[i] != P[k]) k = f[k - 1];\n            if (P[i] == P[k]) k++;\n            f[i] = k;\n        }\n        for (int i = 0, k = 0; i < n; i++) {\n            while (k && T[i] != P[k]) k = f[k - 1];\n            if (T[i] == P[k]) k++;\n            if (k == m) {\n                long long p = i - m + 1;\n                if (p < A && p + L <= N) return true;\n                k = f[k - 1];\n            }\n        }\n        return false;\n    }\n};",
+    "python3": "class Solution:\n    def repeatedStringMatch(self, a: str, b: str, x: int, y: int) -> bool:\n        import math\n        A = len(a)\n        B = len(b)\n        N = A * x\n        L = B * y\n        if L > N:\n            return False\n        l = A // math.gcd(A, B) * B\n        K = min(L, l)\n        P = ''.join(b[i % B] for i in range(K))\n        Tlen = A + K - 1\n        T = ''.join(a[i % A] for i in range(Tlen))\n        m = len(P)\n        n = len(T)\n        f = [0] * m\n        k = 0\n        for i in range(1, m):\n            while k and P[i] != P[k]:\n                k = f[k - 1]\n            if P[i] == P[k]:\n                k += 1\n            f[i] = k\n        k = 0\n        for i in range(n):\n            while k and T[i] != P[k]:\n                k = f[k - 1]\n            if T[i] == P[k]:\n                k += 1\n            if k == m:\n                p = i - m + 1\n                if p < A and p + L <= N:\n                    return True\n                k = f[k - 1]\n        return False",
+    "javascript": "/**\n * @param {string} a\n * @param {string} b\n * @param {number} x\n * @param {number} y\n * @return {boolean}\n */\nvar repeatedStringMatch = function(a, b, x, y) {\n    function gcd(a, b) {\n        while (b) {\n            let t = a % b;\n            a = b;\n            b = t;\n        }\n        return a;\n    }\n\n    let A = a.length, B = b.length;\n    let N = A * x, L = B * y;\n    if (L > N) return false;\n    let l = A / gcd(A, B) * B;\n    let K = Math.min(L, l);\n    let P = '';\n    for (let i = 0; i < K; i++) P += b[i % B];\n    let Tlen = A + K - 1;\n    let T = '';\n    for (let i = 0; i < Tlen; i++) T += a[i % A];\n    let m = P.length, n = T.length;\n    let f = new Array(m).fill(0);\n    for (let i = 1, k = 0; i < m; i++) {\n        while (k && P[i] !== P[k]) k = f[k - 1];\n        if (P[i] === P[k]) k++;\n        f[i] = k;\n    }\n    for (let i = 0, k = 0; i < n; i++) {\n        while (k && T[i] !== P[k]) k = f[k - 1];\n        if (T[i] === P[k]) k++;\n        if (k === m) {\n            let p = i - m + 1;\n            if (p < A && p + L <= N) return true;\n            k = f[k - 1];\n        }\n    }\n    return false;\n};",
+    "java": "class Solution {\n    private long gcd(long a, long b) {\n        while (b != 0) {\n            long t = a % b;\n            a = b;\n            b = t;\n        }\n        return a;\n    }\n\n    public boolean repeatedStringMatch(String a, String b, int x, int y) {\n        long A = a.length(), B = b.length();\n        long N = A * (long) x, L = B * (long) y;\n        if (L > N) return false;\n        long l = A / gcd(A, B) * B;\n        long K = Math.min(L, l);\n        StringBuilder P = new StringBuilder();\n        for (long i = 0; i < K; i++) P.append(b.charAt((int) (i % B)));\n        long Tlen = A + K - 1;\n        StringBuilder T = new StringBuilder();\n        for (long i = 0; i < Tlen; i++) T.append(a.charAt((int) (i % A)));\n        int m = P.length(), n = T.length();\n        int[] f = new int[m];\n        for (int i = 1, k = 0; i < m; i++) {\n            while (k > 0 && P.charAt(i) != P.charAt(k)) k = f[k - 1];\n            if (P.charAt(i) == P.charAt(k)) k++;\n            f[i] = k;\n        }\n        for (int i = 0, k = 0; i < n; i++) {\n            while (k > 0 && T.charAt(i) != P.charAt(k)) k = f[k - 1];\n            if (T.charAt(i) == P.charAt(k)) k++;\n            if (k == m) {\n                long p = i - m + 1;\n                if (p < A && p + L <= N) return true;\n                k = f[k - 1];\n            }\n        }\n        return false;\n    }\n}",
+    "c": "#include <stdlib.h>\n#include <string.h>\n\nstatic long long gcdLL(long long a, long long b) {\n    while (b) { long long t = a % b; a = b; b = t; }\n    return a;\n}\n\nbool repeatedStringMatch(char* a, char* b, int x, int y) {\n    long long A = (long long)strlen(a);\n    long long B = (long long)strlen(b);\n    long long N = A * (long long)x;\n    long long L = B * (long long)y;\n    if (L > N) return false;\n\n    long long g = gcdLL(A, B);\n    long long l = A / g * B;            /* lcm(A, B) */\n    long long K = L < l ? L : l;        /* min(L, lcm) */\n\n    char* P = (char*)malloc((size_t)K);\n    for (long long i = 0; i < K; i++) P[i] = b[i % B];\n\n    long long Tlen = A + K - 1;\n    char* T = (char*)malloc((size_t)Tlen);\n    for (long long i = 0; i < Tlen; i++) T[i] = a[i % A];\n\n    int m = (int)K, n = (int)Tlen;\n    int* f = (int*)malloc((size_t)m);\n    for (int i = 0; i < m; i++) f[i] = 0;\n\n    for (int i = 1, k = 0; i < m; i++) {\n        while (k && P[i] != P[k]) k = f[k - 1];\n        if (P[i] == P[k]) k++;\n        f[i] = k;\n    }\n\n    bool result = false;\n    for (int i = 0, k = 0; i < n; i++) {\n        while (k && T[i] != P[k]) k = f[k - 1];\n        if (T[i] == P[k]) k++;\n        if (k == m) {\n            long long p = (long long)(i - m + 1);\n            if (p < A && p + L <= N) { result = true; break; }\n            k = f[k - 1];\n        }\n    }\n\n    free(P);\n    free(T);\n    free(f);\n    return result;\n}"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "langs": {
+      "python3": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      },
+      "javascript": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      },
+      "java": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      },
+      "c": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      }
+    }
+  }
+}

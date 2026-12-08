@@ -11,9 +11,9 @@
   "approach": "The path is a fixed functional graph, so use binary lifting: for each player x and each power 2^i, precompute the player reached after 2^i passes and the sum of all players touched in those 2^i passes. Then decompose k into bits and jump accordingly, accumulating the sum plus the starting index x; the answer is the max over all x. This is correct because jumps of powers of two compose exactly, covering any k ≤ 10^10 with ~34 levels.",
   "hints": [
     "k can be up to 10^10 but n ≤ 10^5 - how can you simulate k passes for every starting player without ever taking k steps one at a time?",
-    "Build binary-lifting tables: nxt[x][i] = player reached after 2^i passes, sm[x][i] = sum of ids touched in those passes. E.g. in receiver=[1,1,1,2,3], from player 4 one pass gives (nxt=3, sm=3), two passes give (nxt=1, sm=3+1=4).",
+    "Build binary-lifting tables: nxt[x][i] = player reached after 2^i passes, sm[x][i] = sum of ids touched in those passes. E.g. in receiver=[1,1,1,2,3], from player 4 one pass gives (nxt=3, sm=3), two passes give (nxt=2, sm=3+2=5).",
     "```\nfor each x: nxt[x][0]=receiver[x], sm[x][0]=receiver[x]\nfor i in 1..LOG:\n    for each x:\n        m = nxt[x][i-1]\n        nxt[x][i] = nxt[m][i-1]\n        sm[x][i]  = sm[x][i-1] + sm[m][i-1]\nans = 0\nfor each start x:\n    cur = x, total = x\n    for each set bit i of k:\n        total += sm[cur][i], cur = nxt[cur][i]\n    ans = max(ans, total)\nreturn ans\n```",
-    "**Smallest input** - n = 1, the only player passes to himself.\n`Input: receiver = [0], k = 10000000000` → `Expected: 0`\n⚠️ Bug: initializing ans to a nonzero value or assuming a pass always moves.\n\n**Overflow of the score** - n = 10^5 and k = 10^10 gives a score up to ~10^5 × 10^10 = 10^15.\n`Input: receiver = [0,0,...,0] (n=10^5), k = 10000000000` → `Expected: 99990000000000` (start x = n-1 = 99999, score = 99999 + 99999×10^10)\n⚠️ Bug: storing sm or total in int.\n\n**Self-loop at index 0** - receiver[0] = 0 makes player 0 touch himself every pass.\n`Input: receiver = [0,1], k = 2` → `Expected: 3` (start x=1: 1+1+1=3; start x=0: 0+0+0=0)\n⚠️ Bug: skipping the starting player's own id in the total (starting total at 0 instead of x).\n\n**k exactly a power of two** - only one bit set, so the top table level must exist.\n`Input: receiver = [2,0,1], k = 4` → `Expected: 6`\n⚠️ Bug: building levels only up to floor(log2(k)) exclusive of bit 2 (LOG too small by one)."
+    "**Smallest input** - n = 1, the only player passes to himself.\n`Input: receiver = [0], k = 10000000000` → `Expected: 0`\n⚠️ Bug: initializing ans to a nonzero value or assuming a pass always moves.\n\n**Overflow of the score** - n = 10^5 and k = 10^10 gives a score up to ~10^5 × 10^10 = 10^15.\n`Input: receiver = [0, 1, 2, ..., 99999] (n=10^5), k = 10000000000` → `Expected: 999990000099999` (start x = n-1 = 99999, score = 99999 + 99999×10^10)\n⚠️ Bug: storing sm or total in int.\n\n**Self-loop at index 0** - receiver[0] = 0 makes player 0 touch himself every pass.\n`Input: receiver = [0,1], k = 2` → `Expected: 3` (start x=1: 1+1+1=3; start x=0: 0+0+0=0)\n⚠️ Bug: skipping the starting player's own id in the total (starting total at 0 instead of x).\n\n**k exactly a power of two** - only one bit set, so the top table level must exist.\n`Input: receiver = [2,0,1], k = 4` → `Expected: 6`\n⚠️ Bug: building levels only up to floor(log2(k)) exclusive of bit 2 (LOG too small by one)."
   ],
   "followUps": [
     {
@@ -73,5 +73,19 @@
       "examples": "2/2",
       "at": "2026-11-30"
     }
+  },
+  "hintsRepaired": {
+    "at": "2026-12-02",
+    "by": "adaption:qwen3.5-397b",
+    "judges": [
+      "groq:openai/gpt-oss-120b",
+      "adaption:deepseek-v4-flash"
+    ],
+    "issues": [
+      "Hint 2 example trace contradicts the provided array (receiver[3]=2 but hint implies 1)",
+      "Hint 4 overflow example input [0,...,0] yields max score n-1, not the claimed ~10^14",
+      "Hint 2 says 'two passes give (nxt=1, sm=3+1=4)' for receiver=[1,1,1,2,3] from player 4, but 4->3->2, so nxt=2 and sm=5.",
+      "Hint 4 says receiver=[0,0,...,0] with start x=99999 gives '99999 + 99999×10^10' and expected 99990000000000, but receiver[99999]=0 so the score is 99999; also 99999 + 99999×10^10 is 999990000099999."
+    ]
   }
 }

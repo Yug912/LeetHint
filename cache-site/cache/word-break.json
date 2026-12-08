@@ -1,0 +1,80 @@
+{
+  "slug": "word-break",
+  "title": "Word Break",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-02",
+  "generatedBy": "adaption:qwen3.5-397b",
+  "pattern": "DP on Strings with Trie Optimization",
+  "tc": "O((n + D) * L)",
+  "sc": "O(n + D * L)",
+  "spaceBreakdown": "- vector<TrieNode> trie: up to D * L nodes (total characters in dict) → O(D * L)\n- vector<bool> dp: n + 1 entries → O(n)\n- recursion depth: none (iterative)\n- not counted: input string, wordDict, returned bool",
+  "approach": "The key insight is that we only need to check substrings starting from indices where a valid segmentation has already been found. By storing the dictionary in a Trie, we can efficiently traverse valid word prefixes from each reachable index without re-scanning the dictionary. This reduces the complexity from checking all substrings to only traversing valid paths in the Trie, achieving linear time relative to the string length and max word length.",
+  "hints": [
+    "If you have already confirmed that the first part of the string forms valid words, how does that simplify checking the remaining substring?\nThe problem allows reusing dictionary words multiple times in the segmentation.",
+    "Store the dictionary words in a Trie to allow efficient prefix matching.\nFor \"leetcode\", checking from index 0 traverses 'l'-'e'-'e'-'t' in the Trie to find \"leet\".",
+    "build Trie from wordDict\ndp[0] = true\nfor i from 0 to n-1:\n  if dp[i] is true:\n    node = root\n    for j from i to n-1:\n      move node with s[j]\n      if node is null: break\n      if node is word end:\n        dp[j+1] = true\nreturn dp[n]",
+    "**No Segmentation Possible** - Characters remain that cannot form a word.\n`Input: s = \"catsandog\", wordDict = [\"cats\",\"dog\",\"sand\",\"and\",\"cat\"]` → `Expected: false`\n⚠️ Bug: Initializing dp array with all true values → returns `true`\n\n**Single Word Match** - The string itself is a word in the dictionary.\n`Input: s = \"leetcode\", wordDict = [\"leetcode\"]` → `Expected: true`\n⚠️ Bug: Requiring segmentation to have at least two words → returns `false`\n\n**Off-By-One Index** - String ends exactly after a valid word.\n`Input: s = \"ab\", wordDict = [\"a\"]` → `Expected: false`\n⚠️ Bug: Returning dp[n-1] instead of dp[n] → returns `true`"
+  ],
+  "followUps": [
+    {
+      "q": "How would you modify the solution to return all possible valid sentences (Word Break II)?",
+      "a": "Change dp to store lists of strings or backtracking paths instead of booleans. This increases space to O(2^n) in worst case due to exponential combinations."
+    },
+    {
+      "q": "What if there is a limit K on the number of words used in the segmentation?",
+      "a": "Add a dimension to the DP state: dp[i][k] = can segment s[0..i] using k words. Time complexity becomes O(n * L * K)."
+    },
+    {
+      "q": "How would you handle the input string s if it arrives as an infinite stream?",
+      "a": "Maintain the current set of active Trie nodes reachable from previous valid breaks. Prune nodes that cannot lead to a word end within max word length L."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    struct TrieNode {\n        int children[26];\n        bool isEnd;\n        TrieNode() : isEnd(false) {\n            for (int i = 0; i < 26; ++i) children[i] = -1;\n        }\n    };\n    \n    vector<TrieNode> trie;\n    \n    void insert(const string& word) {\n        int node = 0;\n        for (char c : word) {\n            int idx = c - 'a';\n            if (trie[node].children[idx] == -1) {\n                trie[node].children[idx] = trie.size();\n                trie.emplace_back();\n            }\n            node = trie[node].children[idx];\n        }\n        trie[node].isEnd = true;\n    }\n\npublic:\n    bool wordBreak(string s, vector<string>& wordDict) {\n        trie.clear();\n        trie.emplace_back(); // Root node\n        \n        for (const string& word : wordDict) {\n            insert(word);\n        }\n        \n        int n = s.length();\n        vector<bool> dp(n + 1, false);\n        dp[0] = true;\n        \n        for (int i = 0; i < n; ++i) {\n            if (!dp[i]) continue;\n            \n            int node = 0;\n            for (int j = i; j < n; ++j) {\n                int idx = s[j] - 'a';\n                if (trie[node].children[idx] == -1) break;\n                \n                node = trie[node].children[idx];\n                if (trie[node].isEnd) {\n                    dp[j + 1] = true;\n                }\n            }\n        }\n        \n        return dp[n];\n    }\n};",
+    "python3": "class Solution:\n    def wordBreak(self, s: str, wordDict: list[str]) -> bool:\n        trie = []\n        trie.append([[-1] * 26, False])\n        \n        def insert(word):\n            node = 0\n            for c in word:\n                idx = ord(c) - 97\n                if trie[node][0][idx] == -1:\n                    trie[node][0][idx] = len(trie)\n                    trie.append([[-1] * 26, False])\n                node = trie[node][0][idx]\n            trie[node][1] = True\n        \n        for word in wordDict:\n            insert(word)\n        \n        n = len(s)\n        dp = [False] * (n + 1)\n        dp[0] = True\n        \n        for i in range(n):\n            if not dp[i]:\n                continue\n            node = 0\n            for j in range(i, n):\n                idx = ord(s[j]) - 97\n                if trie[node][0][idx] == -1:\n                    break\n                node = trie[node][0][idx]\n                if trie[node][1]:\n                    dp[j + 1] = True\n        \n        return dp[n]",
+    "javascript": "/**\n * @param {string} s\n * @param {string[]} wordDict\n * @return {boolean}\n */\nvar wordBreak = function(s, wordDict) {\n    // Trie represented as array of nodes.\n    // Each node: { children: number[26] (indices, -1 = absent), isEnd: boolean }\n    const trie = [];\n\n    function insert(word) {\n        let node = 0;\n        for (const c of word) {\n            const idx = c.charCodeAt(0) - 97;\n            if (trie[node].children[idx] === -1) {\n                trie[node].children[idx] = trie.length;\n                trie.push({ children: new Array(26).fill(-1), isEnd: false });\n            }\n            node = trie[node].children[idx];\n        }\n        trie[node].isEnd = true;\n    }\n\n    // Root node\n    trie.push({ children: new Array(26).fill(-1), isEnd: false });\n\n    for (const word of wordDict) {\n        insert(word);\n    }\n\n    const n = s.length;\n    const dp = new Array(n + 1).fill(false);\n    dp[0] = true;\n\n    for (let i = 0; i < n; i++) {\n        if (!dp[i]) continue;\n\n        let node = 0;\n        for (let j = i; j < n; j++) {\n            const idx = s.charCodeAt(j) - 97;\n            if (trie[node].children[idx] === -1) break;\n\n            node = trie[node].children[idx];\n            if (trie[node].isEnd) {\n                dp[j + 1] = true;\n            }\n        }\n    }\n\n    return dp[n];\n};",
+    "java": "import java.util.*;\n\nclass Solution {\n    private static class TrieNode {\n        int[] children = new int[26];\n        boolean isEnd;\n        TrieNode() {\n            Arrays.fill(children, -1);\n            isEnd = false;\n        }\n    }\n    \n    private List<TrieNode> trie;\n    \n    private void insert(String word) {\n        int node = 0;\n        for (char c : word.toCharArray()) {\n            int idx = c - 'a';\n            if (trie.get(node).children[idx] == -1) {\n                trie.get(node).children[idx] = trie.size();\n                trie.add(new TrieNode());\n            }\n            node = trie.get(node).children[idx];\n        }\n        trie.get(node).isEnd = true;\n    }\n    \n    public boolean wordBreak(String s, List<String> wordDict) {\n        trie = new ArrayList<>();\n        trie.add(new TrieNode()); // Root node\n        \n        for (String word : wordDict) {\n            insert(word);\n        }\n        \n        int n = s.length();\n        boolean[] dp = new boolean[n + 1];\n        dp[0] = true;\n        \n        for (int i = 0; i < n; i++) {\n            if (!dp[i]) continue;\n            \n            int node = 0;\n            for (int j = i; j < n; j++) {\n                int idx = s.charAt(j) - 'a';\n                if (trie.get(node).children[idx] == -1) break;\n                \n                node = trie.get(node).children[idx];\n                if (trie.get(node).isEnd) {\n                    dp[j + 1] = true;\n                }\n            }\n        }\n        \n        return dp[n];\n    }\n}",
+    "c": "#include <stdbool.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct {\n    int children[26];\n    bool isEnd;\n} TrieNode;\n\nbool wordBreak(char* s, char** wordDict, int wordDictSize) {\n    int trieCap = 16;\n    int trieSize = 1;\n    TrieNode* trie = (TrieNode*)malloc(sizeof(TrieNode) * trieCap);\n    for (int i = 0; i < 26; ++i) trie[0].children[i] = -1;\n    trie[0].isEnd = false;\n    \n    for (int w = 0; w < wordDictSize; ++w) {\n        char* word = wordDict[w];\n        int node = 0;\n        for (int k = 0; word[k] != '\\0'; ++k) {\n            int idx = word[k] - 'a';\n            if (trie[node].children[idx] == -1) {\n                if (trieSize >= trieCap) {\n                    trieCap *= 2;\n                    trie = (TrieNode*)realloc(trie, sizeof(TrieNode) * trieCap);\n                }\n                trie[node].children[idx] = trieSize;\n                for (int i = 0; i < 26; ++i) trie[trieSize].children[i] = -1;\n                trie[trieSize].isEnd = false;\n                trieSize++;\n            }\n            node = trie[node].children[idx];\n        }\n        trie[node].isEnd = true;\n    }\n    \n    int n = strlen(s);\n    bool* dp = (bool*)malloc(sizeof(bool) * (n + 1));\n    for (int i = 0; i <= n; ++i) dp[i] = false;\n    dp[0] = true;\n    \n    for (int i = 0; i < n; ++i) {\n        if (!dp[i]) continue;\n        \n        int node = 0;\n        for (int j = i; j < n; ++j) {\n            int idx = s[j] - 'a';\n            if (trie[node].children[idx] == -1) break;\n            \n            node = trie[node].children[idx];\n            if (trie[node].isEnd) {\n                dp[j + 1] = true;\n            }\n        }\n    }\n    \n    bool result = dp[n];\n    free(dp);\n    free(trie);\n    return result;\n}"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:nemotron-SEA-LION-v4.8-120b-a12b"
+      ],
+      "cases": 900,
+      "maxMs": 1,
+      "reviewer": "adaption:glm-5.2",
+      "at": "2026-12-02",
+      "checkedAt": "2026-12-02T23:53:15.670Z"
+    },
+    "langs": {
+      "python3": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      },
+      "javascript": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      },
+      "java": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      },
+      "c": {
+        "ok": true,
+        "examples": "3/3",
+        "at": "2026-12-06"
+      }
+    }
+  }
+}

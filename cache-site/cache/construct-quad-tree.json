@@ -1,0 +1,39 @@
+{
+  "slug": "construct-quad-tree",
+  "title": "Construct Quad Tree",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-11-29",
+  "pattern": "Divide and Conquer",
+  "tc": "O(n²)",
+  "sc": "O(log n)",
+  "spaceBreakdown": "- recursion call stack: depth log₂(n) → O(log n)\n- local variables (half, tl, tr, bl, br, v): O(1) per frame → O(1)\n- not counted: input grid, returned quad tree",
+  "approach": "Use divide and conquer: recursively build the four quadrant subtrees for the current sub-grid. After all four children are built, check if they are all leaves with the same value - if so, collapse them into a single leaf node (freeing the four children). Otherwise, return an internal node holding the four children. The base case is a 1×1 sub-grid, which is always a leaf. This is correct because a sub-grid is uniform iff all four quadrants are uniform and share the same value, which the merge step detects bottom-up.",
+  "hints": [
+    "The grid dimension is always a power of 2 (constraint: n = 2ˣ, 0 ≤ x ≤ 6). For a given sub-grid, what single property determines whether it becomes a leaf or must be split into four smaller sub-grids?",
+    "Use recursive divide and conquer. Build the four quadrant subtrees first, then check: if all four children are leaves sharing the same `val`, replace them with one leaf. For `[[0,1],[1,0]]`, each 1×1 cell is a leaf but their values differ, so the root stays internal.",
+    "```\nfunction build(x, y, len):\n    if len == 1:\n        return Leaf(grid[x][y])\n    half = len / 2\n    tl = build(x, y, half)\n    tr = build(x, y+half, half)\n    bl = build(x+half, y, half)\n    br = build(x+half, y+half, half)\n    if all four are leaves and all have same val:\n        free tl, tr, bl, br\n        return Leaf(tl.val)\n    return Internal(tl, tr, bl, br)\n```",
+    "**Single cell** - the grid is 1×1, so the root is immediately a leaf.\n`Input: [[1]]` → `Expected: [[1,1]]`\n⚠️ Bug: using `len == 0` as the base case instead of `len == 1`.\n\n**All uniform** - every cell has the same value, so the entire grid collapses to one leaf.\n`Input: [[0,0],[0,0]]` → `Expected: [[1,0]]`\n⚠️ Bug: skipping the merge check (not testing whether all four children are leaves with equal val).\n\n**Checkerboard** - alternating values force full subdivision down to 1×1 cells.\n`Input: [[0,1],[1,0]]` → `Expected: [[0,1],[1,0],[1,1],[1,1],[1,0]]`\n⚠️ Bug: checking uniformity by comparing only two corners (grid[x][y] and grid[x+len-1][y+len-1]).\n\n**Diagonal match** - four uniform quadrants where opposite corners share a value but all four do not.\n`Input: [[1,1,0,0],[1,1,0,0],[0,0,1,1],[0,0,1,1]]` → `Expected: [[0,1],[1,1],[1,0],[1,0],[1,1]]`\n⚠️ Bug: checking only `tl->val == br->val` (diagonal) without verifying all four children."
+  ],
+  "followUps": [
+    {
+      "q": "How would you support point updates (changing one cell's value) on the quad tree?",
+      "a": "Store a parent pointer in each node. After updating a leaf, walk up to the root. At each parent, check if all four children are now leaves with the same value - if so, collapse them into one leaf and continue upward; otherwise stop. TC: O(log n) per update, SC: O(1) extra."
+    },
+    {
+      "q": "What if the grid dimensions are not powers of 2?",
+      "a": "Pad the grid to the next power of 2 with a sentinel value (e.g., -1) and treat sentinel cells as always-uniform, or split each sub-grid using floor/ceil division and handle 1×k base cases. TC stays O(n²), SC unchanged."
+    },
+    {
+      "q": "How would you answer range-sum queries (count of 1s in a sub-rectangle) using the quad tree?",
+      "a": "Each leaf node knows its region size and value. To query a rectangle, recurse from the root: if a node's region is fully inside the query, return its contribution (val ? area : 0); if fully outside, return 0; otherwise recurse into children. TC: O(√n) per query on average for balanced grids."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    Node* construct(vector<vector<int>>& grid) {\n        return build(grid, 0, 0, grid.size());\n    }\nprivate:\n    Node* build(vector<vector<int>>& grid, int x, int y, int len) {\n        if (len == 1) {\n            return new Node(grid[x][y], true);\n        }\n        int half = len / 2;\n        Node* tl = build(grid, x, y, half);\n        Node* tr = build(grid, x, y + half, half);\n        Node* bl = build(grid, x + half, y, half);\n        Node* br = build(grid, x + half, y + half, half);\n        if (tl->isLeaf && tr->isLeaf && bl->isLeaf && br->isLeaf &&\n            tl->val == tr->val && tr->val == bl->val && bl->val == br->val) {\n            bool v = tl->val;\n            delete tl; delete tr; delete bl; delete br;\n            return new Node(v, true);\n        }\n        return new Node(true, false, tl, tr, bl, br);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2
+  }
+}
