@@ -10,7 +10,7 @@ import { VERIFIED_ONLY, LIVE_FALLBACK } from '../api/config.js';
 import { CACHE_URL } from '../api/config.js';
 import { loadCompanies } from '../api/companies.js';
 import { initInterview, syncInterview, isInterviewActive, hasInterview, startInterview,
-         renderInterviewHistory, setInterviewOptions } from './interview.js';
+         renderInterviewHistory, setInterviewOptions, onInterviewSolved } from './interview.js';
 import * as extras from './extras.js';
 
 import { initCompanies, renderCompanies, resetCompanyFilters } from './companies.js';
@@ -1495,7 +1495,8 @@ async function onProblemSolved(slug, { manual = false } = {}) {
   if (!problem?.slug || problem.slug.toLowerCase() !== String(slug || '').toLowerCase()) return;
   // During a mock interview the scorecard decides how this attempt counts
   if (isInterviewActive(problem.slug)) {
-    if (manual) showToast('🎙️ The interview scorecard will record this one');
+    if (!manual) onInterviewSolved(problem.slug);   // Accepted → tell the interviewer you're done
+    else showToast('🎙️ The interview scorecard will record this one');
     return;
   }
   if (lastSolve.slug === problem.slug && Date.now() - lastSolve.at < 10000) return;

@@ -320,7 +320,19 @@ export function overstaying(session) {
   return !!limit && session.history.filter(h => h.role === 'interviewer' && h.stage === session.stage).length >= limit;
 }
 
-export async function interviewerTurn(problem, session, event, { code, reference } = {}) {
+// Moving into "coding": the candidate must know to say when they're done, or the interviewer
+// (which stays quiet while they code) and the candidate end up waiting on each other
+const DONE_CUE = /\b(let me know|tell me|say (so|when)|when you(['’]re| are) (done|finished|ready)|once you(['’]re| are) (done|finished))\b/i;
+export function withDoneCue(r, fromStage) {
+  if (!r?.reply || r.stage !== 'coding' || fromStage === 'coding' || DONE_CUE.test(r.reply)) return r;
+  return { ...r, reply: `${r.reply.trim()} Tell me when you're done.` };
+}
+
+export async function interviewerTurn(problem, session, event, opts = {}) {
+  return withDoneCue(await turnOnce(problem, session, event, opts), session.stage);
+}
+
+async function turnOnce(problem, session, event, { code, reference } = {}) {
   const payload = interviewPayload(session, event, code, reference);
   const ask = async extra => parseInterviewerReply(
     await callInterviewer('interview_turn', problem, { ...payload, ...extra }), session.stage);

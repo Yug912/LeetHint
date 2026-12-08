@@ -120,6 +120,17 @@ export function setInterviewOptions({ allowed: on = true, trialMinutes: minutes 
 
 // The hint ladder is locked while this problem has an interview
 export const isInterviewActive = slug => !!session && !!slug && session.slug === slug;
+
+// An Accepted submission while still coding (or earlier) = "I'm done": the interviewer moves on
+// to testing instead of waiting in silence. Once per interview.
+const BEFORE_TESTING = ['intro', 'clarifying', 'approach', 'coding'];
+export function onInterviewSolved(slug) {
+  if (!isInterviewActive(slug) || session.ended || session.scorecard || session.solvedSaid) return false;
+  if (!BEFORE_TESTING.includes(session.stage) || !session.history.some(h => h.role === 'interviewer')) return false;
+  session.solvedSaid = true;
+  sendCandidate("I'm done with the code: I submitted it and LeetCode accepted it.");
+  return true;
+}
 // Any interview at all (only one runs at a time)
 export const hasInterview = () => !!session;
 
