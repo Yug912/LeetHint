@@ -15,9 +15,9 @@
 
 <br/>
 
-> 🧠 Get 4 progressive hints — from pattern nudges to pseudocode — without spoiling the solution.  
-> Every hint is grounded on a verified C++ solution, so hints, code and complexity always agree.  
-> 🎙️ Practise out loud with a voice mock interview, and 🧠 lock problems in with spaced-repetition revision.
+> 🧠 Unlock 5 hints one at a time (pattern, technique, pseudocode, edge cases, then the solution), so you only see as much as you need.  
+> Every hint is grounded on a C++ solution that was Accepted on LeetCode, so hints, code and complexity always agree.  
+> 🎙️ Practise out loud with a voice mock interview, and 🔁 lock problems in with spaced-repetition revision.
 
 <br/>
 
