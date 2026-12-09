@@ -754,6 +754,8 @@ export function openOwnKeySettings(reason = '', backTab = 'hints') {
     keyBackTab = backTab;
   }
   ctx.switchTab('stats');
+  const fold = $('own-key-fold');
+  if (fold) fold.open = true;   // the key form sits in a collapsed section
   setTimeout(() => {
     $(reason ? 'own-key-reason' : 'own-key-settings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     $('own-key-input')?.focus();

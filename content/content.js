@@ -272,22 +272,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'GET_PROBLEM_DATA') {
     getEnrichedProblemData().then(data => sendResponse({ success: true, data }));
   } else if (message.type === 'GET_SOLVED_ON_LEETCODE') {
-    fetchSolvedOnLeetCode().then(slugs => sendResponse({ success: !!slugs, slugs: slugs || [] }));
+    // whoOnly: just who is signed in (cheap) — the panel re-reads the list only when that changed
+    (message.whoOnly ? leetCodeUser() : fetchSolvedOnLeetCode()).then(r => sendResponse(
+      r?.signedOut ? { success: true, signedOut: true, slugs: [] }
+      : r?.slugs ? { success: true, user: r.user, slugs: r.slugs }
+      : r?.user ? { success: true, user: r.user }
+      : { success: false, slugs: [] }));
   }
   return true; // Keep channel open for async
 });
 
-// Every problem the signed-in user has Accepted on LeetCode — any time, with or
-// without LeetHint — for the Companies tab's ✓ marks. Same-origin, so the
-// user's own session is used; nothing leaves leetcode.com. → slugs, or null
-async function fetchSolvedOnLeetCode() {
+// Who is signed in to LeetCode in this browser → { user } / { signedOut: true } / null (couldn't tell)
+async function leetCodeUser() {
   const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
-  const query = `query solved($skip: Int, $limit: Int, $filters: QuestionListFilterInput) {
-    questionList(categorySlug: "", limit: $limit, skip: $skip, filters: $filters) { totalNum data { titleSlug } }
-  }`;
-  const slugs = [];
   try {
-    // Signed out, LeetCode can't say what you solved — never guess
     const who = await fetch('/graphql', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
@@ -295,7 +293,25 @@ async function fetchSolvedOnLeetCode() {
       signal: AbortSignal.timeout(8000)
     });
     const status = who.ok ? (await who.json())?.data?.userStatus : null;
-    if (!status?.isSignedIn) return null;
+    if (!status) return null;
+    return status.isSignedIn ? { user: String(status.username || '') } : { signedOut: true };
+  } catch { return null; }
+}
+
+// Every problem the signed-in user has Accepted on LeetCode — any time, with or
+// without LeetHint — for the Companies tab's ✓ marks. Same-origin, so the
+// user's own session is used; nothing leaves leetcode.com.
+// → { user, slugs } / { signedOut: true } / null (couldn't read)
+async function fetchSolvedOnLeetCode() {
+  const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+  const query = `query solved($skip: Int, $limit: Int, $filters: QuestionListFilterInput) {
+    questionList(categorySlug: "", limit: $limit, skip: $skip, filters: $filters) { totalNum data { titleSlug } }
+  }`;
+  const slugs = [];
+  try {
+    // Signed out, LeetCode can't say what you solved — and nobody else's solves are shown
+    const who = await leetCodeUser();
+    if (!who || who.signedOut) return who;
     for (let skip = 0, page = 0; page < 80; page++) {
       const res = await fetch('/graphql', {
         method: 'POST',
@@ -310,7 +326,7 @@ async function fetchSolvedOnLeetCode() {
       skip += (list.data || []).length;
       if (!list.data?.length || skip >= list.totalNum) break;
     }
-    return slugs;
+    return { user: who.user, slugs };
   } catch (e) {
     console.log('LeetHint: could not read solved problems', e.message);
     return null;
@@ -405,14 +421,69 @@ function watchForSolves() {
   // sawGone: the result panel disappeared since Submit — so a failure shown
   // now is THIS submission's, not the previous one still on screen
   let armedUntil = 0, armedSlug = '', sawPending = false, sawGone = false, checkTimer = null;
+  let settled = true, pollTimer = null, armId = 0;
   const arm = () => {
     armedUntil = Date.now() + SUBMIT_WINDOW_MS;
     armedSlug = getCurrentSlug();
     sawPending = false;
     sawGone = false;
+    settled = false;
     watchPage(true);
     if (!checkTimer) checkTimer = setTimeout(check, 400);
+    pollVerdict(++armId, armedSlug);
   };
+
+  // One verdict per Submit, from whichever source sees it first: LeetCode's own submission list
+  // (every verdict, whatever the page looks like) or the result panel on the page (Accepted)
+  function report(verdict, slug) {
+    if (settled) return;
+    settled = true;
+    armedUntil = 0; watchPage(false);
+    clearTimeout(pollTimer); pollTimer = null;
+    if (verdict === 'Accepted') {
+      chrome.runtime.sendMessage({ type: 'PROBLEM_SOLVED', slug }).catch(() => {});
+      markSolvedOnLeetCode(slug);
+    } else if (FAILED_VERDICTS.includes(verdict)) {
+      chrome.runtime.sendMessage({ type: 'PROBLEM_FAILED', slug, verdict }).catch(() => {});
+    }
+  }
+
+  // LeetCode's result screen differs by verdict (Wrong Answer has no "submission-result" element),
+  // so the verdict is read from the user's newest submission of this problem, with their own
+  // session (same-origin; nothing leaves leetcode.com). The submission made by THIS Submit is the
+  // one that wasn't the newest before it, or one created in the seconds around it (LeetCode's clock).
+  async function latestSubmission(slug) {
+    const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+    const res = await fetch('/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
+      body: JSON.stringify({ query: 'query latest($slug: String!) { questionSubmissionList(offset: 0, limit: 1, questionSlug: $slug) { submissions { id statusDisplay timestamp } } }', variables: { slug } }),
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return null;
+    const serverNow = Date.parse(res.headers.get('date') || '') / 1000 || Date.now() / 1000;
+    const sub = (await res.json())?.data?.questionSubmissionList?.submissions?.[0] || null;
+    return { sub, serverNow };
+  }
+  async function pollVerdict(id, slug) {
+    let before;
+    try { before = await latestSubmission(slug); } catch { before = null; }
+    if (id !== armId || settled) return;
+    const beforeId = before?.sub?.id, since = (before?.serverNow || 0) - 5;
+    const tick = async () => {
+      if (id !== armId || settled || stopIfStale()) return;
+      if (!armedUntil || Date.now() > armedUntil) return;
+      try {
+        const now = await latestSubmission(slug);
+        const sub = now?.sub;
+        const fresh = sub && (sub.id !== beforeId || Number(sub.timestamp) >= since);
+        const verdict = sub?.statusDisplay || '';
+        if (fresh && (verdict === 'Accepted' || FAILED_VERDICTS.includes(verdict))) return report(verdict, slug);
+      } catch { /* network hiccup: try again */ }
+      if (id === armId && !settled) pollTimer = setTimeout(tick, 1500);
+    };
+    pollTimer = setTimeout(tick, 1500);
+  }
   const ran = () => { if (!stopIfStale()) chrome.runtime.sendMessage({ type: 'CODE_SUBMITTED', slug: getCurrentSlug() }).catch(() => {}); };
 
   const onClick = e => {
@@ -440,16 +511,13 @@ function watchForSolves() {
     const verdict = result.textContent.trim();
     if (FAILED_VERDICTS.includes(verdict)) {
       if (!sawGone || armedSlug !== getCurrentSlug()) { sawPending = true; return; }
-      armedUntil = 0; watchPage(false);   // one result per Submit
-      chrome.runtime.sendMessage({ type: 'PROBLEM_FAILED', slug: armedSlug, verdict }).catch(() => {});
+      report(verdict, armedSlug);   // one result per Submit
       return;
     }
     if (verdict !== 'Accepted') { sawPending = true; return; }
     if (!sawPending) return;
-    if (armedSlug !== getCurrentSlug()) { armedUntil = 0; watchPage(false); return; }
-    armedUntil = 0; watchPage(false);   // one solve per Submit
-    chrome.runtime.sendMessage({ type: 'PROBLEM_SOLVED', slug: armedSlug }).catch(() => {});
-    markSolvedOnLeetCode(armedSlug);
+    if (armedSlug !== getCurrentSlug()) return;   // LeetCode's submission list still reports it
+    report('Accepted', armedSlug);   // one solve per Submit
   }
 
   // Also add it to the saved "solved on LeetCode" list straight away, so the
@@ -475,6 +543,7 @@ function watchForSolves() {
     watching = on;
   }
   stoppers.push(() => solveObserver.disconnect());
+  stoppers.push(() => { clearTimeout(pollTimer); settled = true; });
 }
 
 

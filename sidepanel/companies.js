@@ -89,23 +89,30 @@ function setSolved(onLeetCode) {
 const detectedSolves = problems => new Set(Object.entries(problems).filter(([, p]) => p?.solved === true).map(([s]) => s));
 
 // Problems the user has Accepted on LeetCode, read through an open LeetCode
-// problem tab (the content script, with the user's own session). Kept for 10
-// minutes; with no LeetCode tab open, the last list read is used.
+// problem tab (the content script, with the user's own session). Saved with the
+// LeetCode username: reused for 2 minutes only while that SAME account is signed in.
+// Signed out → no ticks (another person's solves are never shown). With no
+// LeetCode tab open, the last list read is used.
 const LC_SOLVED_KEY = 'leetcodeSolved';
 const LC_FRESH_MS = 2 * 60000;
-// → Set of slugs, or null when LeetCode has never been read
+const SIGNED_OUT = { slugs: [], signedOut: true };
+// → Set of slugs (empty when signed out), or null when LeetCode has never been read
 async function solvedOnLeetCode() {
   let saved = null;
   try { saved = (await chrome.storage.local.get(LC_SOLVED_KEY))[LC_SOLVED_KEY]; } catch {}
-  if (saved?.at && Date.now() - saved.at < LC_FRESH_MS) return new Set(saved.slugs || []);
+  const keep = async v => { try { await chrome.storage.local.set({ [LC_SOLVED_KEY]: { ...v, at: Date.now() } }); } catch {} return new Set(v.slugs || []); };
   try {
     const tabs = await chrome.tabs.query({ url: 'https://leetcode.com/problems/*' });
     for (const tab of tabs) {
-      const r = await chrome.tabs.sendMessage(tab.id, { type: 'GET_SOLVED_ON_LEETCODE' }).catch(() => null);
-      if (r?.success) {
-        try { await chrome.storage.local.set({ [LC_SOLVED_KEY]: { slugs: r.slugs, at: Date.now() } }); } catch {}
-        return new Set(r.slugs);
-      }
+      const ask = whoOnly => chrome.tabs.sendMessage(tab.id, { type: 'GET_SOLVED_ON_LEETCODE', whoOnly }).catch(() => null);
+      const who = await ask(true);
+      if (!who?.success) continue;
+      if (who.signedOut) return keep(SIGNED_OUT);
+      // Same account and read moments ago → no need to read the whole list again
+      if (saved?.at && saved.user === who.user && Date.now() - saved.at < LC_FRESH_MS) return new Set(saved.slugs || []);
+      const r = await ask(false);
+      if (r?.signedOut) return keep(SIGNED_OUT);
+      if (r?.success && r.slugs) return keep({ user: r.user, slugs: r.slugs });
     }
   } catch {}
   return saved?.at ? new Set(saved.slugs || []) : null;
@@ -199,7 +206,16 @@ function row(p, maxFreq, maxTimes) {
   const link = document.createElement('a');
   link.className = 'revision-title';
   link.href = `https://leetcode.com/problems/${p.slug}/`;
-  link.textContent = `${solved.has(p.slug) ? '✓ ' : ''}${p.title}${p.premium ? ' 🔒' : ''}`;
+  link.textContent = `${p.title}${p.premium ? ' 🔒' : ''}`;
+  if (solved.has(p.slug)) {
+    // A small green ✓, not one in the title's own colour (hard to tell apart)
+    const tick = document.createElement('span');
+    tick.className = 'co-check';
+    tick.textContent = '✓';
+    tick.setAttribute('aria-label', 'Solved');
+    tick.title = 'Solved on LeetCode';
+    link.prepend(tick);
+  }
   link.title = p.premium ? `${p.title} (LeetCode Premium)` : p.title;
   link.addEventListener('click', e => { e.preventDefault(); open(p.slug); });
 
