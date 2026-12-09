@@ -1,0 +1,52 @@
+{
+  "slug": "minimum-operations-to-make-mountain-array-i",
+  "title": "Minimum Operations to Make Mountain Array I",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-09",
+  "pattern": "DP on linear sequence with monotone constraint (prefix‑minimum DP)",
+  "tc": "O(n · V)",
+  "sc": "O(n · V)",
+  "spaceBreakdown": "- vector<vector<long long>> left: (n × (V+1)) entries → O(n·V)  \n- vector<vector<long long>> right: (n × (V+1)) entries → O(n·V)  \n- other scalars / temporary vectors: O(V)  \n- not counted: input vector, returned int",
+  "approach": "For each possible final height v we compute the cheapest way to make the prefix ending at position i strictly increasing and the suffix starting at i strictly decreasing.  \nBoth DP tables can be filled in O(V) per row by keeping a running minimum of the previous row (because the next height must be larger).  \nThe answer is the minimum over every internal peak i and height v of left[i][v] + right[i][v] − |nums[i]‑v| (the peak’s cost was added twice).  \nIf no peak is feasible we return ‑1.",
+  "hints": [
+    "When the final array is a mountain, how does the value at each position relate to the value at its left neighbour?  \nThe statement guarantees 1 ≤ nums[i] ≤ 1000.",
+    "Use a DP table that stores the cheapest cost for each index i and each possible final height v.  \nFor the array `[2,2,3]` the table entry for i=1, v=3 becomes min over u<3 of left[0][u] + |2‑3| = 1 + 1 = 2.",
+    "for each i from 0 to n‑1:\n    for each v from 1 to V:\n        left[i][v] = (i==0 ? 0 : min_{u<v} left[i‑1][u]) + |nums[i]-v|\nfor each i from n‑1 down to 0:\n    for each v from 1 to V:\n        right[i][v] = (i==n‑1 ? 0 : min_{u<v} right[i+1][u]) + |nums[i]-v|\nanswer = min_{i=1..n‑2, v} left[i][v] + right[i][v] - |nums[i]-v|",
+    "**n = 2** - a mountain needs a peak with neighbours on both sides.  \n`Input: [1,2]` → `Expected: -1`  \n⚠️ Bug: returning 0 when n<3 → returns 0.\n\n**All equal values** - the peak must be raised while one side is lowered.  \n`Input: [5,5,5,5]` → `Expected: 4` (make [5,6,5,4])  \n⚠️ Bug: allowing equal heights in DP (using ≤ instead of <) → would give 0.\n\n**Maximum heights** - large numbers may overflow 32‑bit int.  \n`Input: [1000,1000,1000]` → `Expected: 2` (make [1000,1001,1000])  \n⚠️ Bug: storing DP in int → overflow to negative, wrong answer.\n\n**Peak at the ends** - peaks must be internal.  \n`Input: [3,2,1]` → `Expected: -1`  \n⚠️ Bug: iterating i from 0 to n‑1 when combining → may pick i=0 or i=n‑1 and return 0."
+  ],
+  "followUps": [
+    {
+      "q": "What if the array length can be up to 10⁵ while nums[i] ≤ 10⁵?",
+      "a": "The same DP idea works but V becomes up to 2·10⁵, giving O(n·V) ≈ 2·10¹⁰ which is too slow. We can compress heights using the fact that only values appearing in nums or their neighbours matter, reducing V to O(n) and achieving O(n²) or use a monotone stack with prefix‑cost arrays for O(n·log n)."
+    },
+    {
+      "q": "How would you adapt the solution if the final array must be a “valley” (strictly decreasing then increasing)?",
+      "a": "Compute DP tables for a decreasing prefix and an increasing suffix (swap the direction of the inequality) and combine them analogously. The algorithmic structure stays the same, only the transition condition changes."
+    },
+    {
+      "q": "Suppose the numbers are streamed and you can use only O(1) extra memory besides the input.",
+      "a": "The full DP cannot be kept; instead you can keep only the previous row of left and right (two O(V) arrays) and compute the answer on‑the‑fly while scanning the stream twice (once forward, once backward). This reduces auxiliary space to O(V) = O(max(nums)+n)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int minOperations(vector<int>& nums) {\n        int n = nums.size();\n        if (n < 3) return -1;\n        int M = *max_element(nums.begin(), nums.end());\n        int V = M + n;                     // maximum possible final height\n        const long long INF = (1LL<<60);\n\n        vector<vector<long long>> left(n, vector<long long>(V + 1, INF));\n        vector<vector<long long>> right(n, vector<long long>(V + 1, INF));\n\n        // left DP\n        for (int v = 1; v <= V; ++v) {\n            left[0][v] = llabs((long long)nums[0] - v);\n        }\n        for (int i = 1; i < n; ++i) {\n            long long best = INF;\n            for (int v = 1; v <= V; ++v) {\n                best = min(best, left[i-1][v-1]);   // min over u < v\n                left[i][v] = best + llabs((long long)nums[i] - v);\n            }\n        }\n\n        // right DP (decreasing suffix)\n        for (int v = 1; v <= V; ++v) {\n            right[n-1][v] = llabs((long long)nums[n-1] - v);\n        }\n        for (int i = n-2; i >= 0; --i) {\n            long long best = INF;\n            for (int v = 1; v <= V; ++v) {\n                best = min(best, right[i+1][v-1]); // next value must be smaller\n                right[i][v] = best + llabs((long long)nums[i] - v);\n            }\n        }\n\n        long long ans = INF;\n        for (int i = 1; i <= n-2; ++i) {\n            for (int v = 1; v <= V; ++v) {\n                long long cur = left[i][v] + right[i][v] - llabs((long long)nums[i] - v);\n                ans = min(ans, cur);\n            }\n        }\n        return (ans >= INF/2) ? -1 : (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "adaption:qwen3.5-397b",
+        "adaption:gemma-4-31b-it"
+      ],
+      "cases": 900,
+      "maxMs": 15,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-09",
+      "checkedAt": "2026-12-09T03:24:36.581Z"
+    }
+  }
+}

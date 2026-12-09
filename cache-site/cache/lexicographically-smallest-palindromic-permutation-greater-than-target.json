@@ -1,0 +1,54 @@
+{
+  "slug": "lexicographically-smallest-palindromic-permutation-greater-than-target",
+  "title": "Lexicographically Smallest Palindromic Permutation Greater Than Target",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-09",
+  "generatedBy": "adaption:glm-5.3-flash",
+  "pattern": "Greedy Next-Permutation on Fixed Half Multiset",
+  "tc": "O(26·n)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- cnt[26], M[26], used[26], bestUsed[26]: fixed 26-int arrays → O(26) = O(1)\n- scalars bestI, bestC, mid, dead → O(1)\n- result string (built directly, output not counted) → excluded\n- recursion depth: none\n- not counted: input s, target, returned string",
+  "approach": "A palindromic permutation is fully determined by its first half H (plus the forced middle char = the unique odd-count char), and crucially the multiset of H is fixed: H gets exactly (cnt[k] − (k==mid)) / 2 of each char. So the problem reduces to: find the lexicographically smallest permutation H of that fixed multiset with H > target's first half A (or H == A, then compare mid+rev(A) against target's suffix). Greedy next-permutation style: match A as long as possible; any valid H's first differing position i has H[i] > A[i], and a candidate that matches longer is always smaller (it has A[i] where the shorter-match candidate has a char > A[i]). So record every feasible break position i (prefix A[0..i-1] removable from the multiset, and some char > A[i] remaining), take the largest one, place the smallest such char, and fill the rest of the half in sorted order; if H == A is formable, test the full palindrome against target first since it beats every break candidate. Feasibility is checked with count arrays in O(26) per position - no string building - giving O(26·n) total.",
+  "hints": [
+    "A palindrome is built from a first half plus a mirror - but when you fix which characters go where, how many characters of each letter are actually *forced* into that first half, regardless of the arrangement you pick? Once that multiset is pinned down, what exactly are you free to permute, and what must that permutation achieve relative to target's first half?",
+    "Greedy next-permutation over the half's fixed multiset, tracked with 26-slot count arrays. Example: s=\"baba\", target=\"abba\" → half multiset {a:1,b:1}, target half \"ab\"; matching \"ab\" yields exactly \"abba\" (not strictly greater), so break at position 0 with 'b', remainder sorted → half \"ba\" → answer \"baab\".",
+    "count letters of s; if odd-length, mid = the unique odd-count char, else require all even (else return \"\")\nM[k] = (cnt[k] - (k == mid)) / 2   # fixed multiset of the half, size h = n/2\nused = empty; bestBreak = none\nfor i in 0..h-1:\n    if some char c > target[i] remains in M - used: record break (i, c, copy of used)   # keep overwriting → largest survives\n    used[target[i]] += 1; if used[target[i]] > M[target[i]]: stop loop\nif loop completed (target's first half is exactly a permutation of M):\n    build P = firstHalf + mid + reverse(firstHalf); if P > target: return P\nif a break was recorded: half = target[0..i-1] + c + sorted(M - used - c); return half + mid + reverse(half)\nreturn \"\"",
+    "**Single character (n = 1)** - the half is empty and the whole answer is the forced middle char.\n`Input: s = \"a\", target = \"a\"` → `Expected: \"\"`\n⚠️ Bug: forgetting the strict comparison when h = 0 → returns \"a\" instead of \"\".\n\n**Break at the last half position** - the only escape is a larger char at the very end of the half.\n`Input: s = \"aabb\", target = \"aaaa\"` → `Expected: \"abba\"`\n⚠️ Bug: taking the earliest recorded break instead of the largest → returns \"baab\".\n\n**Exact tie with target** - the palindrome equals target, so it fails the strict check and a break must be used.\n`Input: s = \"baba\", target = \"abba\"` → `Expected: \"baab\"`\n⚠️ Bug: comparing with >= instead of > in the H == A case → returns \"abba\".\n\n**No palindrome exists** - three distinct letters in an odd-length string.\n`Input: s = \"abc\", target = \"abb\"` → `Expected: \"\"`\n⚠️ Bug: skipping the odd-count feasibility check → returns \"acb\" or similar garbage.\n\n**Forced middle char** - the odd-count char must sit in the middle, never freely in the half.\n`Input: s = \"aac\", target = \"abb\"` → `Expected: \"aca\"`\n⚠️ Bug: greedily placing the middle char inside the half during construction → wrong half multiset, returns \"\" or a non-palindrome."
+  ],
+  "followUps": [
+    {
+      "q": "Count how many palindromic permutations of s are strictly greater than target.",
+      "a": "Use the same reduction to the half's fixed multiset. For each break position, count arrangements of the remaining multiset with multinomial coefficients (divide factorials by per-letter factorials), plus 1 if the H == A suffix check passes. Total O(26·n) with big integers, or O(26·n) under a modulus."
+    },
+    {
+      "q": "Return the k-th lexicographically smallest palindromic permutation instead.",
+      "a": "Same half framework: at each half position, try letters in ascending order and count how many completions each yields using multinomial coefficients of the remaining multiset, subtracting from k to descend. Runs in O(26·n) counting operations (with big-integer or modular arithmetic as required)."
+    },
+    {
+      "q": "n is up to 10^7 and target arrives as a stream you may read only twice, with O(1) auxiliary memory beyond the output.",
+      "a": "First pass builds the 26-letter counts of s and the first-half counts of target; the greedy break scan only needs the running used counts, and the final comparison of the H == A case can be done streaming the second half of target against the mirrored output. Still O(n) time and O(26) extra space."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string lexPalindromicPermutation(string s, string target) {\n        int n = s.size();\n        int cnt[26] = {0};\n        for (char ch : s) cnt[ch - 'a']++;\n        int oddCnt = 0, mid = -1;\n        for (int k = 0; k < 26; k++)\n            if (cnt[k] & 1) { oddCnt++; mid = k; }\n        if (n % 2 == 0) {\n            if (oddCnt > 0) return \"\";\n            mid = -1;\n        } else if (oddCnt != 1) return \"\";\n\n        int h = n / 2;\n        int M[26];\n        for (int k = 0; k < 26; k++) M[k] = (cnt[k] - (k == mid ? 1 : 0)) / 2;\n\n        int used[26] = {0};\n        int bestI = -1, bestC = -1;\n        int bestUsed[26] = {0};\n        bool dead = false;\n        for (int i = 0; i < h && !dead; i++) {\n            int ti = target[i] - 'a';\n            for (int k = ti + 1; k < 26; k++) {\n                if (M[k] - used[k] > 0) {\n                    bestI = i; bestC = k;\n                    for (int j = 0; j < 26; j++) bestUsed[j] = used[j];\n                    break;\n                }\n            }\n            if (++used[ti] > M[ti]) dead = true;\n        }\n\n        if (!dead) {\n            // target's first half is exactly a permutation of the half multiset\n            string res(target.begin(), target.begin() + h);\n            if (mid >= 0) res += char('a' + mid);\n            for (int i = h - 1; i >= 0; i--) res += target[i];\n            if (res > target) return res;\n        }\n\n        if (bestI < 0) return \"\";\n        string res(target.begin(), target.begin() + bestI);\n        res += char('a' + bestC);\n        for (int k = 0; k < 26; k++) {\n            int r = M[k] - bestUsed[k] - (k == bestC ? 1 : 0);\n            res.append(r, char('a' + k));\n        }\n        if (mid >= 0) res += char('a' + mid);\n        for (int i = h - 1; i >= 0; i--) res += res[i];\n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "4/4",
+    "reviewed": 2,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "groq:openai/gpt-oss-120b",
+      "at": "2026-12-09",
+      "checkedAt": "2026-12-09T07:08:12.924Z"
+    }
+  }
+}

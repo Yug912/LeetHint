@@ -1,0 +1,51 @@
+{
+  "slug": "walking-robot-simulation-ii",
+  "title": "Walking Robot Simulation II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-09",
+  "pattern": "Mathematical Simulation / Coordinate Compression",
+  "tc": "O(1)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- Class members (width, height, perimeter, current position/direction): fixed number of integers.\n- No dynamic data structures or recursion.\n- Not counted: input parameters and returned vectors/strings.",
+  "approach": "The robot moves strictly along the perimeter of the grid. Instead of simulating every single step (which would be too slow given $10^5$ steps per call), we can map the 2D grid coordinates to a 1D distance along the perimeter. The total perimeter length is $2 \\times (width + height) - 4$. By taking the total steps modulo the perimeter, we can instantly calculate the final position. We must handle the special case where the robot starts at $(0,0)$ facing East but after completing full loops, if it lands back on $(0,0)$, its direction should be \"South\" (unless it hasn't moved at all), because the last step to reach $(0,0)$ on the perimeter comes from the North.",
+  "hints": [
+    "Since the robot never enters the interior of the grid, can you calculate the total number of unique cells it can ever visit by tracing the boundary?\nNotice that after moving a number of steps equal to the perimeter length, the robot returns to its starting state relative to the path.",
+    "Use the modulo operator to reduce the number of steps: `effective_steps = total_steps % perimeter`.\nFor example, if the perimeter is 14 and the robot moves 15 steps, it effectively moves only 1 step from its current position along the loop.",
+    "Calculate `perimeter = 2 * (width + height) - 4`.\nUpdate `current_distance = (current_distance + num) % perimeter`.\nIf `current_distance == 0` and `num > 0`, set position to `(0, 0)` and direction to \"South\".\nOtherwise, determine the segment (East, North, West, South) based on `current_distance` ranges and compute `(x, y)` and direction directly.",
+    "**Zero Movement after Loop** - The robot completes full loops and stops exactly at the start.\n`Input: width=3, height=3, step(8), step(8)` (Perimeter=8) → `Expected: [0, 0], \"South\"`\n⚠️ Bug: Failing to update direction to \"South\" when `distance % perimeter == 0` after moving → returns \"East\".\n\n**Single Step from Start** - The very first move from the initial state.\n`Input: width=3, height=3, step(1)` → `Expected: [1, 0], \"East\"`\n⚠️ Bug: Applying the \"South\" rule for distance 0 even when no steps were taken in the current call → returns \"South\" incorrectly if logic isn't guarded by `num > 0`.\n\n**Minimum Grid Size** - The smallest possible grid where corners overlap logically.\n`Input: width=2, height=2, step(1)` → `Expected: [1, 0], \"East\"`\n⚠️ Bug: Incorrect perimeter calculation (e.g., forgetting to subtract 4) → leads to out-of-bounds coordinates or wrong segment mapping.\n\n**Large Steps** - Steps far exceeding the perimeter.\n`Input: width=100, height=100, step(100000)` → `Expected: Correct reduced position`\n⚠️ Bug: Simulating step-by-step instead of using modulo → TLE (Time Limit Exceeded) due to $10^9$ operations."
+  ],
+  "followUps": [
+    {
+      "q": "What if the grid contains obstacles inside or on the perimeter that the robot must skip or bounce off?",
+      "a": "The modulo arithmetic approach would fail because the path length varies dynamically. We would need to revert to a direct simulation or precompute a jump-map for valid moves, increasing complexity to O(steps) or O(perimeter) for preprocessing."
+    },
+    {
+      "q": "How would you modify the solution if the robot could also move diagonally or turn clockwise?",
+      "a": "The 1D perimeter mapping relies on a fixed, single-direction loop. With multiple directions or diagonal moves, the path is no longer a simple cycle, requiring a full 2D simulation or a more complex graph traversal approach."
+    },
+    {
+      "q": "If `step` is called $10^9$ times, how can we optimize further?",
+      "a": "The current solution is already O(1) per call, so it handles $10^9$ calls efficiently within time limits. The only bottleneck would be I/O, but algorithmically, no further optimization is needed as we don't simulate individual steps."
+    }
+  ],
+  "code": {
+    "cpp": "class Robot {\nprivate:\n    int width;\n    int height;\n    int perimeter;\n    int x;\n    int y;\n    int dir; // 0: East, 1: North, 2: West, 3: South\n    long long totalSteps; // To track if we have moved at all\n\npublic:\n    Robot(int width, int height) {\n        this->width = width;\n        this->height = height;\n        this->perimeter = 2 * (width + height) - 4;\n        this->x = 0;\n        this->y = 0;\n        this->dir = 0; // East\n        this->totalSteps = 0;\n    }\n    \n    void step(int num) {\n        totalSteps += num;\n        int effectiveSteps = totalSteps % perimeter;\n        \n        // If effectiveSteps is 0, it means we are at (0,0).\n        // However, the direction depends on how we got there.\n        // If totalSteps > 0, the last step to reach (0,0) on the perimeter comes from North (South-facing).\n        // If totalSteps == 0, we are at the initial state (East-facing).\n        \n        if (effectiveSteps == 0) {\n            x = 0;\n            y = 0;\n            if (totalSteps > 0) {\n                dir = 3; // South\n            } else {\n                dir = 0; // East\n            }\n            return;\n        }\n\n        // Determine position and direction based on effectiveSteps\n        // Segment 1: East (0 to width-1) -> steps 1 to width-1\n        // Segment 2: North (width-1 to width+height-2) -> steps width to width+height-2\n        // Segment 3: West (width+height-2 to 2*width+height-3) -> steps width+height-1 to ...\n        // Segment 4: South (... to perimeter-1)\n        \n        if (effectiveSteps < width) {\n            // Moving East along bottom edge\n            x = effectiveSteps;\n            y = 0;\n            dir = 0; // East\n        } else if (effectiveSteps < width + height - 1) {\n            // Moving North along right edge\n            x = width - 1;\n            y = effectiveSteps - (width - 1);\n            dir = 1; // North\n        } else if (effectiveSteps < 2 * width + height - 2) {\n            // Moving West along top edge\n            x = (width - 1) - (effectiveSteps - (width + height - 2));\n            y = height - 1;\n            dir = 2; // West\n        } else {\n            // Moving South along left edge\n            x = 0;\n            y = (height - 1) - (effectiveSteps - (2 * width + height - 3));\n            dir = 3; // South\n        }\n    }\n    \n    vector<int> getPos() {\n        return {x, y};\n    }\n    \n    string getDir() {\n        if (dir == 0) return \"East\";\n        if (dir == 1) return \"North\";\n        if (dir == 2) return \"West\";\n        return \"South\";\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "strict": {
+      "ok": true,
+      "version": 1,
+      "tests": [
+        "groq:openai/gpt-oss-120b",
+        "adaption:qwen3.5-397b"
+      ],
+      "cases": 900,
+      "maxMs": 0,
+      "reviewer": "adaption:qwen3.5-397b",
+      "at": "2026-12-09",
+      "checkedAt": "2026-12-09T03:30:58.882Z"
+    }
+  }
+}
