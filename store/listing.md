@@ -10,7 +10,7 @@ uploading, e.g. "LeetHint: Verified Hints & Mock Interviews", and put it in mani
 Tested hints, brute force to optimal, solutions in 11 languages and voice mock interviews, right beside every LeetCode problem.
 
 ## Category
-Developer Tools (Chrome) · Developer tools (Edge)
+Education (Chrome) · Education (Edge)
 
 ## Description
 LeetHint opens beside any LeetCode problem and helps you solve it yourself, without spoiling it.
