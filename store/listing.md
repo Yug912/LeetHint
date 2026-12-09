@@ -75,12 +75,12 @@ creditworthiness or lending.
 Privacy policy URL: https://leethint.pages.dev/privacy
 
 ## Screenshots (1280×800) and promo tile — ready in store/
-Taken from the packaged extension on the live servers (store/screenshots/):
-1. `1-hints.png` — tested hints with the pattern guess and the score bar
-2. `2-brute-force-to-optimal.png` — the solution with Brute force | Optimal
-3. `3-mock-interview.png` — a voice mock interview in progress
-4. `4-scorecard.png` — the interview scorecard
-5. `5-companies.png` — Google's most-asked list with the CSV button
+Designed screenshots (store/screenshots/), upload in this order:
+1. `1-overview.png` — "Your All-in-One DSA Coach": every feature at a glance
+2. `2-hints.png` — "Stuck? Get a Hint, Not the Answer": the 5 hints and the score for each
+3. `3-companies.png` — "Practice What Companies Actually Ask": 268 company lists with solved ticks
+4. `4-brute-force-to-optimal.png` — "From Brute Force to Optimal": both solutions and Check speed
+5. `5-mock-interview-and-revision.png` — "Practice Like It's the Real Interview": AI interviewer, Hire / No Hire scorecard, revision
 
 Small promo tile (440×280): `store/promo-small-440x280.png`. Store icon: `icons/icon128.png`.
 
