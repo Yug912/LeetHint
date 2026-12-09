@@ -1,6 +1,8 @@
 <div align="center">
 
-# 💡 LeetHint
+<img src="icons/logo.png" alt="LeetHint logo" width="160">
+
+# LeetHint
 
 ### *Solve Smarter, Not Harder*
 
