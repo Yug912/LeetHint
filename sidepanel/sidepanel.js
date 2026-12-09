@@ -292,6 +292,8 @@ function switchTab(tab) {
   DOM.contentRevision.classList.toggle('active', tab === 'revision');
   DOM.tabCompanies?.classList.toggle('active', tab === 'companies');
   DOM.contentCompanies?.classList.toggle('active', tab === 'companies');
+  // The problem strip (title + difficulty) belongs to the Hints tab only
+  document.body.classList.toggle('hide-problem-strip', tab !== 'hints');
   // screen readers: which tab is open
   for (const [b, t] of [[DOM.tabHints, 'hints'], [DOM.tabRevision, 'revision'], [DOM.tabCompanies, 'companies'], [DOM.tabStats, 'stats']]) b?.setAttribute('aria-selected', String(tab === t));
 }

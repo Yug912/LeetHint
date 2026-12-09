@@ -53,6 +53,8 @@ export async function initCompanies(context) {
       if (changes.stats || lc) render();
     });
   } catch {}
+  // Back to the panel (e.g. after solving on LeetCode) → re-read what's solved
+  window.addEventListener('focus', () => { if (doc && el.list?.offsetParent) renderCompanies(); });
   el.next.addEventListener('click', () => {
     const p = pickNext(companyProblems(doc, prefs.company), solved, { top: TOP });
     if (p) open(p.slug);
@@ -102,9 +104,20 @@ async function solvedOnLeetCode() {
   try { saved = (await chrome.storage.local.get(LC_SOLVED_KEY))[LC_SOLVED_KEY]; } catch {}
   const keep = async v => { try { await chrome.storage.local.set({ [LC_SOLVED_KEY]: { ...v, at: Date.now() } }); } catch {} return new Set(v.slugs || []); };
   try {
-    const tabs = await chrome.tabs.query({ url: 'https://leetcode.com/problems/*' });
+    // Any LeetCode tab will do (problem page, problem list, profile…); problem tabs first
+    const tabs = (await chrome.tabs.query({ url: 'https://leetcode.com/*' }))
+      .sort((a, b) => (b.url || '').includes('/problems/') - (a.url || '').includes('/problems/'));
     for (const tab of tabs) {
-      const ask = whoOnly => chrome.tabs.sendMessage(tab.id, { type: 'GET_SOLVED_ON_LEETCODE', whoOnly }).catch(() => null);
+      // The content script answers on problem pages; after an extension reload (tab not
+      // refreshed) or on other LeetCode pages it can't, so read in the tab directly instead
+      const ask = async whoOnly => {
+        const r = await chrome.tabs.sendMessage(tab.id, { type: 'GET_SOLVED_ON_LEETCODE', whoOnly }).catch(() => null);
+        if (r?.success) return r;
+        try {
+          const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readSolvedInTab, args: [whoOnly] });
+          return res?.result || null;
+        } catch { return null; }
+      };
       const who = await ask(true);
       if (!who?.success) continue;
       if (who.signedOut) return keep(SIGNED_OUT);
@@ -116,6 +129,40 @@ async function solvedOnLeetCode() {
     }
   } catch {}
   return saved?.at ? new Set(saved.slugs || []) : null;
+}
+
+// Runs inside a leetcode.com tab (self-contained: injected with chrome.scripting).
+// Same answer shape as the content script's GET_SOLVED_ON_LEETCODE.
+async function readSolvedInTab(whoOnly) {
+  const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+  const gql = async (query, variables) => {
+    const res = await fetch('/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-csrftoken': csrf },
+      body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(8000)
+    });
+    return res.ok ? (await res.json())?.data : null;
+  };
+  try {
+    const status = (await gql('query { userStatus { isSignedIn username } }'))?.userStatus;
+    if (!status) return { success: false };
+    if (!status.isSignedIn) return { success: true, signedOut: true, slugs: [] };
+    const user = String(status.username || '');
+    if (whoOnly) return { success: true, user };
+    const query = `query solved($skip: Int, $limit: Int, $filters: QuestionListFilterInput) {
+      questionList(categorySlug: "", limit: $limit, skip: $skip, filters: $filters) { totalNum data { titleSlug } }
+    }`;
+    const slugs = [];
+    for (let skip = 0, page = 0; page < 80; page++) {
+      const list = (await gql(query, { skip, limit: 100, filters: { status: 'AC' } }))?.questionList;
+      if (!list) return { success: false };
+      for (const q of list.data || []) slugs.push(q.titleSlug);
+      skip += (list.data || []).length;
+      if (!list.data?.length || skip >= list.totalNum) break;
+    }
+    return { success: true, user, slugs };
+  } catch { return { success: false }; }
 }
 
 function fillCompanies() {
