@@ -11,7 +11,7 @@
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-in%20review-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://leethint.pages.dev)
 [![Accepted on LeetCode](https://img.shields.io/badge/Accepted%20on%20LeetCode-3%2C163-22c55e?style=for-the-badge&logo=leetcode&logoColor=white)](#-accuracy-first)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-orange?style=for-the-badge&logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
+[![License: All rights reserved](https://img.shields.io/badge/License-All%20rights%20reserved-lightgrey?style=for-the-badge)](LICENSE)
 
 **[🌐 leethint.pages.dev](https://leethint.pages.dev)**
 
@@ -160,9 +160,9 @@ Enter your own complexity and check it against the solution:
 
 LeetHint has been submitted to the Chrome Web Store and is **in review**. The link will appear on [leethint.pages.dev](https://leethint.pages.dev) once it is published.
 
-### Installation (Developer Mode)
+### Installation (Developer Mode, team only)
 
-Load it locally in 30 seconds:
+For people with access to this private repository:
 
 1. **Clone this repository**
    ```bash
@@ -203,11 +203,6 @@ day, and **2 mock interviews a day** (15 minutes each). Add a free key of your o
 [console.groq.com/keys](https://console.groq.com/keys), no card) in **Stats → Settings**
 for unlimited Fix and full 30-minute interviews — requests then go straight from your
 browser to that provider.
-
-### Running your own server
-
-Forked the project? Deploy your own backend in ~5 minutes — see **[backend/README.md](backend/README.md)** —
-then set `BACKEND_URL` in [`api/config.js`](api/config.js). Your keys stay in Cloudflare's encrypted secrets.
 
 ---
 
@@ -376,31 +371,19 @@ LeetHint uses carefully tuned prompts that enforce:
 
 ## 🤝 Contributing
 
-Contributions are welcome! Here's how to get started:
+LeetHint is a private project. Found a bug or have an idea? Use **Report wrong hint** or the **Feedback** box in the extension, or email **leethint@gmail.com**.
 
-1. Fork the repository
-2. Create your feature branch: `git checkout -b feature/amazing-feature`
-3. Commit your changes: `git commit -m 'Add some amazing feature'`
-4. Push to the branch: `git push origin feature/amazing-feature`
-5. Open a Pull Request
-
-Run the tests before opening a PR (Node 18+, no install needed):
+Team members: run the tests before pushing (Node 18+, no install needed):
 
 ```bash
 node --test tests/*.test.mjs
 ```
 
-### Ideas for contributions
-- [ ] Support for more coding platforms (HackerRank, Codeforces)
-- [ ] Achievement badges
-- [ ] Dark/light theme toggle
-- [ ] Tested hints in more languages (Python run on LeetCode, like C++)
-
 ---
 
 ## 📄 License
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+Copyright © 2026 Yug Thakral. **All rights reserved** — see the [LICENSE](LICENSE) file. No part of this project may be copied, modified or redistributed without written permission.
 
 ---
 
