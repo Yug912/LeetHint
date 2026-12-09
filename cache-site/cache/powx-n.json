@@ -8,12 +8,12 @@
   "tc": "O(log n)",
   "sc": "O(1)",
   "spaceBreakdown": "- long long N: single scalar → O(1)\n- double result, x: scalars → O(1)\n- recursion depth: none (iterative)\n- not counted: input parameters, returned double",
-  "approach": "Use binary exponentiation (exponentiation by squaring): write the exponent in binary and multiply in x^(2^k) for each set bit k. This computes x^n in O(log n) multiplications instead of O(n). To handle negative exponents safely, convert n to a `long long` before negating, because n can be INT_MIN and `-INT_MIN` overflows `int`.",
+  "approach": "Use binary exponentiation (exponentiation by squaring): write the exponent in binary and multiply in x^(2^k) for each set bit k. This computes x^n in O(log n) multiplications instead of O(n). To handle negative exponents safely, convert n to a `long long` before negating, because n can be INT_MIN and `-INT_MIN` overflows `int`. For negative n, compute x^|n| first and take the reciprocal once at the end - inverting x first and then squaring ~31 times compounds its rounding error and can be off in the 5th decimal.",
   "hints": [
     "The exponent n can be as large as 2^31 − 1, so multiplying x by itself n times is far too slow. What property of exponents lets you compute x^n from values like x^(n/2) without recomputing everything?",
     "Binary exponentiation: decompose n into powers of two and combine the corresponding squared factors. For x = 2, n = 10 (binary 1010), you only need x^2 and x^8, giving 4 · 256 = 1024.",
-    "```\nresult = 1\nif n < 0:\n    x = 1 / x\n    n = -n\nwhile n > 0:\n    if n is odd:\n        result = result * x\n    x = x * x\n    n = n / 2\nreturn result\n```",
-    "**Minimum exponent** - n = 0 means x^0 = 1 for any nonzero x.\n`Input: x = 5.0, n = 0` → `Expected: 1.00000`\n⚠️ Bug: looping `while (n > 1)` instead of `while (n > 0)`.\n\n**INT_MIN negation overflow** - n = −2147483648 cannot be negated inside an `int`.\n`Input: x = 2.0, n = -2147483648` → `Expected: 0.00000`\n⚠️ Bug: writing `int N = n; if (N < 0) N = -N;`.\n\n**Negative base, odd exponent** - sign of the result depends on parity of n.\n`Input: x = -2.0, n = 3` → `Expected: -8.00000`\n⚠️ Bug: taking `x = abs(x)` before squaring unconditionally.\n\n**x = 1** - any exponent yields 1; squaring loop still runs but result stays 1.\n`Input: x = 1.0, n = 2147483647` → `Expected: 1.00000`\n⚠️ Bug: early-returning 0.0 when `abs(x) == 1` is fine, but skipping the loop and returning `x` only for `x > 0` while returning 0 for `x == -1`.\n\n**Negative exponent** - must invert the base, not negate it.\n`Input: x = 2.0, n = -2` → `Expected: 0.25000`\n⚠️ Bug: doing `x = -x` instead of `x = 1.0 / x` when n < 0."
+    "```\nresult = 1\nneg = n < 0\nN = |n|            # as a 64-bit value (n may be INT_MIN)\nwhile N > 0:\n    if N is odd:\n        result = result * x\n    x = x * x\n    N = N / 2\nreturn 1 / result if neg else result   # invert once, at the end\n```",
+    "**Minimum exponent** - n = 0 means x^0 = 1 for any nonzero x.\n`Input: x = 5.0, n = 0` → `Expected: 1.00000`\n⚠️ Bug: looping `while (n > 1)` instead of `while (n > 0)`.\n\n**INT_MIN negation overflow** - n = −2147483648 cannot be negated inside an `int`.\n`Input: x = 2.0, n = -2147483648` → `Expected: 0.00000`\n⚠️ Bug: writing `int N = n; if (N < 0) N = -N;`.\n\n**Negative base, odd exponent** - sign of the result depends on parity of n.\n`Input: x = -2.0, n = 3` → `Expected: -8.00000`\n⚠️ Bug: taking `x = abs(x)` before squaring unconditionally.\n\n**x = 1** - any exponent yields 1; squaring loop still runs but result stays 1.\n`Input: x = 1.0, n = 2147483647` → `Expected: 1.00000`\n⚠️ Bug: early-returning 0.0 when `abs(x) == 1` is fine, but skipping the loop and returning `x` only for `x > 0` while returning 0 for `x == -1`.\n\n**Negative exponent** - must invert the base, not negate it.\n`Input: x = 2.0, n = -2` → `Expected: 0.25000`\n⚠️ Bug: doing `x = -x` instead of `x = 1.0 / x` when n < 0.\n\n**Precision with a negative exponent** - invert at the end, not at the start.\n`Input: x = -0.9999999968539456, n = -1669585506` → `Expected: 191.06370`\n⚠️ Bug: setting x = 1/x before squaring, which returns 191.06373."
   ],
   "followUps": [
     {
@@ -30,11 +30,11 @@
     }
   ],
   "code": {
-    "cpp": "class Solution {\npublic:\n    double myPow(double x, int n) {\n        long long N = n;\n        if (N < 0) {\n            x = 1.0 / x;\n            N = -N;\n        }\n        double result = 1.0;\n        while (N) {\n            if (N & 1LL) {\n                result *= x;\n            }\n            x *= x;\n            N >>= 1;\n        }\n        return result;\n    }\n};",
-    "python3": "class Solution:\n    def myPow(self, x: float, n: int) -> float:\n        N = n\n        if N < 0:\n            x = 1.0 / x\n            N = -N\n        result = 1.0\n        while N:\n            if N & 1:\n                result *= x\n            x *= x\n            N >>= 1\n        return result",
-    "javascript": "/**\n * @param {number} x\n * @param {number} n\n * @return {number}\n */\nvar myPow = function(x, n) {\n    let N = n;\n    if (N < 0) {\n        x = 1.0 / x;\n        N = -N;\n    }\n    let result = 1.0;\n    while (N) {\n        if (N % 2 === 1) {\n            result *= x;\n        }\n        x *= x;\n        N = Math.floor(N / 2);\n    }\n    return result;\n};",
-    "java": "class Solution {\n    public double myPow(double x, int n) {\n        long N = n;\n        if (N < 0) {\n            x = 1.0 / x;\n            N = -N;\n        }\n        double result = 1.0;\n        while (N != 0) {\n            if ((N & 1L) != 0) {\n                result *= x;\n            }\n            x *= x;\n            N >>= 1;\n        }\n        return result;\n    }\n}",
-    "c": "double myPow(double x, int n) {\n    long long N = n;\n    if (N < 0) {\n        x = 1.0 / x;\n        N = -N;\n    }\n    double result = 1.0;\n    while (N) {\n        if (N & 1LL) {\n            result *= x;\n        }\n        x *= x;\n        N >>= 1;\n    }\n    return result;\n}"
+    "cpp": "class Solution {\npublic:\n    double myPow(double x, int n) {\n        long long N = n;\n        bool neg = N < 0;   // take the reciprocal at the end: 1/x first compounds rounding error\n        if (neg) N = -N;\n        double result = 1.0;\n        while (N) {\n            if (N & 1LL) {\n                result *= x;\n            }\n            x *= x;\n            N >>= 1;\n        }\n        return neg ? 1.0 / result : result;\n    }\n};",
+    "python3": "class Solution:\n    def myPow(self, x: float, n: int) -> float:\n        N = n\n        neg = N < 0   # take the reciprocal at the end: 1/x first compounds rounding error\n        if neg:\n            N = -N\n        result = 1.0\n        while N:\n            if N & 1:\n                result *= x\n            x *= x\n            N >>= 1\n        return 1.0 / result if neg else result",
+    "javascript": "/**\n * @param {number} x\n * @param {number} n\n * @return {number}\n */\nvar myPow = function(x, n) {\n    let N = n;\n    const neg = N < 0;   // take the reciprocal at the end: 1/x first compounds rounding error\n    if (neg) N = -N;\n    let result = 1.0;\n    while (N) {\n        if (N % 2 === 1) {\n            result *= x;\n        }\n        x *= x;\n        N = Math.floor(N / 2);\n    }\n    return neg ? 1.0 / result : result;\n};",
+    "java": "class Solution {\n    public double myPow(double x, int n) {\n        long N = n;\n        boolean neg = N < 0;   // take the reciprocal at the end: 1/x first compounds rounding error\n        if (neg) N = -N;\n        double result = 1.0;\n        while (N != 0) {\n            if ((N & 1L) != 0) {\n                result *= x;\n            }\n            x *= x;\n            N >>= 1;\n        }\n        return neg ? 1.0 / result : result;\n    }\n}",
+    "c": "double myPow(double x, int n) {\n    long long N = n;\n    int neg = N < 0;   /* take the reciprocal at the end: 1/x first compounds rounding error */\n    if (neg) N = -N;\n    double result = 1.0;\n    while (N) {\n        if (N & 1LL) {\n            result *= x;\n        }\n        x *= x;\n        N >>= 1;\n    }\n    return neg ? 1.0 / result : result;\n}"
   },
   "verified": {
     "compiled": true,
@@ -61,6 +61,17 @@
         "examples": "3/3",
         "at": "2026-11-30"
       }
+    },
+    "leetcode": {
+      "ok": true,
+      "at": "2026-12-09T09:10:11.484Z",
+      "accepted": [
+        "cpp",
+        "python3",
+        "javascript",
+        "java",
+        "c"
+      ]
     }
   },
   "brute": {

@@ -8,12 +8,12 @@
   "tc": "O(n)",
   "sc": "O(1)",
   "spaceBreakdown": "- two long long variables (curMax, curMin): O(1)\n- no containers, no recursion\n- not counted: input vector",
-  "approach": "Track the maximum and minimum product of any non-empty subset seen so far; for each new element x, the new max is the best of (old max × x, old min × x, old max) and symmetrically for the min. Keeping the minimum is essential because a large negative product can become the maximum when multiplied by another negative. One pass, O(1) extra space.",
+  "approach": "Track the maximum and minimum product of any non-empty subset seen so far; for each new element x, the new max is the best of (old max × x, old min × x, old max, x alone) and symmetrically for the min - x alone matters, e.g. after a 0 the best product so far may be 0. Keeping the minimum is essential because a large negative product can become the maximum when multiplied by another negative. One pass, O(1) extra space.",
   "hints": [
     "When you decide whether to include a number in the group, what two different running quantities would you need to know about the groups formed from the numbers before it - especially when the numbers can be negative?\nn ≤ 13 and values in [-9, 9], so products stay small, but a single negative number can still be the whole answer.",
     "Keep two values: the largest and smallest product achievable so far. For nums = [3,-1,-5,2,5,-9]: after 3 → (3,3); after -1 → (3,-3); after -5 → (15,-15); after 2 → (30,-30); after 5 → (150,-150); after -9 → (1350,-1350). Answer 1350.",
-    "maxP = minP = nums[0]\nfor each x in nums[1..]:\n    cands = {maxP*x, minP*x, maxP}\n    newMin = min(minP*x, maxP*x, minP)\n    maxP = max(cands)\n    minP = newMin\nreturn maxP",
-    "**Single negative element** - the only valid group is that one negative number.\n`Input: nums = [-5]` → `Expected: -5`\n⚠️ Bug: initialising maxP to 0 or 1 instead of nums[0].\n\n**All negatives, even count** - pairs of negatives multiply positive; the best is the two largest (closest to zero) negatives.\n`Input: nums = [-4,-5,-4]` → `Expected: 20`\n⚠️ Bug: multiplying all elements.\n\n**Zeros present** - a zero can be the best group when all negatives are odd in count.\n`Input: nums = [-9]` → `Expected: -9`\n⚠️ Bug: clamping products at 0 or starting from 1.\n\n**Overflow** - up to 13 elements of magnitude 9: 9^13 ≈ 2.5×10^12 exceeds 2^31 − 1 (≈2.1×10^9).\n`Input: nums = [9,9,9,9,9,9,9,9,9,9,9,9,9]` → `Expected: 2541865828329`\n⚠️ Bug: using int for the running product."
+    "maxP = minP = nums[0]\nfor each x in nums[1..]:\n    cands = {maxP*x, minP*x, maxP, x}      # x alone starts a new group\n    newMin = min(minP*x, maxP*x, minP, x)\n    maxP = max(cands)\n    minP = newMin\nreturn maxP",
+    "**Single negative element** - the only valid group is that one negative number.\n`Input: nums = [-5]` → `Expected: -5`\n⚠️ Bug: initialising maxP to 0 or 1 instead of nums[0].\n\n**All negatives, even count** - pairs of negatives multiply positive; the best is the two largest (closest to zero) negatives.\n`Input: nums = [-4,-5,-4]` → `Expected: 20`\n⚠️ Bug: multiplying all elements.\n\n**Zeros present** - a zero can be the best group when all negatives are odd in count.\n`Input: nums = [-9]` → `Expected: -9`\n⚠️ Bug: clamping products at 0 or starting from 1.\n\n**Overflow** - up to 13 elements of magnitude 9: 9^13 ≈ 2.5×10^12 exceeds 2^31 − 1 (≈2.1×10^9).\n`Input: nums = [9,9,9,9,9,9,9,9,9,9,9,9,9]` → `Expected: 2541865828329`\n⚠️ Bug: using int for the running product.\n\n**A group can start after a zero** - x by itself must be a candidate.\n`Input: nums = [-1,-7,-5,7,7,0,9,0,-5,-6]` → `Expected: 463050`\n⚠️ Bug: new max = max(maxP·x, minP·x, maxP) without x alone - once a 0 makes maxP = minP = 0 nothing new can start (returns 92610)."
   ],
   "followUps": [
     {
@@ -30,11 +30,11 @@
     }
   ],
   "code": {
-    "cpp": "class Solution {\npublic:\n    long long maxStrength(vector<int>& nums) {\n        long long maxP = nums[0], minP = nums[0];\n        for (size_t i = 1; i < nums.size(); ++i) {\n            long long x = nums[i];\n            long long a = maxP * x, b = minP * x;\n            long long newMax = max({a, b, maxP});\n            long long newMin = min({a, b, minP});\n            maxP = newMax;\n            minP = newMin;\n        }\n        return maxP;\n    }\n};",
-    "python3": "from typing import List\n\nclass Solution:\n    def maxStrength(self, nums: List[int]) -> int:\n        maxP = nums[0]\n        minP = nums[0]\n        for i in range(1, len(nums)):\n            x = nums[i]\n            a = maxP * x\n            b = minP * x\n            newMax = max(a, b, maxP)\n            newMin = min(a, b, minP)\n            maxP = newMax\n            minP = newMin\n        return maxP",
-    "javascript": "/**\n * @param {number[]} nums\n * @return {number}\n */\nvar maxStrength = function(nums) {\n    let maxP = nums[0], minP = nums[0];\n    for (let i = 1; i < nums.length; ++i) {\n        const x = nums[i];\n        const a = maxP * x, b = minP * x;\n        const newMax = Math.max(a, b, maxP);\n        const newMin = Math.min(a, b, minP);\n        maxP = newMax;\n        minP = newMin;\n    }\n    return maxP;\n};",
-    "java": "class Solution {\n    public long maxStrength(int[] nums) {\n        long maxP = nums[0], minP = nums[0];\n        for (int i = 1; i < nums.length; ++i) {\n            long x = nums[i];\n            long a = maxP * x, b = minP * x;\n            long newMax = Math.max(a, Math.max(b, maxP));\n            long newMin = Math.min(a, Math.min(b, minP));\n            maxP = newMax;\n            minP = newMin;\n        }\n        return maxP;\n    }\n}",
-    "c": "long long maxStrength(int* nums, int numsSize) {\n    long long maxP = nums[0], minP = nums[0];\n    for (int i = 1; i < numsSize; ++i) {\n        long long x = nums[i];\n        long long a = maxP * x, b = minP * x;\n        long long newMax = a;\n        if (b > newMax) newMax = b;\n        if (maxP > newMax) newMax = maxP;\n        long long newMin = a;\n        if (b < newMin) newMin = b;\n        if (minP < newMin) newMin = minP;\n        maxP = newMax;\n        minP = newMin;\n    }\n    return maxP;\n}"
+    "cpp": "class Solution {\npublic:\n    long long maxStrength(vector<int>& nums) {\n        long long maxP = nums[0], minP = nums[0];\n        for (size_t i = 1; i < nums.size(); ++i) {\n            long long x = nums[i];\n            long long a = maxP * x, b = minP * x;\n            long long newMax = max({a, b, maxP, x});   // x alone starts a new group\n            long long newMin = min({a, b, minP, x});\n            maxP = newMax;\n            minP = newMin;\n        }\n        return maxP;\n    }\n};",
+    "python3": "from typing import List\n\nclass Solution:\n    def maxStrength(self, nums: List[int]) -> int:\n        maxP = nums[0]\n        minP = nums[0]\n        for i in range(1, len(nums)):\n            x = nums[i]\n            a = maxP * x\n            b = minP * x\n            newMax = max(a, b, maxP, x)  # x alone starts a new group\n            newMin = min(a, b, minP, x)\n            maxP = newMax\n            minP = newMin\n        return maxP",
+    "javascript": "/**\n * @param {number[]} nums\n * @return {number}\n */\nvar maxStrength = function(nums) {\n    let maxP = nums[0], minP = nums[0];\n    for (let i = 1; i < nums.length; ++i) {\n        const x = nums[i];\n        const a = maxP * x, b = minP * x;\n        // x alone starts a new group\n        const newMax = Math.max(a, b, maxP, x);\n        const newMin = Math.min(a, b, minP, x);\n        maxP = newMax;\n        minP = newMin;\n    }\n    return maxP;\n};",
+    "java": "class Solution {\n    public long maxStrength(int[] nums) {\n        long maxP = nums[0], minP = nums[0];\n        for (int i = 1; i < nums.length; ++i) {\n            long x = nums[i];\n            long a = maxP * x, b = minP * x;\n            // x alone starts a new group\n            long newMax = Math.max(Math.max(a, x), Math.max(b, maxP));\n            long newMin = Math.min(Math.min(a, x), Math.min(b, minP));\n            maxP = newMax;\n            minP = newMin;\n        }\n        return maxP;\n    }\n}",
+    "c": "long long maxStrength(int* nums, int numsSize) {\n    long long maxP = nums[0], minP = nums[0];\n    for (int i = 1; i < numsSize; ++i) {\n        long long x = nums[i];\n        long long a = maxP * x, b = minP * x;\n        long long newMax = a;\n        if (b > newMax) newMax = b;\n        if (maxP > newMax) newMax = maxP;\n        if (x > newMax) newMax = x;   /* x alone starts a new group */\n        long long newMin = a;\n        if (b < newMin) newMin = b;\n        if (minP < newMin) newMin = minP;\n        if (x < newMin) newMin = x;\n        maxP = newMax;\n        minP = newMin;\n    }\n    return maxP;\n}"
   },
   "verified": {
     "compiled": true,
@@ -61,6 +61,17 @@
         "examples": "2/2",
         "at": "2026-11-30"
       }
+    },
+    "leetcode": {
+      "ok": true,
+      "at": "2026-12-09T09:55:54.819Z",
+      "accepted": [
+        "cpp",
+        "python3",
+        "javascript",
+        "java",
+        "c"
+      ]
     }
   },
   "brute": {

@@ -13,7 +13,7 @@
     "If you fix which coin you use last in any combination, what does the remaining part of that combination look like?",
     "1D DP array where `dp[j]` counts ways to form amount `j`. Process each coin in the outer loop so 1+2 and 2+1 aren't double-counted. After processing coin 1 in `[1,2,5]` with amount 5: `dp = [1,1,1,1,1,1]`.",
     "```\ndp[0..amount] = 0\ndp[0] = 1\nfor each coin in coins:\n    for j from coin to amount:\n        dp[j] += dp[j - coin]\nreturn dp[amount]\n```",
-    "**Zero amount** - amount is 0, the minimum allowed value\n`Input: amount = 0, coins = [1]` → `Expected: 1`\n⚠️ Bug: initializing dp[0] = 0 instead of 1.\n\n**Combinations vs permutations** - same coins in different orders must not be double-counted\n`Input: amount = 4, coins = [1,2]` → `Expected: 3`\n⚠️ Bug: iterating amount in outer loop, coins in inner loop.\n\n**Complete vs 0/1 knapsack** - coins have unlimited supply, not single use\n`Input: amount = 3, coins = [1,2]` → `Expected: 2`\n⚠️ Bug: iterating j from amount down to coin (0/1 knapsack order).\n\n**Coin equals amount** - single coin exactly matches the target\n`Input: amount = 10, coins = [10]` → `Expected: 1`\n⚠️ Bug: inner loop starting at j = coin + 1 instead of j = coin."
+    "**Zero amount** - amount is 0, the minimum allowed value\n`Input: amount = 0, coins = [1]` → `Expected: 1`\n⚠️ Bug: initializing dp[0] = 0 instead of 1.\n\n**Combinations vs permutations** - same coins in different orders must not be double-counted\n`Input: amount = 4, coins = [1,2]` → `Expected: 3`\n⚠️ Bug: iterating amount in outer loop, coins in inner loop.\n\n**Complete vs 0/1 knapsack** - coins have unlimited supply, not single use\n`Input: amount = 3, coins = [1,2]` → `Expected: 2`\n⚠️ Bug: iterating j from amount down to coin (0/1 knapsack order).\n\n**Coin equals amount** - single coin exactly matches the target\n`Input: amount = 10, coins = [10]` → `Expected: 1`\n⚠️ Bug: inner loop starting at j = coin + 1 instead of j = coin.\n\n**Intermediate overflow** - the answer fits in 32 bits, but counts for smaller amounts may not.\n`Input: amount = 4681, coins = [2,4,6,…,174]` (every even number up to 174) → `Expected: 0`\n⚠️ Bug: signed int dp in C/C++ (undefined behaviour - intermediate counts pass 2^31 here) or plain JS numbers (they pass 2^53 and lose precision) - use unsigned / wrap to 32 bits."
   ],
   "followUps": [
     {
@@ -30,11 +30,11 @@
     }
   ],
   "code": {
-    "cpp": "class Solution {\npublic:\n    int change(int amount, vector<int>& coins) {\n        vector<int> dp(amount + 1, 0);\n        dp[0] = 1;\n        for (int coin : coins) {\n            for (int j = coin; j <= amount; j++) {\n                dp[j] += dp[j - coin];\n            }\n        }\n        return dp[amount];\n    }\n};",
+    "cpp": "class Solution {\npublic:\n    int change(int amount, vector<int>& coins) {\n        // counts for smaller amounts can exceed INT_MAX even though the answer fits;\n        // unsigned arithmetic wraps (defined behaviour) and the final value is still exact\n        vector<unsigned int> dp(amount + 1, 0);\n        dp[0] = 1;\n        for (int coin : coins) {\n            for (int j = coin; j <= amount; j++) {\n                dp[j] += dp[j - coin];\n            }\n        }\n        return (int)dp[amount];\n    }\n};",
     "python3": "class Solution:\n    def change(self, amount: int, coins: list[int]) -> int:\n        dp = [0] * (amount + 1)\n        dp[0] = 1\n        for coin in coins:\n            for j in range(coin, amount + 1):\n                dp[j] += dp[j - coin]\n        return dp[amount]",
-    "javascript": "/**\n * @param {number} amount\n * @param {number[]} coins\n * @return {number}\n */\nvar change = function(amount, coins) {\n    const dp = new Array(amount + 1).fill(0);\n    dp[0] = 1;\n    for (const coin of coins) {\n        for (let j = coin; j <= amount; j++) {\n            dp[j] += dp[j - coin];\n        }\n    }\n    return dp[amount];\n};",
+    "javascript": "/**\n * @param {number} amount\n * @param {number[]} coins\n * @return {number}\n */\nvar change = function(amount, coins) {\n    const dp = new Array(amount + 1).fill(0);\n    dp[0] = 1;\n    for (const coin of coins) {\n        for (let j = coin; j <= amount; j++) {\n            // wrap to 32 bits like int: intermediate counts can pass 2^53 and lose precision,\n            // while the answer itself is guaranteed to fit\n            dp[j] = (dp[j] + dp[j - coin]) | 0;\n        }\n    }\n    return dp[amount];\n};",
     "java": "class Solution {\n    public int change(int amount, int[] coins) {\n        int[] dp = new int[amount + 1];\n        dp[0] = 1;\n        for (int coin : coins) {\n            for (int j = coin; j <= amount; j++) {\n                dp[j] += dp[j - coin];\n            }\n        }\n        return dp[amount];\n    }\n}",
-    "c": "int change(int amount, int* coins, int coinsSize) {\n    int* dp = (int*)calloc(amount + 1, sizeof(int));\n    if (dp == NULL) {\n        return 0;\n    }\n    dp[0] = 1;\n    for (int i = 0; i < coinsSize; i++) {\n        int coin = coins[i];\n        for (int j = coin; j <= amount; j++) {\n            dp[j] += dp[j - coin];\n        }\n    }\n    int result = dp[amount];\n    free(dp);\n    return result;\n}"
+    "c": "int change(int amount, int* coins, int coinsSize) {\n    /* counts for smaller amounts can exceed INT_MAX even though the answer fits;\n       unsigned arithmetic wraps (defined behaviour) and the final value is still exact */\n    unsigned int* dp = (unsigned int*)calloc(amount + 1, sizeof(unsigned int));\n    if (dp == NULL) {\n        return 0;\n    }\n    dp[0] = 1;\n    for (int i = 0; i < coinsSize; i++) {\n        int coin = coins[i];\n        for (int j = coin; j <= amount; j++) {\n            dp[j] += dp[j - coin];\n        }\n    }\n    int result = (int)dp[amount];\n    free(dp);\n    return result;\n}"
   },
   "verified": {
     "compiled": true,
@@ -61,6 +61,17 @@
         "examples": "3/3",
         "at": "2026-11-30"
       }
+    },
+    "leetcode": {
+      "ok": true,
+      "at": "2026-12-09T09:11:00.704Z",
+      "accepted": [
+        "cpp",
+        "python3",
+        "javascript",
+        "java",
+        "c"
+      ]
     }
   },
   "brute": {

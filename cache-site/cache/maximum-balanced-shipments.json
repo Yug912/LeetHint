@@ -4,16 +4,16 @@
   "difficulty": "Medium",
   "promptVersion": "p9",
   "generatedAt": "2026-11-28",
-  "pattern": "Monotonic Stack + DP",
+  "pattern": "Greedy (earliest close)",
   "tc": "O(n)",
-  "sc": "O(n)",
-  "spaceBreakdown": "- stack of indices (monotonic): up to n entries → O(n)\n- dp array: n ints → O(n)\n- best array: n ints → O(n)\n- not counted: input vector weight",
-  "approach": "For each end index i, a balanced shipment ending at i exists iff some earlier parcel in the window is strictly heavier; the best choice is the nearest previous index j with weight[j] > weight[i], since extending the window left only keeps that maximum. Let dp[i] = best[j] + 1 (best[j] = max shipments in prefix ending at or before j), and best[i] = max(best[i-1], dp[i]). A monotonic decreasing stack finds j in O(1) amortized, giving O(n) total.",
+  "sc": "O(1)",
+  "spaceBreakdown": "- a few scalars → O(1)\n- not counted: input array",
+  "approach": "Greedy: scan left to right keeping the maximum weight of the current (open) shipment. As soon as a parcel is lighter than that maximum, the shipment ending here is balanced - close it, count it, and start a new one. Ending each shipment at the earliest possible point never hurts (exchange argument), and leftover parcels at the end simply stay unbalanced. O(n) time, O(1) space.",
   "hints": [
     "When a shipment ends at parcel i, which earlier parcel's weight decides whether it can be balanced - and does adding even more parcels to the left of the window ever change that decision?\nn ≤ 10^5 rules out checking every possible window for every end index.",
-    "Use a monotonic decreasing stack of indices to find, for each i, the nearest j with weight[j] > weight[i]. In [2,5,1,4,3], for i=2 (weight 1) that j is index 1 (weight 5), so a shipment ending at 2 is balanced.",
-    "for i in 0..n-1:\n    while stack not empty and weight[stack.top] <= weight[i]: pop\n    if stack empty: dp[i] = 0\n    else: dp[i] = best[stack.top] + 1\n    best[i] = max(best[i-1], dp[i])\n    push i\nreturn best[n-1]",
-    "**All equal values** - strict inequality means no shipment can ever form.\n`Input: weight = [4,4]` → `Expected: 0`\n⚠️ Bug: popping while weight[top] < weight[i] (using < instead of <=) leaves index 0 on the stack for i=1, treating [4,4] as balanced.\n\n**Strictly increasing array** - every element has no heavier predecessor, so nothing is balanced.\n`Input: weight = [1,2,3,4]` → `Expected: 0`\n⚠️ Bug: comparing weight[j] >= weight[i] instead of > makes dp[1]=1.\n\n**Single decreasing pair** - smallest useful case, one shipment of length 2.\n`Input: weight = [5,3]` → `Expected: 1`\n⚠️ Bug: requiring shipment length ≥ 3 or forgetting length-2 windows.\n\n**Reuse of prefix best across gaps** - a later shipment can start right after an earlier one's end.\n`Input: weight = [2,5,1,4,3]` → `Expected: 2`\n⚠️ Bug: using dp[j] instead of best[j] (prefix max) at j=1 gives dp[4]=dp[3]+1=1."
+    "Scan once, keeping the heaviest parcel of the shipment you are building. The moment a parcel is lighter than that maximum, the shipment can end here and be balanced - end it immediately. In [2,5,1,4,3]: 2,5,1 ends at 1 (< 5), then 4,3 ends at 3 (< 4) → 2.",
+    "```\nans = 0, mx = 0\nfor w in weight:\n    mx = max(mx, w)\n    if w < mx:          # current shipment is balanced - close it as early as possible\n        ans += 1\n        mx = 0\nreturn ans\n```",
+    "**All equal values** - strict inequality means no shipment can ever form.\n`Input: weight = [4,4]` → `Expected: 0`\n⚠️ Bug: popping while weight[top] < weight[i] (using < instead of <=) leaves index 0 on the stack for i=1, treating [4,4] as balanced.\n\n**Strictly increasing array** - every element has no heavier predecessor, so nothing is balanced.\n`Input: weight = [1,2,3,4]` → `Expected: 0`\n⚠️ Bug: comparing weight[j] >= weight[i] instead of > makes dp[1]=1.\n\n**Single decreasing pair** - smallest useful case, one shipment of length 2.\n`Input: weight = [5,3]` → `Expected: 1`\n⚠️ Bug: requiring shipment length ≥ 3 or forgetting length-2 windows.\n\n**Reuse of prefix best across gaps** - a later shipment can start right after an earlier one's end.\n`Input: weight = [2,5,1,4,3]` → `Expected: 2`\n⚠️ Bug: using dp[j] instead of best[j] (prefix max) at j=1 gives dp[4]=dp[3]+1=1.\n\n**The previous heavier parcel belongs to the new shipment** - it cannot also end an earlier one.\n`Input: weight = [1000,999,998]` → `Expected: 1`\n⚠️ Bug: chaining best[j] + 1 where j (the previous heavier parcel) is itself inside the new shipment - must use best[j-1] (returns 2 here)."
   ],
   "followUps": [
     {
@@ -30,11 +30,11 @@
     }
   ],
   "code": {
-    "cpp": "class Solution {\npublic:\n    int maxBalancedShipments(vector<int>& weight) {\n        int n = weight.size();\n        vector<int> st;          // indices, weights strictly decreasing\n        st.reserve(n);\n        vector<int> dp(n, 0), best(n, 0);\n        for (int i = 0; i < n; ++i) {\n            while (!st.empty() && weight[st.back()] <= weight[i]) st.pop_back();\n            if (st.empty()) dp[i] = 0;\n            else dp[i] = best[st.back()] + 1;\n            best[i] = i > 0 ? max(best[i - 1], dp[i]) : dp[i];\n            st.push_back(i);\n        }\n        return best[n - 1];\n    }\n};",
-    "python3": "from typing import List\n\nclass Solution:\n    def maxBalancedShipments(self, weight: List[int]) -> int:\n        n = len(weight)\n        st = []          # indices, weights strictly decreasing\n        dp = [0] * n\n        best = [0] * n\n        for i in range(n):\n            while st and weight[st[-1]] <= weight[i]:\n                st.pop()\n            if not st:\n                dp[i] = 0\n            else:\n                dp[i] = best[st[-1]] + 1\n            best[i] = max(best[i - 1], dp[i]) if i > 0 else dp[i]\n            st.append(i)\n        return best[n - 1]",
-    "javascript": "/**\n * @param {number[]} weight\n * @return {number}\n */\nvar maxBalancedShipments = function(weight) {\n    const n = weight.length;\n    const st = [];          // indices, weights strictly decreasing\n    const dp = new Array(n).fill(0);\n    const best = new Array(n).fill(0);\n    for (let i = 0; i < n; ++i) {\n        while (st.length > 0 && weight[st[st.length - 1]] <= weight[i]) st.pop();\n        if (st.length === 0) dp[i] = 0;\n        else dp[i] = best[st[st.length - 1]] + 1;\n        best[i] = i > 0 ? Math.max(best[i - 1], dp[i]) : dp[i];\n        st.push(i);\n    }\n    return best[n - 1];\n};",
-    "java": "class Solution {\n    public int maxBalancedShipments(int[] weight) {\n        int n = weight.length;\n        int[] st = new int[n];   // indices, weights strictly decreasing\n        int top = 0;\n        int[] dp = new int[n], best = new int[n];\n        for (int i = 0; i < n; ++i) {\n            while (top > 0 && weight[st[top - 1]] <= weight[i]) top--;\n            if (top == 0) dp[i] = 0;\n            else dp[i] = best[st[top - 1]] + 1;\n            best[i] = i > 0 ? Math.max(best[i - 1], dp[i]) : dp[i];\n            st[top++] = i;\n        }\n        return best[n - 1];\n    }\n}",
-    "c": "int maxBalancedShipments(int* weight, int weightSize) {\n    int n = weightSize;\n    int* st = (int*)malloc(sizeof(int) * n);\n    int stSize = 0;\n    int* dp = (int*)calloc(n, sizeof(int));\n    int* best = (int*)calloc(n, sizeof(int));\n    for (int i = 0; i < n; ++i) {\n        while (stSize > 0 && weight[st[stSize - 1]] <= weight[i]) stSize--;\n        if (stSize == 0) dp[i] = 0;\n        else dp[i] = best[st[stSize - 1]] + 1;\n        best[i] = i > 0 ? (best[i - 1] > dp[i] ? best[i - 1] : dp[i]) : dp[i];\n        st[stSize++] = i;\n    }\n    int result = best[n - 1];\n    free(st);\n    free(dp);\n    free(best);\n    return result;\n}"
+    "cpp": "class Solution {\npublic:\n    int maxBalancedShipments(vector<int>& weight) {\n        // greedy: close a shipment as soon as its last parcel is lighter than\n        // the heaviest one in it - the earliest possible end leaves the most room\n        int ans = 0, mx = 0;\n        for (int w : weight) {\n            mx = max(mx, w);\n            if (w < mx) { ans++; mx = 0; }\n        }\n        return ans;\n    }\n};",
+    "python3": "from typing import List\n\n\nclass Solution:\n    def maxBalancedShipments(self, weight: List[int]) -> int:\n        # greedy: close a shipment as soon as its last parcel is lighter than\n        # the heaviest one in it - the earliest possible end leaves the most room\n        ans = 0\n        mx = 0\n        for w in weight:\n            mx = max(mx, w)\n            if w < mx:\n                ans += 1\n                mx = 0\n        return ans",
+    "javascript": "/**\n * @param {number[]} weight\n * @return {number}\n */\nvar maxBalancedShipments = function(weight) {\n    // greedy: close a shipment as soon as its last parcel is lighter than\n    // the heaviest one in it - the earliest possible end leaves the most room\n    let ans = 0, mx = 0;\n    for (const w of weight) {\n        mx = Math.max(mx, w);\n        if (w < mx) { ans++; mx = 0; }\n    }\n    return ans;\n};",
+    "java": "class Solution {\n    public int maxBalancedShipments(int[] weight) {\n        // greedy: close a shipment as soon as its last parcel is lighter than\n        // the heaviest one in it - the earliest possible end leaves the most room\n        int ans = 0, mx = 0;\n        for (int w : weight) {\n            mx = Math.max(mx, w);\n            if (w < mx) { ans++; mx = 0; }\n        }\n        return ans;\n    }\n}",
+    "c": "int maxBalancedShipments(int* weight, int weightSize) {\n    /* greedy: close a shipment as soon as its last parcel is lighter than\n       the heaviest one in it - the earliest possible end leaves the most room */\n    int ans = 0, mx = 0;\n    for (int i = 0; i < weightSize; i++) {\n        if (weight[i] > mx) mx = weight[i];\n        if (weight[i] < mx) { ans++; mx = 0; }\n    }\n    return ans;\n}"
   },
   "verified": {
     "compiled": true,
@@ -61,6 +61,17 @@
         "examples": "2/2",
         "at": "2026-11-30"
       }
+    },
+    "leetcode": {
+      "ok": true,
+      "at": "2026-12-09T10:14:15.135Z",
+      "accepted": [
+        "cpp",
+        "python3",
+        "javascript",
+        "java",
+        "c"
+      ]
     }
   },
   "brute": {
