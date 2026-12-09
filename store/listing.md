@@ -7,7 +7,7 @@ LeetHint *(the store shows the `name` in manifest.json; "LeetHints" already exis
 uploading, e.g. "LeetHint: Verified Hints & Mock Interviews", and put it in manifest.json)*
 
 ## One-line pitch (summary, max 132 characters)
-Tested hints, brute force to optimal, solutions in 5 languages and voice mock interviews, right beside every LeetCode problem.
+Tested hints, brute force to optimal, solutions in 11 languages and voice mock interviews, right beside every LeetCode problem.
 
 ## Category
 Developer Tools (Chrome) · Developer tools (Edge)
@@ -23,14 +23,15 @@ stress-tested against a brute force. Problems not covered yet get live AI hints,
 - Progressive hints: each a little more specific (approach, data structure, pseudocode, pitfalls), then the solution.
   Your score drops only as far as you needed to go.
 - Brute force → optimal: see the simple solution first, what makes it slow, and the key idea that leads to the optimal one.
-- Solutions in C++, Python, Java, JavaScript and C, each tested on LeetCode's examples.
+- Solutions in 11 languages with LeetCode's exact signature: C++, Java, Python, C, JavaScript, TypeScript, C#, Go,
+  Kotlin, Swift and Rust. C++, Java, Python, JavaScript and C are tested on LeetCode's examples.
 - Check speed: will your own code get Time Limit Exceeded? An AI reads your exact code against the problem's constraints
   and names the slow line and the complexity to aim for (2 free checks a day, unlimited with your own free key).
   A quick in-browser estimate also warns when you click Run or Submit.
 - Fix: paste LeetCode's failing test and get the bug explained and fixed.
 - Voice mock interviews: an AI interviewer asks clarifying questions, pushes on your approach, and gives a scorecard.
   2 free interviews a day.
-- Company lists: problems asked at 260 companies, sorted by how often and how recently, with ticks for what you've solved.
+- Company lists: problems asked at 268 companies, sorted by how often and how recently, with ticks for what you've solved.
   Download any list as CSV.
 - Guess the pattern before Hint 1, track your confidence, and see which patterns you recognise.
 - Spaced-repetition revision (1 → 3 → 7 → 21 → 60 days), streaks, notes and interview follow-up questions.
