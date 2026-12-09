@@ -1,0 +1,46 @@
+{
+  "slug": "exam-room",
+  "title": "Exam Room",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-09",
+  "pattern": "Interval‑Heap with Lazy Deletion",
+  "tc": "O(log k)",
+  "sc": "O(k)",
+  "spaceBreakdown": "- map<int,int> startMap: at most k + 1 intervals → O(k)  \n- priority_queue<Interval,…>: at most k + 1 intervals (lazy deletions) → O(k)  \n- set<int> occupied: at most k occupied seats → O(k)  \n- recursion depth: none",
+  "approach": "Maintain the empty segments between occupied seats. The next student always chooses the segment that gives the largest possible distance to the nearest neighbour (ties broken by the smallest seat index). A max‑heap ordered by that distance lets us obtain the best segment in O(log k); a ordered map of segment start → end validates lazy deletions and lets us merge neighbours when a student leaves.",
+  "hints": [
+    "When a student sits, which empty part of the row determines the seat they choose?  \nThe row length can be as large as 10⁹, so scanning every seat is impossible.",
+    "Use a max‑heap that stores each empty interval together with the distance it can offer.  \nFor the initial room of size 10, the heap first contains the interval [0,9]; the top interval yields seat 0, then is split into [1,9].",
+    "```\nseat():\n    repeat\n        interval = heap.pop()\n    until interval is still present in map\n    chosen = bestSeat(interval)\n    remove interval from map\n    push left part (if any) into heap and map\n    push right part (if any) into heap and map\n    add chosen to occupied set\n    return chosen\n\nleave(p):\n    find predecessor and successor in occupied set\n    erase left interval that starts after predecessor (if exists) from map\n    erase right interval that starts at p+1 (if exists) from map\n    merged = [ (predecessor? predecessor+1 : 0) , (successor? successor-1 : n-1) ]\n    insert merged into heap and map\n    erase p from occupied set\n```",
+    "**Single seat** - only one place to sit.  \n`Input: ExamRoom(1), seat(), seat(), leave(0), seat()` → `Expected: 0, 0, (none), 0`  \n⚠️ Bug: returning seat 0 for the second seat() without checking that the room is full → returns 0 again (incorrect, should not be called).  \n\n**Leave at an end** - a student leaves the first seat.  \n`Input: ExamRoom(5), seat(), seat(), seat(), leave(0), seat()` → `Expected: 0,4,2,1`  \n⚠️ Bug: merging only the right interval and forgetting the left side → creates interval [1,4] and returns seat 3 instead of 1.  \n\n**Tie‑break** - two intervals give the same distance.  \n`Input: ExamRoom(10), seat(), seat(), seat(), seat(), seat()` → `Expected: 0,9,4,2,6`  \n⚠️ Bug: using “>” instead of “>=” when comparing distances in the heap comparator → picks seat 5 on the last call (wrong tie‑break)."
+  ],
+  "followUps": [
+    {
+      "q": "What if the number of calls rises to 10⁵ and we need O(1) average time per operation?",
+      "a": "We can replace the ordered map with two hash maps (start→end and end→start) and keep the heap; all updates become average O(1) while the heap still gives O(log k) for extracting the best interval."
+    },
+    {
+      "q": "How would you adapt the solution if seats are arranged in a circle (seat 0 adjacent to seat n‑1)?",
+      "a": "The distance definition changes; each empty segment becomes a circular arc. We store arcs in the heap with distance computed as half the arc length (or full length for arcs touching the start). Merging on leave must also consider the wrap‑around arc. Complexity stays O(log k)."
+    },
+    {
+      "q": "Suppose memory is limited to O(1) extra besides the occupied set. Can we still answer seat() efficiently?",
+      "a": "No; selecting the maximal distance requires knowledge of all gaps, which in the worst case is proportional to the number of occupied seats. Thus O(k) extra memory (to store gaps) is necessary for the required O(log k) time."
+    }
+  ],
+  "code": {
+    "cpp": "class ExamRoom {\n    struct Interval {\n        int l, r;\n    };\n    struct Cmp {\n        long long n;\n        Cmp(long long _n) : n(_n) {}\n        long long dist(const Interval& it) const {\n            if (it.l == 0 || it.r == n - 1) return it.r - it.l;\n            return (it.r - it.l) / 2;\n        }\n        int seat(const Interval& it) const {\n            if (it.l == 0) return 0;\n            if (it.r == n - 1) return n - 1;\n            return it.l + (it.r - it.l) / 2;\n        }\n        bool operator()(const Interval& a, const Interval& b) const {\n            long long da = dist(a), db = dist(b);\n            if (da == db) return seat(a) > seat(b); // smaller seat has higher priority\n            return da < db; // larger distance has higher priority\n        }\n    };\n\n    long long N;\n    priority_queue<Interval, vector<Interval>, Cmp> pq;\n    map<int,int> startMap;          // start -> end\n    set<int> occupied;              // occupied seats\n\npublic:\n    ExamRoom(int n) : N(n), pq(Cmp(N)) {\n        if (n > 0) {\n            Interval whole{0, n - 1};\n            startMap[0] = n - 1;\n            pq.push(whole);\n        }\n    }\n\n    int seat() {\n        // find a valid interval (lazy deletion)\n        Interval cur;\n        while (true) {\n            cur = pq.top(); pq.pop();\n            auto it = startMap.find(cur.l);\n            if (it != startMap.end() && it->second == cur.r) break;\n        }\n\n        int chosen;\n        if (cur.l == 0) chosen = 0;\n        else if (cur.r == N - 1) chosen = N - 1;\n        else chosen = cur.l + (cur.r - cur.l) / 2;\n\n        // remove current interval\n        startMap.erase(cur.l);\n\n        // left part\n        if (chosen > cur.l) {\n            Interval left{cur.l, chosen - 1};\n            startMap[left.l] = left.r;\n            pq.push(left);\n        }\n        // right part\n        if (chosen < cur.r) {\n            Interval right{chosen + 1, cur.r};\n            startMap[right.l] = right.r;\n            pq.push(right);\n        }\n\n        occupied.insert(chosen);\n        return chosen;\n    }\n\n    void leave(int p) {\n        auto it = occupied.find(p);\n        int prevSeat = -1, nextSeat = -1;\n\n        if (it != occupied.begin()) {\n            auto itPrev = prev(it);\n            prevSeat = *itPrev;\n        }\n        auto itNext = next(it);\n        if (itNext != occupied.end()) nextSeat = *itNext;\n\n        // erase left interval if it exists\n        int leftStart = (prevSeat == -1) ? 0 : prevSeat + 1;\n        auto lit = startMap.find(leftStart);\n        if (lit != startMap.end()) startMap.erase(lit);\n\n        // erase right interval if it exists\n        int rightStart = p + 1;\n        auto rit = startMap.find(rightStart);\n        if (rit != startMap.end()) startMap.erase(rit);\n\n        // merged interval\n        int newL = (prevSeat == -1) ? 0 : prevSeat + 1;\n        int newR = (nextSeat == -1) ? N - 1 : nextSeat - 1;\n        Interval merged{newL, newR};\n        startMap[newL] = newR;\n        pq.push(merged);\n\n        occupied.erase(it);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "127/127",
+      "sameCode": true,
+      "at": "2026-12-09T16:50:35.841Z",
+      "approvedBy": "owner"
+    }
+  }
+}

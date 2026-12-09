@@ -1,0 +1,49 @@
+{
+  "slug": "the-earliest-and-latest-rounds-where-players-compete",
+  "title": "The Earliest and Latest Rounds Where Players Compete",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-08",
+  "generatedBy": "adaption:glm-5.3-flash",
+  "pattern": "Memoized DP on Game States",
+  "tc": "O(log n · n^5)",
+  "sc": "O(n^3)",
+  "spaceBreakdown": "- memo[29][29][29][2] int array: 29^3 * 2 ints → O(n^3)\n- recursion depth: at most log2(28) ≈ 5 frames → O(log n)\n- not counted: input, returned 2-element vector",
+  "approach": "Key insight: only the positions of the two best players matter, and each round maps a state (m, i, j) - current player count and their 1-indexed positions - to a smaller state. Every pair's winner choice is independent, so from counts of survivors in the three regions (before i, between i and j, after j) we can enumerate all reachable next states. Memoize on (m, i, j) (mirroring i+j > m+1 to its symmetric state) and recurse until i+j = m+1 (they meet this round); take min/max over all branches, adding 1 round per level.",
+  "hints": [
+    "When a round finishes, what information about the row is actually needed to know what happens in every later round - the identity of all survivors, or something much smaller about where the two stars sit? With n ≤ 28, how many distinct (round size, star positions) situations can ever occur?",
+    "Memoize the answer for each state (m, i, j) = (current player count, positions of the two stars). For n=11, f=2, s=4: round 1 pairs (1,11),(2,11's partner)... state (11,2,4) branches into states like (6,1,3) and (6,2,5); (6,2,5) has 2+5=7=m+1 so they meet next round.",
+    "dfs(m, i, j):\n  if i+j > m+1: mirror to (m+1-j, m+1-i)\n  if i+j == m+1: return (1, 1)\n  if state in memo: return it\n  classify each pair k vs m+1-k by regions L/M/R; skip pairs containing i or j\n  for every choice of how many L-R, L-M, M-R pairs are won by the left/middle side:\n      newL, newM = survivor counts; recurse on (ceil(m/2), newL+1, newL+newM+2)\n  memo and return (1 + min of children, 1 + max of children)",
+    "**Smallest input** - the two stars are the only players and pair immediately.\n`Input: n = 2, firstPlayer = 1, secondPlayer = 2` → `Expected: [1,1]`\n⚠️ Bug: checking the meet condition as `i + j == m` instead of `m + 1` → never detects the meeting, returns wrong/deep values.\n\n**Middle-player off-by-one** - with odd m a star can be the auto-advancing middle and does NOT meet the other even when near the mirror position.\n`Input: n = 3, firstPlayer = 1, secondPlayer = 2` → `Expected: [2,2]`\n⚠️ Bug: treating (m=3, i=1, j=2) as a meeting round because 1+2=3 looks like the pair sum → returns [1,1].\n\n**Star paired with nobody countable** - when a star is in a pair, its opponent must not be counted as a surviving region member.\n`Input: n = 5, firstPlayer = 2, secondPlayer = 3` → `Expected: [3,3]`\n⚠️ Bug: counting player j's own pair as an R-region survivor (missing the `p==j || q==j` skip) shifts j's next position → returns [2,2].\n\n**Direct pairing at n=4** - stars at positions 2 and 3 face each other in round 1.\n`Input: n = 4, firstPlayer = 2, secondPlayer = 3` → `Expected: [1,1]`\n⚠️ Bug: forgetting the mirror normalization before the base check can misclassify the state → returns [2,2]."
+  ],
+  "followUps": [
+    {
+      "q": "What if n can be up to 10^5 and we only need the earliest round?",
+      "a": "The earliest round has a closed form: repeatedly halving, the stars meet when their positions become complementary; it equals the number of halvings until ceil((m+1)/2) style pairing puts them together - computable in O(log n) by simulating just the two positions with best-case survivor choices. Space O(1)."
+    },
+    {
+      "q": "Can we return the actual sequence of winners achieving the earliest round?",
+      "a": "Yes - during the memoized DFS keep parent pointers (state → chosen survivor counts), then after finding the optimal child reconstruct choices top-down and expand region counts back into concrete player numbers. Time and space become O(n^3) states plus O(rounds × n) for output."
+    },
+    {
+      "q": "What if instead of two stars there are k designated strong players who always win until only they remain?",
+      "a": "The state becomes the sorted position tuple of the k players, still O(n^k) states with the same region-counting branching per round; for k up to ~5 this stays feasible, otherwise the counting enumeration per state grows to O(n^k) giving O(n^{2k}) overall."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int memo[29][29][29][2];\npublic:\n    pair<int,int> dfs(int m, int i, int j) {\n        if (i + j > m + 1) { int a = m + 1 - j, b = m + 1 - i; i = a; j = b; }\n        if (i + j == m + 1) return {1, 1};\n        if (memo[m][i][j][0] != -1) return {memo[m][i][j][0], memo[m][i][j][1]};\n        int LL = 0, MM = 0, pLR = 0, pLM = 0, pMR = 0;\n        for (int k = 1; k * 2 <= m; k++) {\n            int p = k, q = m + 1 - k;\n            int rp = (p < i) ? 0 : (p == i ? 1 : (p < j ? 2 : (p == j ? 3 : 4)));\n            int rq = (q < i) ? 0 : (q == i ? 1 : (q < j ? 2 : (q == j ? 3 : 4)));\n            if (rp == 1 || rq == 1 || rp == 3 || rq == 3) continue;\n            if (rp == 0 && rq == 0) LL++;\n            else if (rp == 0 && rq == 2) pLM++;\n            else if (rp == 0 && rq == 4) pLR++;\n            else if (rp == 2 && rq == 2) MM++;\n            else if (rp == 2 && rq == 4) pMR++;\n        }\n        bool midInM = false;\n        if (m % 2 == 1) {\n            int mid = (m + 1) / 2;\n            if (i < mid && mid < j) midInM = true;\n        }\n        int best = INT_MAX, worst = INT_MIN;\n        int m2 = (m + 1) / 2;\n        for (int t1 = 0; t1 <= pLR; t1++)\n            for (int t2 = 0; t2 <= pLM; t2++)\n                for (int t3 = 0; t3 <= pMR; t3++) {\n                    int nL = LL + t1 + t2;\n                    int nM = MM + (pLM - t2) + t3 + (midInM ? 1 : 0);\n                    pair<int,int> r = dfs(m2, nL + 1, nL + nM + 2);\n                    best = min(best, r.first + 1);\n                    worst = max(worst, r.second + 1);\n                }\n        memo[m][i][j][0] = best;\n        memo[m][i][j][1] = worst;\n        return {best, worst};\n    }\n    vector<int> earliestAndLatest(int n, int firstPlayer, int secondPlayer) {\n        for (int a = 0; a < 29; a++)\n            for (int b = 0; b < 29; b++)\n                for (int c = 0; c < 29; c++)\n                    { memo[a][b][c][0] = -1; memo[a][b][c][1] = -1; }\n        pair<int,int> r = dfs(n, firstPlayer, secondPlayer);\n        return {r.first, r.second};\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "139/139",
+      "sameCode": true,
+      "at": "2026-12-09T05:12:05.687Z",
+      "approvedBy": "owner"
+    }
+  }
+}

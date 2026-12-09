@@ -1,0 +1,46 @@
+{
+  "slug": "logical-or-of-two-binary-grids-represented-as-quad-trees",
+  "title": "Logical OR of Two Binary Grids Represented as Quad-Trees",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-09",
+  "pattern": "Divide and Conquer on Trees",
+  "tc": "O(N)",
+  "sc": "O(log n)",
+  "spaceBreakdown": "- recursion stack depth: maximum depth of the tree is $\\log n$ (since grid size $n = 2^x$) → O(log n)\n- temporary nodes created: proportional to output size, not counted as auxiliary space per LeetCode convention\n- no additional data structures (maps, arrays) used",
+  "approach": "The problem asks for the logical OR of two binary matrices represented as Quad-Trees. Since a Quad-Tree recursively divides the grid, we can solve this using a recursive divide-and-conquer approach. If either of the current nodes from the two trees is a leaf with value `true` (representing all 1s), the result for that region is immediately a leaf with value `true` because `1 OR x = 1`. If one node is a leaf with `false`, the result is simply the other node (since `0 OR x = x`). If both are internal nodes, we recursively compute the OR for their four children (topLeft, topRight, bottomLeft, bottomRight). After computing the four children, we check if they are all leaves with the same value; if so, we merge them into a single leaf node to maintain the Quad-Tree property of minimal representation.",
+  "hints": [
+    "When performing a logical OR, what happens to the result if one of the inputs represents a grid of all 1s?\nNotice that the input grids are always square with side length $n = 2^x$.",
+    "Use a recursive depth-first search (DFS) function that processes the current nodes of both trees simultaneously.\nFor example, if `quadTree1` is a leaf with `val=true`, the result for this section is immediately a leaf with `val=true`, regardless of `quadTree2`.",
+    "function solve(node1, node2):\n    if node1 is leaf and node1.val is true: return new leaf(true)\n    if node2 is leaf and node2.val is true: return new leaf(true)\n    if node1 is leaf and node1.val is false: return node2\n    if node2 is leaf and node2.val is false: return node1\n    \n    topLeft = solve(node1.topLeft, node2.topLeft)\n    topRight = solve(node1.topRight, node2.topRight)\n    bottomLeft = solve(node1.bottomLeft, node2.bottomLeft)\n    bottomRight = solve(node1.bottomRight, node2.bottomRight)\n    \n    if all four children are leaves and have the same value:\n        return new leaf(that value)\n    else:\n        return new internal node with these four children",
+    "**Both inputs are single leaf nodes with false** - The simplest case where no merging occurs.\n`Input: quadTree1 = [[0,0]], quadTree2 = [[0,0]]` → `Expected: [[0,0]]`\n⚠️ Bug: Failing to handle the base case where both are leaves correctly might return an internal node with null children → returns `[[0,0,null,null,null,null]]` (invalid format).\n\n**One leaf true, one internal** - Short-circuiting should prevent unnecessary recursion.\n`Input: quadTree1 = [[1,1]], quadTree2 = [[0,1],[1,1],[1,1],[1,1],[1,1]]` → `Expected: [[1,1]]`\n⚠️ Bug: Recursing into the internal node instead of returning the true leaf immediately → returns a valid but non-minimal tree or causes TLE on deep trees.\n\n**Result requires merging children** - Four children become identical leaves after OR operation.\n`Input: quadTree1 = [[0,1],[1,1],[1,1],[1,1],[1,1]], quadTree2 = [[0,1],[1,1],[1,1],[1,1],[1,1]]` (Both represent all 1s but split) → `Expected: [[1,1]]`\n⚠️ Bug: Forgetting to check if the four resulting children can be merged into a single leaf → returns `[[0,1],[1,1],[1,1],[1,1],[1,1]]` instead of the simplified `[[1,1]]`.\n\n**Skewed tree structure** - One tree is deep, the other is shallow.\n`Input: quadTree1 = deep tree representing checkerboard, quadTree2 = [[1,1]]` → `Expected: [[1,1]]`\n⚠️ Bug: Not short-circuiting when encountering the `true` leaf in `quadTree2` leads to traversing the entire deep tree unnecessarily → Time Limit Exceeded."
+  ],
+  "followUps": [
+    {
+      "q": "How would you modify the solution to compute the logical AND instead of OR?",
+      "a": "The logic is symmetric: if either node is a leaf with `false`, the result is `false`; if one is `true`, return the other. The merging step remains the same. Complexity remains O(N)."
+    },
+    {
+      "q": "What if the two Quad-Trees represent grids of different sizes (e.g., $n \\times n$ and $m \\times m$ where $n \\neq m$)?",
+      "a": "The problem constraints state both are $n \\times n$, but if they differed, we would need to conceptually pad the smaller grid with 0s or handle mismatched depths by treating missing children as leaf nodes with value `false`."
+    },
+    {
+      "q": "Can you solve this iteratively instead of recursively to avoid stack overflow?",
+      "a": "Yes, using a queue or stack to store pairs of nodes to process (BFS or DFS). However, given the constraint $n \\le 2^9$ (max depth 9), recursion depth is negligible, so the recursive solution is safe and cleaner."
+    }
+  ],
+  "code": {
+    "cpp": "/*\n// Definition for a QuadTree node.\nclass Node {\npublic:\n    bool val;\n    bool isLeaf;\n    Node* topLeft;\n    Node* topRight;\n    Node* bottomLeft;\n    Node* bottomRight;\n    \n    Node() {\n        val = false;\n        isLeaf = false;\n        topLeft = NULL;\n        topRight = NULL;\n        bottomLeft = NULL;\n        bottomRight = NULL;\n    }\n    \n    Node(bool _val, bool _isLeaf) {\n        val = _val;\n        isLeaf = _isLeaf;\n        topLeft = NULL;\n        topRight = NULL;\n        bottomLeft = NULL;\n        bottomRight = NULL;\n    }\n    \n    Node(bool _val, bool _isLeaf, Node* _topLeft, Node* _topRight, Node* _bottomLeft, Node* _bottomRight) {\n        val = _val;\n        isLeaf = _isLeaf;\n        topLeft = _topLeft;\n        topRight = _topRight;\n        bottomLeft = _bottomLeft;\n        bottomRight = _bottomRight;\n    }\n};\n*/\n\nclass Solution {\npublic:\n    Node* intersect(Node* quadTree1, Node* quadTree2) {\n        // Case 1: If quadTree1 is a leaf\n        if (quadTree1->isLeaf) {\n            if (quadTree1->val) {\n                // If val is true, 1 OR x = 1, so return a new leaf true\n                return new Node(true, true);\n            } else {\n                // If val is false, 0 OR x = x, so return quadTree2\n                return quadTree2;\n            }\n        }\n        \n        // Case 2: If quadTree2 is a leaf\n        if (quadTree2->isLeaf) {\n            if (quadTree2->val) {\n                // If val is true, x OR 1 = 1, so return a new leaf true\n                return new Node(true, true);\n            } else {\n                // If val is false, x OR 0 = x, so return quadTree1\n                return quadTree1;\n            }\n        }\n        \n        // Case 3: Both are internal nodes, recurse on children\n        Node* tl = intersect(quadTree1->topLeft, quadTree2->topLeft);\n        Node* tr = intersect(quadTree1->topRight, quadTree2->topRight);\n        Node* bl = intersect(quadTree1->bottomLeft, quadTree2->bottomLeft);\n        Node* br = intersect(quadTree1->bottomRight, quadTree2->bottomRight);\n        \n        // Check if all four children are leaves and have the same value\n        // If so, merge them into a single leaf node\n        if (tl->isLeaf && tr->isLeaf && bl->isLeaf && br->isLeaf &&\n            tl->val == tr->val && tr->val == bl->val && bl->val == br->val) {\n            bool commonVal = tl->val;\n            // Delete the children to avoid memory leaks (optional in LC but good practice)\n            delete tl;\n            delete tr;\n            delete bl;\n            delete br;\n            return new Node(commonVal, true);\n        }\n        \n        // Otherwise, return an internal node with the four children\n        return new Node(false, false, tl, tr, bl, br);\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "61/61",
+      "sameCode": true,
+      "at": "2026-12-09T16:50:39.376Z",
+      "approvedBy": "owner"
+    }
+  }
+}

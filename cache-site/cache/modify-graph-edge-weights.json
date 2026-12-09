@@ -1,0 +1,48 @@
+{
+  "slug": "modify-graph-edge-weights",
+  "title": "Modify Graph Edge Weights",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-09",
+  "generatedBy": "adaption:nemotron-SEA-LION-v4.8-120b-a12b",
+  "pattern": "Shortest Path with Edge Adjustment",
+  "tc": "O(E log V)",
+  "sc": "O(V + E)",
+  "spaceBreakdown": "- vector<vector<pair<int,int>>> adjFixed: up to E entries → O(E)\n- vector<vector<pair<int,int>>> adjMin: up to E entries → O(E)\n- vector<long long> distFixed, distMin, dist1, dist2: each size n → O(n)\n- priority_queue: up to V entries → O(V)\n- not counted: input edges, returned vector",
+  "approach": "Two passes of Dijkstra from the source. Round 0 treats every -1 edge as weight 1 and computes true shortest distances d0 to all nodes. If d0[destination] > target, no assignment can work. Otherwise let delta = target − d0[destination] (how much the shortest path must grow). Round 1 runs Dijkstra again; whenever it relaxes a -1 edge x→y, it raises that edge to w = delta + d0[y] − d1[x] if that is more than 1 - exactly enough that going through this edge and then on to the destination (which round 0 says costs d0[destination] − d0[y]) totals target - and fixes that weight permanently. If round 1 still reaches the destination in less than target, a path of fixed edges alone is too short, so the answer is []. Remaining -1 edges become 1. Round 0 must finish every node: stopping it early leaves infinite distances that overflow into negative weights in round 1. With n ≤ 100, a simple O(n²) Dijkstra per round is enough.",
+  "hints": [
+    "With n ≤ 100 you can afford Dijkstra more than once. If every -1 edge is set to 1 the shortest path is as short as it can get - how much longer does it have to become to reach target, and which single edge on a path could absorb exactly that amount without another route becoming shorter?",
+    "Run Dijkstra twice from the source. Round 0: -1 edges count as 1, giving distances d0 and delta = target − d0[destination] (stop if negative). Round 1: when relaxing a -1 edge x→y, raise it to delta + d0[y] − d1[x] (if that is more than 1) so this route totals exactly target. For n=5, edges=[[4,1,-1],[2,0,-1],[0,3,-1],[4,3,-1]], source 0, destination 1, target 5: d0[1] = 3, delta = 2, and round 1 raises 0–3 to 3, giving 0→3→4→1 = 3 + 1 + 1 = 5.",
+    "g = adjacency list of (neighbour, edge index)\nd0[] = d1[] = infinity; d0[source] = d1[source] = 0\nround 0: Dijkstra over all nodes, -1 edges weigh 1           # must finish every node\ndelta = target - d0[destination]; if delta < 0: return []\nround 1: Dijkstra (may stop at destination); for each edge x→y:\n    wt = 1 if edge is -1 else its weight\n    if edge is -1:\n        w = delta + d0[y] - d1[x]\n        if w > wt: wt = w; set the edge's weight to w permanently\n    d1[y] = min(d1[y], d1[x] + wt)\nif d1[destination] < target: return []\nset remaining -1 edges to 1; return edges",
+    "**Raising one edge and blocking the rest can break the path** - the raised edge's path may need other -1 edges.\n`Input: n = 5, edges = [[4,1,-1],[2,0,-1],[0,3,-1],[4,3,-1]], source = 0, destination = 1, target = 5` → `Expected: any valid answer, e.g. [[4,1,1],[2,0,3],[0,3,3],[4,3,1]]`\n⚠️ Bug: setting one -1 edge to fill the gap and every other -1 edge to 2·10⁹ - the path 0→3→4→1 then costs billions.\n\n**Round 0 must reach every node** - an early stop leaves infinite distances.\n`Input: n = 6, edges = [[1,0,3],[2,0,-1],[3,1,-1],[4,2,5],[5,0,4],[0,4,-1]], source = 5, destination = 2, target = 10` → `Expected: any valid answer, e.g. [[1,0,3],[2,0,6],[3,1,6],[4,2,5],[5,0,4],[0,4,6]]`\n⚠️ Bug: stopping round 0 at the destination, so d0 of unvisited nodes stays infinite and the computed weight overflows into a negative number.\n\n**Fixed edges alone are already too short**\n`Input: n = 3, edges = [[0,1,-1],[1,2,-1],[0,2,5]], source = 0, destination = 2, target = 6` → `Expected: []`\n⚠️ Bug: only checking the all-ones distance (2 ≤ 6) - the fixed edge 0–2 of weight 5 stays shorter than 6 whatever the -1 edges become.\n\n**Too long even with every -1 edge as 1**\n`Input: n = 3, edges = [[0,1,-1],[1,2,-1]], source = 0, destination = 2, target = 1` → `Expected: []`\n⚠️ Bug: returning edges without checking that the minimum possible distance (2) is at most target."
+  ],
+  "followUps": [
+    {
+      "q": "What if we need to minimize the sum of all edge weights while achieving the target shortest path?",
+      "a": "We would distribute the required extra weight (target - minDist) across the -1 edges on the chosen path, setting each to at least 1. This becomes a min-sum allocation problem solvable by setting all -1 edges to 1 except those on the path, then increasing edges on the path greedily. Time complexity remains O(E log V) for Dijkstra plus O(k) for k edges on the path."
+    },
+    {
+      "q": "What if the graph is directed instead of undirected?",
+      "a": "The approach remains the same but we must run Dijkstra on the directed graph and consider edge direction when checking dist1[u] + dist2[v] < target. The condition becomes dist1[u] + dist2[v] < target for edge u → v. Complexity is unchanged."
+    },
+    {
+      "q": "What if we are not allowed to modify the input edges array and must return a new array?",
+      "a": "We can create a copy of edges, apply modifications to the copy, and return it. This adds O(E) space for the copy but does not change time complexity. The algorithm logic stays identical."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<vector<int>> modifiedGraphEdges(int n, vector<vector<int>>& edges, int source, int destination, int target) {\n        // adjacency: (neighbour, edge index)\n        vector<vector<pair<int, int>>> g(n);\n        for (int i = 0; i < (int)edges.size(); i++) {\n            g[edges[i][0]].push_back({edges[i][1], i});\n            g[edges[i][1]].push_back({edges[i][0], i});\n        }\n        // dis[x][0]: shortest distances with every -1 edge as 1\n        // dis[x][1]: shortest distances while raising -1 edges in round 2\n        vector<array<long long, 2>> dis(n, {LLONG_MAX / 2, LLONG_MAX / 2});\n        dis[source] = {0, 0};\n        long long delta = 0;\n        // dense Dijkstra (n <= 100)\n        auto dijkstra = [&](int k) {\n            vector<char> vis(n, 0);\n            while (true) {\n                int x = -1;\n                for (int i = 0; i < n; i++)\n                    if (!vis[i] && (x < 0 || dis[i][k] < dis[x][k])) x = i;\n                if (x < 0) return;\n                if (k == 1 && x == destination) return;   // round 1 stops at the destination; round 0 needs every true distance\n                vis[x] = 1;\n                for (auto [y, eid] : g[x]) {\n                    long long wt = edges[eid][2] == -1 ? 1 : edges[eid][2];\n                    if (k == 1 && edges[eid][2] == -1) {\n                        // make the path through this edge exactly target:\n                        // dis[x][1] + w + (rest from y, which round 1 says is dis[d][0] - dis[y][0])\n                        long long w = delta + dis[y][0] - dis[x][1];\n                        if (w > wt) { wt = w; edges[eid][2] = (int)w; }\n                    }\n                    dis[y][k] = min(dis[y][k], dis[x][k] + wt);\n                }\n            }\n        };\n        dijkstra(0);\n        delta = target - dis[destination][0];\n        if (delta < 0) return {};          // even with every -1 edge as 1, the path is too long\n        dijkstra(1);\n        if (dis[destination][1] < target) return {};   // fixed edges alone give a shorter path\n        for (auto& e : edges)\n            if (e[2] == -1) e[2] = 1;      // untouched modifiable edges\n        return edges;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "reviewed": 2,
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "883/883",
+      "sameCode": true,
+      "at": "2026-12-09T16:56:52.567Z",
+      "approvedBy": "owner"
+    }
+  }
+}

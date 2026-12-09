@@ -1,0 +1,49 @@
+{
+  "slug": "lexicographically-smallest-generated-string",
+  "title": "Lexicographically Smallest Generated String",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-09",
+  "generatedBy": "adaption:qwen3.5-397b",
+  "pattern": "DP with String Matching (KMP Automaton)",
+  "tc": "O(n * m * Sigma)",
+  "sc": "O(n * m)",
+  "spaceBreakdown": "- vector<vector<char>> reach: (n + m) * (m + 1) bytes → O(n * m)\n- vector<vector<int>> trans: (m + 1) * 26 ints → O(m)\n- vector<char> fixed: n + m chars → O(n)\n- recursion depth: none (iterative DP)\n- not counted: input strings, returned string",
+  "approach": "The problem requires constructing a string that satisfies local substring constraints ('T' forces equality, 'F' forces inequality with `str2`). 'T' constraints deterministically fix characters in the result string; if these fixed characters conflict, no solution exists. The 'F' constraints forbid `str2` from appearing at specific positions. To find the lexicographically smallest valid string, we can use Dynamic Programming combined with the KMP automaton. The DP state tracks the current index in the result string and the length of the longest suffix matching a prefix of `str2`. We compute reachability backwards to ensure we can complete the string, then construct the result greedily forwards.",
+  "hints": [
+    "How do overlapping 'T' constraints restrict the characters at specific indices of the generated string?\nNotice that if `str1[i] == 'T'`, a block of `m` characters is fixed to `str2`.",
+    "Use a DP state `dp[i][j]` representing whether it's possible to complete the string from index `i` given a KMP match length `j`.\nFor Example 1, at index 0 with match length 0, picking 'a' transitions to match length 1.",
+    "Precompute fixed characters from 'T' constraints.\nBuild KMP transition table for `str2`.\nCompute `reach[i][j]` backwards from length L to 0.\n  `reach[i][j]` is true if exists char `c` (compatible with fixed) such that `reach[i+1][next_state(j, c)]` is true and 'F' constraints are not violated.\nConstruct string forwards by picking smallest valid `c` where `reach[i+1][next_state]` is true.",
+    "**Minimum Input** - n=1, m=1.\n`Input: str1 = \"F\", str2 = \"a\"` → `Expected: \"b\"`\n⚠️ Bug: Forgetting to check 'F' constraint when match length reaches `m` → returns \"a\".\n\n**All 'F' Constraints** - No characters are fixed.\n`Input: str1 = \"FF\", str2 = \"ab\"` → `Expected: \"aa\"` (if \"ab\" not formed)\n⚠️ Bug: Assuming 'a' is always valid → might form \"ab\" at index 0.\n\n**Conflicting 'T' Constraints** - Overlapping 'T's require consistent characters.\n`Input: str1 = \"TT\", str2 = \"ab\"` → `Expected: \"\"` (if \"ab\" and \"ab\" overlap inconsistently, e.g. str2=\"aba\")\n⚠️ Bug: Not checking consistency of fixed characters → returns a string instead of \"\".\n\n**Boundary 'F' Constraint** - 'F' at the very end.\n`Input: str1 = \"F\", str2 = \"a\"` → `Expected: \"b\"`\n⚠️ Bug: Checking 'F' constraint at wrong index (e.g. `i` instead of `i-m+1`) → returns \"a\"."
+  ],
+  "followUps": [
+    {
+      "q": "What if `str2` contains wildcards ('?') that match any character?",
+      "a": "The KMP automaton construction becomes more complex as transitions are no longer deterministic for '?'. We would need to track sets of possible match lengths or use a NFA-to-DFA approach, increasing complexity to O(n * m * 2^m) or requiring bitset optimization."
+    },
+    {
+      "q": "How would you solve this if n <= 10^5 and m <= 10^5?",
+      "a": "The O(n * m) DP would TLE. We would need a more efficient approach, possibly observing that 'F' constraints are sparse or using a greedy strategy with rollback, but generally this problem is hard to optimize beyond O(n * m) without specific properties of `str1`."
+    },
+    {
+      "q": "What if we need to count the number of valid strings instead of finding the smallest one?",
+      "a": "The DP state would store counts instead of booleans. `dp[i][j]` = sum of `dp[i+1][next_state]` over valid characters. We would need to use modulo arithmetic if the count is large. Complexity remains O(n * m * Sigma)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    string generateString(string str1, string str2) {\n        int n = str1.length();\n        int m = str2.length();\n        int L = n + m - 1;\n        \n        // 1. Precompute fixed characters from 'T' constraints\n        vector<char> fixed(L, 0);\n        for (int i = 0; i < n; ++i) {\n            if (str1[i] == 'T') {\n                for (int j = 0; j < m; ++j) {\n                    if (fixed[i + j] != 0 && fixed[i + j] != str2[j]) {\n                        return \"\";\n                    }\n                    fixed[i + j] = str2[j];\n                }\n            }\n        }\n        \n        // 2. Build KMP pi table for str2\n        vector<int> pi(m, 0);\n        for (int i = 1, j = 0; i < m; ++i) {\n            while (j > 0 && str2[i] != str2[j]) {\n                j = pi[j - 1];\n            }\n            if (str2[i] == str2[j]) {\n                j++;\n            }\n            pi[i] = j;\n        }\n        \n        // 3. Build KMP transition table trans[state][char_index]\n        // state ranges from 0 to m\n        vector<vector<int>> trans(m + 1, vector<int>(26, 0));\n        for (int j = 0; j <= m; ++j) {\n            for (int c = 0; c < 26; ++c) {\n                char ch = 'a' + c;\n                if (j < m && ch == str2[j]) {\n                    trans[j][c] = j + 1;\n                } else {\n                    if (j == 0) {\n                        trans[j][c] = 0;\n                    } else {\n                        // Use pi[j-1] to fallback. \n                        // For j=m, pi[m-1] is the longest proper prefix suffix of str2.\n                        int prev = (j == m) ? pi[m - 1] : pi[j - 1];\n                        trans[j][c] = trans[prev][c];\n                    }\n                }\n            }\n        }\n        \n        // 4. DP Reachability: reach[i][j] = can we complete suffix starting at i with match len j?\n        // Use char instead of bool for performance\n        vector<vector<char>> reach(L + 1, vector<char>(m + 1, 0));\n        \n        // Base case: at end of string, any state is valid (constraints checked during transitions)\n        for (int j = 0; j <= m; ++j) {\n            reach[L][j] = 1;\n        }\n        \n        for (int i = L - 1; i >= 0; --i) {\n            for (int j = 0; j <= m; ++j) {\n                // Determine allowed characters\n                int start_c = 0, end_c = 25;\n                if (fixed[i] != 0) {\n                    start_c = fixed[i] - 'a';\n                    end_c = start_c;\n                }\n                \n                for (int c = start_c; c <= end_c; ++c) {\n                    int nj = trans[j][c];\n                    \n                    // Check 'F' constraint\n                    // An 'F' constraint at str1[k] forbids match length m ending at i\n                    // Substring is word[i-m+1 ... i], corresponds to str1 index k = i - m + 1\n                    bool forbidden = false;\n                    if (nj == m) {\n                        int k = i - m + 1;\n                        if (k >= 0 && k < n && str1[k] == 'F') {\n                            forbidden = true;\n                        }\n                    }\n                    \n                    if (!forbidden && reach[i + 1][nj]) {\n                        reach[i][j] = 1;\n                        break; // Found a valid character\n                    }\n                }\n            }\n        }\n        \n        if (!reach[0][0]) {\n            return \"\";\n        }\n        \n        // 5. Construct result greedily\n        string res = \"\";\n        res.reserve(L);\n        int curr_j = 0;\n        for (int i = 0; i < L; ++i) {\n            int start_c = 0, end_c = 25;\n            if (fixed[i] != 0) {\n                start_c = fixed[i] - 'a';\n                end_c = start_c;\n            }\n            \n            for (int c = start_c; c <= end_c; ++c) {\n                int nj = trans[curr_j][c];\n                \n                bool forbidden = false;\n                if (nj == m) {\n                    int k = i - m + 1;\n                    if (k >= 0 && k < n && str1[k] == 'F') {\n                        forbidden = true;\n                    }\n                }\n                \n                if (!forbidden && reach[i + 1][nj]) {\n                    res += (char)('a' + c);\n                    curr_j = nj;\n                    break;\n                }\n            }\n        }\n        \n        return res;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "742/742",
+      "sameCode": true,
+      "at": "2026-12-09T05:11:13.595Z",
+      "approvedBy": "owner"
+    }
+  }
+}

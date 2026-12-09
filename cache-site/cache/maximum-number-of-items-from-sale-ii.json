@@ -1,0 +1,47 @@
+{
+  "slug": "maximum-number-of-items-from-sale-ii",
+  "title": "Maximum Number of Items From Sale II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-09",
+  "pattern": "Greedy with value‑2/value‑1 unit separation",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- vector<int> freq of size n+1 → O(n)  \n- vector<long long> gain of size n → O(n)  \n- vector<pair<long long,long long>> itemsInfo of size n → O(n)  \n- recursion depth: none",
+  "approach": "For each item i, the number of distinct items that can be obtained for free from purchases of i is `gain[i] = #{j ≠ i | factor_i divides factor_j}`. Buying c copies of i yields `c + min(c, gain[i])` copies, so there are two kinds of units: up to gain[i] double-value units (2 copies for price_i) and unlimited single-value units, the best of which cost m = the cheapest price. A double-value unit at price p is only worth buying instead of single copies when p < 2m: with t of them and the rest spent on single copies at m, the total is ⌊(budget + t·(2m − p)) / m⌋, which grows with t when p < 2m and shrinks when p > 2m. So take double-value units in increasing price order while p < 2m (as many as the budget allows), then spend what is left on single copies at price m. `gain[i]` comes from a frequency array of factors: for every value f from 1 to n, add up the counts of its multiples once (n/1 + n/2 + … = O(n log n)), then look it up per item - recounting per item would be O(n²) when many items share factor 1.",
+  "hints": [
+    "With a fixed budget, which purchases give you *two* copies for the price of one, and how many such “double‑value” purchases can each item provide?  \n`factor_i ≤ items.length` limits the way we can count them.",
+    "Sort by price and take \"double-value\" purchases (2 copies for one price) cheapest first - but compare each with simply buying single copies of the cheapest item at price m: a double-value purchase at price p only pays off when p < 2m. For [[1,45],[3,9],[3,43],[2,30]], budget 52: m = 9; the double at 9 is worth it, the double at 43 is not (43 ≥ 18) - four more single copies at 9 beat it, total 6.",
+    "```\ncompute freq of each factor\nfor f = 1..n:                          # once per value, not per item\n    multiples[f] = sum of freq over multiples of f\nfor each item i:\n    gain[i] = multiples[factor_i] - 1\nsort items by price; m = smallest price\nans = 0, budget = B\nfor each (price, gain) in sorted list:\n    if gain > 0 and price < 2 * m:        # better than two single copies\n        take = min(gain, budget / price)\n        ans += take * 2\n        budget -= take * price\nans += budget / m\nreturn ans\n```",
+    "**Expensive double-value purchase** - two copies for 43 lose to four copies at 9.\n`Input: items = [[1,45],[3,9],[3,43],[2,30]], budget = 52` → `Expected: 6`\n⚠️ Bug: taking every affordable double-value purchase without comparing its price to 2 × the cheapest price (returns 4).\n\n**Single item, no free copies** - an item never gives a free copy of itself.\n`Input: items = [[1,1000000000]], budget = 1000000000` → `Expected: 1`\n⚠️ Bug: counting the item itself in gain (forgetting the - 1) → returns 2.\n\n**All factors equal to 1** - every item can give a free copy of every other item.\n`Input: items = [[1,2],[1,3]], budget = 7` → `Expected: 5`\n⚠️ Bug: skipping the leftover budget after the double-value phase → returns 4.\n\n**Cheapest item gives the free copy** - its first copy is double-value, the rest single.\n`Input: items = [[2,5],[1,1]], budget = 4` → `Expected: 5`\n⚠️ Bug: treating every copy of an item as double-value, ignoring the gain limit (returns 8).\n\n**Many items with factor 1** - recounting multiples for every item is O(n²).\n⚠️ Bug: looping over the multiples of factor_i separately for each item i - 10⁵ items with factor 1 make 10¹⁰ steps (Time Limit Exceeded). Count multiples once per distinct factor."
+  ],
+  "followUps": [
+    {
+      "q": "What if each ordered pair (i, j) could be used at most **k** times instead of once?",
+      "a": "The gain of item i becomes `k * (number of j such that factor_i divides factor_j)`. The algorithm stays the same; we just multiply each gain by k, still processing value‑2 units (now each unit is worth 2 copies) and then value‑1 units. Time and space remain O(n log n)."
+    },
+    {
+      "q": "How would the solution change if the budget were up to 10¹⁸?",
+      "a": "Use 64‑bit (`long long`) for all arithmetic (budget, price, answer). The algorithmic steps do not change, so the complexity stays O(n log n) with O(n) memory."
+    },
+    {
+      "q": "Suppose the items arrive in a stream and you cannot store all of them, but you still need the exact answer.",
+      "a": "You can maintain a frequency array for factors (size n) using a first pass to count, then a second pass to compute gains on the fly while keeping only the current item’s data and a min‑heap of the cheapest prices seen so far. This uses O(n) memory for the frequency array and O(log n) per item for the heap, still O(n log n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int maximumSaleItems(vector<vector<int>>& items, int budget) {\n        int n = items.size();\n        vector<int> freq(n + 1, 0);\n        for (auto &it : items) {\n            int f = it[0];\n            freq[f]++;\n        }\n\n        // multiples[f] = number of items whose factor is a multiple of f, computed once\n        // per distinct factor: n/1 + n/2 + ... = O(n log n) even when every factor is 1\n        vector<long long> multiples(n + 1, 0);\n        for (int f = 1; f <= n; ++f)\n            for (int mult = f; mult <= n; mult += f)\n                multiples[f] += freq[mult];\n\n        vector<long long> gain(n, 0);\n        for (int i = 0; i < n; ++i)\n            gain[i] = multiples[items[i][0]] - 1;   // exclude itself\n\n        // pair: (price, gain)\n        vector<pair<long long,long long>> vec;\n        vec.reserve(n);\n        for (int i = 0; i < n; ++i) {\n            vec.emplace_back((long long)items[i][1], gain[i]);\n        }\n        sort(vec.begin(), vec.end(),\n             [](const auto& a, const auto& b){ return a.first < b.first; });\n\n        long long remaining = budget;\n        long long ans = 0;\n        long long minPrice = LLONG_MAX;\n\n        for (auto &p : vec) {\n            long long price = p.first;\n            long long g = p.second;\n            minPrice = min(minPrice, price);\n            // a double-value copy at price p beats single copies at the cheapest price m\n            // only when p < 2m: total = floor((budget + t*(2m - p)) / m) for t such copies\n            if (g > 0 && price < 2 * minPrice && remaining >= price) {\n                long long canTake = min(g, remaining / price);\n                ans += canTake * 2;          // each gives a purchased + a free copy\n                remaining -= canTake * price;\n            }\n        }\n\n        if (minPrice != LLONG_MAX) {\n            ans += remaining / minPrice;      // remaining budget buys value‑1 units\n        }\n\n        return (int)ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "876/876",
+      "sameCode": true,
+      "at": "2026-12-09T16:58:36.687Z",
+      "approvedBy": "owner"
+    }
+  }
+}
