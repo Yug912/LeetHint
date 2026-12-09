@@ -6,12 +6,14 @@
 
 ### *Solve Smarter, Not Harder*
 
-**AI-powered progressive hints for LeetCode — right in your browser sidebar.**
+**Tested hints, brute force to optimal, company questions and voice mock interviews — beside every LeetCode problem.**
 
-[![Chrome Extension](https://img.shields.io/badge/Chrome-Extension-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/Yug912/AlgoMentor)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-in%20review-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://leethint.pages.dev)
+[![Accepted on LeetCode](https://img.shields.io/badge/Accepted%20on%20LeetCode-3%2C163-22c55e?style=for-the-badge&logo=leetcode&logoColor=white)](#-accuracy-first)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-orange?style=for-the-badge&logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/)
-[![Gemini AI](https://img.shields.io/badge/Powered%20by-Gemini%20AI-8E75B2?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
+
+**[🌐 leethint.pages.dev](https://leethint.pages.dev)**
 
 <br/>
 
@@ -21,14 +23,19 @@
 
 <br/>
 
+<img src="cache-site/img/overview.jpg" alt="LeetHint: your all-in-one DSA coach beside every LeetCode problem" width="860">
+
 </div>
 
 ---
 
 ## ✨ Features
 
-### 🎯 Progressive AI Hints
-LeetHint generates **4 layered hints plus a full solution** — no API key or setup needed:
+### 🎯 5 Progressive Hints
+Unlock **one hint at a time**, from a nudge to the full solution — no account, API key or setup needed:
+
+<img src="cache-site/img/hints.jpg" alt="Hint ladder: Hint 1 scores 100 down to the solution at 20" width="720">
+
 
 | Hint | Name | What it gives you |
 |------|------|-------------------|
@@ -36,9 +43,13 @@ LeetHint generates **4 layered hints plus a full solution** — no API key or se
 | 🔑 Hint 2 | **Concrete Technique** | Names the exact data structure with a walkthrough step on a real example |
 | 📋 Hint 3 | **Algorithm Skeleton** | Language-neutral pseudocode for the happy path |
 | ⚠️ Hint 4 | **Edge Cases & Gotchas** | 3–5 valid edge cases with exact expected outputs and the concrete bug each one catches |
-| 💀 Solution | **Accepted Code, 11 languages** | Copy-paste-ready code using LeetCode's exact signature — C++, Java, Python, C, JavaScript, TypeScript, C#, Go, Kotlin, Swift, Rust |
+| 💀 Hint 5 | **Solution, 11 languages** | Copy-paste-ready code using LeetCode's exact signature — C++, Java, Python, C, JavaScript, TypeScript, C#, Go, Kotlin, Swift, Rust |
 
 ### ✅ Accuracy First
+- **Accepted on LeetCode** — all **3,163** published C++ solutions were submitted to LeetCode on test accounts and passed **every** test, with the exact code read back. Wrong ones were fixed and re-submitted until Accepted
+- **Tested before you see it** — each solution compiles and passes LeetCode's examples in C++, Java, Python, JavaScript and C, and is reviewed for optimal time and space; design and "any valid answer" problems get a **strict check** (two independent AI-written stress tests against a brute force, plus a maximum-size timing test)
+- **Trust gate** — only files that passed are published; problems without one get live AI hints clearly marked **"Not verified yet"**
+- **Report a wrong hint** — it is re-checked automatically and taken down if the failure is confirmed
 - **Solve first, then teach** — the model solves the problem and traces its code on every example *before* writing hints, so every hint leads to the same correct approach
 - **Exact problem data** — statement, constraints, topic tags, official hints and the C++ signature come straight from LeetCode's API (constraints like `10^5` are never mangled)
 - **🔧 Fix button** — re-checks the solution against the examples and constraints and repairs it
@@ -82,7 +93,10 @@ Problems you struggled with come back on a schedule until you can solve them col
 The **Revision tab** shows **Due today** (with how many days overdue), **Upcoming** (with due dates) and **Mastered**. The number due today also appears as a 🔔 **badge on the extension icon**.
 
 ### 🎙️ Voice Mock Interview
-A **30-minute mock interview** with an AI interviewer on the problem you have open:
+A mock interview with an AI interviewer on the problem you have open — **2 free 15-minute interviews a day**, or the full 30 minutes with your own free key:
+
+<img src="cache-site/img/interview.jpg" alt="An AI mock interview in progress, the Hire scorecard and the revision schedule" width="720">
+
 
 - The interviewer **speaks** to you; answer **by voice** (tap or hold to talk) or by typing
 - Moves through real interview stages: **Intro → Clarify → Approach → Coding → Testing → Complexity → Feedback**
@@ -103,8 +117,22 @@ A **30-minute mock interview** with an AI interviewer on the problem you have op
 - **Interview follow-ups** after a solve, answers hidden until clicked
 - **Streaks** and a **CSV export** of your stats, revision and interviews
 
-### 🏢 Company Tags
-Know which **top tech companies** have asked each problem — pulled from a curated database of **hundreds of problems**, tagged with companies like Google, Meta, Amazon, Apple, and more.
+### 🏢 Companies Tab
+Practise what companies actually ask: the most-asked problems at **268 companies**, ranked by how often and how recently they come up.
+
+<img src="cache-site/img/companies.jpg" alt="Google's most-asked LeetCode problems with solved ticks" width="720">
+
+- **Filters** — difficulty, and asked in the last 30 days, 3 months or 6 months; hide solved or Premium problems
+- **✓ Solved ticks** read from your own LeetCode account (with your session, nothing leaves leetcode.com), plus Top 50 and overall progress
+- **Practise a random unsolved top-50 problem**, and **download any list as CSV**
+- **"Asked by"** — company chips on every problem
+
+### 🪜 Brute Force → Optimal
+See the simple solution first, why it is slow, and the key idea behind the optimal one — both in your language, with LeetCode's exact signature.
+
+<img src="cache-site/img/optimal.jpg" alt="Brute force and optimal solutions with the TC/SC checker and Check speed" width="720">
+
+- **⏱️ Check speed** — will *your* code get Time Limit Exceeded? An AI reads your exact code against the problem's constraints and names the slow line and the complexity to aim for. A quick in-browser estimate also warns when you press Run or Submit
 
 ### 📐 TC / SC Checker
 Enter your own complexity and check it against the solution:
@@ -128,13 +156,17 @@ Enter your own complexity and check it against the solution:
 
 ## 🚀 Getting Started
 
+### Chrome Web Store
+
+LeetHint has been submitted to the Chrome Web Store and is **in review**. The link will appear on [leethint.pages.dev](https://leethint.pages.dev) once it is published.
+
 ### Installation (Developer Mode)
 
-> LeetHint is not yet on the Chrome Web Store. Load it locally in 30 seconds:
+Load it locally in 30 seconds:
 
 1. **Clone this repository**
    ```bash
-   git clone https://github.com/Yug912/AlgoMentor.git LeetHint
+   git clone https://github.com/Yug912/LeetHint.git
    cd LeetHint
    ```
 
@@ -156,7 +188,7 @@ Install the extension, open a problem, and hints start streaming. All AI calls g
 **LeetHint server** (a Cloudflare Worker), which holds the API keys — users never see or enter one.
 
 - **Instant for most problems** — pre-generated, compile-checked hint files are read first (no AI call at all)
-- **Fast** — the server uses the fastest providers first (Cerebras, Groq), then OpenRouter and Gemini
+- **Fast** — the server uses the fastest providers first (Groq, Cerebras, Adaption), then Workers AI, OpenRouter and Gemini
 - **Shared cache** — once anyone has opened a problem, it loads instantly for everyone
 - **Never stuck** — a provider that hits its limit is skipped automatically; if a reply is cut off before the code, the solution is fetched separately
 
@@ -165,8 +197,8 @@ Install the extension, open a problem, and hints start streaming. All AI calls g
 
 ### Free trials and your own key
 
-Hints are always free. Without a key, **Fix** is free 3 times a day and a **15-minute mock
-interview** once a week. Add a free key of your own (Gemini at
+Hints are always free. Without a key, **Fix** is free 3 times a day, **Check speed** 2 times a
+day, and **2 mock interviews a day** (15 minutes each). Add a free key of your own (Gemini at
 [aistudio.google.com/apikey](https://aistudio.google.com/apikey) or Groq at
 [console.groq.com/keys](https://console.groq.com/keys), no card) in **Stats → Settings**
 for unlimited Fix and full 30-minute interviews — requests then go straight from your
@@ -200,7 +232,7 @@ then set `BACKEND_URL` in [`api/config.js`](api/config.js). Your keys stay in Cl
                           └──────┬────────────────────────────────────┘
                                  ▼  streamed reply: solve → hints → code
                                     (or the interviewer's next turn)
-                     Cerebras · Groq · OpenRouter · Gemini
+          Groq · Cerebras · Adaption · Workers AI · OpenRouter · Gemini
 ```
 
 ### File Structure
@@ -212,6 +244,8 @@ LeetHint/
 │   ├── ai.js              # Server client, streaming parser, built-in AI fallback, TC/SC matcher
 │   ├── interview.js       # Mock interview: reply/scorecard parsing, stage rules, summaries
 │   ├── direct.js          # Your own API key: calls Gemini / Groq / OpenRouter directly
+│   ├── companies.js       # Company tags ("Asked by")
+│   ├── company-lists.js   # Company lists: ranking, filters, period
 │   ├── remote.js          # Remote switches (GET /config)
 │   └── config.js          # BACKEND_URL + CACHE_URL (public — no secrets)
 ├── shared/
@@ -230,26 +264,32 @@ LeetHint/
 │   ├── src/refresh.js     # Monday cron: newest problems
 │   ├── migrations/        # D1 schema
 │   └── wrangler.toml      # Worker config (no secrets)
+├── cache-site/            # leethint.pages.dev: homepage, privacy policy, tested hint files (cache/), index.json
 ├── tools/
 │   ├── prefill.mjs        # Generates the static hint files (compile-checked)
+│   ├── strict-check.mjs   # Stress tests + optimality review for files the normal checks can't verify
+│   ├── trust.mjs          # Trust gate: which hint files may go live
+│   ├── publish-cache.mjs  # Publishes trusted files to the cache site
 │   └── export-d1.mjs      # Weekly export of new D1 rows to the cache site
-├── store/build.sh         # Chrome Web Store / Edge zip (dist/)
+├── store/                 # build.sh (Chrome Web Store / Edge zip), listing text, screenshots, promo tile
 ├── background/
 │   └── service-worker.js  # Navigation detection, message relay, due-revisions badge
 ├── content/
 │   ├── content.js         # LeetCode problem data (GraphQL + DOM fallback), solve detection
 │   └── content.css        # Content-script styles
 ├── sidepanel/
-│   ├── sidepanel.html     # Side panel UI (Hints · Revision · Stats tabs)
+│   ├── sidepanel.html     # Side panel UI (Hints · Revision · Companies · Stats tabs)
 │   ├── sidepanel.css      # Styling (dark mode, glassmorphism)
 │   ├── sidepanel.js       # Main logic: hints, score, stats, revision tab
 │   ├── interview.js       # Mock interview UI and session flow
+│   ├── companies.js       # Companies tab (lists, filters, solved ticks, CSV)
 │   ├── extras.js          # Pattern guess, confidence, tilt, TLE, déjà vu, settings, reports
 │   ├── editor.js          # Reads (never changes) the LeetCode editor
 │   ├── voice.js           # Speech synthesis + speech recognition
 │   └── mic-permission.*   # One-time microphone permission page
 ├── data/
 │   ├── companies.json     # Problem → company mapping database
+│   ├── company-problems.json # Company lists (268 companies, frequency + recency)
 │   └── build_companies.py # Script to build the companies DB
 ├── tests/                 # node --test tests/*.test.mjs (LEETHINT_LIVE=1 adds the GraphQL smoke test)
 └── icons/
@@ -261,27 +301,20 @@ LeetHint/
 
 <table>
   <tr>
-    <td align="center"><strong>Hints Tab</strong></td>
-    <td align="center"><strong>Stats & Progress</strong></td>
+    <td align="center"><strong>Hints</strong></td>
+    <td align="center"><strong>Brute force → Optimal</strong></td>
   </tr>
   <tr>
-    <td align="center">
-      <img src="screenshots/hints-tab.jpeg" alt="Hints Tab — progressive hint cards with score bar" width="300"/>
-    </td>
-    <td align="center">
-      <img src="screenshots/stats-tab.jpeg" alt="Stats Tab — progress tracking with difficulty breakdown" width="300"/>
-    </td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td align="center"><strong>TC / SC Checker</strong></td>
+    <td align="center"><img src="cache-site/img/hints.jpg" alt="Hints" width="420"/></td>
+    <td align="center"><img src="cache-site/img/optimal.jpg" alt="Brute force to optimal" width="420"/></td>
   </tr>
   <tr>
-    <td align="center">
-      <img src="screenshots/tc-sc-checker.jpeg" alt="TC/SC Checker — verify your time and space complexity" width="600"/>
-    </td>
+    <td align="center"><strong>Companies</strong></td>
+    <td align="center"><strong>Mock interview &amp; revision</strong></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="cache-site/img/companies.jpg" alt="Companies tab" width="420"/></td>
+    <td align="center"><img src="cache-site/img/interview.jpg" alt="Mock interview and revision" width="420"/></td>
   </tr>
 </table>
 
@@ -330,14 +363,14 @@ LeetHint uses carefully tuned prompts that enforce:
 |-------|-----------|
 | Extension Framework | Chrome Extension Manifest V3 |
 | Backend | Cloudflare Worker (rate limiting, KV cache, encrypted secrets) |
-| AI Providers | Cerebras, Groq (GPT-OSS 120B), OpenRouter (DeepSeek R1 + free models), Google Gemini |
+| AI Providers | Groq (GPT-OSS 120B), Cerebras, Adaption, Cloudflare Workers AI, OpenRouter, Google Gemini |
 | Problem Data | LeetCode GraphQL API (DOM scraping fallback) |
 | Fallback AI | Chrome Built-in AI (`window.ai`) |
 | Voice | Web Speech API (`speechSynthesis`, `webkitSpeechRecognition`) |
 | Tests | Node's built-in test runner (`node --test`) |
 | Styling | Vanilla CSS with CSS Variables |
 | Fonts | Inter, JetBrains Mono (Google Fonts) |
-| Data | Bundled JSON company database |
+| Data | Company lists (268 companies) + tested hint files on Cloudflare Pages |
 
 ---
 
@@ -359,10 +392,9 @@ node --test tests/*.test.mjs
 
 ### Ideas for contributions
 - [ ] Support for more coding platforms (HackerRank, Codeforces)
-- [ ] Export stats to CSV
-- [ ] Streaks and achievement badges
+- [ ] Achievement badges
 - [ ] Dark/light theme toggle
-- [ ] More company data entries
+- [ ] Tested hints in more languages (Python run on LeetCode, like C++)
 
 ---
 
