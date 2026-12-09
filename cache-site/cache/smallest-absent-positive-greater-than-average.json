@@ -8,12 +8,12 @@
   "tc": "O(n)",
   "sc": "O(n)",
   "spaceBreakdown": "- unordered_set<int> s: up to n entries → O(n)\n- long long sum: O(1)\n- not counted: input array",
-  "approach": "Compute the sum, take floor(avg)+1 as the starting candidate, then increment it while it exists in the array. Since values are bounded by 100, the answer is found within a few steps. A hash set gives O(1) membership checks.",
+  "approach": "Compute the sum and start from the smallest integer strictly greater than the average - but never below 1, because the answer must be positive (a negative average still means starting at 1). Then increment the candidate while it appears in the array. Values are bounded by 100, so only a few steps are needed. A hash set gives O(1) membership checks.",
   "hints": [
-    "The answer must be strictly greater than the average - but averages can be fractional. What is the smallest integer that is guaranteed to be strictly greater than any real number avg?",
+    "The answer must be a positive integer strictly greater than the average - but averages can be fractional, and they can be negative. What is the smallest integer that is both positive and strictly greater than avg?",
     "Use a hash set for O(1) \"is this value in nums?\" checks. For [3,5]: avg = 4, start at 5, 5 is present, so try 6 - absent, return 6.",
-    "```\nsum = total of nums\nx = floor(sum / n) + 1\nput all nums into a set\nwhile x is in the set:\n    x = x + 1\nreturn x\n```",
-    "**Single element** - n = 1, avg equals the element itself.\n`Input: [5]` → `Expected: 6`\n⚠️ Bug: starting the candidate at floor(avg) instead of floor(avg)+1.\n\n**Duplicates** - the set handles repeats, but a buggy \"skip seen\" scan may not.\n`Input: [2,2,2]` → `Expected: 3`\n⚠️ Bug: using a sorted-array scan that stops at the first absent value without checking the set.\n\n**Overflow of sum** - 100 elements × 100 = 10000, fits int, but use long long for safety.\n`Input: [100]*100` → `Expected: 101`\n⚠️ Bug: none for int here, but a float average with precision loss (e.g. sum=9999, n=100.\n\n**Candidate above max** - answer can exceed every element.\n`Input: [1,2]` → `Expected: 3`\n⚠️ Bug: only scanning values present in the array's range."
+    "```\nsum = total of nums\nx = max(1, floor(sum / n) + 1)   # positive and above the average\nput all nums into a set\nwhile x is in the set:\n    x = x + 1\nreturn x\n```",
+    "**Negative average** - the answer must still be positive.\n`Input: [-34]` → `Expected: 1`\n⚠️ Bug: starting at floor(avg) + 1 without clamping to 1 (returns -33).\n\n**Single element** - n = 1, avg equals the element itself.\n`Input: [5]` → `Expected: 6`\n⚠️ Bug: starting the candidate at floor(avg) instead of floor(avg)+1.\n\n**Duplicates** - the set handles repeats, but a buggy \"skip seen\" scan may not.\n`Input: [2,2,2]` → `Expected: 3`\n⚠️ Bug: using a sorted-array scan that stops at the first absent value without checking the set.\n\n**Candidate above max** - answer can exceed every element.\n`Input: [1,2]` → `Expected: 3`\n⚠️ Bug: only scanning values present in the array's range."
   ],
   "followUps": [
     {
@@ -30,11 +30,11 @@
     }
   ],
   "code": {
-    "cpp": "class Solution {\npublic:\n    int smallestAbsent(vector<int>& nums) {\n        long long sum = 0;\n        unordered_set<int> s;\n        for (int x : nums) {\n            sum += x;\n            s.insert(x);\n        }\n        int n = nums.size();\n        int x = (int)(sum / n) + 1;\n        while (s.count(x)) x++;\n        return x;\n    }\n};",
-    "python3": "class Solution:\n    def smallestAbsent(self, nums: List[int]) -> int:\n        total = 0\n        s = set()\n        for x in nums:\n            total += x\n            s.add(x)\n        n = len(nums)\n        x = int(total / n) + 1\n        while x in s:\n            x += 1\n        return x",
-    "javascript": "/**\n * @param {number[]} nums\n * @return {number}\n */\nvar smallestAbsent = function(nums) {\n    let sum = 0;\n    const s = new Set();\n    for (const x of nums) {\n        sum += x;\n        s.add(x);\n    }\n    const n = nums.length;\n    let x = Math.trunc(sum / n) + 1;\n    while (s.has(x)) x++;\n    return x;\n};",
-    "java": "import java.util.HashSet;\nimport java.util.Set;\n\nclass Solution {\n    public int smallestAbsent(int[] nums) {\n        long sum = 0;\n        Set<Integer> s = new HashSet<>();\n        for (int x : nums) {\n            sum += x;\n            s.add(x);\n        }\n        int n = nums.length;\n        int x = (int)(sum / n) + 1;\n        while (s.contains(x)) x++;\n        return x;\n    }\n}",
-    "c": "#include <stdlib.h>\n\nint smallestAbsent(int* nums, int numsSize) {\n    long long sum = 0;\n    int cap = numsSize * 2 + 1;\n    int* table = (int*)malloc(sizeof(int) * cap);\n    char* used = (char*)calloc(cap, sizeof(char));\n\n    for (int i = 0; i < numsSize; i++) {\n        sum += nums[i];\n        int v = nums[i];\n        unsigned int idx = (unsigned int)v % (unsigned int)cap;\n        while (used[idx] && table[idx] != v) {\n            idx = (idx + 1) % (unsigned int)cap;\n        }\n        if (!used[idx]) {\n            used[idx] = 1;\n            table[idx] = v;\n        }\n    }\n\n    int x = (int)(sum / numsSize) + 1;\n    for (;;) {\n        unsigned int idx = (unsigned int)x % (unsigned int)cap;\n        int found = 0;\n        while (used[idx]) {\n            if (table[idx] == x) { found = 1; break; }\n            idx = (idx + 1) % (unsigned int)cap;\n        }\n        if (!found) break;\n        x++;\n    }\n\n    free(table);\n    free(used);\n    return x;\n}"
+    "cpp": "class Solution {\npublic:\n    int smallestAbsent(vector<int>& nums) {\n        long long sum = 0;\n        unordered_set<int> s;\n        for (int x : nums) {\n            sum += x;\n            s.insert(x);\n        }\n        int n = nums.size();\n        // the answer must be positive: with a negative average, start at 1\n        int x = max(1, (int)(sum / n) + 1);\n        while (s.count(x)) x++;\n        return x;\n    }\n};",
+    "python3": "class Solution:\n    def smallestAbsent(self, nums: List[int]) -> int:\n        total = 0\n        s = set()\n        for x in nums:\n            total += x\n            s.add(x)\n        n = len(nums)\n        # the answer must be positive: with a negative average, start at 1\n        x = max(1, int(total / n) + 1)\n        while x in s:\n            x += 1\n        return x",
+    "javascript": "/**\n * @param {number[]} nums\n * @return {number}\n */\nvar smallestAbsent = function(nums) {\n    let sum = 0;\n    const s = new Set();\n    for (const x of nums) {\n        sum += x;\n        s.add(x);\n    }\n    const n = nums.length;\n    // the answer must be positive: with a negative average, start at 1\n    let x = Math.max(1, Math.trunc(sum / n) + 1);\n    while (s.has(x)) x++;\n    return x;\n};",
+    "java": "import java.util.HashSet;\nimport java.util.Set;\n\nclass Solution {\n    public int smallestAbsent(int[] nums) {\n        long sum = 0;\n        Set<Integer> s = new HashSet<>();\n        for (int x : nums) {\n            sum += x;\n            s.add(x);\n        }\n        int n = nums.length;\n        // the answer must be positive: with a negative average, start at 1\n        int x = Math.max(1, (int)(sum / n) + 1);\n        while (s.contains(x)) x++;\n        return x;\n    }\n}",
+    "c": "#include <stdlib.h>\n\nint smallestAbsent(int* nums, int numsSize) {\n    long long sum = 0;\n    int cap = numsSize * 2 + 1;\n    int* table = (int*)malloc(sizeof(int) * cap);\n    char* used = (char*)calloc(cap, sizeof(char));\n\n    for (int i = 0; i < numsSize; i++) {\n        sum += nums[i];\n        int v = nums[i];\n        unsigned int idx = (unsigned int)v % (unsigned int)cap;\n        while (used[idx] && table[idx] != v) {\n            idx = (idx + 1) % (unsigned int)cap;\n        }\n        if (!used[idx]) {\n            used[idx] = 1;\n            table[idx] = v;\n        }\n    }\n\n    /* the answer must be positive: with a negative average, start at 1 */\n    int x = (int)(sum / numsSize) + 1;\n    if (x < 1) x = 1;\n    for (;;) {\n        unsigned int idx = (unsigned int)x % (unsigned int)cap;\n        int found = 0;\n        while (used[idx]) {\n            if (table[idx] == x) { found = 1; break; }\n            idx = (idx + 1) % (unsigned int)cap;\n        }\n        if (!found) break;\n        x++;\n    }\n\n    free(table);\n    free(used);\n    return x;\n}"
   },
   "verified": {
     "compiled": true,
@@ -61,6 +61,17 @@
         "examples": "3/3",
         "at": "2026-11-30"
       }
+    },
+    "leetcode": {
+      "ok": true,
+      "at": "2026-12-09T11:03:03.679Z",
+      "accepted": [
+        "cpp",
+        "python3",
+        "javascript",
+        "java",
+        "c"
+      ]
     }
   },
   "brute": {
