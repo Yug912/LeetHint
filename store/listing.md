@@ -13,18 +13,19 @@ Tested hints, brute force to optimal, solutions in 11 languages and voice mock i
 Education (Chrome) · Education (Edge)
 
 ## Description
+<!-- Chrome Web Store rejected 1.4.0 for "keyword spam" over a list of language names: never list languages (or companies) by name here. -->
 LeetHint opens beside any LeetCode problem and helps you solve it yourself, without spoiling it.
 
 TESTED, NOT JUST GENERATED
 Over 3,000 problems have hints and solutions that were run before you see them: the solution compiles and passes
-LeetCode's examples in all 5 languages, is reviewed for the optimal time and space complexity, and some are also
+LeetCode's examples in 5 languages, is reviewed for the optimal time and space complexity, and some are also
 stress-tested against a brute force. Problems not covered yet get live AI hints, clearly marked "Not verified yet".
 
 - Progressive hints: each a little more specific (approach, data structure, pseudocode, pitfalls), then the solution.
   Your score drops only as far as you needed to go.
 - Brute force → optimal: see the simple solution first, what makes it slow, and the key idea that leads to the optimal one.
-- Solutions in 11 languages with LeetCode's exact signature: C++, Java, Python, C, JavaScript, TypeScript, C#, Go,
-  Kotlin, Swift and Rust. C++, Java, Python, JavaScript and C are tested on LeetCode's examples.
+- Solutions in 11 programming languages, each with LeetCode's exact function signature. The 5 most popular
+  are tested on LeetCode's examples.
 - Check speed: will your own code get Time Limit Exceeded? An AI reads your exact code against the problem's constraints
   and names the slow line and the complexity to aim for (2 free checks a day, unlimited with your own free key).
   A quick in-browser estimate also warns when you click Run or Submit.
