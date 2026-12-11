@@ -8,7 +8,7 @@
 
 **Tested hints, brute force to optimal, company questions and voice mock interviews — beside every LeetCode problem.**
 
-[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-in%20review-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://leethint.pages.dev)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Add%20to%20Chrome-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/ngjnnekgfdkjkmnmfbmkdockmhmjmgmd)
 [![Accepted on LeetCode](https://img.shields.io/badge/Accepted%20on%20LeetCode-3%2C163-22c55e?style=for-the-badge&logo=leetcode&logoColor=white)](#-accuracy-first)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-orange?style=for-the-badge&logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/)
 [![License: All rights reserved](https://img.shields.io/badge/License-All%20rights%20reserved-lightgrey?style=for-the-badge)](LICENSE)
@@ -158,7 +158,7 @@ Enter your own complexity and check it against the solution:
 
 ### Chrome Web Store
 
-LeetHint has been submitted to the Chrome Web Store and is **in review**. The link will appear on [leethint.pages.dev](https://leethint.pages.dev) once it is published.
+**[Add LeetHint to Chrome](https://chromewebstore.google.com/detail/ngjnnekgfdkjkmnmfbmkdockmhmjmgmd)** — free, no account needed. Open any LeetCode problem and click the LeetHint icon.
 
 ### Installation (Developer Mode, team only)
 
