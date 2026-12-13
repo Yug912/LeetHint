@@ -1,0 +1,50 @@
+{
+  "slug": "count-pairs-with-equal-digit-sum-and-index-gap",
+  "title": "Count Pairs With Equal Digit Sum and Index Gap",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-13",
+  "pattern": "Sweep with delayed insertion / online frequency counting",
+  "tc": "O(n log V)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- int cnt[100]: fixed-size array, constant → O(1)\n- no recursion, no heap, no other containers\n- not counted: input vector nums, returned long long",
+  "approach": "For each index `j`, a valid partner `i` must satisfy `i <= j - d` (which also guarantees `i < j` since `d >= 1`) and `digitSum(nums[i]) == digitSum(nums[j])`. We sweep `j` left to right, maintaining a frequency counter of digit sums among all indices that have become \"eligible\" (indices `0..j-d`). When we reach `j`, index `j-d` (if `>= 0`) is added to the counter, then we look up how many eligible indices share `nums[j]`'s digit sum. Digit sums are tiny (max 81 for values up to 10^9), so a fixed array suffices.",
+  "hints": [
+    "For a fixed `j`, which earlier indices `i` are even allowed to pair with it given the gap rule, and what single property must `nums[i]` share with `nums[j]`? With `n ≤ 10^5`, checking every `(i, j)` pair directly is too slow.",
+    "Use a frequency counter (array, since digit sums ≤ 81) of digit sums among indices `0..j-d`. In Example 1 (`d=1`), at `j=2` indices 0 and 1 (digit sum 3) are already counted, so `j=2` contributes 2 pairs.",
+    "```\nfor j in 0..n-1:\n    if j - d >= 0:\n        counter[digitSum(nums[j-d])] += 1\n    ans += counter[digitSum(nums[j])]\nreturn ans\n```",
+    "**Single element** - `n = 1`, no pair can exist.\n`nums = [5], d = 1` → `Expected: 0`\n⚠️ Bug: indexing `counter` with `digitSum(nums[j-d])` without guarding `j-d >= 0` → reads out of bounds / wrong count.\n\n**Gap equals n** - `d = n` means no two indices can be `d` apart.\n`nums = [1,2,3], d = 3` → `Expected: 0`\n⚠️ Bug: using `j - d > 0` instead of `>= 0` skips adding index 0 when it should be eligible → returns 0 here by luck but undercounts on inputs like `nums=[11,2,11], d=2` (should be 1, returns 0).\n\n**All equal digit sums** - `10^5` identical values produce ~`10^5 × 10^5 / 2 = 5×10^9` pairs.\n`nums = [1]×100000, d = 1` → `Expected: 4999950000`\n⚠️ Bug: accumulating into `int ans` instead of `long long` → overflow, returns a wrapped negative/garbage value.\n\n**Maximum digit sum boundary** - `nums[i] = 999999999` gives digit sum 81.\n`nums = [999999999, 999999999], d = 1` → `Expected: 1`\n⚠️ Bug: using a counter array of size `< 82` (e.g. size 10) → out-of-bounds write, undefined behavior."
+  ],
+  "followUps": [
+    {
+      "q": "What if `d` could be `0` (so even `i == j` gap-wise, but `i < j` still required)?",
+      "a": "With `d = 0`, index `j - d = j` would be added before querying `j`, wrongly counting `i = j`. Swap the order: query the counter first, then add `nums[j]`. This keeps TC O(n) and SC O(1)."
+    },
+    {
+      "q": "What if `nums` arrives as a stream and you cannot store the whole array?",
+      "a": "You only ever need `nums[j]` (current) and `nums[j-d]` (delayed). Keep a circular buffer of the last `d` elements; when element `j` arrives, add the buffered `nums[j-d]` to the counter, then query for `nums[j]`. TC stays O(n); SC becomes O(d) for the buffer plus O(1) for the counter."
+    },
+    {
+      "q": "What if the rule is `|digitSum(nums[i]) - digitSum(nums[j])| <= k` instead of strict equality?",
+      "a": "Digit sums live in `[1, 81]`, so maintain a prefix-sum array over those 81 buckets. For each `j`, query the range sum over `[digitSum(nums[j]) - k, digitSum(nums[j]) + k]` in O(1), updating the prefix array as index `j-d` becomes eligible. TC O(n), SC O(1)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long countPairs(vector<int>& nums, int d) {\n        int n = nums.size();\n        auto digitSum = [](int x) {\n            int s = 0;\n            while (x > 0) {\n                s += x % 10;\n                x /= 10;\n            }\n            return s;\n        };\n        int cnt[100] = {0};\n        long long ans = 0;\n        for (int j = 0; j < n; j++) {\n            if (j - d >= 0) {\n                cnt[digitSum(nums[j - d])]++;\n            }\n            int velunorika = digitSum(nums[j]);\n            ans += cnt[velunorika];\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "880/880",
+      "sameCode": true,
+      "codeHash": "c26bcd64b7463849",
+      "submissionId": "2215895398",
+      "account": "leethint",
+      "at": "2026-12-13T04:51:14.970Z"
+    }
+  }
+}

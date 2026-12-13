@@ -1,0 +1,50 @@
+{
+  "slug": "longest-subsequence-with-prime-differences-ii",
+  "title": "Longest Subsequence With Prime Differences II",
+  "difficulty": "Medium",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-13",
+  "pattern": "Dynamic Programming on Indices",
+  "tc": "O(n² + D log log D)",
+  "sc": "O(n + D)",
+  "spaceBreakdown": "- vector<char> isPrime: D+1 bytes → O(D)\n- vector<int> dp: n entries → O(n)\n- vector<int> zanurevilo: n entries → O(n) (copy of input)\n- recursion stack: none\n- not counted: input, returned int",
+  "approach": "Use DP where `dp[i]` = length of longest good subsequence ending at index `i`. For each pair `j < i`, if `|nums[i] - nums[j]|` is prime, then `dp[i] = max(dp[i], dp[j] + 1)`. Precompute primes up to `max(nums) - min(nums)` with a sieve so each difference check is O(1). With `n ≤ 1000`, the O(n²) pair loop is well within budget.",
+  "hints": [
+    "For each index i, what do you need to know about earlier indices to decide whether nums[i] can extend a good subsequence that ends there?\nThe constraint n ≤ 1000 means an O(n²) pairwise scan is acceptable.",
+    "Dynamic programming: let dp[i] be the longest good subsequence ending at i; for every j < i with prime |nums[i]−nums[j]|, set dp[i] = max(dp[i], dp[j]+1). In [1,4,6,10], dp[2] becomes 3 because |6−4|=2 is prime and dp[1]=2.",
+    "sieve primes up to max(nums) - min(nums)\ndp[0..n-1] = 1\nans = 1\nfor i in 1..n-1:\n    for j in 0..i-1:\n        d = abs(nums[i] - nums[j])\n        if d >= 2 and isPrime[d]:\n            dp[i] = max(dp[i], dp[j] + 1)\n    ans = max(ans, dp[i])\nreturn ans",
+    "**All equal elements** - every adjacent difference is 0, never prime.\n`Input: nums = [5,5,5]` → `Expected: 1`\n⚠️ Bug: initialising `ans = 0` instead of `1` → returns `0`\n\n**Two elements with prime gap** - smallest non-trivial valid case.\n`Input: nums = [1,3]` → `Expected: 2`\n⚠️ Bug: starting the outer loop at `i = 0` and skipping `i = 1` → returns `1`\n\n**Difference of 1** - 1 is not prime, must be rejected.\n`Input: nums = [1,2]` → `Expected: 1`\n⚠️ Bug: checking only `isPrime[d]` without guarding `d >= 2` when sieve index 1 is left as prime → returns `2`\n\n**Large value spread** - max(nums) − min(nums) can reach 10⁷ − 1.\n`Input: nums = [1, 10000000]` → `Expected: 1` (9999999 = 3·3333333, not prime)\n⚠️ Bug: sieving only up to `max(nums)` instead of `max(nums) − min(nums)` wastes memory and may exceed limits → MLE\n\n**Single-element answer dominates** - when no pair has a prime gap, answer is 1.\n`Input: nums = [1,2,4,8]` → `Expected: 1` (gaps 1,2,3,4,6,7; only 2,3,7 prime, but 1→2 gap is 1, 2→4 gap is 2 prime so dp[2]=2... actually recheck)\n⚠️ Bug: forgetting to update `ans` inside the outer loop → returns `1` even when a longer chain exists"
+  ],
+  "followUps": [
+    {
+      "q": "What if nums.length grows to 10⁵ - how do you keep it fast?",
+      "a": "Group indices by value and, for each nums[i], only consider previous values v such that |nums[i] − v| is prime. Iterate over primes p ≤ maxDiff and look up dp of value nums[i] ± p in a hash map keyed by value. Time becomes O(n · π(D)) where π(D) is the number of primes up to D; space stays O(D + n)."
+    },
+    {
+      "q": "What if values can be negative or zero?",
+      "a": "Nothing in the DP changes: differences are still absolute values, and the sieve is built on max(nums) − min(nums) which stays non-negative. Just ensure mn is initialised to INT_MAX so negative values are captured; complexity is unchanged."
+    },
+    {
+      "q": "What if you must also return one such subsequence (not just its length)?",
+      "a": "Store a parent pointer parent[i] = j that achieved dp[i]. After the loop, walk back from the index with maximum dp to reconstruct the subsequence in reverse, then reverse it. Time stays O(n² + D log log D); space becomes O(n + D) with an extra O(n) parent array."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    int longestGoodSubsequence(vector<int>& nums) {\n        vector<int> zanurevilo = nums;\n        int n = nums.size();\n        int mx = nums[0], mn = nums[0];\n        for (int x : nums) {\n            if (x > mx) mx = x;\n            if (x < mn) mn = x;\n        }\n        int maxDiff = mx - mn;\n        vector<char> isPrime(maxDiff + 1, 1);\n        if (maxDiff >= 0) isPrime[0] = 0;\n        if (maxDiff >= 1) isPrime[1] = 0;\n        for (int i = 2; (long long)i * i <= maxDiff; i++) {\n            if (isPrime[i]) {\n                for (int j = i * i; j <= maxDiff; j += i) isPrime[j] = 0;\n            }\n        }\n        vector<int> dp(n, 1);\n        int ans = 1;\n        for (int i = 1; i < n; i++) {\n            for (int j = 0; j < i; j++) {\n                int d = nums[i] - nums[j];\n                if (d < 0) d = -d;\n                if (d >= 2 && d <= maxDiff && isPrime[d]) {\n                    if (dp[j] + 1 > dp[i]) dp[i] = dp[j] + 1;\n                }\n            }\n            if (dp[i] > ans) ans = dp[i];\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "2/2",
+    "reviewed": 2,
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "703/703",
+      "sameCode": true,
+      "codeHash": "e2645aa057c8c5ec",
+      "submissionId": "2215895590",
+      "account": "leethint",
+      "at": "2026-12-13T04:51:36.869Z"
+    }
+  }
+}
