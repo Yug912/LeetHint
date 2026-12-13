@@ -1,0 +1,50 @@
+{
+  "slug": "smallest-balanced-split-queries",
+  "title": "Smallest Balanced Split Queries",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-13",
+  "pattern": "Event Sorting / Sweep Line",
+  "tc": "O(n + q)",
+  "sc": "O(1)",
+  "spaceBreakdown": "- int first[26], int last[26]: constant 26 entries each → O(1)\n- int events[52]: constant 52 entries → O(1)\n- const string& toravenilu: reference, no allocation → O(1)\n- sort() on ≤52 elements: O(log 52) stack → O(1)\n- not counted: input string s, input queries, returned vector ans",
+  "approach": "For each active letter (in the query range and present in s), only its first and last occurrence indices matter: a letter is on the left of split i iff first ≤ i, and on the right iff last > i. Define g(i) = count of first/last events at positions ≤ i; then L(i) − R(i) = g(i) − m, where m = number of active letters. We need g(i) = m. Since g is non-decreasing and changes only at event positions, we sort the ≤ 52 events per query and scan for the first position where g hits exactly m (grouping same-position events to detect jumps over m). If m = 0, every split is balanced so the answer is 0.",
+  "hints": [
+    "For a fixed split index i, what property of a letter's occurrences determines whether it appears on the left side versus the right side? The string length can reach 10^5 with up to 10^5 queries, so per-query work must be near-constant.",
+    "Collect each active letter's first and last occurrence index as \"events,\" sort them, and sweep. For query \"ac\" on \"abcba\", the six events sort to 0,1,2,2,3,4; the running count goes 1,2,4 - it jumps over m=3, so no balanced split exists.",
+    "```\nprecompute first[ch], last[ch] for all 26 letters\nfor each query [c, d]:\n    collect first[ch] and last[ch] for active ch as events\n    m = number of active letters\n    if m == 0: answer = 0\n    sort events\n    g = 0\n    for each batch of events at position p:\n        g += batch size\n        if g == m and p <= n-2: answer = p; break\n        if g > m: break\n    answer = -1 if not found\n```",
+    "**Single-occurrence letter** - A letter appearing once has first = last, so both events land at the same index.\n`Input: s = \"ab\", queries = [\"aa\"]` → `Expected: [-1]`\n⚠️ Bug: checking g after each individual event instead of grouping same-position events → returns 0 (g=1 after first event at 0, but g(0) is actually 2).\n\n**No active letters** - The query range contains no letters present in s, so m = 0 and every split is trivially balanced.\n`Input: s = \"ab\", queries = [\"zz\"]` → `Expected: [0]`\n⚠️ Bug: not special-casing m = 0, scanning an empty events array and returning -1.\n\n**Count jumps over m** - Multiple events at the same position can make g skip m entirely.\n`Input: s = \"abcba\", queries = [\"ac\"]` → `Expected: [-1]`\n⚠️ Bug: returning the first position where g ≥ m without checking exact equality → returns 2 (g=4 ≥ 3 but g ≠ 3).\n\n**Boundary split index** - The smallest valid split can be exactly n−2, the last allowed index.\n`Input: s = \"ab\", queries = [\"ab\"]` → `Expected: [0]`\n⚠️ Bug: using p < n−2 instead of p ≤ n−2 → returns -1 (rejects the only valid split at i = 0 = n−2)."
+  ],
+  "followUps": [
+    {
+      "q": "Instead of the smallest balanced split, count how many balanced splits exist for each query.",
+      "a": "After sorting events, find the position where g first reaches m and the position where g first exceeds m. Every index in that range (clamped to [0, n−2]) is balanced, so the count is the range length. This adds O(1) per query after the sort, keeping total time O(n + q)."
+    },
+    {
+      "q": "Characters of s can be updated between queries (point mutations). How does this change the approach?",
+      "a": "Maintain a sorted set of positions for each of the 26 letters (e.g., balanced BST or sorted vector with binary search insertion). On an update, remove the old character's position and insert the new one, recomputing that letter's first/last in O(log n). Each query still collects ≤ 52 events and sorts them, so query time stays O(1) and update time is O(log n), giving O(n + q + u log n) for u updates."
+    },
+    {
+      "q": "The string is a stream too large to store - you see each character once in order. Answer queries offline.",
+      "a": "Sort queries by their right endpoint and process the stream left to right, maintaining a Fenwick tree over positions that tracks event counts. When the stream reaches a query's relevant range, query the Fenwick tree for the first position where the prefix count equals m. This uses O(n) space for the Fenwick tree and O((n + q) log n) time."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<int> balancedSplits(string s, vector<string>& queries) {\n        const string& toravenilu = s;\n        int n = toravenilu.size();\n        int first[26], last[26];\n        for (int i = 0; i < 26; i++) { first[i] = -1; last[i] = -1; }\n        for (int i = 0; i < n; i++) {\n            int c = toravenilu[i] - 'a';\n            if (first[c] == -1) first[c] = i;\n            last[c] = i;\n        }\n\n        vector<int> ans;\n        ans.reserve(queries.size());\n\n        for (auto& q : queries) {\n            int lo = q[0] - 'a';\n            int hi = q[1] - 'a';\n\n            int events[52];\n            int ne = 0;\n            int m = 0;\n            for (int c = lo; c <= hi; c++) {\n                if (first[c] != -1) {\n                    events[ne++] = first[c];\n                    events[ne++] = last[c];\n                    m++;\n                }\n            }\n\n            if (m == 0) {\n                ans.push_back(0);\n                continue;\n            }\n\n            sort(events, events + ne);\n\n            int result = -1;\n            int g = 0;\n            int idx = 0;\n            while (idx < ne) {\n                int p = events[idx];\n                while (idx < ne && events[idx] == p) {\n                    g++;\n                    idx++;\n                }\n                if (g == m && p <= n - 2) {\n                    result = p;\n                    break;\n                }\n                if (g > m) break;\n            }\n\n            ans.push_back(result);\n        }\n\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "1001/1001",
+      "sameCode": true,
+      "codeHash": "ab320d510bd798c1",
+      "submissionId": "2215907522",
+      "account": "leethint",
+      "at": "2026-12-13T05:14:41.839Z"
+    }
+  }
+}
