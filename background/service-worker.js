@@ -63,13 +63,23 @@ let lastDetectedSlug = '';
 // navigation, which changes the URL without a 'complete' load
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (!changeInfo.url && changeInfo.status !== 'complete') return;
-  const url = changeInfo.url || tab.url;
+  // Without the "tabs" permission Chrome shows a tab's URL only on leetcode.com (the one
+  // host LeetHint may access): an empty URL here means the tab is on some other site
+  const url = changeInfo.url || tab.url || '';
 
   await syncPanelForTab(tabId, url);
 
-  // Only send NO_PROBLEM if this tab explicitly navigated to a non-LeetCode URL
+  // A problem URL: in-page navigation (LeetCode's router calls history.pushState) or a
+  // full load. Chrome reports both here as status 'loading' + url (checked in Chrome), so
+  // no webNavigation permission is needed; onProblemUrl copes with either.
+  if (changeInfo.url && isProblemUrl(changeInfo.url)) {
+    onProblemUrl(tabId, changeInfo.url);
+    return;
+  }
+
+  // Only send NO_PROBLEM if this tab explicitly navigated away from a problem
   // (Don't fire on tab switches — only on actual page navigations)
-  if (!isProblemUrl(url) && url && !url.startsWith('chrome://') && !url.startsWith('chrome-extension://')) {
+  if (!isProblemUrl(url) && !url.startsWith('chrome://') && !url.startsWith('chrome-extension://') && (url || changeInfo.status)) {
     // The history listener below only sees /problems/ URLs, so reset here: going
     // problem A → home → problem A in-page must load A again, not skip it as "same"
     lastDetectedSlug = '';
@@ -80,23 +90,34 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 
 
 // ─────────────────────────────────────────────
-// SPA NAVIGATION DETECTION (the correct way)
-// chrome.webNavigation.onHistoryStateUpdated fires when LeetCode's
-// React router calls history.pushState() — i.e. navigates between problems.
-// tabs.onUpdated with status:'complete' does NOT fire for SPA navigation.
+// SPA NAVIGATION DETECTION
+// When LeetCode's React router calls history.pushState() (Next problem, links,
+// back/forward), Chrome reports the new URL through tabs.onUpdated (changeInfo.url),
+// which needs only the leetcode.com host permission, not "tabs" or "webNavigation".
 // ─────────────────────────────────────────────
 
 
 // Get problem data from the tab's content script, injecting it first if it
 // isn't there (e.g. tab opened before the extension was installed/reloaded).
 // Polls briefly instead of sleeping a fixed second after injecting.
-async function askContentScript(tabId) {
+// waitForPage: on a fresh page load the manifest's content script arrives by itself
+// (document_idle), so give it up to ~2.5 s before injecting a second copy.
+async function askContentScript(tabId, { waitForPage = false } = {}) {
   try {
     const res = await chrome.tabs.sendMessage(tabId, { type: 'GET_PROBLEM_DATA' });
     if (res?.data?.title || res?.data?.notFound) return res.data;
   } catch (e) {
-    console.log('LeetHint SW: content script not ready, injecting...');
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['shared/problem-data.js', 'content/content.js'] }).catch(() => {});
+    let pageCopyAnswered = false;
+    for (let waited = 0; waitForPage && waited < 2500 && !pageCopyAnswered; waited += 250) {
+      await new Promise(r => setTimeout(r, 250));
+      const res = await chrome.tabs.sendMessage(tabId, { type: 'GET_PROBLEM_DATA' }).catch(() => null);
+      if (res?.data?.title || res?.data?.notFound) return res.data;
+      pageCopyAnswered = !!res;   // the page's own copy is there, still loading: no second copy
+    }
+    if (!pageCopyAnswered) {
+      console.log('LeetHint SW: content script not ready, injecting...');
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['shared/problem-data.js', 'content/content.js'] }).catch(() => {});
+    }
   }
   for (let attempt = 0; attempt < 8; attempt++) {
     const res = await chrome.tabs.sendMessage(tabId, { type: 'GET_PROBLEM_DATA' }).catch(() => null);
@@ -106,18 +127,11 @@ async function askContentScript(tabId) {
   return null;
 }
 
-chrome.webNavigation.onHistoryStateUpdated.addListener(async (details) => {
-  const url  = details.url || '';
-  const match = url.match(/leetcode\.com\/problems\/([^/?#]+)/);
-  if (!match) {
-    // Left the problem (home page, problem list…): coming back to the SAME problem must load it again
-    if (lastDetectedSlug && isLeetCodeUrl(url)) {
-      lastDetectedSlug = '';
-      await chrome.storage.local.remove('currentProblem');
-      chrome.runtime.sendMessage({ type: 'NO_PROBLEM', tabId: details.tabId }).catch(() => {});
-    }
-    return;
-  }
+// Called by tabs.onUpdated (above) when a tab's URL changes in-page to a problem.
+// (Leaving the problems in-page is handled there too: it resets lastDetectedSlug.)
+async function onProblemUrl(tabId, url) {
+  const match = (url || '').match(/leetcode\.com\/problems\/([^/?#]+)/);
+  if (!match) return;
 
   const newSlug = match[1].toLowerCase();
   if (newSlug === lastDetectedSlug) return;   // Same problem — ignore
@@ -134,14 +148,14 @@ chrome.webNavigation.onHistoryStateUpdated.addListener(async (details) => {
 
   // Verify tab still has the same slug (user didn't navigate again)
   try {
-    const tab = await chrome.tabs.get(details.tabId);
+    const tab = await chrome.tabs.get(tabId);
     if (!tab.url || !tab.url.includes(newSlug)) {
       console.log('LeetHint SW: slug changed again, aborting');
       return;
     }
 
     // Ask content script for fresh problem data
-    const data = await askContentScript(details.tabId);
+    const data = await askContentScript(tabId, { waitForPage: true });
 
     if (data?.title) {
       console.log('LeetHint SW: New problem →', data.title);
@@ -152,11 +166,9 @@ chrome.webNavigation.onHistoryStateUpdated.addListener(async (details) => {
       console.warn('LeetHint SW: Could not extract problem data for slug:', newSlug);
     }
   } catch (e) {
-    console.warn('LeetHint SW: onHistoryStateUpdated handler error:', e.message);
+    console.warn('LeetHint SW: in-page navigation handler error:', e.message);
   }
-}, {
-  url: [{ hostContains: 'leetcode.com', pathContains: '/problems/' }]
-});
+}
 
 
 

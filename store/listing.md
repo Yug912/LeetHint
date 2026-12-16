@@ -90,14 +90,10 @@ interviews, revision, company lists) shown in the side panel.
 |---|---|
 | sidePanel | The whole UI lives in the side panel next to the LeetCode problem. |
 | storage | Saves hints, progress, stats, revision schedule, notes and settings locally. |
-| tabs | Knows which LeetCode problem the active tab shows, and opens a suggested problem. |
 | scripting | Reads the problem and the editor code on leetcode.com (read-only), and injects the content script into tabs opened before install. |
-| webNavigation | Detects moves between problems inside LeetCode's single-page app. |
 | alarms | Updates the "problems due for revision" badge after midnight. |
 | Host: leetcode.com | Reads the problem statement, submission results and (when signed in) which problems the user has solved, to tick them in the Companies tab. Nothing is submitted or changed. |
-| Host: leethint-api.yugthakral07.workers.dev | LeetHint's server: live hints for problems not tested yet, Fix, Check speed, mock interviews, reports and feedback. |
-| Host: leethint.pages.dev | Pre-tested hint files and company lists (static files). |
-| Host: api.groq.com, openrouter.ai, generativelanguage.googleapis.com | Only when the user adds their own API key: requests go straight to that provider. |
+| Optional host: api.groq.com, openrouter.ai, generativelanguage.googleapis.com | Requested at runtime only when the user adds their own API key, and only for that provider: requests go straight to it. Removed when the key is removed. |
 
 Remote code: none. All code is in the package (hint files are JSON data, never executed).
 

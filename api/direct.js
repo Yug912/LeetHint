@@ -42,6 +42,27 @@ export async function getOwnKey() {
   }
 }
 
+// Access to the provider's site is an OPTIONAL host permission (manifest.json), so
+// installing LeetHint doesn't ask for sites most users never use. Asked for when a key
+// is saved (must run during the click); a saved key is only used while it's granted.
+export async function allowProvider(provider) {
+  const p = OWN_KEY_PROVIDERS[provider];
+  if (!p || typeof chrome === 'undefined' || !chrome.permissions?.request) return !!p;
+  try { return await chrome.permissions.request({ origins: [p.host] }); } catch { return false; }
+}
+
+export async function hasProviderAccess(provider) {
+  const p = OWN_KEY_PROVIDERS[provider];
+  if (!p || typeof chrome === 'undefined' || !chrome.permissions?.contains) return !!p;
+  try { return await chrome.permissions.contains({ origins: [p.host] }); } catch { return false; }
+}
+
+// The saved key, only if LeetHint may reach its provider (else the server is used)
+export async function getUsableOwnKey() {
+  const k = await getOwnKey();
+  return k && (await hasProviderAccess(k.provider)) ? k : null;
+}
+
 // A pasted key often comes with quotes, spaces, a line break or a zero-width character from
 // the web page it was copied from — none of which a key ever contains. → the clean key, or ''
 // when what's left can't be a key (a non-ASCII character would also break the request header).

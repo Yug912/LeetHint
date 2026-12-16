@@ -4,7 +4,7 @@
 //
 // After `npm run deploy` in backend/, paste your Worker URL here. While
 // developing locally with `npm run dev`, use 'http://localhost:8787'.
-// Each URL must also match a host_permissions entry in manifest.json.
+// The server and the hint site answer with CORS headers, so no host permission is needed for them.
 export const BACKEND_URL = 'https://leethint-api.yugthakral07.workers.dev';
 
 // Static hint files (this repo's cache-site/ folder on Cloudflare Pages), read

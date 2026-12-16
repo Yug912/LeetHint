@@ -17,7 +17,7 @@
 
 import { BACKEND_URL, CACHE_URL } from './config.js';
 import { buildHintsPrompt, LANGUAGES, snippetNames, parseSpeedReply } from '../shared/prompts.js';
-import { getOwnKey, callDirect } from './direct.js';
+import { getUsableOwnKey, callDirect } from './direct.js';
 
 export { LANGUAGES };
 
@@ -350,7 +350,7 @@ export async function route(action, problem, opts = {}) {
   if (String(opts.code || '').length > CODE_MAX) {
     throw Object.assign(new Error(`Your code is too long to check (over ${CODE_MAX.toLocaleString('en-US')} characters). Remove unused parts and try again.`), { code: 'too_large' });
   }
-  const ownKey = await getOwnKey();
+  const ownKey = await getUsableOwnKey();   // a key whose site access was taken back → the server
   if (!ownKey) return callBackend(action, problem, opts);
   let text;
   try {

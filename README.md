@@ -340,15 +340,13 @@ LeetHint uses carefully tuned prompts that enforce:
 |------------|----------------|
 | `sidePanel` | Show the hint panel alongside LeetCode |
 | `storage` | Save your hints cache, progress, stats, settings and own key locally |
-| `tabs` | Detect when you navigate to a new problem; open linked problems |
 | `scripting` | Inject the content script; read (never change) the editor code for interviews, the tilt detector and the TLE check |
-| `webNavigation` | Track problem page transitions |
 | `alarms` | Refresh the due-revisions badge just after local midnight |
-| `https://leetcode.com/*` | Access LeetCode pages |
-| `https://leethint-api.yugthakral07.workers.dev/*` | Call the LeetHint server (change it if you deploy your own) |
-| `https://leethint.pages.dev/*` | Read the pre-generated hint files and company tags |
-| `https://generativelanguage.googleapis.com/*`, `https://api.groq.com/*`, `https://openrouter.ai/*` | Only with your own key: call that provider directly |
+| `https://leetcode.com/*` | Access LeetCode pages (the only site LeetHint can read) |
+| Optional: `https://generativelanguage.googleapis.com/*`, `https://api.groq.com/*`, `https://openrouter.ai/*` | Asked for only when you add your own key, and only for that provider; removed when you remove the key |
 | `http://localhost:8787/*` | Local server during development (removed by `store/build.sh`) |
+
+No `tabs` or `webNavigation` (so no "Read your browsing history" warning), and no access to the LeetHint server or hint site: both answer with CORS headers.
 
 ---
 

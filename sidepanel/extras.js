@@ -14,7 +14,7 @@ import { calibration, CONFIDENCE_MIN, confidenceOutcome, confidenceProgress, til
 import { localDate } from '../shared/revision.js';
 import { PROMPT_VERSION } from '../shared/prompts.js';
 import { reportHint, getInstallId, sendFeedback, checkSpeedAI } from '../api/ai.js';
-import { OWN_KEY_PROVIDERS, getOwnKey, setOwnKey, testOwnKey, cleanKey, providerOfKey } from '../api/direct.js';
+import { OWN_KEY_PROVIDERS, getOwnKey, getUsableOwnKey, hasProviderAccess, allowProvider, setOwnKey, testOwnKey, cleanKey, providerOfKey } from '../api/direct.js';
 import { getRemoteConfig, CONFIG_DEFAULTS } from '../api/remote.js';
 import { codeChangedMeaningfully, realInterview } from '../api/interview.js';
 import { readEditor } from './editor.js';
@@ -49,7 +49,7 @@ export async function initExtras(context) {
   setupTle();
   setupSettings();
   $('dejavu-close')?.addEventListener('click', () => { $('dejavu-row').hidden = true; dejavuHiddenFor = ctx.getProblem()?.slug; });
-  ownKeySet = !!(await getOwnKey());
+  ownKeySet = !!(await getUsableOwnKey());
   await refreshRemoteConfig();
   setInterval(tiltTick, 60 * 1000);
 }
@@ -667,8 +667,12 @@ function setupSettings() {
   const note = () => { $('own-key-note').textContent = `Your key is stored on this computer and sent only to ${OWN_KEY_PROVIDERS[provider.value].name}.`; };
   provider.addEventListener('change', note);
 
-  getOwnKey().then(k => {
-    if (k) { provider.value = k.provider; input.value = k.key; $('btn-remove-key').hidden = false; status.textContent = '✓ Key saved'; status.className = 'settings-hint own-key-status ok'; }
+  getOwnKey().then(async k => {
+    if (k) {
+      provider.value = k.provider; input.value = k.key; $('btn-remove-key').hidden = false;
+      if (await hasProviderAccess(k.provider)) { status.textContent = '✓ Key saved'; status.className = 'settings-hint own-key-status ok'; }
+      else { status.textContent = `Key saved, but LeetHint isn't allowed to reach ${OWN_KEY_PROVIDERS[k.provider].name} yet. Click Test & save and choose Allow – until then LeetHint's server is used.`; status.className = 'settings-hint own-key-status bad'; }
+    }
     note();
   });
 
@@ -686,6 +690,13 @@ function setupSettings() {
       provider.value = belongs;
       note();
       switched = `This is a ${OWN_KEY_PROVIDERS[belongs].name} key, so the provider was switched to it. `;
+    }
+    // Access to the provider's site is optional: asked for here, on the click (Chrome only
+    // shows the prompt during a user gesture, so this must be the first await)
+    if (!(await allowProvider(provider.value))) {
+      status.textContent = `LeetHint needs your OK to talk to ${OWN_KEY_PROVIDERS[provider.value].name} with your key. Click Test & save again and choose Allow.`;
+      status.className = 'settings-hint own-key-status bad';
+      return;
     }
     status.textContent = switched + 'Testing…';
     status.className = 'settings-hint own-key-status';
@@ -708,7 +719,9 @@ function setupSettings() {
   });
 
   $('btn-remove-key').addEventListener('click', async () => {
+    const was = await getOwnKey();
     await setOwnKey(provider.value, '');
+    if (was) chrome.permissions?.remove({ origins: [OWN_KEY_PROVIDERS[was.provider].host] }).catch(() => {});
     ownKeySet = false;
     input.value = '';
     $('btn-remove-key').hidden = true;
