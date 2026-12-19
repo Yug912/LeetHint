@@ -371,11 +371,7 @@ No `tabs` or `webNavigation` (so no "Read your browsing history" warning), and n
 
 LeetHint is a private project. Found a bug or have an idea? Use **Report wrong hint** or the **Feedback** box in the extension, or email **leethint@gmail.com**.
 
-Team members: run the tests before pushing (Node 18+, no install needed):
-
-```bash
-node --test tests/*.test.mjs
-```
+**Source code:** this repository shows the Chrome extension. The server (`backend/`), the hint pipeline (`tools/`), the relay and the test suite are kept private; each of those folders has a note on how to contact the owner. Without them the extension can't produce hints.
 
 ---
 
