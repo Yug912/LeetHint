@@ -1,0 +1,50 @@
+{
+  "slug": "sum-of-subarray-extremum-ratios-ii",
+  "title": "Sum of Subarray Extremum Ratios II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-19",
+  "pattern": "Monotonic Stacks + Lazy Segment Tree (right-endpoint sweep)",
+  "tc": "O(n log n)",
+  "sc": "O(n)",
+  "spaceBreakdown": "- five double arrays (sumMx, sumInv, sumRatio, lazyMx, lazyMn) of size 4n each → O(n)\n- two monotonic index stacks, at most n entries each → O(n)\n- segment tree recursion depth → O(log n)\n- not counted: input vector, returned double",
+  "approach": "Sweep the right endpoint r from left to right, maintaining for every left endpoint l the exact pair (mx(l,r), mn(l,r)). Two monotonic stacks tell you, as amortized O(1) contiguous ranges per step, exactly which l-ranges get their max (or min) overwritten by nums[r]; a lazy segment tree over l stores per node Σ mx/mn, Σ 1/mn and Σ mx so a range-assign of mx=v changes the sum by v·Σ(1/mn)−old, and an assign of mn=w changes it to Σmx/w (the two assign tags commute, so lazy pushdown order is irrelevant). After each step the answer gains Σ_{l≤r} mx/mn, read off the tree. Total O(n log n) since each index is pushed/popped once per stack.",
+  "hints": [
+    "Fix the right end of a subarray and slide the left end leftwards: the maximum stays constant over stretches and jumps only a few times - and the minimum does the same, in its own stretches. Across ALL right endpoints, how many such stretches are there in total, and what does that suggest about processing right endpoints one at a time?\n(For scale: n ≤ 5×10^4 means ~1.25×10^9 subarrays, so touching each subarray is out.)",
+    "Sweep r left→right with two monotonic stacks (max and min); each pop reveals a contiguous range of left endpoints whose max (or min) becomes nums[r], applied as a range-assign in a lazy segment tree holding per node Σ mx/mn, Σ 1/mn, Σ mx. Walkthrough: nums=[1,3,2] - at r=2 the min-stack pops index 1, turning l=1's term from 3/3 into 3/2, so the r=2 batch sums to 3 + 1.5 + 1 = 5.5.",
+    "for r in 0..n-1:\n    assign mx = mn = nums[r] at position r\n    while max-stack top value <= nums[r]:\n        pop j ; assign mx = nums[r] on l-range (newTop, j]\n    push r onto max-stack\n    while min-stack top value >= nums[r]:\n        pop j ; assign mn = nums[r] on l-range (newTop, j]\n    push r onto min-stack\n    answer += tree.query(0, r)   # sum of mx/mn over active left endpoints",
+    "**Single element** - n = 1 must still contribute its own ratio.\n`Input: [5]` → `Expected: 1.0`\n⚠️ Bug: forgetting to add the l = r term (only doing stack work) → returns 0.\n\n**Duplicates** - equal neighbours make stack ranges span several indices.\n`Input: [2,2,3]` → `Expected: 7.0`\n⚠️ Bug: using the popped index j as the range's left end instead of prevTop+1 → pos0 keeps mx=2, r=2 batch = 1+1.5+1 = 3.5, returns 6.5.\n\n**Strictly decreasing** - the max never updates after position 0, the min updates every step.\n`Input: [4,3,2,1]` → `Expected: 17.83333`\n⚠️ Bug: popping the max stack while top ≥ v (wrong direction) overwrites mx with the new smaller value → returns 14.0.\n\n**Fractional ratios** - mx/mn is generally not an integer.\n`Input: [2,3]` → `Expected: 3.5`\n⚠️ Bug: computing the ratio with integer division (3/2 = 1) → returns 3.0."
+  ],
+  "followUps": [
+    {
+      "q": "How would you return the maximum extremum ratio over all subarrays instead of the sum?",
+      "a": "Use divide and conquer: for each split point, extend left and right with two pointers while maintaining running max/min, and combine (maxLeft, minRight), (maxRight, minLeft), (maxLeft+maxRight joined) candidates in O(n) per level. That gives O(n log n) time and O(log n) stack space, no segment tree needed."
+    },
+    {
+      "q": "What if values could be up to 10^9 or negative?",
+      "a": "The sweep never depends on the value range - stacks compare values and the tree stores doubles - so 10^9 works unchanged. Negatives break \"ratio\" semantics (mx/mn can be negative or divide by zero), so you would first have to define the ratio for mn ≤ 0, e.g. skip subarrays with mn ≤ 0 by restricting each l-range in the sweep to positions with positive min."
+    },
+    {
+      "q": "Can you answer the sum online as elements stream in, with O(n) memory total?",
+      "a": "Yes - this solution already is online: after processing each r it has the exact prefix answer Σ over all subarrays ending at or before r, using O(n) space for the tree and stacks. Only the final query changes from [0, r] to the root if you want the running total."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\n    int n;\n    vector<double> sm, si, sr, lm, lmn;\n\n    void applyMx(int node, int len, double v) {\n        sm[node] = len * v;\n        sr[node] = v * si[node];\n        lm[node] = v;\n    }\n    void applyMn(int node, int len, double w) {\n        si[node] = len / w;\n        sr[node] = sm[node] / w;\n        lmn[node] = w;\n    }\n    void push(int node, int l, int r) {\n        int m = (l + r) >> 1;\n        if (lm[node] != 0.0) {\n            applyMx(2 * node, m - l + 1, lm[node]);\n            applyMx(2 * node + 1, r - m, lm[node]);\n            lm[node] = 0.0;\n        }\n        if (lmn[node] != 0.0) {\n            applyMn(2 * node, m - l + 1, lmn[node]);\n            applyMn(2 * node + 1, r - m, lmn[node]);\n            lmn[node] = 0.0;\n        }\n    }\n    void upd(int node, int l, int r, int a, int b, bool isMax, double v) {\n        if (b < l || r < a) return;\n        if (a <= l && r <= b) {\n            if (isMax) applyMx(node, r - l + 1, v);\n            else applyMn(node, r - l + 1, v);\n            return;\n        }\n        push(node, l, r);\n        int m = (l + r) >> 1;\n        upd(2 * node, l, m, a, b, isMax, v);\n        upd(2 * node + 1, m + 1, r, a, b, isMax, v);\n        sm[node] = sm[2 * node] + sm[2 * node + 1];\n        si[node] = si[2 * node] + si[2 * node + 1];\n        sr[node] = sr[2 * node] + sr[2 * node + 1];\n    }\n    double qry(int node, int l, int r, int a, int b) {\n        if (b < l || r < a) return 0.0;\n        if (a <= l && r <= b) return sr[node];\n        push(node, l, r);\n        int m = (l + r) >> 1;\n        return qry(2 * node, l, m, a, b) + qry(2 * node + 1, m + 1, r, a, b);\n    }\n\npublic:\n    double extremumRatioSum(vector<int>& nums) {\n        vector<int>& torvalenis = nums;\n        n = (int)torvalenis.size();\n        sm.assign(4 * n, 0.0);\n        si.assign(4 * n, 0.0);\n        sr.assign(4 * n, 0.0);\n        lm.assign(4 * n, 0.0);\n        lmn.assign(4 * n, 0.0);\n        vector<int> mxs, mns;\n        double ans = 0.0;\n        for (int r = 0; r < n; r++) {\n            double v = (double)torvalenis[r];\n            upd(1, 0, n - 1, r, r, true, v);\n            upd(1, 0, n - 1, r, r, false, v);\n            while (!mxs.empty() && (double)torvalenis[mxs.back()] <= v) {\n                int j = mxs.back(); mxs.pop_back();\n                int left = mxs.empty() ? 0 : mxs.back() + 1;\n                upd(1, 0, n - 1, left, j, true, v);\n            }\n            mxs.push_back(r);\n            while (!mns.empty() && (double)torvalenis[mns.back()] >= v) {\n                int j = mns.back(); mns.pop_back();\n                int left = mns.empty() ? 0 : mns.back() + 1;\n                upd(1, 0, n - 1, left, j, false, v);\n            }\n            mns.push_back(r);\n            ans += qry(1, 0, n - 1, 0, r);\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "979/979",
+      "sameCode": true,
+      "codeHash": "00a5825621f39e4c",
+      "submissionId": "2221057879",
+      "account": "leethint",
+      "at": "2026-12-20T08:07:04.059Z"
+    }
+  }
+}
