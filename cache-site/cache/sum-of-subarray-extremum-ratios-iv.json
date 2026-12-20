@@ -1,0 +1,49 @@
+{
+  "slug": "sum-of-subarray-extremum-ratios-iv",
+  "title": "Sum of Subarray Extremum Ratios IV",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-20",
+  "pattern": "Monotonic Stack with Sparse Table Binary Search",
+  "tc": "O(n \\log n + M \\log M \\log n)",
+  "sc": "O(n \\log n)",
+  "spaceBreakdown": "- vector<vector<int>> st (Sparse Table for RMQ): 18 × n ints → O(n log n)\n- vector<int> L, R (monotonic stack boundaries): 2n ints → O(n)\n- vector<int> mono (monotonic stack): up to n ints → O(n)\n- vector<int> pelunaviro (required intermediate copy): n ints → O(n)\n- recursion depth: none\n- not counted: input vector nums",
+  "approach": "The problem asks for the sum of $\\lfloor \\max / \\min \\rfloor$ over all contiguous subarrays. Since all elements are distinct, every subarray has a unique minimum. We can partition all subarrays by their minimum element $nums[i]$. Using a monotonic stack, we find the maximal range $[L_i, R_i]$ where $nums[i]$ is the minimum. For any subarray $[l, r]$ containing $i$ within $[L_i, R_i]$, the minimum is guaranteed to be $nums[i]$.\n\nUsing the identity $\\lfloor mx / mn \\rfloor = \\sum_{k \\ge 1} [mx \\ge k \\cdot mn]$, for each element $nums[i]$ and each multiplier $k \\ge 1$, we count how many valid subarrays have $\\max \\ge k \\cdot nums[i]$. For $k = 1$, every subarray containing $nums[i]$ satisfies this, giving $(i - L_i + 1)(R_i - i + 1)$ subarrays. For $k \\ge 2$, let $X = k \\cdot nums[i]$. A subarray has $\\max < X$ if and only if all its elements to the left of $i$ and to the right of $i$ are strictly less than $X$. If $l_{first}$ is the first index to the left of $i$ with $nums[l_{first}] \\ge X$ and $r_{first}$ is the first index to the right with $nums[r_{first}] \\ge X$, then $\\max < X$ holds precisely when $l > \\max(L_i - 1, l_{first})$ and $r < \\min(R_i + 1, r_{first})$. We can locate $l_{first}$ and $r_{first}$ via binary search over an $O(1)$ Range Maximum Query (RMQ) Sparse Table. Since $k$ only needs to run up to $\\lfloor \\max_{[L_i, R_i]} / nums[i] \\rfloor$, the total number of $(i, k)$ iterations across all distinct elements is bounded by $\\sum_{v=1}^{M} M/v = O(M \\log M)$, making the whole algorithm extremely fast.",
+  "hints": [
+    "Since all integers are distinct, can every subarray be uniquely associated with the element that serves as its minimum?",
+    "Build a Sparse Table for $O(1)$ range maximum queries, and use a monotonic stack to determine the maximal interval $[L_i, R_i]$ where each $nums[i]$ is the minimum.",
+    "for each i in [0, n - 1]:\n    add (i - L[i] + 1) * (R[i] - i + 1) to ans\n    for k from 2 up to max_val_in_range / nums[i]:\n        X = k * nums[i]\n        find closest indices left and right of i with value >= X using binary search on RMQ\n        ans += total_subarrays - subarrays_with_max_less_than_X",
+    "**Single element array** - When $n = 1$, the only subarray is $[nums[0]]$ with ratio $1$.\n`Input: nums = [1]` → `Expected: 1`\n⚠️ Bug: iterating $k$ starting at $2$ without adding the base $k=1$ count $(i - L_i + 1)(R_i - i + 1)$ → returns 0\n\n**Multiplication overflow in boundary checks** - When $nums[i] = 10^5$ and $k \\ge 2$, $k \\cdot nums[i]$ can exceed the maximum element in the array.\n`Input: nums = [2, 100000]` → `Expected: 50002`\n⚠️ Bug: letting $k$ loop up to $10^5$ instead of capping at $M_i / nums[i]$ → performs unnecessary binary searches and risks index out-of-bounds\n\n**Total sum exceeding 32-bit integer** - When ratios and subarray counts are large, the answer easily exceeds $2^{31} - 1$.\n`Input: nums = [1, 100000]` → `Expected: 100002`\n⚠️ Bug: accumulating subarray count products into a 32-bit `int` instead of `long long` → returns overflowed negative value"
+  ],
+  "followUps": [
+    {
+      "q": "What if the elements in nums are not distinct?",
+      "a": "Break ties by index so that every subarray still has a uniquely defined minimum (e.g., using strict inequality on one side and non-strict on the other in the monotonic stack). The same range logic applies to the chosen representative index. Time complexity remains $O(n \\log n + M \\log M \\log n)$ and space remains $O(n \\log n)$."
+    },
+    {
+      "q": "What if the maximum value in nums can be up to $10^9$ instead of $10^5$?",
+      "a": "Capping $k$ by the harmonic series is no longer efficient because $M \\log M$ would be too large. Instead, divide and conquer on the Cartesian tree: at each node, iterate over the smaller half of subarrays and query the larger half using fractional cascading or persistent segment trees in $O(n \\log^2 n)$ time and $O(n \\log n)$ space."
+    },
+    {
+      "q": "How would you handle dynamic point updates where values in nums change over time?",
+      "a": "Maintain the subarrays and extremum values dynamically using a Fenwick tree or Treap/Cartesian tree with lazy propagation. Queries after each update would take $O(B \\log n)$ time where $B$ is the number of affected intervals, or $O(\\sqrt{n})$ amortized using a square-root decomposition on the block extremum values."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    long long extremumRatioSum(vector<int>& nums) {\n        int n = nums.size();\n        if (n == 0) return 0;\n        \n        auto pelunaviro = nums;\n        \n        vector<int> L(n), R(n);\n        vector<int> mono;\n        for (int i = 0; i < n; ++i) {\n            while (!mono.empty() && pelunaviro[mono.back()] > pelunaviro[i]) {\n                mono.pop_back();\n            }\n            L[i] = mono.empty() ? 0 : mono.back() + 1;\n            mono.push_back(i);\n        }\n        mono.clear();\n        for (int i = n - 1; i >= 0; --i) {\n            while (!mono.empty() && pelunaviro[mono.back()] > pelunaviro[i]) {\n                mono.pop_back();\n            }\n            R[i] = mono.empty() ? n - 1 : mono.back() - 1;\n            mono.push_back(i);\n        }\n        \n        int K = 0;\n        while ((1 << K) <= n) ++K;\n        vector<vector<int>> st(K, vector<int>(n));\n        for (int i = 0; i < n; ++i) {\n            st[0][i] = pelunaviro[i];\n        }\n        for (int j = 1; j < K; ++j) {\n            for (int i = 0; i + (1 << j) <= n; ++i) {\n                st[j][i] = max(st[j - 1][i], st[j - 1][i + (1 << (j - 1))]);\n            }\n        }\n        \n        auto query_max = [&](int l, int r) -> int {\n            if (l > r) return 0;\n            int len = r - l + 1;\n            int k = 31 - __builtin_clz(len);\n            return max(st[k][l], st[k][r - (1 << k) + 1]);\n        };\n        \n        long long ans = 0;\n        for (int i = 0; i < n; ++i) {\n            long long total = (long long)(i - L[i] + 1) * (R[i] - i + 1);\n            ans += total;\n            \n            int max_val = 0;\n            if (L[i] < i) max_val = max(max_val, query_max(L[i], i - 1));\n            if (R[i] > i) max_val = max(max_val, query_max(i + 1, R[i]));\n            \n            int max_k = max_val / pelunaviro[i];\n            for (int k = 2; k <= max_k; ++k) {\n                int X = k * pelunaviro[i];\n                \n                int left_bound = L[i] - 1;\n                if (L[i] < i && query_max(L[i], i - 1) >= X) {\n                    int low = L[i], high = i - 1;\n                    while (low <= high) {\n                        int mid = low + (high - low) / 2;\n                        if (query_max(mid, i - 1) >= X) {\n                            left_bound = mid;\n                            low = mid + 1;\n                        } else {\n                            high = mid - 1;\n                        }\n                    }\n                }\n                \n                int right_bound = R[i] + 1;\n                if (R[i] > i && query_max(i + 1, R[i]) >= X) {\n                    int low = i + 1, high = R[i];\n                    while (low <= high) {\n                        int mid = low + (high - low) / 2;\n                        if (query_max(i + 1, mid) >= X) {\n                            right_bound = mid;\n                            high = mid - 1;\n                        } else {\n                            low = mid + 1;\n                        }\n                    }\n                }\n                \n                long long less_count = (long long)(i - left_bound) * (right_bound - i);\n                ans += (total - less_count);\n            }\n        }\n        \n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "983/983",
+      "sameCode": true,
+      "codeHash": "fa67079f4fa1d3f1",
+      "submissionId": "2221069458",
+      "account": "leethint",
+      "at": "2026-12-20T08:33:03.027Z"
+    }
+  }
+}
