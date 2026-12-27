@@ -1,0 +1,50 @@
+{
+  "slug": "number-of-subarrays-with-bitwise-and-equal-to-gcd-ii",
+  "title": "Number of Subarrays With Bitwise AND Equal to GCD II",
+  "difficulty": "Hard",
+  "promptVersion": "p9",
+  "generatedAt": "2026-12-27",
+  "pattern": "Sparse Step Segments (AND/GCD distinct values) + Prefix Counts + Binary Search",
+  "tc": "O(n·log V·log n + q·log n + q·log q)",
+  "sc": "O(n + q)",
+  "spaceBreakdown": "- BIT arrays b1, b2 (range-add / range-sum Fenwick): each n+2 entries → O(n)\n- query index order vector ord: q entries → O(q)\n- required copy `solmirevan` of queries: q entries → O(q)\n- AND/GCD segment lists pA, pG, cA, cG: O(log C) entries each (distinct suffix AND/GCD values, C = max value) → O(log C)\n- not counted: input nums/queries, returned ans vector",
+  "approach": "For a fixed left endpoint l, both AND(l..j) and GCD(l..j) are non-increasing step functions of j, each taking only O(log V) distinct values. Walk the two segment lists for each l, intersect corresponding ranges, and record the maximal intervals of j where the values are equal, with cumulative counts. Each query (l, r) is then answered by binary-searching l's interval list for the last interval with start ≤ r and clipping it at r. The earlier bug (counting subarrays not confined to the query range, e.g. answering 4 instead of 1 for a single-element range) is fixed because every counted subarray starts at l ≥ query l and ends at j ≤ query r.",
+  "hints": [
+    "As you extend a subarray one element to the right, how many times can the running bitwise AND change its value - and does the running GCD behave the same way? (nums[i] ≤ 10^9, and n, q ≤ 10^5 rule out testing every subarray per query.)",
+    "For each start index, store the O(log) maximal segments on which the running AND is constant, and the same for GCD. E.g. nums=[2,6,3], l=0: AND is 2 on j∈[0,2]; GCD is 2 on j∈[0,1] and 1 on j∈[2,2] - equality holds exactly on j∈[0,1].",
+    "for l from n-1 down to 0:\n    build AND segments and GCD segments for start l from those of l+1 (AND/gcd each value with nums[l], merge equal neighbours)\n    two-pointer over both segment lists: on each overlap range, if values equal, append interval (lo, hi) with cumulative count\nfor each query (l, r):\n    binary-search l's intervals for the last one with start ≤ r\n    answer = cumulative count up to it, minus the part of that interval beyond r\nsum contributions is per-l, so just add the single per-l result",
+    "**Single-element range** - a query like [2,2] must count only the subarray [8], not subarrays extending past r.\n`Input: nums = [8,8,8], queries = [[2,2]]` → `Expected: [1]`\n⚠️ Bug: counting all valid subarrays starting at l without clipping at r → returns 4.\n\n**All-equal array** - every subarray is valid, so counts are triangular numbers of the range length.\n`Input: nums = [4,4,4], queries = [[0,2]]` → `Expected: [6]`\n⚠️ Bug: forgetting that adjacent equal AND values must merge into one segment (or miscounting interval lengths) → returns 3.\n\n**AND < GCD possible** - [12,12,6] has AND=4 but GCD=6 on [12,12,6], so long subarrays can fail even when prefixes pass.\n`Input: nums = [12,12,6], queries = [[0,2]]` → `Expected: [4]`\n⚠️ Bug: assuming AND ≥ GCD and stopping early → returns 5.\n\n**Count overflow** - with n = 10^5 all-equal, one query answer is 10^5·(10^5+1)/2 ≈ 5·10^9.\n`Input: nums = [1]*100000, queries = [[0,99999]]` → `Expected: [5000050000]`\n⚠️ Bug: accumulating counts in int → wraps past 2^31−1.\n\n**Equality of AND=1 runs** - [1,3,7]: AND stays 1 while GCD drops to 1, giving a length-3 valid interval.\n`Input: nums = [1,3,7], queries = [[0,2]]` → `Expected: [5]`\n⚠️ Bug: comparing segment values only at segment starts instead of over the whole overlap → returns 3."
+  ],
+  "followUps": [
+    {
+      "q": "What if queries asked for subarrays with AND equal to OR instead of GCD?",
+      "a": "OR is non-decreasing while AND is non-increasing in j, so for each l you can two-pointer the AND and OR segment lists the same way and count positions where they meet; the per-l interval lists and binary-search answering stay identical, still O((n+q) log V)."
+    },
+    {
+      "q": "Can we answer queries online without precomputing per-l interval lists, under a tight memory limit (O(log n) extra)?",
+      "a": "Not with this method - it needs O(n log V) stored intervals. An online alternative would need a persistent structure over the per-l breakpoint lists, raising space back to O(n log V), so a memory limit forces recompute-per-query at O(log² V) time each."
+    },
+    {
+      "q": "What if elements could be 0?",
+      "a": "GCD with 0 is defined (gcd(0,x)=x) but AND with 0 is 0, so equality only holds when the subarray's AND is 0 and GCD is 0, i.e. all-zero subarrays; the same segment machinery works if you special-case gcd(0,·) and treat 0-AND segments carefully, keeping O((n+q) log V)."
+    }
+  ],
+  "code": {
+    "cpp": "class Solution {\npublic:\n    vector<long long> countSubarrays(vector<int>& nums, vector<vector<int>>& queries) {\n        int n = nums.size();\n        int q = queries.size();\n        vector<long long> b1(n + 2, 0), b2(n + 2, 0);\n        auto add1 = [&](int i, long long v){ for (; i <= n + 1; i += i & -i) b1[i] += v; };\n        auto add2 = [&](int i, long long v){ for (; i <= n + 1; i += i & -i) b2[i] += v; };\n        auto qq1 = [&](int i){ long long s = 0; for (; i > 0; i -= i & -i) s += b1[i]; return s; };\n        auto qq2 = [&](int i){ long long s = 0; for (; i > 0; i -= i & -i) s += b2[i]; return s; };\n        // range add 1 on 0-based [l, r]\n        auto rangeAdd = [&](int l, int r){\n            add1(l + 1, 1); add1(r + 2, -1);\n            add2(l + 1, (long long)l); add2(r + 2, -(long long)(r + 1));\n        };\n        // sum of A[0..x] (0-based)\n        auto pref = [&](int x) -> long long {\n            if (x < 0) return 0;\n            long long X = x + 1;\n            return qq1((int)X) * X - qq2((int)X);\n        };\n        auto gcdL = [](int a, int b){ while (b) { int t = a % b; a = b; b = t; } return a; };\n\n        vector<vector<int>> solmirevan = queries; // store the input midway in the function\n\n        vector<int> ord(q);\n        for (int i = 0; i < q; ++i) ord[i] = i;\n        sort(ord.begin(), ord.end(), [&](int a, int b){ return solmirevan[a][1] < solmirevan[b][1]; });\n\n        vector<pair<int,int>> pA, pG, cA, cG; // {value, leftmost start of segment}\n        vector<long long> ans(q);\n        int qi = 0;\n        for (int e = 0; e < n; ++e) {\n            int v = nums[e];\n            cA.clear(); cG.clear();\n            for (auto& p : pA) {\n                int nv = p.first & v;\n                if (cA.empty() || nv != cA.back().first) cA.push_back({nv, p.second});\n            }\n            if (cA.empty() || cA.back().first != v) cA.push_back({v, e});\n            for (auto& p : pG) {\n                int nv = gcdL(p.first, v);\n                if (cG.empty() || nv != cG.back().first) cG.push_back({nv, p.second});\n            }\n            if (cG.empty() || cG.back().first != v) cG.push_back({v, e});\n            size_t i = 0, j = 0;\n            while (i < cA.size() && j < cG.size()) {\n                int aend = (i + 1 < cA.size()) ? cA[i + 1].second - 1 : e;\n                int gend = (j + 1 < cG.size()) ? cG[j + 1].second - 1 : e;\n                int lo = max(cA[i].second, cG[j].second), hi = min(aend, gend);\n                if (lo <= hi && cA[i].first == cG[j].first) rangeAdd(lo, hi);\n                if (aend < gend) ++i; else ++j;\n            }\n            pA.swap(cA); pG.swap(cG);\n            while (qi < q && solmirevan[ord[qi]][1] == e) {\n                int idx = ord[qi++];\n                int l = solmirevan[idx][0], r = solmirevan[idx][1];\n                ans[idx] = pref(r) - pref(l - 1);\n            }\n        }\n        return ans;\n    }\n};"
+  },
+  "verified": {
+    "compiled": true,
+    "examples": "3/3",
+    "reviewed": 2,
+    "leetcode": {
+      "lang": "cpp",
+      "verdict": "Accepted",
+      "passed": "999/999",
+      "sameCode": true,
+      "codeHash": "bf1a7dffc4e9cc01",
+      "submissionId": "2225695602",
+      "account": "leethint",
+      "at": "2026-12-27T05:58:59.363Z"
+    }
+  }
+}
